@@ -1,8 +1,9 @@
-<!-- 全站底部页脚：复用 FooterInfo 居中展示站点信息；首页不渲染（default 布局控制，站点信息改走首页右侧边栏） -->
+<!-- 全站底部页脚：复用 FooterInfo 居中展示站点信息（Nuxt 路径前缀注册名为 CommonFooterInfo，
+     写 <FooterInfo> 会解析失败渲染成空白条——页脚曾是空的根因）；首页不渲染（default 布局控制，站点信息改走首页右侧边栏） -->
 <template>
   <footer class="footer">
     <div class="inner">
-      <FooterInfo />
+      <CommonFooterInfo />
     </div>
   </footer>
 </template>
