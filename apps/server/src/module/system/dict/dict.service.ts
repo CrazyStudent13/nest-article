@@ -129,23 +129,40 @@ export class DictService {
   /**
    * 根据字典类型查询字典数据
    * 缓存只有“有/无”两种状态，缺失或强制刷新时重建全部字典；
+   * 命中但查无此类型时走限频自愈重建（见 rebuildIfStale）——字典可能在 CRUD 之外变更
+   * （删卷重建/手工 SQL 入库），全量缓存陈旧后不自愈则新类型登录态查询永远返回空；
+   * 确实不存在的类型重建后仍为空，|| [] 兜底不变；
    * 不做访问控制：管理端/服务端内部调用（如举报理由）走这里；游客入口见 findOneDataTypeForGuest
    */
   async findOneDataType(dictType: string, fresh = false) {
-    const cached = fresh ? null : await this.readDictCache();
-    const dicts = cached || (await this.rebuildDictCache());
+    let dicts = fresh ? null : await this.readDictCache();
+    if (dicts && !Object.prototype.hasOwnProperty.call(dicts, dictType)) {
+      await this.rebuildIfStale();
+      dicts = await this.readDictCache();
+    }
+    if (!dicts) {
+      dicts = await this.rebuildDictCache();
+    }
     return ResultData.ok(dicts[dictType] || []);
   }
 
   /**
    * 游客视角查询字典：仅公开字典（is_public=Y）可读，其余返回 403；
    * 登录用户的查询不限字典，仍走 findOneDataType。
-   * 游客不接受 fresh 参数：强制走 Redis 缓存（未命中才重建），避免未登录请求传 fresh=true 绕过缓存直打数据库
+   * 游客不接受 fresh 参数：强制走 Redis 缓存（未命中才重建），避免未登录请求传 fresh=true 绕过缓存直打数据库；
+   * 白名单未放行且全量缓存也查无此类型时，可能是白名单缓存陈旧（新公开字典未经 CRUD 入库），
+   * 限频自愈重建后复判一次；全量缓存已收录则确实未公开，直接 403（恶意打随机类型最多每 60s 触发一次重建）
    */
   async findOneDataTypeForGuest(dictType: string) {
-    const publicTypes = await this.readPublicDictTypes();
-    if (!publicTypes.includes(dictType)) {
-      throw new BusinessException(403, '该字典未公开');
+    if (!(await this.readPublicDictTypes()).includes(dictType)) {
+      const all = await this.readDictCache();
+      if (all && Object.prototype.hasOwnProperty.call(all, dictType)) {
+        throw new BusinessException(403, '该字典未公开');
+      }
+      await this.rebuildIfStale();
+      if (!(await this.readPublicDictTypes()).includes(dictType)) {
+        throw new BusinessException(403, '该字典未公开');
+      }
     }
     return this.findOneDataType(dictType);
   }
@@ -288,8 +305,8 @@ export class DictService {
   /** 重建中的任务，避免冷启动时并发重复查库 */
   private rebuildTask: Promise<Record<string, any[]>> | null = null;
 
-  /** 重建全部字典缓存，同一时刻只执行一次 */
-  private rebuildDictCache(): Promise<Record<string, any[]>> {
+  /** 限频自愈重建的全部字典缓存任务，同一时刻只执行一次 */
+  private async rebuildDictCache(): Promise<Record<string, any[]>> {
     if (this.rebuildTask) {
       return this.rebuildTask;
     }
@@ -301,6 +318,25 @@ export class DictService {
     });
     this.rebuildTask = task;
     return task;
+  }
+
+  /** 限频自愈：上次触发的时间戳（进程内） */
+  private lastStaleRebuildAt = 0;
+
+  /** 自愈重建限频间隔：间隔内重复触发直接跳过，防未知/随机类型循环查询打库 */
+  private static readonly STALE_REBUILD_INTERVAL = 60 * 1000;
+
+  /**
+   * 缓存陈旧自愈重建：查无目标类型（缓存命中但未收录该键）时强制重建一次，
+   * 60s 限频 + 单飞兜底并发——确实不存在的类型也最多每 60s 花一次全量查询
+   */
+  private async rebuildIfStale(): Promise<void> {
+    const now = Date.now();
+    if (now - this.lastStaleRebuildAt < DictService.STALE_REBUILD_INTERVAL) {
+      return;
+    }
+    this.lastStaleRebuildAt = now;
+    await this.rebuildDictCache();
   }
 
   /**
