@@ -16,8 +16,8 @@ import { StatusEnum } from 'src/common/enum/index';
 /** 单用户 24h 内反馈提交上限（防刷；不做 pending 去重——多条不同反馈合法，这里只管「连环刷」） */
 const MAX_FEEDBACKS_PER_DAY = 10;
 
-/** 通知正文引用的反馈内容摘要长度：500 字全文进通知不可读，截断留摘要（详情在反馈管理后台） */
-const NOTICE_CONTENT_SUMMARY_LENGTH = 40;
+/** 通知标题里的反馈内容摘要长度：标题列 varchar(50)，含「」与结论词需留余量，20 字截断（正文不再引用全文，详见 handle 通知模板） */
+const NOTICE_TITLE_SUMMARY_LENGTH = 20;
 
 /**
  * 用户反馈服务
@@ -179,15 +179,21 @@ export class PostFeedbackService {
       }
 
       // 定向通知（sys_notice.noticeType='4' 反馈回复，Markdown 正文，通知详情页渲染）：
-      // 结果发反馈提交人，前台「系统通知」栏可见，scope 过滤保证私密通知只对本人可见
+      // 结果发反馈提交人，前台「系统通知」栏可见，scope 过滤保证私密通知只对本人可见；
+      // 正文分段模板（\n\n 分段便于阅读）：首行问候+【类型标签】受理结论，次段管理员回复/说明原文——
+      // 类型标签按字典 post_feedback_type 解析（功能建议/问题反馈/其他）；
+      // 标题带内容摘要：通知列表只显示标题，多条反馈时可区分是哪条的处理结果（正文不再引用全文）
+      const typeLabel = await this.resolveTypeLabel(feedback.type);
       const summary = this.summarize(feedback.content);
       const isReply = dto.status === FeedbackStatusEnum.REPLIED;
       await manager.insert(SysNoticeEntity, {
-        noticeTitle: isReply ? '你的反馈已回复' : '你的反馈已关闭',
+        noticeTitle: isReply ? `反馈「${summary}」已回复` : `反馈「${summary}」已关闭`,
         noticeType: '4',
         noticeContent: isReply
-          ? `你提交的反馈「${summary}」已由管理员回复：**${replyContent}**。感谢你帮助改进站点体验。`
-          : `你提交的反馈「${summary}」已由管理员关闭。${replyContent ? `说明：${replyContent}` : ''}感谢你的反馈，欢迎继续提出建议。`,
+          ? `尊敬的论坛用户，您提交的【${typeLabel}】已受理，感谢您的提议。\n\n**管理员回复：**\n\n${replyContent}`
+          : replyContent
+            ? `尊敬的论坛用户，您提交的【${typeLabel}】已处理，感谢您的提议。\n\n**管理员说明：**\n\n${replyContent}`
+            : `尊敬的论坛用户，您提交的【${typeLabel}】已处理，感谢您的提议，欢迎继续提出建议。`,
         userId: feedback.userId,
         status: StatusEnum.NORMAL,
         createBy: 'system',
@@ -233,9 +239,21 @@ export class PostFeedbackService {
     }
   }
 
-  /** 通知正文用的反馈内容摘要：超长截断加省略号 */
+  /**
+   * 通知首行【】里的反馈类型标签：按字典 post_feedback_type 解析 dictLabel（功能建议/问题反馈/其他），
+   * 走 DictService 全量字典缓存（Redis）零额外库压；字典项缺失时兜底「反馈」（不阻塞处理主流程）
+   */
+  private async resolveTypeLabel(type: string) {
+    const typeRes = await this.dictService.findOneDataType('post_feedback_type');
+    const item = ((typeRes.data || []) as Array<{ dictValue: string; dictLabel: string }>).find(
+      (candidate) => candidate.dictValue === type,
+    );
+    return item?.dictLabel || '反馈';
+  }
+
+  /** 通知标题里的反馈内容摘要：超长截断加省略号 */
   private summarize(content: string) {
-    return content.length > NOTICE_CONTENT_SUMMARY_LENGTH ? `${content.slice(0, NOTICE_CONTENT_SUMMARY_LENGTH)}…` : content;
+    return content.length > NOTICE_TITLE_SUMMARY_LENGTH ? `${content.slice(0, NOTICE_TITLE_SUMMARY_LENGTH)}…` : content;
   }
 
   /** 附件归一化（去空白、去重）后序列化为 JSON 字符串；无附件返回 null */

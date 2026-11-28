@@ -41,12 +41,12 @@ describe('PostFeedbackService', () => {
     userRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     feedbackRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
 
-    // 字典缓存默认命中：post_feedback_type 三项均为启用项
+    // 字典缓存默认命中：post_feedback_type 三项均为启用项（dictLabel 供通知模板解析类型标签）
     dictService.findOneDataType.mockResolvedValue({
       data: [
-        { dictValue: '1', status: '0' },
-        { dictValue: '2', status: '0' },
-        { dictValue: '3', status: '0' },
+        { dictValue: '1', dictLabel: '功能建议', status: '0' },
+        { dictValue: '2', dictLabel: '问题反馈', status: '0' },
+        { dictValue: '3', dictLabel: '其他', status: '0' },
       ],
     });
 
@@ -252,8 +252,12 @@ describe('PostFeedbackService', () => {
       const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
       expect(notice.userId).toBe(7);
       expect(notice.noticeType).toBe('4');
-      expect(notice.noticeTitle).toBe('你的反馈已回复');
-      expect(String(notice.noticeContent)).toContain('问题已定位，下个版本修复');
+      // 标题带内容摘要（通知列表只显示标题，多条反馈可区分是哪条的回复）；
+      // 正文为分段模板：问候+【类型标签】受理结论 + 管理员回复原文
+      expect(notice.noticeTitle).toBe('反馈「文章保存时偶尔报错」已回复');
+      expect(String(notice.noticeContent)).toBe(
+        '尊敬的论坛用户，您提交的【问题反馈】已受理，感谢您的提议。\n\n**管理员回复：**\n\n问题已定位，下个版本修复',
+      );
     });
 
     it('回复未填内容：抛异常，不落结论不发通知', async () => {
@@ -274,8 +278,9 @@ describe('PostFeedbackService', () => {
         { status: '2', replyContent: null, adminId: 99, replyTime: expect.any(Date) },
       );
       const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
-      expect(notice.noticeTitle).toBe('你的反馈已关闭');
+      expect(notice.noticeTitle).toBe('反馈「文章保存时偶尔报错」已关闭');
       expect(notice.noticeType).toBe('4');
+      expect(String(notice.noticeContent)).toBe('尊敬的论坛用户，您提交的【问题反馈】已处理，感谢您的提议，欢迎继续提出建议。');
     });
 
     it('关闭附带说明：说明写入结论与通知', async () => {
@@ -289,7 +294,9 @@ describe('PostFeedbackService', () => {
         expect.objectContaining({ status: '2', replyContent: '与已知问题重复' }),
       );
       const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
-      expect(String(notice.noticeContent)).toContain('与已知问题重复');
+      expect(String(notice.noticeContent)).toBe(
+        '尊敬的论坛用户，您提交的【问题反馈】已处理，感谢您的提议。\n\n**管理员说明：**\n\n与已知问题重复',
+      );
     });
 
     it('终态不可重复处理：先查行拦截（status 非 0 报错，不发通知）', async () => {
@@ -316,14 +323,14 @@ describe('PostFeedbackService', () => {
       });
     });
 
-    it('通知正文引用反馈内容：超 40 字截断加省略号', async () => {
+    it('标题引用反馈内容：超 20 字截断加省略号，正文不引用全文', async () => {
       manager.findOne.mockResolvedValue({ ...pendingFeedback, content: '长'.repeat(60) });
 
       await service.handle(1, { status: '2' } as any, 99);
 
       const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
-      expect(String(notice.noticeContent)).toContain('…');
-      expect(String(notice.noticeContent).length).toBeLessThan(80);
+      expect(notice.noticeTitle).toBe(`反馈「${'长'.repeat(20)}…」已关闭`);
+      expect(String(notice.noticeContent)).toBe('尊敬的论坛用户，您提交的【问题反馈】已处理，感谢您的提议，欢迎继续提出建议。');
     });
   });
 
