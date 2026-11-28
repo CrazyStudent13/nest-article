@@ -1,8 +1,10 @@
 <!-- 反馈管理（交互管理/反馈管理）：登录用户提交的反馈明细列表，支持反馈类型/处理状态/提交人昵称与时间范围过滤；
      反馈内容列单行省略可点开右侧详情抽屉（全文+截图附件大图预览，行内不渲染缩略图——列表只留「图 xN」角标）；
-     查看与处理合一抽屉：待处理记录在抽屉下半区直接给处理表单（回复必填/关闭可选，处理结果经 sys_notice
+     提交人列纯昵称文本不带头像（userInfo 由服务端 attachUserInfo 回填，头像不再展示）；
+     查看与处理合一抽屉（640px）：压缩为「标题行（类型+提交人+提交时间）→ 反馈内容（正文+截图）→ 处理结果/
+     处理表单」分段结构；待处理记录在抽屉下半区直接给处理表单（回复必填/关闭可选，处理结果经 sys_notice
      定向通知 type=4 发给提交人），已处理记录只读展示处理结果；终态不可重复处理（服务端 status='0' 条件更新
-     乐观锁）；提交人昵称/头像由服务端 attachUserInfo 回填（row.userInfo），批量删除为物理删除（同举报记录口径） -->
+     乐观锁），批量删除为物理删除（同举报记录口径） -->
 <template>
   <div class="app-container">
     <div class="main-card">
@@ -47,14 +49,9 @@
             <el-tag v-if="row.attachments?.length" class="attach-count" size="small" type="info" effect="plain">图 x{{ row.attachments.length }}</el-tag>
           </template>
         </el-table-column>
-        <!-- 提交人：服务端 attachUserInfo 回填 userInfo（昵称+头像），头像缺省降级纯昵称 -->
+        <!-- 提交人：服务端 attachUserInfo 回填 userInfo（昵称），纯文本昵称不带头像 -->
         <el-table-column label="提交人" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="submitter">
-              <el-avatar v-if="row.userInfo?.avatar" :size="24" :src="getImageUrl(row.userInfo.avatar)" />
-              <span>{{ row.userInfo?.nickName || '已注销用户' }}</span>
-            </span>
-          </template>
+          <template #default="{ row }">{{ row.userInfo?.nickName || '已注销用户' }}</template>
         </el-table-column>
         <el-table-column label="处理状态" width="90">
           <template #default="{ row }">
@@ -82,51 +79,40 @@
       <pagination v-show="feedback.total > 0" v-model:limit="feedback.queryParams.pageSize" v-model:page="feedback.queryParams.pageNum" :total="feedback.total" @pagination="feedback.getList" />
     </div>
 
-    <!-- 详情/处理合一抽屉：上半区只读详情（提交人/类型与时间/反馈全文/截图附件大图/处理结果回显），
-         下半区待处理时给处理表单（回复必填、关闭可选说明）；内容列与操作列「处理」都开本抽屉 -->
-    <el-drawer v-model="detailOpen" append-to-body direction="rtl" size="480px" title="反馈详情">
+    <!-- 详情/处理合一抽屉：压缩分段结构——标题行（类型+提交人+提交时间一行）→ 「反馈内容」分隔段（正文+截图）
+         → 「处理结果」分隔段（已处理只读回显）→「处理」分隔段（待处理时处理表单）；内容列与操作列「处理」都开本抽屉 -->
+    <el-drawer v-model="detailOpen" append-to-body direction="rtl" size="640px" title="反馈详情">
       <div class="detail-scroll">
-        <div class="detail-row">
-          <span class="detail-label">提交人</span>
-          <span class="submitter">
-            <el-avatar v-if="detailRow?.userInfo?.avatar" :size="28" :src="getImageUrl(detailRow.userInfo.avatar)" />
-            <span>{{ detailRow?.userInfo?.nickName || '已注销用户' }}</span>
-          </span>
+        <!-- 标题行：类型 + 提交人昵称 + 提交时间（纯文本一行，替代原 label/value 多行结构） -->
+        <div class="detail-head">
+          <span class="detail-head-type">{{ getDictLabel('post_feedback_type', detailRow?.type) }}</span>
+          <span class="detail-head-user">{{ detailRow?.userInfo?.nickName || '已注销用户' }}</span>
+          <span class="detail-head-time">于 {{ detailRow?.createTime ? dayjs(detailRow.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }} 提交</span>
         </div>
-        <div class="detail-row">
-          <span class="detail-label">反馈类型</span>
-          <dict-tag type="post_feedback_type" :value="detailRow?.type" />
-          <span class="submit-time">{{ detailRow?.createTime ? dayjs(detailRow.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }} 提交</span>
+        <el-divider class="detail-divider" content-position="left">反馈内容</el-divider>
+        <span v-if="detailRow?.content" class="feedback-content">{{ detailRow.content }}</span>
+        <div v-if="detailRow?.attachments?.length" class="detail-attachments">
+          <el-image
+            v-for="(url, index) in detailRow.attachments"
+            :key="url"
+            :initial-index="index"
+            :preview-src-list="detailRow.attachments.map((a) => getImageUrl(a))"
+            :src="getImageUrl(url)"
+            fit="cover"
+            preview-teleported
+            class="detail-thumb"
+          />
         </div>
-        <div class="detail-row">
-          <span class="detail-label">反馈内容</span>
-          <span class="feedback-content">{{ detailRow?.content }}</span>
-        </div>
-        <div v-if="detailRow?.attachments?.length" class="detail-row">
-          <span class="detail-label">截图附件</span>
-          <div class="detail-attachments">
-            <el-image
-              v-for="(url, index) in detailRow.attachments"
-              :key="url"
-              :initial-index="index"
-              :preview-src-list="detailRow.attachments.map((a) => getImageUrl(a))"
-              :src="getImageUrl(url)"
-              fit="cover"
-              preview-teleported
-              class="detail-thumb"
-            />
-          </div>
-        </div>
-        <div v-if="detailRow && detailRow.status !== '0'" class="detail-row">
-          <span class="detail-label">处理结果</span>
+        <template v-if="detailRow && detailRow.status !== '0'">
+          <el-divider class="detail-divider" content-position="left">处理结果</el-divider>
           <div class="handle-result">
             <div class="handle-result-head">
               <dict-tag type="post_feedback_status" :value="detailRow.status" />
-              <span class="submit-time">{{ detailRow.replyAdminName || '—' }} · {{ detailRow.replyTime ? dayjs(detailRow.replyTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
+              <span class="handle-result-meta">{{ detailRow.replyAdminName || '—' }} · {{ detailRow.replyTime ? dayjs(detailRow.replyTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
             </div>
             <span v-if="detailRow.replyContent" class="feedback-content">{{ detailRow.replyContent }}</span>
           </div>
-        </div>
+        </template>
 
         <!-- 处理表单：仅待处理 + 持处理权限可见；结论默认回复，回复内容必填（服务端同口径） -->
         <template v-if="detailRow?.status === '0'">
@@ -165,7 +151,7 @@ const dateRange = ref([]);
 
 const route = useRoute();
 
-const { post_feedback_type, post_feedback_status } = useDict('post_feedback_type', 'post_feedback_status');
+const { post_feedback_type, post_feedback_status, getDictLabel } = useDict('post_feedback_type', 'post_feedback_status');
 
 // 反馈管理列表（无新增/编辑；查看与处理合一抽屉）
 // status 初值取工作台卡片深链（?status=0 预置「待处理」筛选）
@@ -250,18 +236,6 @@ feedback.getList();
   position: relative;
 }
 
-// 提交人：头像与昵称同行
-.submitter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.submit-time {
-  margin-left: 6px;
-  color: var(--el-text-color-secondary);
-}
-
 // 内容列：可点击开抽屉的链接态
 .feedback-link {
   color: var(--el-color-primary);
@@ -277,20 +251,31 @@ feedback.getList();
   margin-left: 6px;
 }
 
-// 抽屉详情区：纵向排布，标签行 + 内容块
-.detail-scroll {
-  padding-right: 4px;
-}
+// 抽屉标题行：类型 + 提交人 + 提交时间一行排布（替代原 label/value 多行，压缩视觉高度）
+.detail-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  line-height: 22px;
 
-.detail-row {
-  margin-bottom: 16px;
+  .detail-head-type {
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
 
-  .detail-label {
-    display: block;
-    margin-bottom: 8px;
-    font-size: 13px;
+  .detail-head-user {
+    color: var(--el-text-color-regular);
+  }
+
+  .detail-head-time {
     color: var(--el-text-color-secondary);
   }
+}
+
+// 抽屉详情区：分段结构，标题行 + 分隔段
+.detail-scroll {
+  padding-right: 4px;
 }
 
 .feedback-content {
@@ -305,11 +290,12 @@ feedback.getList();
   overflow-wrap: anywhere;
 }
 
-// 抽屉内附件：96px 大图（el-image preview-teleported 点击全屏预览）
+// 抽屉内附件：96px 大图（el-image preview-teleported 点击全屏预览），正文块之下留间距
 .detail-attachments {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-top: 12px;
 
   .detail-thumb {
     width: 96px;
@@ -326,6 +312,10 @@ feedback.getList();
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
+
+    .handle-result-meta {
+      color: var(--el-text-color-secondary);
+    }
   }
 
   .feedback-content {
