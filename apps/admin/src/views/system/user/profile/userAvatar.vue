@@ -1,18 +1,12 @@
 <template>
   <div class="user-info-head" @click="triggerSelect()">
     <img class="img-circle img-lg" :src="imgSource" title="点击上传头像" />
-    <!-- 裁剪对话框（共享收敛版）：选中文件后弹出、仅裁剪刚选的图——流程与 client 同序（先选图后裁剪），弹窗内不设重选 -->
+    <!-- 裁剪对话框（与 client 同款 UI）：选中文件后弹出、仅裁剪刚选的图——流程与 client 同序（先选图后裁剪） -->
     <ImageCropDialog
       v-model="dialogVisible"
       :img-src="cropSource"
       title="修改头像"
-      width="800px"
-      :fixed-box="true"
-      :crop-box-width="200"
-      :crop-box-height="200"
-      :circle-preview="true"
-      :preview-width="200"
-      :preview-height="200"
+      :aspect-ratio="[1, 1]"
       @confirm="handleCropConfirm" />
     <input ref="fileInputRef" accept="image/*" style="display: none" type="file" @change="handleFileChange" />
   </div>

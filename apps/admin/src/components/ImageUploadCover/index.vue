@@ -57,14 +57,12 @@
       <img :src="imageUrl" class="preview-full" alt="预览" />
     </el-dialog>
 
-    <!-- 裁切对话框（共享收敛版）：编码在对话框内完成，这里只接结果上传 -->
+    <!-- 裁切对话框（与 client 同款 UI）：编码在对话框内完成，这里只接结果上传 -->
     <ImageCropDialog
       v-model="cropDialogVisible"
       :img-src="cropImageSource"
       title="裁切封面"
       :aspect-ratio="fixedNumber"
-      :preview-width="previewWidth"
-      :preview-height="computedPreviewHeight"
       :show-skip="true"
       @confirm="handleCropConfirm"
       @skip="skipCropAndUpload" />
@@ -122,17 +120,7 @@ const props = defineProps({
     type: String,
     default: '16 / 9'
   },
-  // 预览框宽度（像素）
-  previewWidth: {
-    type: Number,
-    default: 300
-  },
-  // 预览框高度（像素），如果为 0 则根据宽高比自动计算
-  previewHeight: {
-    type: Number,
-    default: 0
-  },
-  // 预览框宽高比（如 16/9, 4/3, 1/1），仅当 previewHeight 为 0 时生效
+  // 预览框宽高比（如 16/9, 4/3, 1/1），同时决定裁剪框比例
   previewRatio: {
     type: String,
     default: '16 / 9'
@@ -166,17 +154,6 @@ const currentUploadFile = ref<File | null>(null); // 保存当前待上传的文
 const fixedNumber = computed(() => {
   const ratio = props.previewRatio.split('/');
   return [parseFloat(ratio[0]), parseFloat(ratio[1])];
-});
-
-// 计算预览框高度
-const computedPreviewHeight = computed(() => {
-  if (props.previewHeight > 0) {
-    return props.previewHeight;
-  }
-  // 根据预览宽高比计算高度
-  const ratio = props.previewRatio.split('/');
-  const ratioValue = parseFloat(ratio[0]) / parseFloat(ratio[1]);
-  return Math.round(props.previewWidth / ratioValue);
 });
 
 // 监听modelValue变化

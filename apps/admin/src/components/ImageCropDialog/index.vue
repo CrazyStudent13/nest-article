@@ -1,81 +1,95 @@
 <!--
 /**
- * 图片裁剪对话框（admin 共享收敛版）
- * @description VueCropper 全站唯一挂载点：封面、头像等上传场景共用一套裁剪交互与编码管线
- * @features
- * - 左侧裁剪区（固定比例或固定尺寸选区）+ 右侧实时预览（矩形/圆形）
- * - 缩放/旋转工具栏；可选「跳过裁切」「重新选图」按钮
- * - 确定后统一走 compressImage 编码（WebP q0.9 + 1600px 尺寸上限，见 utils/image.ts）
- * - 只负责产出编码后的 Blob，上传由父级自行接各自接口（封面 /common/upload、头像 uploadAvatar）
+ * 图片裁剪对话框（admin 版，UI/交互与 client 端 Common/ImageCropModal 逐一对齐）
+ * @description 单栏舞台 + 底部工具行的轻量弹窗（非 el-dialog 双栏预览版），VueCropper 全站唯一挂载点；
+ *              导出统一走共享 compressImage（WebP q0.9 + 1600px 尺寸上限，@nest-acticle/utils），
+ *              上传由父级自行接各自接口（封面 /common/upload、头像 uploadAvatar）。
+ *              两端改裁剪交互时对照 client 版同步即可，类名/结构保持一致便于对照维护。
  *
  * @example
  * <ImageCropDialog v-model="visible" :img-src="source" :aspect-ratio="[16, 9]" @confirm="onConfirm" />
  */
 -->
 <template>
-  <el-dialog :model-value="modelValue" append-to-body :title="title" :width="width" @opened="cropperReady = true" @close="handleClose" @closed="cropperReady = false">
-    <el-row :gutter="20">
-      <el-col :span="12">
-        <div class="cropper-wrapper">
+  <Teleport to="body">
+    <div v-if="modelValue" class="crop-overlay" @click.self="handleCancel">
+      <div class="crop-modal">
+        <div class="modal-head">
+          <h2>{{ title }}</h2>
+          <button class="modal-close" type="button" @click="handleCancel">×</button>
+        </div>
+
+        <div class="crop-stage">
           <VueCropper
-            v-if="cropperReady"
+            v-if="modelValue"
             ref="cropperRef"
             :img="imgSrc"
             :auto-crop="true"
             :fixed="!!aspectRatio"
             :fixed-number="aspectRatio || [1, 1]"
-            :fixed-box="fixedBox"
             :full="true"
             :center-box="true"
             :info="true"
             output-type="png"
             :can-move="true"
             :original="true"
-            :auto-crop-width="cropBoxWidth"
-            :auto-crop-height="cropBoxHeight"
-            :can-scale="canScale"
-            @real-time="handleRealTime"
+            :auto-crop-width="320"
+            :auto-crop-height="180"
+            :can-scale="true"
             style="width: 100%; height: 100%" />
         </div>
-      </el-col>
-      <el-col :span="12">
-        <div class="crop-preview-container">
-          <div class="crop-preview-box" :class="{ 'is-circle': circlePreview }" :style="previewBoxStyle">
-            <div v-if="previews.url" class="crop-preview-scaler" :style="scalerStyle">
-              <img :src="previews.url" :style="previews.img" alt="裁剪预览" />
-            </div>
-          </div>
-          <p class="preview-tip">实时预览</p>
+
+        <!-- 工具：旋转 / 缩放 / 重置（图标与 client 版一致） -->
+        <div class="crop-tools">
+          <button class="tool" type="button" title="向左旋转 90°" @click="rotateLeft">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="1 4 1 10 7 10" />
+              <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+            </svg>
+          </button>
+          <button class="tool" type="button" title="向右旋转 90°" @click="rotateRight">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10" />
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+            </svg>
+          </button>
+          <button class="tool" type="button" title="放大" @click="changeScale(1)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.5" y2="16.5" />
+              <line x1="8" y1="11" x2="14" y2="11" />
+              <line x1="11" y1="8" x2="11" y2="14" />
+            </svg>
+          </button>
+          <button class="tool" type="button" title="缩小" @click="changeScale(-1)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.5" y2="16.5" />
+              <line x1="8" y1="11" x2="14" y2="11" />
+            </svg>
+          </button>
+          <button class="tool tool-text" type="button" title="恢复原图" @click="resetCropper">重置</button>
         </div>
-      </el-col>
-    </el-row>
-    <template #footer>
-      <div class="crop-dialog-footer">
-        <div class="footer-left">
-          <el-button :icon="Plus" circle title="放大" @click="changeScale(1)" />
-          <el-button :icon="Minus" circle title="缩小" @click="changeScale(-1)" />
-          <el-button :icon="RefreshLeft" circle title="向左旋转" @click="rotateLeft" />
-          <el-button :icon="RefreshRight" circle title="向右旋转" @click="rotateRight" />
-        </div>
-        <div class="footer-right">
-          <el-button v-if="showReselect" @click="emit('reselect')">重新选图</el-button>
-          <el-button @click="emit('update:modelValue', false)">取 消</el-button>
-          <el-button v-if="showSkip" type="info" @click="emit('skip')">跳过裁切</el-button>
-          <el-button type="primary" :loading="encoding" @click="handleConfirm">确 定</el-button>
+
+        <div class="modal-actions">
+          <button v-if="showSkip" class="btn ghost" type="button" @click="emit('skip')">跳过裁切</button>
+          <button class="btn ghost" type="button" @click="handleCancel">取消</button>
+          <button class="btn primary" type="button" :disabled="encoding" @click="handleConfirm">
+            {{ encoding ? '处理中…' : '确认裁剪' }}
+          </button>
         </div>
       </div>
-    </template>
-  </el-dialog>
+    </div>
+  </Teleport>
 </template>
 
 <script setup lang="ts">
-import { Minus, Plus, RefreshLeft, RefreshRight } from '@element-plus/icons-vue';
 import { VueCropper } from 'vue-cropper';
 import 'vue-cropper/dist/index.css';
 
 import { compressImage } from '@/utils/image';
 
-const props = defineProps({
+defineProps({
   modelValue: {
     type: Boolean,
     default: false
@@ -89,118 +103,30 @@ const props = defineProps({
     type: String,
     default: '裁剪图片'
   },
-  width: {
-    type: String,
-    default: '900px'
-  },
-  // 裁剪框固定宽高比 [w, h]（如 [16, 9]）；fixedBox 场景选区尺寸固定可不传
+  // 裁剪框固定宽高比 [w, h]（如 [16, 9]、[1, 1]）；不传自由裁剪
   aspectRatio: {
     type: Array,
     default: null
   },
-  // 选区是否固定尺寸（头像场景，配合 cropBoxWidth/Height）
-  fixedBox: {
-    type: Boolean,
-    default: false
-  },
-  cropBoxWidth: {
-    type: Number,
-    default: 200
-  },
-  cropBoxHeight: {
-    type: Number,
-    default: 200
-  },
-  canScale: {
-    type: Boolean,
-    default: true
-  },
-  // 预览形状：圆头像传 true
-  circlePreview: {
-    type: Boolean,
-    default: false
-  },
-  previewWidth: {
-    type: Number,
-    default: 300
-  },
-  // 预览框高度，0 时按 aspectRatio 推导
-  previewHeight: {
-    type: Number,
-    default: 0
-  },
   showSkip: {
     type: Boolean,
     default: false
-  },
-  showReselect: {
-    type: Boolean,
-    default: false
   }
 });
 
-const emit = defineEmits(['update:modelValue', 'confirm', 'skip', 'reselect']);
+const emit = defineEmits(['update:modelValue', 'confirm', 'skip']);
 
-const cropperRef = ref(null);
-// VueCropper 挂载门控：等 el-dialog @opened（过渡完成、容器有实际尺寸）再挂载——
-// 跟 modelValue 直接挂载会在弹窗动画期以零尺寸初始化，裁剪区只出棋盘格底不见图
-const cropperReady = ref(false);
-const previews = ref<Record<string, any>>({});
+const cropperRef = ref<any>(null);
 const encoding = ref(false);
 
-// 预览框高度：0 时按裁剪比例推导（无比例则正方形）
-const previewBoxHeight = computed(() => {
-  if (props.previewHeight > 0) {
-    return props.previewHeight;
-  }
-  const [w, h] = props.aspectRatio || [1, 1];
-  return Math.round(props.previewWidth / (w / h));
-});
+const rotateLeft = () => cropperRef.value?.rotateLeft();
+const rotateRight = () => cropperRef.value?.rotateRight();
+const changeScale = (num: number) => cropperRef.value?.changeScale(num || 1);
+const resetCropper = () => cropperRef.value?.refresh();
 
-const previewBoxStyle = computed(() => ({
-  width: `${props.previewWidth}px`,
-  height: `${previewBoxHeight.value}px`
-}));
+const handleCancel = () => emit('update:modelValue', false);
 
-// 实时预览缩放对齐：vue-cropper 的 real-time 样式以选区实际尺寸为基准，
-// 预览窗设为选区尺寸后再等比缩放到预览框，内容才能与选区对齐
-const scalerStyle = computed(() => {
-  const cropW = previews.value.w;
-  const cropH = previews.value.h;
-  if (!cropW || !cropH) {
-    return {};
-  }
-  const scale = Math.min(props.previewWidth / cropW, previewBoxHeight.value / cropH);
-  return {
-    width: `${cropW}px`,
-    height: `${cropH}px`,
-    transform: `scale(${scale})`,
-    transformOrigin: 'top left'
-  };
-});
-
-const changeScale = (num: number) => {
-  cropperRef.value?.changeScale(num || 1);
-};
-
-const rotateLeft = () => {
-  cropperRef.value?.rotateLeft();
-};
-
-const rotateRight = () => {
-  cropperRef.value?.rotateRight();
-};
-
-const handleRealTime = (data: Record<string, any>) => {
-  previews.value = data;
-};
-
-const handleClose = () => {
-  emit('update:modelValue', false);
-  previews.value = {};
-};
-
-// 确定：取选区 Blob → 统一参数压缩编码（WebP q0.9 + 1600px 上限）→ 交父级上传；
+// 确定：取选区 Blob → 共享 compressImage 编码（WebP q0.9 + 1600px 上限）→ 交父级上传；
 // 对话框不自行关闭——上传成败由父级决定何时收起（失败保持现场）
 const handleConfirm = () => {
   if (encoding.value) {
@@ -228,84 +154,137 @@ const handleConfirm = () => {
 </script>
 
 <style scoped lang="scss">
-// 裁剪器包裹层（棋盘格背景模拟遮罩）
-.cropper-wrapper {
-  width: 100%;
-  height: 400px;
-  border: 2px solid var(--el-border-color);
-  border-radius: 8px;
-  overflow: hidden;
-  background-color: #f5f5f5;
-  background-image:
-    linear-gradient(45deg, #e0e0e0 25%, transparent 25%),
-    linear-gradient(-45deg, #e0e0e0 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #e0e0e0 75%),
-    linear-gradient(-45deg, transparent 75%, #e0e0e0 75%);
-  background-size: 20px 20px;
-  background-position:
-    0 0,
-    0 10px,
-    10px -10px,
-    -10px 0px;
-}
-
-.crop-preview-container {
-  width: 100%;
-  height: 400px;
+// 与 client 端 Common/ImageCropModal 同款骨架（遮罩 + 居中卡片），色值按 admin 主题直写
+.crop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
+  padding: 24px;
+  background-color: rgba(0, 0, 0, 0.45);
+}
 
-  .crop-preview-box {
-    border: 2px dashed var(--el-border-color);
-    border-radius: 8px;
-    overflow: hidden;
-    background-color: var(--el-fill-color-lighter);
-    position: relative;
-    transition: all 0.3s;
+.crop-modal {
+  width: 560px;
+  max-width: 100%;
+  max-height: 80vh;
+  overflow-y: auto;
+  padding: 16px 20px;
+  background-color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+}
 
-    // 圆形预览（头像场景）
-    &.is-circle {
-      border-radius: 50%;
-      border-style: solid;
-      box-shadow: 0 0 4px #ccc;
-    }
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: #303133;
   }
 
-  .crop-preview-scaler {
-    position: relative;
-    overflow: hidden;
+  .modal-close {
+    padding: 0 4px;
+    border: 0;
+    background-color: transparent;
+    font-size: 20px;
+    line-height: 24px;
+    color: #909399;
+    cursor: pointer;
 
-    img {
-      position: absolute;
-      top: 0;
-      left: 0;
-      display: block;
+    &:hover {
+      color: #303133;
     }
-  }
-
-  .preview-tip {
-    margin-top: 12px;
-    font-size: 14px;
-    color: var(--el-text-color-secondary);
   }
 }
 
-.crop-dialog-footer {
+.crop-stage {
+  height: 360px;
+  background-color: #f7f8fa;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.crop-tools {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 10px;
+  gap: 8px;
+  margin: 12px 0 4px;
 
-  .footer-left {
+  .tool {
+    width: 34px;
+    height: 32px;
     display: flex;
-    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 6px;
+    background-color: transparent;
+    color: #606266;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      background-color: #f7f8fa;
+      color: #303133;
+    }
+
+    &.tool-text {
+      width: auto;
+      padding: 0 12px;
+      font-size: 13px;
+    }
   }
+}
 
-  .footer-right {
-    display: flex;
-    gap: 10px;
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 12px;
+
+  .btn {
+    padding: 8px 16px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 20px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &.ghost {
+      border-color: #dcdfe6;
+      background-color: #fff;
+      color: #606266;
+
+      &:hover {
+        color: #409eff;
+        border-color: #c6e2ff;
+      }
+    }
+
+    &.primary {
+      background-color: #409eff;
+      color: #fff;
+
+      &:hover {
+        background-color: #79bbff;
+      }
+
+      &:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+      }
+    }
   }
 }
 </style>
