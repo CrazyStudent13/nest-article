@@ -26,9 +26,9 @@ description: nest-acticle 项目发版流程——版本号决策与全仓对齐
 
 拿不准时列出一句话理由问用户，不要自行定级。
 
-## 2. 版本号全仓对齐（恰好 8 处）
+## 2. 版本号全仓对齐（恰好 9 处）
 
-`package.json`（根）、`apps/admin`、`apps/client`、`apps/server`、`packages/shared`、`packages/utils`、`packages/markdown`、`packages/editor`——全部改为新版本号。
+`package.json`（根）、`apps/admin`、`apps/client`、`apps/server`、`packages/shared`、`packages/utils`、`packages/markdown`、`packages/editor`、`packages/ui`——全部改为新版本号。
 
 豁免（不动）：`packages/eslint-config`（独立 0.1.0）、`apps/docs`（无 version 字段）。`pnpm-lock.yaml` 不需要动（workspace 依赖走 `workspace:*`，历史发版提交均未含 lockfile）。
 
@@ -36,7 +36,7 @@ description: nest-acticle 项目发版流程——版本号决策与全仓对齐
 
 - 段标题改 `## vX.Y.Z（YYYY-MM-DD）`，补一句版本主题概述。
 - 「升级提示」引块：含数据库/种子变更时必须写存量库增量 SQL 并注明「勿重跑全量 init.sql」（init.sql 会 drop 重建，参考 v1.4.2 的 role 2 授权 SQL 写法）；全新导入无需处理也要写明。
-- 提交说明风格（对齐 v1.4.x 系列全文惯例）：`release: vX.Y.Z（日期）——版本号全仓对齐（8 包 A→B）+ CHANGELOG 收录 <主题列举> + docs 发布记录页与侧栏时间线同步`。
+- 提交说明风格（对齐 v1.4.x 系列全文惯例）：`release: vX.Y.Z（日期）——版本号全仓对齐（9 包 A→B）+ CHANGELOG 收录 <主题列举> + docs 发布记录页与侧栏时间线同步`。
 
 ## 4. docs 发布记录同步
 
