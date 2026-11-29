@@ -31,8 +31,8 @@ export interface UseArticleReturn {
   /** 获取文章详情 */
   getDetail: (id: number | string) => Promise<Article>;
 
-  /** 保存文章（智能判断新增或更新） */
-  saveArticle: (data: Partial<Article>) => Promise<Article>;
+  /** 保存文章（智能判断新增或更新）；title 为 server Create/Update DTO 必填 */
+  saveArticle: (data: Partial<Article> & { title: string }) => Promise<Article>;
 
   /** 删除文章 */
   deleteArticle: (id: number | string | (number | string)[]) => Promise<void>;
@@ -120,7 +120,7 @@ export function useArticle(): UseArticleReturn {
    *
    * 这样在页面中就不需要写 if-else 判断了，直接调用这个方法即可。
    *
-   * @param data 文章数据（Partial<Article>）
+   * @param data 文章数据（Partial<Article> & { title: string }，title 为 server DTO 必填）
    * @returns Promise<Article> 保存后的完整文章信息
    *          - 新建时：返回包含新生成 ID 的文章数据
    *          - 更新时：返回更新后的文章数据
@@ -149,14 +149,14 @@ export function useArticle(): UseArticleReturn {
    * }
    * ```
    */
-  const saveArticle = async (data: Partial<Article>): Promise<Article> => {
+  const saveArticle = async (data: Partial<Article> & { title: string }): Promise<Article> => {
     // 判断是新增还是更新（server 的主键字段是 id）
     const hasId = data.id !== undefined && data.id !== null;
 
     try {
       if (hasId) {
-        // 更新模式
-        const res = await updateArticle(data);
+        // 更新模式（hasId 已确保 id 存在；UpdatePostArticleDto 要求 id: number，此处断言收窄）
+        const res = await updateArticle(data as Partial<Article> & { id: number; title: string });
         return res.data;
       } else {
         // 创建模式
