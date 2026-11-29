@@ -41,7 +41,7 @@
             </el-form-item>
 
             <el-form-item label="封面图片">
-              <ImageUploadCover v-model="articleData.cover" path="article" :max-size="5" :quality="0.85" width="100%" aspect-ratio="16 / 9" />
+              <ImageUploadCover v-model="articleData.cover" path="article" :max-size="5" width="100%" aspect-ratio="16 / 9" />
             </el-form-item>
 
             <el-form-item label="定时发布">
@@ -98,6 +98,7 @@ import '@nest-acticle/markdown/style.css';
 
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useArticleEditor } from '@/composables/post/useArticleEditor';
+import { uploadCommonImage } from '@/composables/useImageUpload';
 import request from '@/composables/useRequest';
 import useUserStore from '@/store/modules/user';
 import { getImageUrl } from '@/utils/image';
@@ -168,12 +169,9 @@ const handleUploadImage = async (file) => {
     ElMessage.error(`图片大小不能超过 ${MAX_IMG_SIZE_MB}MB`);
     throw new Error('oversize-image');
   }
-  const formData = new FormData();
-  formData.append('file', file);
-  // 默认 axios 超时 10s 对大图上传偏紧，单独放宽；失败信封由 useRequest 拦截器统一 message 提示，
-  // 这里把失败抛回组件，保证不往正文插入残缺内容
-  const res = await request({ url: '/common/upload', method: 'post', data: formData, timeout: 60000 });
-  const url = res?.data?.url;
+  // 统一上传：压缩编码（WebP q0.9 + 1600px 上限，失败回落原图不阻塞）+ common/upload；
+  // 失败信封由 useRequest 拦截器统一 message 提示，这里把失败抛回组件，保证不往正文插入残缺内容
+  const url = await uploadCommonImage(file, { timeout: 60000 });
   if (!url) {
     ElMessage.error('上传失败：未获取到图片地址');
     throw new Error('upload-empty');

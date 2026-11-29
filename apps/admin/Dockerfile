@@ -20,9 +20,10 @@ COPY packages/shared/package.json ./packages/shared/
 COPY packages/utils/package.json ./packages/utils/
 COPY packages/markdown/package.json ./packages/markdown/
 COPY packages/editor/package.json ./packages/editor/
+COPY packages/ui/package.json ./packages/ui/
 
 # 过滤安装需同时选中 workspace 包：--filter 只装被选项目的 devDeps，workspace 依赖包也不例外
-RUN pnpm install --frozen-lockfile --filter admin --filter @nest-acticle/shared --filter @nest-acticle/utils --filter @nest-acticle/markdown --filter @nest-acticle/editor --registry=$NPM_REGISTRY
+RUN pnpm install --frozen-lockfile --filter admin --filter @nest-acticle/shared --filter @nest-acticle/utils --filter @nest-acticle/markdown --filter @nest-acticle/editor --filter @nest-acticle/ui --registry=$NPM_REGISTRY
 
 # 拷源码并构建（读取 apps/admin/.env.production：VITE_APP_BASE_API=/api）
 # pnpm -r 按拓扑序构建：先 workspace 依赖（shared/utils/markdown/editor），再 admin 本体
@@ -31,6 +32,7 @@ COPY packages/shared ./packages/shared
 COPY packages/utils ./packages/utils
 COPY packages/markdown ./packages/markdown
 COPY packages/editor ./packages/editor
+COPY packages/ui ./packages/ui
 WORKDIR /app
 RUN pnpm -r build
 

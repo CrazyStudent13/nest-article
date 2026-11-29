@@ -68,7 +68,10 @@ const releases: Release[] = [
     date: '2026-11-29',
     subject: 'API 文档链路修复、「项目文档」菜单与文档站改版',
     anchor: 'v1-7-0',
-    patches: [{ version: 'v1.7.1', date: '2026-11-29', subject: '页脚移除与反馈链路打磨', anchor: 'v1-7-1' }]
+    patches: [
+      { version: 'v1.7.1', date: '2026-11-29', subject: '页脚移除与反馈链路打磨', anchor: 'v1-7-1' },
+      { version: 'v1.7.2', date: '2026-11-29', subject: '图片上传链路收敛与两端对齐', anchor: 'v1-7-2' }
+    ]
   },
   {
     version: 'v1.6.0',
