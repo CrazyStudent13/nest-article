@@ -2,6 +2,12 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [CODE-REVIEW-2026-11-20.md](./CODE-REVIEW-2026-11-20.md)。
 
+## 未发布
+
+### 变更
+
+- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）收敛为共享 `ImageCropDialog` 组件（比例/固定选区/预览形状/跳过/重选参数化，VueCropper 全站唯一挂载点）；压缩编码下沉 `@nest-acticle/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸），admin 侧 re-export 维持消费路径；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（与 admin 同款交互，异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + `types/vue-cropper.d.ts` 环境声明接管）；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
+
 ## v1.7.1（2026-11-29）
 
 客户端页脚移除与反馈链路打磨（patch 版）：反馈管理列表/详情抽屉改版、字典全量缓存陈旧自愈、全站底部页脚移除（站点信息归首页右侧栏）、反馈处理通知改分段格式。
