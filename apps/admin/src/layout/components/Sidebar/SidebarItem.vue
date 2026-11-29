@@ -27,7 +27,7 @@ import { isExternal } from '@nest-acticle/utils';
 
 import { getNormalPath } from '@/composables/useCommon';
 
-import AppLink from './Link';
+import AppLink from './Link.vue';
 
 const props = defineProps({
   // route object

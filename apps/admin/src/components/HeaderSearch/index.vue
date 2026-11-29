@@ -12,7 +12,7 @@
 <script setup lang="ts">
 import { Search } from '@element-plus/icons-vue';
 
-import SearchModal from './components/SearchModal';
+import SearchModal from './components/SearchModal.vue';
 
 const searchModalRef = ref(null);
 

@@ -55,7 +55,7 @@ import usePermissionStore from '@/store/modules/permission';
 import useSettingsStore from '@/store/modules/settings';
 import useTagsViewStore from '@/store/modules/tagsView';
 
-import ScrollPane from './ScrollPane';
+import ScrollPane from './ScrollPane.vue';
 
 // ==================== Composables ====================
 const { refreshPage, closePage, closeRightPage, closeLeftPage, closeOtherPage, closeAllPage } = useTab();

@@ -42,12 +42,12 @@
 <script setup lang="ts">
 import { CaretBottom } from '@element-plus/icons-vue';
 
-import Breadcrumb from '@/components/Breadcrumb';
-import Hamburger from '@/components/Hamburger';
-import HeaderSearch from '@/components/HeaderSearch';
-import Screenfull from '@/components/Screenfull';
-import SizeSelect from '@/components/SizeSelect';
-import TopNav from '@/components/TopNav';
+import Breadcrumb from '@/components/Breadcrumb.vue';
+import Hamburger from '@/components/Hamburger.vue';
+import HeaderSearch from '@/components/HeaderSearch.vue';
+import Screenfull from '@/components/Screenfull.vue';
+import SizeSelect from '@/components/SizeSelect.vue';
+import TopNav from '@/components/TopNav.vue';
 import useAppStore from '@/store/modules/app';
 import useSettingsStore from '@/store/modules/settings';
 import useUserStore from '@/store/modules/user';
