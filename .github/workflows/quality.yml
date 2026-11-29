@@ -48,3 +48,7 @@ jobs:
 
       - name: admin build:prod（vite build，看住 admin 依赖链可构建）
         run: pnpm --filter admin build:prod
+
+      # VitePress 构建自带死链检查，文档坏链/构建错误在这里拦截，不等 release 镜像构建才暴露
+      - name: docs build（VitePress，含死链检查）
+        run: pnpm --filter docs build
