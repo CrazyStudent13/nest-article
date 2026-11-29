@@ -57,15 +57,15 @@ export class PostSubjectController {
   @ApiBody({ type: UpdatePostSubjectDto, required: true })
   @RequirePermission('post:subject:edit')
   @Put()
-  update(@Body() updateDto: UpdatePostSubjectDto) {
-    return this.postSubjectService.update(updateDto);
+  update(@Body() updateDto: UpdatePostSubjectDto, @User() user: UserDto) {
+    return this.postSubjectService.update(updateDto, user);
   }
 
   @ApiOperation({ summary: '专栏-删除' })
   @RequirePermission('post:subject:remove')
   @Delete(':ids')
-  remove(@Param('ids') ids: string) {
+  remove(@Param('ids') ids: string, @User() user: UserDto) {
     const idList = ids.split(',').map((id) => +id);
-    return this.postSubjectService.remove(idList);
+    return this.postSubjectService.remove(idList, user);
   }
 }

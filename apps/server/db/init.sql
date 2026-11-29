@@ -3361,6 +3361,32 @@ insert into
 values
   ('4', '2003');
 
+-- 专栏自助权限：创作者中心专栏管理（列表/详情/新建/编辑/删除；服务层校验仅限本人）
+insert into
+  sys_role_menu
+values
+  ('4', '201');
+
+insert into
+  sys_role_menu
+values
+  ('4', '2010');
+
+insert into
+  sys_role_menu
+values
+  ('4', '2011');
+
+insert into
+  sys_role_menu
+values
+  ('4', '2012');
+
+insert into
+  sys_role_menu
+values
+  ('4', '2013');
+
 -- ----------------------------
 -- 10、操作日志记录
 -- ----------------------------

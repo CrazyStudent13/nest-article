@@ -4,7 +4,15 @@
 
 ## 未发布
 
-> 升级提示：无种子变更——全新导入跑 init.sql 无需处理；存量库无需任何 SQL 或清理动作（本轮以类型层与 CI 门禁为主）。
+> 升级提示：**含种子变更（role 4 补专栏权限 201/2010~2013）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下述增量 SQL 执行即可。登录态权限快照在登录时写入 Redis，存量已登录的 member 用户需重新登录后生效：
+>
+> ```sql
+> INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES ('4', '201'), ('4', '2010'), ('4', '2011'), ('4', '2012'), ('4', '2013');
+> ```
+
+### 修复
+
+- **member 角色补专栏自助权限 + 专栏改删归属校验（server/种子）**：创作者中心专栏页此前对 member 角色 403——`GET /post/subject/list` 要求 `post:subject:list`，而 role 4 只授了文章自助权限，页面裸显 `Forbidden resource`；现为 role 4 补授 201（列表）/2010（详情）/2011（新建）/2012（编辑）/2013（删除），`init.sql` 种子同步；同时给 `PUT /post/subject`、`DELETE /post/subject/:ids` 补 `assertOwnership` 服务层归属校验（管理员放行，非本人改/删返回 403）——否则新增的 `post:subject:edit/remove` 可被用于改删他人专栏；验证：member 登录后专栏页正常出列表，UI 新建→删除闭环通过，跨用户改/删均 403
 
 ### 工程化
 
