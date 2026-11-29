@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.8.0',
+    date: '2026-11-30',
+    subject: '1.8 对齐版：文档与代码对齐、死资产清理、站点信息收敛',
+    anchor: 'v1-8-0',
+    patches: []
+  },
+  {
     version: 'v1.7.0',
     date: '2026-11-29',
     subject: 'API 文档链路修复、「项目文档」菜单与文档站改版',

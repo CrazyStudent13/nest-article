@@ -2,9 +2,11 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
-## 未发布（dev 分支，随下版本发布）
+## v1.8.0（2026-11-30）
 
-对齐版：文档与代码实际状态对齐、清掉长期无人调用的遗留链路与死资产、站点信息收敛为单一来源。
+1.8 对齐版（minor 版）：文档与代码实际状态对齐、清掉长期无人调用的遗留链路与死资产、站点信息收敛为单一来源，docs 构建纳入 CI 质量门禁。
+
+> 升级提示：无种子变更——全新导入跑 init.sql 无需处理；存量库无需任何 SQL 或清理动作。已移除的分片上传/COS 授权接口与定时任务前端无调用、种子无引用，存量部署无需处理（prod 环境残留的 `COS_*` 变量可随手清理，不清理也无影响）。
 
 ### 文档
 
@@ -31,6 +33,7 @@
 
 ### 工程化
 
+- **docs 构建纳入 CI 质量门禁**：`quality.yml` 与 `docker.yml` 的 quality job 增加 `pnpm --filter docs build`（VitePress 自带死链检查），dev/master 推送与 release 构建前置拦截文档坏链与构建错误，两处步骤沿用逐条同步约定
 - **docs 纳入镜像构建矩阵**：`docker.yml` 由三镜像扩为四镜像（server/client/admin/docs），docs 与三端同一条发布链路；`deploy/update.sh` 同步拉取 docs，删除「部署机构建 docs」的临时说明（README 与部署页）
 - `pnpm-lock.yaml` 随依赖移除同步（无用包从锁文件剪除）
 
