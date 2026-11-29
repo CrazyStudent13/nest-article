@@ -36,14 +36,6 @@ rustfs:
   region: 'us-east-1'           # 区域
   domain: ''                    # RustFS 访问域名（可选）
 
-# 腾讯云cos配置（保留兼容）
-cos:
-  secretId: ''                  # 腾讯云 Secret ID
-  secretKey: ''                 # 腾讯云 Secret Key
-  bucket: ''                    # COS 存储桶名称
-  region: ''                    # COS 区域
-  domain: ''                    # COS 访问域名
-
 # 数据库配置
 db:
   mysql:

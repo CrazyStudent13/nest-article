@@ -53,14 +53,6 @@ rustfs:
   region: 'us-east-1'
   domain: ''
 
-# 腾讯云cos配置（保留兼容）
-cos:
-  secretId: ''
-  secretKey: ''
-  bucket: ''
-  region: ''
-  domain: ''
-
 # 数据库配置（默认值与根目录 .env.example / docker compose 保持一致）
 db:
   mysql:

@@ -17,7 +17,6 @@
     "dev:client": "pnpm --filter client dev",
     "dev:docs": "pnpm --filter docs dev",
     "dev:shared": "pnpm --filter @nest-acticle/shared dev",
-    "gen:api": "pnpm --filter @nest-acticle/shared gen:api",
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter client typecheck && pnpm --filter admin typecheck",
     "lint": "pnpm --filter server lint && pnpm --filter admin lint",
