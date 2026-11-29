@@ -20,13 +20,15 @@ export { compressImage, IMAGE_ENCODE_DEFAULTS } from '@nest-acticle/utils';
 export type { ImageEncodeOptions } from '@nest-acticle/utils';
 
 /**
- * 判断是否为本地相对路径（以 /uploads/ 或 uploads/ 开头）
+ * 判断是否为本地相对路径（以 /uploads/ 或 uploads/ 开头；
+ * /static/ 是 admin 构建资产目录（webp/png 等按扩展归档），同属前端站点自身资源——
+ * 不纳入的话默认头像 defAva 会被再包一层 getImageUrl 错拼成 /api/static/... 404）
  * @param path 要判断的路径
  * @returns 是否为本地相对路径
  */
 export function isLocalImagePath(path: string): boolean {
   if (!path) return false;
-  return /^\/?(uploads|profile)\//.test(path);
+  return /^\/?(uploads|profile|static)\//.test(path);
 }
 
 /**
