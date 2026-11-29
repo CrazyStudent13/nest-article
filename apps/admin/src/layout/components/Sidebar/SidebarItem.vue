@@ -23,8 +23,9 @@
 </template>
 
 <script setup lang="ts">
+import { isExternal } from '@nest-acticle/utils';
+
 import { getNormalPath } from '@/composables/useCommon';
-import { isExternal } from '@/composables/useValidator';
 
 import AppLink from './Link';
 
