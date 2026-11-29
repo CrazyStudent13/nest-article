@@ -10,6 +10,7 @@
  */
 
 import { FeedbackStatusEnum, FeedbackTypeEnum } from '../enums';
+import type { PagingParams } from './api';
 
 /** 提交反馈载荷（客户端弹窗 → POST /post/feedback） */
 export interface FeedbackPayload {
@@ -65,8 +66,20 @@ export interface FeedbackAdminItem {
 
 /** 处理反馈载荷（admin 端 → PUT /post/feedback/handle/:id） */
 export interface FeedbackHandlePayload {
-  /** 处理结论：1 已回复（replyContent 必填）/ 2 已关闭（replyContent 可选简短说明） */
+  /** 处理结论：1 已回复（replyContent 必填）/ 2 已关闭（replyContent 可空） */
   status: FeedbackStatusEnum.REPLIED | FeedbackStatusEnum.CLOSED | string;
   /** 回复内容（status=1 必填且 1-500 字；status=2 可空） */
   replyContent?: string;
+}
+
+/**
+ * 反馈管理列表查询参数（对应 server ListFeedbackDto，管理端 /post/feedback/list）
+ */
+export interface FeedbackQueryParams extends PagingParams {
+  /** 反馈类型（字典 post_feedback_type 的 dictValue，精确匹配） */
+  type?: string;
+  /** 处理状态（0 待处理 1 已回复 2 已关闭），取值见 FeedbackStatusEnum */
+  status?: string;
+  /** 提交人昵称（模糊搜索，联 sys_user） */
+  userName?: string;
 }
