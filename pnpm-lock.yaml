@@ -26,6 +26,9 @@ importers:
       '@nest-acticle/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@nest-acticle/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@nest-acticle/utils':
         specifier: workspace:*
         version: link:../../packages/utils
@@ -65,9 +68,6 @@ importers:
       vue:
         specifier: ^3.5.33
         version: 3.5.45(typescript@5.9.3)
-      vue-cropper:
-        specifier: 1.0.3
-        version: 1.0.3
       vue-router:
         specifier: ^5.4.0
         version: 5.5.1(@vue/compiler-sfc@3.5.45)(esbuild@0.27.7)(pinia@2.0.22(typescript@5.9.3)(vue@3.5.45(typescript@5.9.3)))(rolldown@1.2.19)(rollup@4.68.4)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.27.7)(jiti@2.7.0)(less@4.9.1)(sass@1.108.2)(terser@5.51.2)(yaml@2.9.1))(vue@3.5.45(typescript@5.9.3))(webpack@5.97.1(esbuild@0.27.7)(postcss@5.2.18))
@@ -506,6 +506,31 @@ importers:
       tsup:
         specifier: ^8.0.0
         version: 8.5.1(jiti@2.7.0)(postcss@8.5.33)(typescript@5.9.3)(yaml@2.9.1)
+
+  packages/ui:
+    dependencies:
+      '@nest-acticle/utils':
+        specifier: workspace:*
+        version: link:../utils
+      vue-cropper:
+        specifier: 1.0.3
+        version: 1.0.3
+    devDependencies:
+      '@vitejs/plugin-vue':
+        specifier: ^6.0.6
+        version: 6.0.11(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(sass@1.108.2)(terser@5.51.2)(yaml@2.9.1))(vue@3.5.45(typescript@5.9.3))
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^8.0.10
+        version: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(sass@1.108.2)(terser@5.51.2)(yaml@2.9.1)
+      vue:
+        specifier: ^3.5.45
+        version: 3.5.45(typescript@5.9.3)
+      vue-tsc:
+        specifier: ^3.3.14
+        version: 3.3.14(typescript@5.9.3)
 
   packages/utils:
     dependencies:

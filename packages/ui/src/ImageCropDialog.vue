@@ -1,12 +1,17 @@
 <!--
 /**
- * 图片裁剪对话框（admin 版，UI/交互与 client 端 Common/ImageCropModal 逐一对齐）
- * @description 单栏舞台 + 底部工具行的轻量弹窗（非 el-dialog 双栏预览版），VueCropper 全站唯一挂载点；
- *              导出统一走共享 compressImage（WebP q0.9 + 1600px 尺寸上限，@nest-acticle/utils），
- *              上传由父级自行接各自接口（封面 /common/upload、头像 uploadAvatar）。
- *              两端改裁剪交互时对照 client 版同步即可，类名/结构保持一致便于对照维护。
+ * ImageCropDialog 图片裁剪对话框（admin/client 共享，UI 与交互逐一对齐）
+ * @description 单栏舞台 + 底部工具行的轻量弹窗，VueCropper 全站唯一挂载点；
+ *              确认后统一走 @nest-acticle/utils compressImage 编码（WebP q0.9 + 1600px 尺寸上限），
+ *              产出 Blob 经 confirm 事件交宿主自行上传（封面 /common/upload、头像 uploadAvatar 各自接接口）。
+ * @theme 样式跟随宿主 --color-* 语义 token（client 暗色模式自动跟随），未定义时落到内置浅色兜底值：
+ *        --color-surface（卡片底）/ --color-bg（舞台与工具 hover 底）/ --color-text-1/2/3（文字层次）
+ *        / --color-border-light（幽灵按钮描边）/ --color-primary + --color-primary-hover（主按钮）。
  *
  * @example
+ * import { ImageCropDialog } from '@nest-acticle/ui'
+ * import '@nest-acticle/ui/style.css'
+ *
  * <ImageCropDialog v-model="visible" :img-src="source" :aspect-ratio="[16, 9]" @confirm="onConfirm" />
  */
 -->
@@ -39,7 +44,7 @@
             style="width: 100%; height: 100%" />
         </div>
 
-        <!-- 工具：旋转 / 缩放 / 重置（图标与 client 版一致） -->
+        <!-- 工具：旋转 / 缩放 / 重置 -->
         <div class="crop-tools">
           <button class="tool" type="button" title="向左旋转 90°" @click="rotateLeft">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -84,10 +89,12 @@
 </template>
 
 <script setup lang="ts">
-import { VueCropper } from 'vue-cropper';
-import 'vue-cropper/dist/index.css';
+import { ref } from 'vue';
 
-import { compressImage } from '@/utils/image';
+import { compressImage } from '@nest-acticle/utils';
+import 'vue-cropper/dist/index.css';
+// 直引编译产物子路径——包 types 声明链拖入未带 d.ts 的原始 TS 源（见 types/vue-cropper.d.ts）
+import { VueCropper } from 'vue-cropper/dist/vue-cropper.es.js';
 
 defineProps({
   modelValue: {
@@ -114,7 +121,9 @@ defineProps({
   }
 });
 
-const emit = defineEmits(['update:modelValue', 'confirm', 'skip']);
+// 纯 emit 契约：组件不做任何宿主 UI 反馈（无 element-plus 依赖），提示由宿主各自渲染
+// （admin ElMessage / client showToast），错误信息经 error 事件透出
+const emit = defineEmits(['update:modelValue', 'confirm', 'skip', 'error']);
 
 const cropperRef = ref<any>(null);
 const encoding = ref(false);
@@ -126,8 +135,8 @@ const resetCropper = () => cropperRef.value?.refresh();
 
 const handleCancel = () => emit('update:modelValue', false);
 
-// 确定：取选区 Blob → 共享 compressImage 编码（WebP q0.9 + 1600px 上限）→ 交父级上传；
-// 对话框不自行关闭——上传成败由父级决定何时收起（失败保持现场）
+// 确定：取选区 Blob → compressImage 编码（WebP q0.9 + 1600px 上限）→ confirm 交宿主上传；
+// 对话框不自行关闭——上传成败由宿主决定何时收起（失败保持现场）
 const handleConfirm = () => {
   if (encoding.value) {
     return;
@@ -136,25 +145,25 @@ const handleConfirm = () => {
   cropperRef.value?.getCropBlob(async (blob: Blob | null) => {
     if (!blob) {
       encoding.value = false;
-      ElMessage.error('裁剪图片失败');
+      // 裁剪失败交宿主提示
+      emit('error', '裁剪图片失败');
       return;
     }
     try {
       const encoded = await compressImage(blob);
       encoding.value = false;
-      emit('confirm', { blob: encoded, type: encoded.type });
+      emit('confirm', { blob: encoded, type: encoded.type, fallback: false });
     } catch {
-      // 编码失败回落裁剪原图（父级按实际类型命名），不阻塞流程
+      // 编码失败回落裁剪原图（宿主按实际类型命名），不阻塞流程
       encoding.value = false;
-      ElMessage.warning('图片编码失败，将使用原图上传');
-      emit('confirm', { blob, type: blob.type });
+      emit('confirm', { blob, type: blob.type, fallback: true });
     }
   });
 };
 </script>
 
 <style scoped lang="scss">
-// 与 client 端 Common/ImageCropModal 同款骨架（遮罩 + 居中卡片），色值按 admin 主题直写
+// 与 client 端 Common/ImageCropModal 同款骨架；主题 token 未定义时落到内置浅色兜底值
 .crop-overlay {
   position: fixed;
   inset: 0;
@@ -172,7 +181,7 @@ const handleConfirm = () => {
   max-height: 80vh;
   overflow-y: auto;
   padding: 16px 20px;
-  background-color: #fff;
+  background-color: var(--color-surface, #fff);
   border-radius: 8px;
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
 }
@@ -187,7 +196,7 @@ const handleConfirm = () => {
     margin: 0;
     font-size: 16px;
     font-weight: 600;
-    color: #303133;
+    color: var(--color-text-1, #303133);
   }
 
   .modal-close {
@@ -196,18 +205,18 @@ const handleConfirm = () => {
     background-color: transparent;
     font-size: 20px;
     line-height: 24px;
-    color: #909399;
+    color: var(--color-text-3, #909399);
     cursor: pointer;
 
     &:hover {
-      color: #303133;
+      color: var(--color-text-1, #303133);
     }
   }
 }
 
 .crop-stage {
   height: 360px;
-  background-color: #f7f8fa;
+  background-color: var(--color-bg, #f7f8fa);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -227,15 +236,15 @@ const handleConfirm = () => {
     border: 0;
     border-radius: 6px;
     background-color: transparent;
-    color: #606266;
+    color: var(--color-text-2, #606266);
     cursor: pointer;
     transition:
       background-color 0.15s ease,
       color 0.15s ease;
 
     &:hover {
-      background-color: #f7f8fa;
-      color: #303133;
+      background-color: var(--color-bg, #f7f8fa);
+      color: var(--color-text-1, #303133);
     }
 
     &.tool-text {
@@ -262,22 +271,22 @@ const handleConfirm = () => {
     transition: all 0.15s ease;
 
     &.ghost {
-      border-color: #dcdfe6;
-      background-color: #fff;
-      color: #606266;
+      border-color: var(--color-border-light, #dcdfe6);
+      background-color: var(--color-surface, #fff);
+      color: var(--color-text-2, #606266);
 
       &:hover {
-        color: #409eff;
-        border-color: #c6e2ff;
+        color: var(--color-primary, #409eff);
+        border-color: var(--color-primary-light, #c6e2ff);
       }
     }
 
     &.primary {
-      background-color: #409eff;
+      background-color: var(--color-primary, #409eff);
       color: #fff;
 
       &:hover {
-        background-color: #79bbff;
+        background-color: var(--color-primary-hover, #79bbff);
       }
 
       &:disabled {

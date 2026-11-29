@@ -57,7 +57,7 @@
       <img :src="imageUrl" class="preview-full" alt="预览" />
     </el-dialog>
 
-    <!-- 裁切对话框（与 client 同款 UI）：编码在对话框内完成，这里只接结果上传 -->
+    <!-- 裁切对话框（共享 @nest-acticle/ui，与 client 同款 UI）：编码在对话框内完成，这里只接结果上传 -->
     <ImageCropDialog
       v-model="cropDialogVisible"
       :img-src="cropImageSource"
@@ -65,12 +65,15 @@
       :aspect-ratio="fixedNumber"
       :show-skip="true"
       @confirm="handleCropConfirm"
+      @error="handleCropError"
       @skip="skipCropAndUpload" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { Delete, Plus, Refresh, ZoomIn } from '@element-plus/icons-vue';
+import { ImageCropDialog } from '@nest-acticle/ui';
+import '@nest-acticle/ui/style.css';
 
 import { getToken } from '@/utils/auth';
 import { compressImage } from '@/utils/image';
@@ -241,8 +244,18 @@ function openCropDialog(file: File) {
 /**
  * 裁切确认：编码已在对话框内完成（WebP q0.9 + 1600px 上限），这里只接结果上传
  */
-function handleCropConfirm({ blob, type }: { blob: Blob; type: string }) {
+function handleCropConfirm({ blob, type, fallback }: { blob: Blob; type: string; fallback: boolean }) {
+  if (fallback) {
+    ElMessage.warning('图片编码失败，将使用原图上传');
+  }
   void processUpload(blob, 'cover', type);
+}
+
+/**
+ * 裁切失败提示（对话框经 error 事件透出，宿主自行渲染）
+ */
+function handleCropError(message: string) {
+  ElMessage.error(message);
 }
 
 /**

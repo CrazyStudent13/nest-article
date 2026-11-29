@@ -18,6 +18,7 @@
     "@nest-acticle/editor": "workspace:*",
     "@nest-acticle/markdown": "workspace:*",
     "@nest-acticle/shared": "workspace:*",
+    "@nest-acticle/ui": "workspace:*",
     "@nest-acticle/utils": "workspace:*",
     "@element-plus/icons-vue": "2.3.2",
     "@vueuse/core": "15.0.0",
@@ -32,7 +33,6 @@
     "pinia": "2.0.22",
     "radash": "^12.1.1",
     "vue": "^3.5.33",
-    "vue-cropper": "1.0.3",
     "vue-router": "^5.4.0"
   },
   "devDependencies": {

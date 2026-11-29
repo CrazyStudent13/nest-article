@@ -1,13 +1,14 @@
 <template>
   <div class="user-info-head" @click="triggerSelect()">
     <img class="img-circle img-lg" :src="imgSource" title="点击上传头像" />
-    <!-- 裁剪对话框（与 client 同款 UI）：选中文件后弹出、仅裁剪刚选的图——流程与 client 同序（先选图后裁剪） -->
+    <!-- 裁剪对话框（共享 @nest-acticle/ui，与 client 同款 UI）：选中文件后弹出、仅裁剪刚选的图——流程与 client 同序（先选图后裁剪） -->
     <ImageCropDialog
       v-model="dialogVisible"
       :img-src="cropSource"
       title="修改头像"
       :aspect-ratio="[1, 1]"
-      @confirm="handleCropConfirm" />
+      @confirm="handleCropConfirm"
+      @error="handleCropError" />
     <input ref="fileInputRef" accept="image/*" style="display: none" type="file" @change="handleFileChange" />
   </div>
 </template>
@@ -17,6 +18,8 @@ import { uploadAvatar } from '@/api/system/user';
 import defAva from '@/assets/images/avatar.webp';
 import useUserStore from '@/store/modules/user';
 import { getImageUrl } from '@/utils/image';
+import { ImageCropDialog } from '@nest-acticle/ui';
+import '@nest-acticle/ui/style.css';
 
 // ==================== Props ====================
 const props = defineProps({
@@ -94,7 +97,10 @@ const handleFileChange = (event: Event) => {
 };
 
 // 裁剪确认：编码已在对话框内完成（WebP q0.9 统一口径），这里只接结果上传
-const handleCropConfirm = async ({ blob, type }: { blob: Blob; type: string }) => {
+const handleCropConfirm = async ({ blob, type, fallback }: { blob: Blob; type: string; fallback: boolean }) => {
+  if (fallback) {
+    ElMessage.warning('图片编码失败，将使用原图上传');
+  }
   // 生成带时间戳的文件名，扩展名按实际编码类型落（WebP 统一口径）
   const ext = type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : 'png';
   const fileName = `avatar_${Date.now()}.${ext}`;
@@ -131,6 +137,11 @@ const handleCropConfirm = async ({ blob, type }: { blob: Blob; type: string }) =
     console.error('上传头像失败:', error);
     ElMessage.error('上传头像失败，请重试');
   }
+};
+
+// 裁剪失败提示（对话框经 error 事件透出，宿主自行渲染）
+const handleCropError = (message: string) => {
+  ElMessage.error(message);
 };
 </script>
 
