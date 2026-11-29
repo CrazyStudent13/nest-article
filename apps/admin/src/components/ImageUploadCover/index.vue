@@ -77,8 +77,7 @@ import { Delete, Plus, Refresh, ZoomIn } from '@element-plus/icons-vue';
 import { ImageCropDialog } from '@nest-acticle/ui';
 import '@nest-acticle/ui/style.css';
 
-import request from '@/composables/useRequest';
-import { compressImage } from '@/utils/image';
+import { uploadCommonImage } from '@/composables/useImageUpload';
 
 const props = defineProps({
   modelValue: {
@@ -238,11 +237,9 @@ function openCropDialog(file: File) {
 /**
  * 裁切确认：编码已在对话框内完成（WebP q0.9 + 1600px 上限），这里只接结果上传
  */
-function handleCropConfirm({ blob, type, fallback }: { blob: Blob; type: string; fallback: boolean }) {
-  if (fallback) {
-    ElMessage.warning('图片编码失败，将使用原图上传');
-  }
-  void processUpload(blob, 'cover', type);
+function handleCropConfirm({ blob }: { blob: Blob }) {
+  // 编码回落提示已由共享助手统一弹出（fallback 标记不再需要逐个调用方处理）
+  void processUpload(blob, 'cover');
 }
 
 /**
@@ -265,12 +262,11 @@ function skipCropAndUpload() {
 }
 
 /**
- * 统一上传管线：压缩编码 → FormData → 上传（裁切/跳过/免裁三条路径共用）
+ * 统一上传管线：压缩编码与上传由共享助手 uploadCommonImage 完成（裁切/跳过/免裁三条路径共用），这里只接结果与收尾
  * @param source 待上传图片（原图 File 或裁剪编码产物 Blob）
  * @param fileBaseName 目标文件名主干（不含扩展名，扩展名按实际编码类型落）
- * @param sourceType 产物的 MIME 类型（裁剪产物携带；原图路径缺省按压缩结果）
  */
-async function processUpload(source: Blob | File, fileBaseName: string, sourceType?: string) {
+async function processUpload(source: Blob | File, fileBaseName: string) {
   // 显示加载提示
   const loading = ElLoading.service({
     lock: true,
@@ -279,29 +275,9 @@ async function processUpload(source: Blob | File, fileBaseName: string, sourceTy
   });
 
   try {
-    // 统一压缩编码（跳过/免裁路径同样生效，大图等比缩至 1600 上限）
-    let encoded: Blob = source;
-    try {
-      encoded = await compressImage(source);
-    } catch (error) {
-      console.error('图片编码失败，使用原图上传:', error);
-      ElMessage.warning('图片编码失败，将使用原图上传');
-    }
-
-    // 按实际类型命名（client 裁剪导出同口径）
-    const type = sourceType || encoded.type || 'image/png';
-    const ext = type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : 'png';
-    const uploadFile = new File([encoded], `${fileBaseName}.${ext}`, { type });
-
-    const formData = new FormData();
-    formData.append('file', uploadFile);
-    if (props.path) {
-      formData.append('path', props.path);
-    }
-
-    // 失败信封由 useRequest 拦截器统一 message 提示，这里保持现场不重复提示
-    const res = await request({ url: '/common/upload', method: 'post', data: formData, timeout: 60000 });
-    const saved = res?.data?.url || res?.data?.fileName || '';
+    // 压缩编码与上传由共享助手完成（WebP q0.9 + 1600px 上限，失败回落原图）；
+    // 上传失败信封由 useRequest 拦截器统一 message 提示，这里保持现场不重复提示
+    const saved = await uploadCommonImage(source, { baseName: fileBaseName, path: props.path || undefined });
     if (!saved) {
       ElMessage.error('上传失败：未获取到图片地址');
       return;
