@@ -15,7 +15,8 @@ const props = defineProps({
 });
 
 const isExt = computed(() => {
-  return isExternal(props.to);
+  // to 为对象（router-link 定位）时必非外链，isExternal 仅对字符串路径有意义
+  return isExternal(props.to as string);
 });
 
 const type = computed(() => {
