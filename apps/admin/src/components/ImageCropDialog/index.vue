@@ -13,12 +13,12 @@
  */
 -->
 <template>
-  <el-dialog :model-value="modelValue" append-to-body :title="title" :width="width" @close="handleClose">
+  <el-dialog :model-value="modelValue" append-to-body :title="title" :width="width" @opened="cropperReady = true" @close="handleClose" @closed="cropperReady = false">
     <el-row :gutter="20">
       <el-col :span="12">
         <div class="cropper-wrapper">
           <VueCropper
-            v-if="modelValue"
+            v-if="cropperReady"
             ref="cropperRef"
             :img="imgSrc"
             :auto-crop="true"
@@ -142,6 +142,9 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'confirm', 'skip', 'reselect']);
 
 const cropperRef = ref(null);
+// VueCropper 挂载门控：等 el-dialog @opened（过渡完成、容器有实际尺寸）再挂载——
+// 跟 modelValue 直接挂载会在弹窗动画期以零尺寸初始化，裁剪区只出棋盘格底不见图
+const cropperReady = ref(false);
 const previews = ref<Record<string, any>>({});
 const encoding = ref(false);
 
