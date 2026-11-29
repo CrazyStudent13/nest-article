@@ -18,7 +18,7 @@ const props = defineProps({
   }
 });
 const dayRule = ref('');
-const dayRuleSup = ref('');
+const dayRuleSup = ref<string | number | number[]>('');
 const dateArr = ref([]);
 const resultList = ref([]);
 const isShow = ref(false);
@@ -197,7 +197,7 @@ function expressionChange() {
           // 获取当前日期是属于星期几
           const thisWeek = formatDate(new Date(`${YY}-${MM}-${DD} 00:00:00`), 'week');
           // 校验当前星期是否在星期池（dayRuleSup）中
-          if (dayRuleSup.value.indexOf(thisWeek) < 0) {
+          if ((dayRuleSup.value as number[]).indexOf(thisWeek) < 0) {
             // 如果到达最大值时
             if (Di === DDate.length - 1) {
               resetDay();
@@ -213,10 +213,10 @@ function expressionChange() {
           // 如果指定了是第几周的星期�?
           // 获取每月1号是属于星期�?
           const thisWeek = formatDate(new Date(`${YY}-${MM}-${DD} 00:00:00`), 'week');
-          if (dayRuleSup.value[1] >= thisWeek) {
-            DD = (dayRuleSup.value[0] - 1) * 7 + dayRuleSup.value[1] - thisWeek + 1;
+          if ((dayRuleSup.value as number[])[1] >= thisWeek) {
+            DD = ((dayRuleSup.value as number[])[0] - 1) * 7 + (dayRuleSup.value as number[])[1] - thisWeek + 1;
           } else {
-            DD = dayRuleSup.value[0] * 7 + dayRuleSup.value[1] - thisWeek + 1;
+            DD = (dayRuleSup.value as number[])[0] * 7 + (dayRuleSup.value as number[])[1] - thisWeek + 1;
           }
         } else if (dayRule.value === 'lastWeek') {
           // 如果指定了每月最后一个星期几
@@ -230,10 +230,10 @@ function expressionChange() {
           // 获取月末最后一天是星期�?
           const thisWeek = formatDate(new Date(`${YY}-${MM}-${thisDD} 00:00:00`), 'week');
           // 找到要求中最近的那个星期�?
-          if (dayRuleSup.value < thisWeek) {
-            DD -= thisWeek - dayRuleSup.value;
-          } else if (dayRuleSup.value > thisWeek) {
-            DD -= 7 - (dayRuleSup.value - thisWeek);
+          if ((dayRuleSup.value as number) < thisWeek) {
+            DD -= thisWeek - (dayRuleSup.value as number);
+          } else if ((dayRuleSup.value as number) > thisWeek) {
+            DD -= 7 - ((dayRuleSup.value as number) - thisWeek);
           }
         }
         // 判断时间值是否小�?0置换成�?5”这种格�?
@@ -379,8 +379,8 @@ function getWeekArr(rule) {
       const matchRule = rule.match(/[0-9]{1}/g);
       dayRuleSup.value = [Number(matchRule[1]), Number(matchRule[0])];
       dateArr.value[3] = [1];
-      if (dayRuleSup.value[1] === 7) {
-        dayRuleSup.value[1] = 0;
+      if ((dayRuleSup.value as number[])[1] === 7) {
+        (dayRuleSup.value as number[])[1] = 0;
       }
     } else if (rule.indexOf('L') >= 0) {
       dayRule.value = 'lastWeek';
@@ -513,7 +513,7 @@ function compare(value1, value2) {
   }
 }
 // 格式化日期格式如�?017-9-19 18:04:33
-function formatDate(value, type) {
+function formatDate(value, type?: string) {
   // 计算日期相关�?
   const time = typeof value == 'number' ? new Date(value) : value;
   const Y = time.getFullYear();
