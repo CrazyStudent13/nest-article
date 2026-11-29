@@ -1,8 +1,9 @@
 // 图片统一上传：压缩编码（@nest-acticle/utils compressImage，WebP q0.9 + 1600px 上限）→ 按实际类型命名 → common/upload
 // 供 ImageUploadCover（封面/头像外的通用封面）与 editor（正文插图）等场景共用；失败信封由 useRequest
 // 拦截器统一 message 提示并 throw，编码失败回落原图不阻塞上传
+import { compressImage } from '@nest-acticle/utils';
+
 import request from '@/composables/useRequest';
-import { compressImage } from '@/utils/image';
 
 export interface UploadCommonImageOptions {
   /** 上传归档子目录（common/upload 的 path 参数，如 article） */

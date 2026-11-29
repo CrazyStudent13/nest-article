@@ -15,10 +15,6 @@ const VITE_APP_BASE_API = env?.VITE_APP_BASE_API || '';
 // 外部 URL 判断收敛到共享工具包，re-export 维持本模块既有导出形状
 export { isExternalUrl };
 
-// 图片压缩编码收敛到共享工具包（admin/client 两端口径一致），re-export 维持既有消费路径
-export { compressImage, IMAGE_ENCODE_DEFAULTS } from '@nest-acticle/utils';
-export type { ImageEncodeOptions } from '@nest-acticle/utils';
-
 /**
  * 判断是否为本地相对路径（以 /uploads/ 或 uploads/ 开头；
  * /static/ 是 admin 构建资产目录（webp/png 等按扩展归档），同属前端站点自身资源——
