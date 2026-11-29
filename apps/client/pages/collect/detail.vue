@@ -192,9 +192,9 @@ watch(collectionId, () => {
 })
 
 useSeoMeta({
-  title: () => (detail.value?.name ? `${detail.value.name} - 收藏集 - 游戏速递` : '收藏集详情 - 游戏速递'),
+  title: () => (detail.value?.name ? `${detail.value.name} - 收藏集 - ${SITE_NAME}` : `收藏集详情 - ${SITE_NAME}`),
   ogTitle: () => detail.value?.name || '收藏集详情',
-  description: () => detail.value?.desc || '游戏速递的收藏集详情页。'
+  description: () => detail.value?.desc || `${SITE_NAME}的收藏集详情页。`
 })
 
 const updateTime = computed(() => formatDate(detail.value?.updateTime))

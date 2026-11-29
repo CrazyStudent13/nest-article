@@ -4,13 +4,13 @@
     <header class="creator-header">
       <div class="inner">
         <div class="left">
-          <NuxtLink to="/" class="brand" title="回到游戏速递首页">
+          <NuxtLink to="/" class="brand" :title="`回到${SITE_NAME}首页`">
             <span class="brand-logo">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
                 <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />
               </svg>
             </span>
-            <span class="brand-name">游戏速递</span>
+            <span class="brand-name">{{ SITE_NAME }}</span>
           </NuxtLink>
           <span class="divider" />
           <span class="creator-title">创作者中心</span>

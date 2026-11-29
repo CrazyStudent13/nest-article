@@ -10,7 +10,7 @@
             <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />
           </svg>
         </span>
-        <span class="brand-name">游戏速递</span>
+        <span class="brand-name">{{ SITE_NAME }}</span>
       </NuxtLink>
 
       <!-- 文章类型：字典 post_article_source（原创/转载/翻译/整理），与发布弹窗共用同一表单值 -->

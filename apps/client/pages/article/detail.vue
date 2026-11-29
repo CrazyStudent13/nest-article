@@ -450,11 +450,11 @@ onMounted(() => {
 const hasToc = computed(() => extractMarkdownHeadings(article.value.content).length > 0)
 
 useSeoMeta({
-  title: () => (article.value.title ? `${article.value.title} - 游戏速递` : '文章详情 - 游戏速递'),
+  title: () => (article.value.title ? `${article.value.title} - ${SITE_NAME}` : `文章详情 - ${SITE_NAME}`),
   ogTitle: () => article.value.title || '文章详情',
   ogType: 'article',
   articlePublishedTime: () => (article.value.isoTime as string | undefined) || undefined,
-  description: () => article.value.desc || article.value.title || '游戏速递的文章详情页。',
+  description: () => article.value.desc || article.value.title || `${SITE_NAME}的文章详情页。`,
   ogImage: () => coverUrl.value || undefined
 })
 
