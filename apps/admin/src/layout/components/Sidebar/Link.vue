@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-import { isExternal } from '@/composables/useValidator';
+import { isExternal } from '@nest-acticle/utils';
 
 const props = defineProps({
   to: {

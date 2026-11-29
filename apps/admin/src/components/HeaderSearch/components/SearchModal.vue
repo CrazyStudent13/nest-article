@@ -66,11 +66,11 @@
 
 <script setup lang="ts">
 import { Search, Guide } from '@element-plus/icons-vue';
+import { isHttp } from '@nest-acticle/utils';
 import { useEventListener } from '@vueuse/core';
 import { useRouter } from 'vue-router';
 
 import { useRouteSearch } from '@/composables/useRouteSearch';
-import { isHttp } from '@/composables/useValidator';
 
 // 使用搜索 composable
 const search = useRouteSearch();

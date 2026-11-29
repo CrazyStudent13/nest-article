@@ -1,9 +1,9 @@
+import { isHttp } from '@nest-acticle/utils';
 import Fuse from 'fuse.js';
 
 import usePermissionStore from '@/store/modules/permission';
 
 import { getNormalPath } from './useCommon';
-import { isHttp } from './useValidator';
 
 // 路由搜索项接口
 export interface RouteSearchItem {

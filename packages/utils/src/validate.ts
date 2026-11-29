@@ -161,3 +161,13 @@ export function isPasswordComplexEnough(pwd: string): boolean {
 export function passwordStrength(pwd: string): number {
   return !pwd || pwd.length < 6 ? 0 : countPasswordKinds(pwd);
 }
+
+/**
+ * 验证 Blob 是否为有效的文件流（非 JSON 错误响应）
+ * 用于文件下载场景，判断后端返回的是文件还是错误信封
+ * @param blob Blob 对象
+ * @returns 如果 type 不是 application/json 则返回 true（表示是有效文件）
+ */
+export function isValidBlob(blob: Blob): boolean {
+  return blob.type !== 'application/json';
+}

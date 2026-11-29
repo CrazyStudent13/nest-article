@@ -1,9 +1,9 @@
-import NProgress from 'nprogress';
+import { isHttp } from '@nest-acticle/utils';
 import 'nprogress/nprogress.css';
+import NProgress from 'nprogress';
 
 import { isRelogin } from '@/composables/useRequest';
 import { setRouteLoading } from '@/composables/useRouteLoading';
-import { isHttp } from '@/composables/useValidator';
 import useDictStore from '@/store/modules/dict';
 import usePermissionStore from '@/store/modules/permission';
 import useSettingsStore from '@/store/modules/settings';

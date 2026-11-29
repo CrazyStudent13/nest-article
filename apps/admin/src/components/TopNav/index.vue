@@ -21,9 +21,9 @@
 </template>
 
 <script setup lang="ts">
+import { isHttp } from '@nest-acticle/utils';
 import { useEventListener } from '@vueuse/core';
 
-import { isHttp } from '@/composables/useValidator';
 import { constantRoutes } from '@/router';
 import useAppStore from '@/store/modules/app';
 import usePermissionStore from '@/store/modules/permission';

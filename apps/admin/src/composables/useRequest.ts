@@ -1,13 +1,11 @@
+import { isValidBlob, serializeQuery } from '@nest-acticle/utils';
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios';
 import { saveAs } from 'file-saver';
-import { serializeQuery } from '@nest-acticle/utils';
 
 import useUserStore from '@/store/modules/user';
 import { getToken } from '@/utils/auth';
 import cache from '@/utils/cache';
 import errorCode from '@/utils/errorCode';
-
-import { isValidBlob } from './useValidator';
 
 // ==================== 类型定义 ====================
 
