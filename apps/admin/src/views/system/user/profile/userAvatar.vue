@@ -1,7 +1,7 @@
 <template>
-  <div class="user-info-head" @click="openDialog()">
+  <div class="user-info-head" @click="triggerSelect()">
     <img class="img-circle img-lg" :src="imgSource" title="点击上传头像" />
-    <!-- 裁剪对话框（共享收敛版）：固定尺寸选区 + 圆形预览，弹窗内可重新选图 -->
+    <!-- 裁剪对话框（共享收敛版）：选中文件后弹出、仅裁剪刚选的图——流程与 client 同序（先选图后裁剪），弹窗内不设重选 -->
     <ImageCropDialog
       v-model="dialogVisible"
       :img-src="cropSource"
@@ -13,9 +13,7 @@
       :circle-preview="true"
       :preview-width="200"
       :preview-height="200"
-      :show-reselect="true"
-      @confirm="handleCropConfirm"
-      @reselect="triggerSelect" />
+      @confirm="handleCropConfirm" />
     <input ref="fileInputRef" accept="image/*" style="display: none" type="file" @change="handleFileChange" />
   </div>
 </template>
@@ -43,11 +41,12 @@ const userStore = useUserStore();
 // ==================== 响应式数据 ====================
 const dialogVisible = ref(false);
 const imgSource = ref(''); // 头像展示（默认头像 / 已上传头像）
-const cropSource = ref(''); // 裁剪源（打开时取当前头像，弹窗内重选后指向新图）
+const cropSource = ref(''); // 裁剪源（选中的新图，dataURL）
 const fileInputRef = ref<HTMLInputElement | null>(null);
 
 // ==================== 监听 Props 变化 ====================
-// 监听 user prop 变化，更新头像显示
+// 监听 user prop 变化，更新头像显示（profile 页已对 avatar 做过 getImageUrl/默认头像处理，
+// 且 getImageUrl 对 /static 构建资产幂等——直接使用即可，再包装会错拼 /api 前缀）
 watch(
   () => props.user?.avatar,
   (newAvatar) => {
@@ -62,18 +61,12 @@ watch(
 
 // ==================== 方法定义 ====================
 
-// 打开裁剪弹窗（以当前头像为初始裁剪源）
-const openDialog = () => {
-  cropSource.value = imgSource.value;
-  dialogVisible.value = true;
-};
-
-// 弹窗内重新选图
+// 点击头像 → 打开文件选择（选中后再弹裁剪，与 client 同序）
 const triggerSelect = () => {
   fileInputRef.value?.click();
 };
 
-// 选择图片文件（校验类型与 2MB 上限，读入为裁剪源）
+// 选择图片文件：校验类型与 2MB 上限，读入为裁剪源并弹出裁剪对话框
 const handleFileChange = (event: Event) => {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
@@ -94,11 +87,15 @@ const handleFileChange = (event: Event) => {
     return;
   }
 
-  // 读取文件并更新裁剪源
+  // 读取文件 → 设为裁剪源 → 弹出裁剪对话框（失败提示，不弹窗）
   const reader = new FileReader();
   reader.readAsDataURL(file);
   reader.onload = () => {
     cropSource.value = reader.result as string;
+    dialogVisible.value = true;
+  };
+  reader.onerror = () => {
+    ElMessage.error('图片读取失败，请重试');
   };
 };
 
