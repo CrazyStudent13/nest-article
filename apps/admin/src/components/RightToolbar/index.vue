@@ -19,13 +19,22 @@
 
 <script setup lang="ts">
 import { Menu, Refresh, Search } from '@element-plus/icons-vue';
+
+import type { CSSProperties, PropType } from 'vue';
+
+/** 显隐列配置项（父组件传入 reactive 数组引用，visible 由本组件直接翻转联动） */
+interface ColumnOption {
+  key?: string;
+  visible?: boolean;
+}
+
 const props = defineProps({
   showSearch: {
     type: Boolean,
     default: true
   },
   columns: {
-    type: Array
+    type: Array as PropType<ColumnOption[]>
   },
   search: {
     type: Boolean,
@@ -46,8 +55,8 @@ const title = ref('显示/隐藏');
 // 是否显示弹出层
 const open = ref(false);
 
-const style = computed(() => {
-  const ret = {};
+const style = computed((): CSSProperties => {
+  const ret: CSSProperties = {};
   if (props.gutter) {
     ret.marginRight = `${props.gutter / 2}px`;
   }
