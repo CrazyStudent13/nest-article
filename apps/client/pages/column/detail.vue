@@ -68,9 +68,9 @@ const { data: subjectRes } = await useFetch<{ data?: Subject | null }>(
 const subject = computed(() => subjectRes.value?.data || {})
 
 useSeoMeta({
-  title: () => (subject.value.title ? `《${subject.value.title}》 - 专栏 - 游戏速递` : '专栏详情 - 游戏速递'),
+  title: () => (subject.value.title ? `《${subject.value.title}》 - 专栏 - ${SITE_NAME}` : `专栏详情 - ${SITE_NAME}`),
   ogTitle: () => subject.value.title || '专栏详情',
-  description: () => subject.value.desc || '游戏速递的专栏详情页。'
+  description: () => subject.value.desc || `${SITE_NAME}的专栏详情页。`
 })
 const createTime = computed(() => formatDate(subject.value.createTime))
 const coverUrl = computed(() => toCoverUrl(config.public.apiBase, subject.value.cover))

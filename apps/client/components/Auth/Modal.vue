@@ -203,7 +203,7 @@ import { EMAIL_RE } from '@nest-acticle/utils'
 const { isOpen, mode, close } = useAuthModal()
 const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCode } = useUser()
 
-const title = computed(() => (mode.value === 'login' ? '登录游戏速递' : '注册游戏速递'))
+const title = computed(() => (mode.value === 'login' ? `登录${SITE_NAME}` : `注册${SITE_NAME}`))
 
 type FormField = 'email' | 'password' | 'confirm' | 'emailCode'
 

@@ -8,12 +8,11 @@ import { JobLog } from './entities/job-log.entity';
 import { TaskService } from './task.service';
 import { JobLogService } from './job-log.service';
 import { JobLogController } from './job-log.controller';
-import { BackupService } from 'src/module/backup/backup.service';
 
 @Module({
   imports: [NestScheduleModule.forRoot(), TypeOrmModule.forFeature([Job, JobLog])],
   controllers: [JobController, JobLogController],
-  providers: [JobService, TaskService, JobLogService, BackupService],
+  providers: [JobService, TaskService, JobLogService],
   exports: [JobService],
 })
 export class JobModule {}

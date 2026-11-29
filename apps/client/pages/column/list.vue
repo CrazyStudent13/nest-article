@@ -24,9 +24,9 @@
 import type { Subject } from '@nest-acticle/shared'
 
 useSeoMeta({
-  title: '专栏 - 游戏速递',
+  title: `专栏 - ${SITE_NAME}`,
   ogTitle: '专栏',
-  description: '游戏速递的专栏频道，系列化的游戏内容合集。'
+  description: `${SITE_NAME}的专栏频道，系列化的游戏内容合集。`
 })
 
 const config = useRuntimeConfig()

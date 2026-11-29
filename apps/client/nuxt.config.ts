@@ -1,4 +1,5 @@
 import { defineNuxtConfig } from 'nuxt/config'
+import { SITE_DESC, SITE_KEYWORDS, SITE_NAME } from './utils/site'
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -6,12 +7,12 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   app: {
     head: {
-      title: '游戏速递',
+      title: SITE_NAME,
       htmlAttrs: { lang: 'zh-CN' },
       meta: [
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-        { name: 'keywords', content: '单机游戏,游戏资讯,游戏攻略,游戏评测' },
-        { name: 'description', content: '专注分享游戏资讯，玩家攻略，游戏存档的快乐小站，希望为玩家们提供更好的游戏体验。' }
+        { name: 'keywords', content: SITE_KEYWORDS },
+        { name: 'description', content: SITE_DESC }
       ],
       link: [],
       // 防闪烁：首屏绘制前按 localStorage/系统偏好挂 html.dark（与 useTheme 同步）

@@ -9,7 +9,7 @@
               <path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z" />
             </svg>
           </span>
-          <span class="brand-name">游戏速递</span>
+          <span class="brand-name">{{ SITE_NAME }}</span>
         </NuxtLink>
 
         <nav class="nav" role="navigation">

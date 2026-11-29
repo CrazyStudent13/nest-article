@@ -141,7 +141,7 @@ const formatShortTime = (value?: string | null) => {
   return formatted === 'Invalid Date' ? '' : formatted
 }
 
-useHead(() => ({ title: notice.value?.noticeTitle ? `${notice.value.noticeTitle} - 游戏速递` : '通知详情 - 游戏速递' }))
+useHead(() => ({ title: notice.value?.noticeTitle ? `${notice.value.noticeTitle} - ${SITE_NAME}` : `通知详情 - ${SITE_NAME}` }))
 
 // 右侧更多通知是站内链接，同路由复用组件时 query 变化要重拉正文
 watch(noticeId, () => {

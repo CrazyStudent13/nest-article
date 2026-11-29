@@ -1,6 +1,6 @@
 {
   "name": "@nest-acticle/shared",
-  "version": "1.7.4",
+  "version": "1.8.0",
   "private": true,
   "description": "monorepo 契约共享包：响应信封/分页契约/状态枚举/文章·专栏类型（零运行时依赖）",
   "main": "./dist/index.js",
@@ -16,9 +16,6 @@
         "types": "./dist/index.d.ts",
         "default": "./dist/index.js"
       }
-    },
-    "./openapi": {
-      "types": "./src/generated/openapi.d.ts"
     }
   },
   "files": [
@@ -26,11 +23,9 @@
   ],
   "scripts": {
     "build": "tsup",
-    "dev": "tsup --watch",
-    "gen:api": "node scripts/check-openapi-freshness.cjs && openapi-typescript ../../apps/server/openApi.json -o src/generated/openapi.d.ts"
+    "dev": "tsup --watch"
   },
   "devDependencies": {
-    "openapi-typescript": "^7.5.0",
     "tsup": "^8.0.0"
   }
 }

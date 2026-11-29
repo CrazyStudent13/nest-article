@@ -3,26 +3,28 @@
 layout: home
 
 hero:
-  name: "nest-admin"
-  # text: "更好的使用nest-admin"
-  tagline: 让开发，部署更简单
-  # actions:
-  #   - theme: brand
-  #     text: Markdown Examples
-  #     link: /markdown-examples
-  #   - theme: alt
-  #     text: API Examples
-  #     link: /api-examples
+  name: "nest-acticle"
+  text: "博客平台 monorepo"
+  tagline: NestJS + Vue3 管理端 + Nuxt4 博客前台 + VitePress 文档，一个仓库完整交付
+  actions:
+    - theme: brand
+      text: 部署指南
+      link: /deploy-online/docker
+    - theme: alt
+      text: 发布记录
+      link: /releases
 
 features:
-  - title: nest中文网
-    details: 一个用于构建高效、可扩展的 Node.js 服务器端应用程序的框架。
-    link: https://nest.nodejs.cn/
-  - title: vue3官网
-    details: Vue 3 框架的全面指南，更好支持组合式API，TypeScript 等。
-    link: https://cn.vuejs.org/
-  - title: vite官方中文文档
-    details: 更快，更高效的进行前端项目开发
-    link: https://vitejs.cn/vite3-cn/guide/
+  - title: Docker 部署
+    details: GitHub Actions 构建镜像推 ghcr，2G 小内存服务器只拉取运行；7 个容器一键起完整平台。
+    link: /deploy-online/docker
+  - title: Admin 端
+    details: 内容审核、RBAC 权限、文件管理、监控子系统；Element Plus 自动导入与 useAuth 权限约定。
+    link: /admin/overview
+  - title: Client 端
+    details: Nuxt4 SSR 博客前台：创作者中心、常驻通知、关注与举报，自绘 Less 设计系统。
+    link: /client/overview
+  - title: 发布记录
+    details: 按版本归档的安全修复、功能新增与升级提示，发版流程与记录维护规范。
+    link: /releases
 ---
-

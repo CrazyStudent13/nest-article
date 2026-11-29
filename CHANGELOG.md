@@ -1,6 +1,41 @@
 # Changelog
 
-更细粒度的过程记录（审查 → 修复 → 验收全程）见 [CODE-REVIEW-2026-11-20.md](./CODE-REVIEW-2026-11-20.md)。
+更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
+
+## v1.8.0（2026-11-30）
+
+1.8 对齐版（minor 版）：文档与代码实际状态对齐、清掉长期无人调用的遗留链路与死资产、站点信息收敛为单一来源，docs 构建纳入 CI 质量门禁。
+
+> 升级提示：无种子变更——全新导入跑 init.sql 无需处理；存量库无需任何 SQL 或清理动作。已移除的分片上传/COS 授权接口与定时任务前端无调用、种子无引用，存量部署无需处理（prod 环境残留的 `COS_*` 变量可随手清理，不清理也无影响）。
+
+### 文档
+
+- **README 全量重写（根目录）**：去掉写死的旧版本号（改指向 CHANGELOG），补齐 docs 应用与共享包清单、7 个 compose 服务与端口表、npm 脚本门禁说明，部署方式按「docker 全套 / 本地开发 / 服务器 Actions + ghcr」三条链路重排
+- **docs 部署区合一（apps/docs）**：删除 9 篇描述已废弃链路的文档（PM2/Nginx/MySQL/Redis 单点教程 + 1Panel/RustFS/SSH 同步时代的最小闭环/密钥/排查/速查），合并为一页「Docker 部署（Actions + ghcr）」：发布链路、7 容器表、首次部署、日常更新、常见问题
+- **文档站首页与导航重写（apps/docs）**：hero 由上游 nest-admin 文案改为本仓定位，features 指向部署/Admin/Client/发布记录；顶部导航「部署」「开发」指向新页面；删除上游多人协作指南 partner.md
+- **历史文档归档（apps/docs/archive）**：CODE-REVIEW-2026-11-20.md 与 INTEGRATION-PLAN.md 移入 docs archive，`srcExclude` 排除，不参与站点构建与死链检查
+- **文档漂移修正**：file-storage README 删除已无实现的腾讯云COS 存储行；quality.yml 与 docker.yml 的测试数量注释校正为 10 suites / 112 tests
+
+### 精简与死代码清理
+
+- **文件上传移除分片/COS 遗留链路（server）**：`common/upload` 删除 `/chunk/uploadId`、`/chunk`、`/chunk/merge`、`/chunk/result`、`/cos/authorization` 五个接口及对应 service 方法（约 250 行）、4 个 DTO；单文件上传与列表/删除走 FileStorageFactory 不受影响；移除 `cos-nodejs-sdk-v5` 依赖与 dev.example/prod/test.example 的 cos 配置段（前端无任何调用）
+- **移除未使用的内部依赖（server/shared）**：`@redocly/redoc`（Redoc 页面走 CDN 与 deploy/nginx 静态资源，npm 包无人引用）；shared 的 `openapi.d.ts`（5724 行、从未被 import）与 `gen:api` 管线（check-openapi-freshness 脚本、openapi-typescript devDep、`./openapi` 导出、根 gen:api 脚本）一并删除
+- **定时任务清理（server）**：删除仅 console.log 的 BackupService（dailyBackup）与 task.monitorSystem / task.backupDatabase 空实现；init.sql 种子未引用这些任务名，存量库无需处理
+- **前端死资产（admin）**：删除无引用的 `assets/401_images` 与 `components/iFrame`（唯一使用方 druid 页已随监控清理删除）
+- **恢复 ArticleCard.vue（client）**：首页/专栏/个人空间以 kebab-case `<article-card>` 引用，曾被零引用扫描误判删除导致卡片不渲染（列表有 total、无条目），已还原
+- **server 孤儿文件与无用依赖清理**：删除从未接入的 `config/winston.config.ts`、代码生成器遗留 `common/constant/gen.constant.ts`、无人使用的 `apiDataResponse.decorator.ts`；依赖移除 winston/winston-daily-rotate-file/request-ip/fs-extra/express-static-gzip/http-proxy（`http-proxy-middleware` 保留）；dev.example/prod/test.example 移除从未被代码读取的 `log:` 段与 `swagger.path` 键
+- **shared 零引用契约清理**：移除 WARNING_CODE、DICT_TYPE、CommentPayload（admin 字典实际用字符串字面量，DICT_TYPE 旁路从未接入）；包 README 同步
+
+### 站点信息收敛
+
+- **site.ts 单一来源（client）**：新增 `utils/site.ts`（SITE_NAME/SITE_DESC/SITE_KEYWORDS/SITE_EMAIL），替换 14 个代码文件 20 处硬编码站名与页脚邮箱，nuxt.config 的 title/keywords/description 同步引用；`public/` 下的用户协议与隐私政策为独立静态页，保留原文
+- **关于页落地（client）**：/about 由「页面建设中」占位换成真实内容（站点定位、内容板块、免责声明、联系邮箱）；页脚移除无响应的「友情链接」死链接
+
+### 工程化
+
+- **docs 构建纳入 CI 质量门禁**：`quality.yml` 与 `docker.yml` 的 quality job 增加 `pnpm --filter docs build`（VitePress 自带死链检查），dev/master 推送与 release 构建前置拦截文档坏链与构建错误，两处步骤沿用逐条同步约定
+- **docs 纳入镜像构建矩阵**：`docker.yml` 由三镜像扩为四镜像（server/client/admin/docs），docs 与三端同一条发布链路；`deploy/update.sh` 同步拉取 docs，删除「部署机构建 docs」的临时说明（README 与部署页）
+- `pnpm-lock.yaml` 随依赖移除同步（无用包从锁文件剪除）
 
 ## v1.7.4（2026-11-30）
 

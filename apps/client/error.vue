@@ -23,7 +23,7 @@ const description = computed(() =>
 )
 
 useSeoMeta({
-  title: () => `${statusCode.value} - 游戏速递`
+  title: () => `${statusCode.value} - ${SITE_NAME}`
 })
 
 const goHome = () => {

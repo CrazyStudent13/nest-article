@@ -62,9 +62,9 @@ const config = useRuntimeConfig()
 const searchTitle = computed(() => ((route.query.title as string) || '').trim())
 
 useSeoMeta({
-  title: () => (searchTitle.value ? `“${searchTitle.value}” 的搜索结果 - 游戏速递` : '游戏速递 - 专注分享游戏资讯与玩家攻略'),
-  ogTitle: '游戏速递',
-  description: '专注分享游戏资讯，玩家攻略，游戏存档的快乐小站，希望为玩家们提供更好的游戏体验。',
+  title: () => (searchTitle.value ? `“${searchTitle.value}” 的搜索结果 - ${SITE_NAME}` : `${SITE_NAME} - 专注分享游戏资讯与玩家攻略`),
+  ogTitle: SITE_NAME,
+  description: SITE_DESC,
   ogDescription: '专注分享游戏资讯，玩家攻略，游戏存档的快乐小站'
 })
 

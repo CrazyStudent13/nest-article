@@ -18,6 +18,51 @@ aside: false
 <details class="release-group" open>
 <summary>
 
+### v1.8.0
+
+</summary>
+
+**发布日期**：2026-11-30　**Git 标签**：`v1.8.0`
+
+1.8 对齐版：文档与代码实际状态对齐、死资产与遗留链路清理、站点信息收敛为单一来源；docs 构建纳入 CI 质量门禁。
+
+##### 升级提示
+
+无种子变更（存量库无需任何 SQL 或清理动作；已移除的分片上传/COS 授权接口与定时任务前端无调用、种子无引用，存量部署无需处理）。
+
+##### 文档
+
+- **README 全量重写**：去掉写死的旧版本号（改指向 CHANGELOG），补齐 docs 应用与共享包清单、7 个 compose 服务与端口表、npm 脚本门禁说明，部署方式按「docker 全套 / 本地开发 / 服务器 Actions + ghcr」三条链路重排
+- **部署文档合一（apps/docs）**：删除 9 篇描述已废弃链路的文档（PM2/Nginx/MySQL/Redis 单点教程 + 1Panel/RustFS/SSH 同步时代的闭环/密钥/排查/速查），合并为「Docker 部署（Actions + ghcr）」一页：发布链路、7 容器表、首次部署、日常更新、常见问题
+- **文档站首页与导航重写**：hero 由上游 nest-admin 文案改为本仓定位，features 指向部署/Admin/Client/发布记录；删除上游多人协作指南 partner.md
+- **历史文档归档**：CODE-REVIEW-2026-11-20.md 与 INTEGRATION-PLAN.md 移入 docs archive，`srcExclude` 排除，不参与站点构建与死链检查
+- **文档漂移修正**：file-storage README 删除已无实现的腾讯云 COS 存储行；quality.yml 与 docker.yml 的测试数量注释校正为 10 suites / 112 tests
+
+##### 精简与死代码清理
+
+- **文件上传移除分片/COS 遗留链路（server）**：删除 `/chunk/uploadId`、`/chunk`、`/chunk/merge`、`/chunk/result`、`/cos/authorization` 五个接口及对应 service 方法与 4 个 DTO；移除 `cos-nodejs-sdk-v5` 依赖与三份 env 模板的 cos 配置段（前端无任何调用）
+- **内部死依赖清理（server/shared）**：移除 `@redocly/redoc`（Redoc 页面走 CDN 与 nginx 静态资源）；shared 删除 5724 行 `openapi.d.ts` 与 gen:api 管线（check-openapi-freshness 脚本、openapi-typescript devDep、`./openapi` 导出、根 gen:api 脚本）
+- **定时任务清理（server）**：删除仅 console.log 的 BackupService（dailyBackup）与 task.monitorSystem / task.backupDatabase 空实现
+- **前端死资产（admin）**：删除无引用的 `assets/401_images` 与 `components/iFrame`（唯一使用方 druid 页已随监控清理删除）
+- **server 孤儿文件与无用依赖**：删除未接入的 `winston.config.ts`、`gen.constant.ts`、`apiDataResponse.decorator.ts`；移除 winston/winston-daily-rotate-file/request-ip/fs-extra/express-static-gzip/http-proxy 六个依赖；env 模板移除从未被代码读取的 `log:` 段与 `swagger.path` 键
+- **shared 零引用契约**：移除 WARNING_CODE、DICT_TYPE、CommentPayload（admin 字典实际用字符串字面量）
+- **恢复 ArticleCard.vue（client）**：零引用扫描只匹配 PascalCase、漏掉 kebab-case `<article-card>` 引用导致误删（列表有 total、无条目），已还原并修正扫描口径
+
+##### 站点信息收敛
+
+- **site.ts 单一来源（client）**：新增 SITE_NAME/SITE_DESC/SITE_KEYWORDS/SITE_EMAIL，替换 14 个代码文件 20 处硬编码站名与页脚邮箱，nuxt.config 的 title/keywords/description 同步引用；用户协议与隐私政策静态页保留原文
+- **关于页落地（client）**：/about 由「页面建设中」占位换成真实内容（站点定位、内容板块、免责声明、联系邮箱）；页脚移除无响应的「友情链接」死链接
+
+##### 工程化
+
+- **docs 构建纳入 CI 质量门禁**：`quality.yml` 与 `docker.yml` 的 quality job 增加 `pnpm --filter docs build`（VitePress 自带死链检查），dev/master 推送与 release 构建前置拦截文档坏链与构建错误
+- **docs 纳入镜像构建矩阵**：`docker.yml` 由三镜像扩为四镜像（server/client/admin/docs），docs 与三端同一条发布链路；`deploy/update.sh` 同步拉取
+
+</details>
+
+<details class="release-group">
+<summary>
+
 ### v1.7.x（2026-11-29 → 11-30）
 
 </summary>

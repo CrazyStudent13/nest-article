@@ -5,15 +5,14 @@
       <NuxtLink to="/about">关于我们</NuxtLink>
       <a href="/agreement.html" target="_blank" rel="noopener">用户协议</a>
       <a href="/privacy.html" target="_blank" rel="noopener">隐私政策</a>
-      <a href="javascript:void(0)" @click.prevent>友情链接</a>
     </nav>
 
-    <a class="line mail" href="mailto:contact@example.com">举报邮箱：contact@example.com</a>
+    <a class="line mail" :href="`mailto:${SITE_EMAIL}`">举报邮箱：{{ SITE_EMAIL }}</a>
 
     <p class="line">本站大部分下载资源收集于网络，只做学习和交流使用，版权归原作者所有。</p>
     <p class="line">若本站发布的内容侵犯到您的权益，请联系站长，我们将及时下架相关内容。</p>
 
-    <p class="copyright">©2026 游戏速递 · 境外服务器部署</p>
+    <p class="copyright">©2026 {{ SITE_NAME }} · 境外服务器部署</p>
   </div>
 </template>
 

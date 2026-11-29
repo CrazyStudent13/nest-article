@@ -1,8 +1,8 @@
 import { Controller, Get, Post, Body, Query, UploadedFile, UseInterceptors, HttpCode, Delete, Param } from '@nestjs/common';
 import { UploadService } from './upload.service';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiTags, ApiOperation, ApiBody, ApiQuery } from '@nestjs/swagger';
-import { ChunkFileDto, ChunkMergeFileDto, CosAuthorizationDto, FileUploadDto, UploadIdDto } from './dto/index';
+import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
+import { FileUploadDto } from './dto/index';
 import { ResultData } from 'src/common/utils/result';
 import { User, UserDto } from 'src/module/system/user/user.decorator';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
@@ -54,94 +54,5 @@ export class UploadController {
       return res;
     }
     return ResultData.ok(res);
-  }
-
-  /**
-   * 获取切片上传任务Id
-   * @param file
-   * @returns
-   */
-  @ApiOperation({
-    summary: '获取切片上传任务Id',
-  })
-  @ApiBody({
-    required: true,
-  })
-  @HttpCode(200)
-  @Get('/chunk/uploadId')
-  getChunkUploadId() {
-    return this.uploadService.getChunkUploadId();
-  }
-
-  /**
-   * 文件分片上传
-   * @param file
-   * @param body
-   * @returns
-   */
-  @ApiOperation({
-    summary: '文件切片上传',
-  })
-  @ApiBody({
-    required: true,
-  })
-  @HttpCode(200)
-  @Post('/chunk')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: UPLOAD_MAX_SIZE_BYTES } }))
-  chunkFileUpload(@UploadedFile() file: Express.Multer.File, @Body() body: ChunkFileDto) {
-    return this.uploadService.chunkFileUpload(file, body);
-  }
-
-  /**
-   * 文件分片合并
-   * @param body
-   * @returns
-   */
-  @ApiOperation({
-    summary: '合并切片',
-  })
-  @ApiBody({
-    type: ChunkMergeFileDto,
-    required: true,
-  })
-  @HttpCode(200)
-  @Post('/chunk/merge')
-  chunkMergeFile(@Body() body: ChunkMergeFileDto) {
-    // uploadId/fileName/path 均已由 ChunkMergeFileDto 校验
-    return this.uploadService.chunkMergeFile(body);
-  }
-
-  /**
-   * 获取切片上传任务结果
-   * @param file
-   * @returns
-   *
-   */
-  @ApiOperation({
-    summary: '获取切片上传结果',
-  })
-  @ApiQuery({
-    type: UploadIdDto,
-    required: true,
-  })
-  @HttpCode(200)
-  @Get('/chunk/result')
-  getChunkUploadResult(@Query() query: UploadIdDto) {
-    return this.uploadService.getChunkUploadResult(query.uploadId);
-  }
-
-  /**
-   * 获取cos授权
-   * @param query
-   */
-  @ApiOperation({
-    summary: '获取cos上传密钥',
-  })
-  @ApiBody({
-    required: true,
-  })
-  @Get('/cos/authorization')
-  getAuthorization(@Query() query: CosAuthorizationDto) {
-    return this.uploadService.getAuthorization(query.key);
   }
 }

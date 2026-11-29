@@ -160,22 +160,4 @@ export class TaskService implements OnModuleInit {
     this.logger.log('执行清理临时文件任务');
     // 实现清理临时文件的逻辑
   }
-
-  @Task({
-    name: 'task.monitorSystem',
-    description: '系统状态监控',
-  })
-  async monitorSystem() {
-    this.logger.log('执行系统状态监控任务');
-    // 实现系统监控的逻辑
-  }
-
-  @Task({
-    name: 'task.backupDatabase',
-    description: '数据库备份',
-  })
-  async backupDatabase() {
-    this.logger.log('执行数据库备份任务');
-    // 实现数据库备份的逻辑
-  }
 }
