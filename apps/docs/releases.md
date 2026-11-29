@@ -79,6 +79,17 @@ aside: false
 - **admin 头像流程与 client 同序**：头像流程改「点头像 → 选文件 → 裁剪选中的图」（原为弹窗先开、以当前头像为裁剪源，弹窗内重选按钮系绕行方案）
 - **修复**：无头像账号（如 admin）裁剪器空白——`defAva` 构建资产 URL（/static/webp/...）被再包一层 `getImageUrl` 错拼成 `/api/static/...` 指向后端 404（存量 bug），`isLocalImagePath` 纳入 /static/ 使 `getImageUrl` 幂等；admin 编辑器正文插图接入统一压缩（原为原图直传）；`utils/image.ts` 清理零消费的列表工具（RuoYi 上游遗留）
 
+#### v1.7.3
+
+**发布日期**：2026-11-29　**Git 标签**：`v1.7.3`
+
+校验工具收敛与死代码清理（patch 版）：isValidBlob 迁入共享校验包、useValidator shim 删除、utils/image 零消费列表工具清理。
+
+##### 变更
+
+- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-acticle/utils/src/validate.ts`；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除，`isExternal/isHttp` auto-import 注入路径随目录扫描自动收敛、6 个显式导入消费方与 useRequest 全部改直连共享包
+- **utils/image.ts 死代码清理（admin）**：移除零消费的 `getImageUrlList`/`parseImageUrlList`/`stringifyImageUrlList`（RuoYi 上游遗留）；`isLocalImagePath`/`isExternalUrl` 收回为文件内私有
+
 </details>
 
 <details class="release-group">

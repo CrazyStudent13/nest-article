@@ -2,6 +2,17 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [CODE-REVIEW-2026-11-20.md](./CODE-REVIEW-2026-11-20.md)。
 
+## v1.7.3（2026-11-29）
+
+校验工具收敛与死代码清理（patch 版）：isValidBlob 迁入共享校验包、useValidator shim 删除、utils/image 零消费列表工具清理。
+
+> 升级提示：无种子变更——全新导入跑 init.sql 无需处理；存量库无需任何 SQL 或清理动作。
+
+### 变更
+
+- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-acticle/utils/src/validate.ts`，与 isString/isArray 类型守卫同类；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除——`isExternal/isHttp` 由 composables 目录 auto-import 注入的路径随目录扫描自动收敛、6 个显式导入消费方（permission/SearchModal/TopNav/useRouteSearch/Sidebar Link+Item）与 useRequest 全部改直连共享包
+- **utils/image.ts 死代码清理（admin）**：移除零消费的 `getImageUrlList`/`parseImageUrlList`/`stringifyImageUrlList`（RuoYi 上游遗留，本仓对应场景走别的实现）；`isLocalImagePath`/`isExternalUrl` 收回为文件内私有（仅 getImageUrl 内部使用），122→82 行
+
 ## v1.7.2（2026-11-29）
 
 图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-acticle/ui`、压缩编码下沉 `@nest-acticle/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
