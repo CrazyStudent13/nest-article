@@ -63,6 +63,22 @@ aside: false
 - **client 移除全站底部页脚**：站点信息（关于/协议/举报邮箱/版权）由首页右侧栏 `CommonFooterInfo` 统一展示，删除 AppFooter 渲染、`noFooterPaths` 按路径开关逻辑与组件文件（页脚曾因 `<FooterInfo />` 未按 Nuxt 路径前缀注册名解析失败渲染成无字白条）
 - **反馈处理通知格式改版（server）**：`sys_notice` 定向通知（type=4）正文改分段模板——首行「尊敬的论坛用户，您提交的【{类型标签}】已受理/已处理」（类型标签按字典解析），次段「管理员回复：/管理员说明：」+原文；标题改带反馈内容摘要（多条反馈可区分是哪条的处理结果）
 
+#### v1.7.2
+
+**发布日期**：2026-11-29　**Git 标签**：`v1.7.2`
+
+图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-acticle/ui`、压缩编码下沉 `@nest-acticle/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
+
+##### 升级提示
+
+无种子变更（存量库无需任何 SQL 或清理动作）。
+
+##### 变更
+
+- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）与 client 裁剪弹窗收敛为共享 UI 包 `@nest-acticle/ui`（vite lib mode 构建对齐 editor 先例）——`ImageCropDialog` 组件 UI/交互与 client `Common/ImageCropModal` 逐一对齐（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，VueCropper 全站唯一挂载点），纯 emit 契约不含宿主 UI 反馈（error 事件透出裁剪失败、confirm 携 fallback 标记编码回落，无 element-plus 依赖不污染 client），样式跟随宿主 `--color-*` 语义 token（client 暗色模式自动跟随、admin 落内置浅色兜底）；压缩编码下沉 `@nest-acticle/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸）；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + 环境声明接管），两端弹窗各留薄壳；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
+- **admin 头像流程与 client 同序**：头像流程改「点头像 → 选文件 → 裁剪选中的图」（原为弹窗先开、以当前头像为裁剪源，弹窗内重选按钮系绕行方案）
+- **修复**：无头像账号（如 admin）裁剪器空白——`defAva` 构建资产 URL（/static/webp/...）被再包一层 `getImageUrl` 错拼成 `/api/static/...` 指向后端 404（存量 bug），`isLocalImagePath` 纳入 /static/ 使 `getImageUrl` 幂等；admin 编辑器正文插图接入统一压缩（原为原图直传）；`utils/image.ts` 清理零消费的列表工具（RuoYi 上游遗留）
+
 </details>
 
 <details class="release-group">
