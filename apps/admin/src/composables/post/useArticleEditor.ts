@@ -165,12 +165,11 @@ export function useArticleEditor() {
   /**
    * 准备保存数据
    */
-  const prepareSaveData = (publishStatus: string): Partial<Article> => {
-    const saveData = { ...articleData };
+  const prepareSaveData = (publishStatus: string): Partial<Article> & { title: string } => {
+    // title/content 以编辑器当前值为准：程序赋值（如拖入 .md 自动回填标题）不触发 el-input 的 @input，
+    // articleData.title 会停留在旧值，直接提交会丢标题；title 同时是 server Create/Update DTO 必填项
+    const saveData: Partial<Article> & { title: string } = { ...articleData, title: title.value };
     saveData.publishStatus = publishStatus;
-    // title 与正文以编辑器当前值为准：程序赋值（如拖入 .md 自动回填标题）不触发 el-input 的 @input，
-    // articleData.title 会停留在旧值，直接提交会丢标题
-    saveData.title = title.value;
     saveData.content = content.value;
 
     // 确保数字类型字段正确转换

@@ -1,6 +1,6 @@
 {
   "name": "nest-acticle",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "private": true,
   "description": "博客平台 monorepo：NestJS 后端 + Vue3 管理端 + Nuxt4 博客前台",
   "packageManager": "pnpm@10.33.0",
@@ -19,7 +19,7 @@
     "dev:shared": "pnpm --filter @nest-acticle/shared dev",
     "gen:api": "pnpm --filter @nest-acticle/shared gen:api",
     "build": "pnpm -r build",
-    "typecheck": "pnpm --filter client typecheck",
+    "typecheck": "pnpm --filter client typecheck && pnpm --filter admin typecheck",
     "lint": "pnpm --filter server lint && pnpm --filter admin lint",
     "test": "pnpm --filter server test",
     "docker:up": "docker compose up -d --build",

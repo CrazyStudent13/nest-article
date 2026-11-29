@@ -8,6 +8,7 @@ import { getRouters } from '@/api/menu';
 import { useAuth } from '@/composables/useAuth';
 import router, { constantRoutes, dynamicRoutes } from '@/router';
 
+import type { AppRouteRecordRaw } from '@/router';
 import type { RouteRecordRaw } from 'vue-router';
 
 // 动态导入组件。Layout/InnerLink 虽已在 entry 静态图内，但此处必须保留动态导入：
@@ -22,11 +23,11 @@ const InnerLink = () => import('@/layout/components/InnerLink/index.vue');
 const modules = import.meta.glob('./../../views/**/*.vue');
 
 interface PermissionState {
-  routes: RouteRecordRaw[];
-  addRoutes: RouteRecordRaw[];
-  defaultRoutes: RouteRecordRaw[];
-  topbarRouters: RouteRecordRaw[];
-  sidebarRouters: RouteRecordRaw[];
+  routes: AppRouteRecordRaw[];
+  addRoutes: AppRouteRecordRaw[];
+  defaultRoutes: AppRouteRecordRaw[];
+  topbarRouters: AppRouteRecordRaw[];
+  sidebarRouters: AppRouteRecordRaw[];
 }
 
 const usePermissionStore = defineStore('permission', {
@@ -38,20 +39,20 @@ const usePermissionStore = defineStore('permission', {
     sidebarRouters: []
   }),
   actions: {
-    setRoutes(routes: RouteRecordRaw[]) {
+    setRoutes(routes: AppRouteRecordRaw[]) {
       this.addRoutes = routes;
       this.routes = constantRoutes.concat(routes);
     },
-    setDefaultRoutes(routes: RouteRecordRaw[]) {
+    setDefaultRoutes(routes: AppRouteRecordRaw[]) {
       this.defaultRoutes = constantRoutes.concat(routes);
     },
-    setTopbarRoutes(routes: RouteRecordRaw[]) {
+    setTopbarRoutes(routes: AppRouteRecordRaw[]) {
       this.topbarRouters = routes;
     },
-    setSidebarRouters(routes: RouteRecordRaw[]) {
+    setSidebarRouters(routes: AppRouteRecordRaw[]) {
       this.sidebarRouters = routes;
     },
-    generateRoutes(roles: string[]): Promise<RouteRecordRaw[]> {
+    generateRoutes(roles: string[]): Promise<AppRouteRecordRaw[]> {
       return new Promise((resolve) => {
         // 向后端请求路由数据
         getRouters().then((res) => {
@@ -63,7 +64,8 @@ const usePermissionStore = defineStore('permission', {
           const defaultRoutes = filterAsyncRouter(defaultData);
           const asyncRoutes = filterDynamicRoutes(dynamicRoutes);
           asyncRoutes.forEach((route) => {
-            router.addRoute(route);
+            // AppRouteRecordRaw 的分布成员与 RouteRecordRaw 联合的成员互认在递归 children 下不可判定，此处断言
+            router.addRoute(route as RouteRecordRaw);
           });
           this.setRoutes(rewriteRoutes);
           this.setSidebarRouters(constantRoutes.concat(sidebarRoutes));
@@ -77,7 +79,7 @@ const usePermissionStore = defineStore('permission', {
 });
 
 // 遍历后台传来的路由字符串，转换为组件对象
-function filterAsyncRouter(asyncRouterMap: any[], lastRouter = false, type = false): RouteRecordRaw[] {
+function filterAsyncRouter(asyncRouterMap: any[], lastRouter = false, type = false): AppRouteRecordRaw[] {
   return asyncRouterMap.filter((route) => {
     if (type && route.children) {
       route.children = filterChildren(route.children);
@@ -101,11 +103,11 @@ function filterAsyncRouter(asyncRouterMap: any[], lastRouter = false, type = fal
       delete route['redirect'];
     }
     return true;
-  }) as RouteRecordRaw[];
+  }) as AppRouteRecordRaw[];
 }
 
-function filterChildren(childrenMap: any[], lastRouter: any = false): RouteRecordRaw[] {
-  const children: RouteRecordRaw[] = [];
+function filterChildren(childrenMap: any[], lastRouter: any = false): AppRouteRecordRaw[] {
+  const children: AppRouteRecordRaw[] = [];
   childrenMap.forEach((el, index) => {
     if (el.children && el.children.length) {
       if (el.component === 'ParentView' && !lastRouter) {
@@ -129,8 +131,8 @@ function filterChildren(childrenMap: any[], lastRouter: any = false): RouteRecor
 }
 
 // 动态路由遍历，验证是否具备权限
-export function filterDynamicRoutes(routes: any[]): RouteRecordRaw[] {
-  const res: RouteRecordRaw[] = [];
+export function filterDynamicRoutes(routes: any[]): AppRouteRecordRaw[] {
+  const res: AppRouteRecordRaw[] = [];
   const { hasPermiOr, hasRoleOr } = useAuth();
   routes.forEach((route) => {
     const appRoute = route as any;

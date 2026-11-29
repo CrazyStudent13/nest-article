@@ -2,6 +2,24 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [CODE-REVIEW-2026-11-20.md](./CODE-REVIEW-2026-11-20.md)。
 
+## v1.7.4（2026-11-30）
+
+权限修复与 admin 类型清欠（patch 版）：member 专栏自助权限与归属校验、admin 全量类型清欠后 vue-tsc 入 CI 门禁。
+
+> 升级提示：**含种子变更（role 4 补专栏权限 201/2010~2013）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下述增量 SQL 执行即可。登录态权限快照在登录时写入 Redis，存量已登录的 member 用户需重新登录后生效：
+>
+> ```sql
+> INSERT IGNORE INTO sys_role_menu (role_id, menu_id) VALUES ('4', '201'), ('4', '2010'), ('4', '2011'), ('4', '2012'), ('4', '2013');
+> ```
+
+### 修复
+
+- **member 角色补专栏自助权限 + 专栏改删归属校验（server/种子）**：创作者中心专栏页此前对 member 角色 403——`GET /post/subject/list` 要求 `post:subject:list`，而 role 4 只授了文章自助权限，页面裸显 `Forbidden resource`；现为 role 4 补授 201（列表）/2010（详情）/2011（新建）/2012（编辑）/2013（删除），`init.sql` 种子同步；同时给 `PUT /post/subject`、`DELETE /post/subject/:ids` 补 `assertOwnership` 服务层归属校验（管理员放行，非本人改/删返回 403）——否则新增的 `post:subject:edit/remove` 可被用于改删他人专栏；验证：member 登录后专栏页正常出列表，UI 新建→删除闭环通过，跨用户改/删均 403
+
+### 工程化
+
+- **admin 全量类型清欠 + vue-tsc/typecheck 挂 CI（admin/shared）**：管理端 `api/post/*` 10 个接口（article/subject/comment/like/follow/collection/report/feedback/file/workbench）契约类型化，沿用 `import type ... from '@nest-acticle/shared'` 复用 server DTO 线格式镜像（与 client 同源，缺失的管理行/处理载荷契约按需补进 shared）；引入 `vue-tsc` devDep 与 `typecheck` 脚本后清掉全量类型错误——SFC 相对导入补 `.vue` 后缀修 TS2307 13 处、TagsView/Sidebar/权限路由链路对齐 `AppRouteRecordRaw`/`TagView` 契约、Crontab `dayRuleSup` 三态收敛、零散组件 props（App 字号/DictTag/分页/右工具栏）类型化；根 `typecheck` 合并为 `client && admin`，`quality.yml` 与 `docker.yml` 门禁步骤同步改为「typecheck（client nuxt / admin vue-tsc）」，完成“暂不挂 CI”的收尾；api/types 层零 `@ts-ignore`/`any` 压制
+
 ## v1.7.3（2026-11-29）
 
 校验工具收敛与死代码清理（patch 版）：isValidBlob 迁入共享校验包、useValidator shim 删除、utils/image 零消费列表工具清理。

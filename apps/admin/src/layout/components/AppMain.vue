@@ -25,7 +25,7 @@ import { Loading } from '@element-plus/icons-vue';
 import { routeLoading } from '@/composables/useRouteLoading';
 import useTagsViewStore from '@/store/modules/tagsView';
 
-import iframeToggle from './IframeToggle/index';
+import iframeToggle from './IframeToggle/index.vue';
 
 const tagsViewStore = useTagsViewStore();
 </script>

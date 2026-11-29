@@ -71,7 +71,8 @@ const releases: Release[] = [
     patches: [
       { version: 'v1.7.1', date: '2026-11-29', subject: '页脚移除与反馈链路打磨', anchor: 'v1-7-1' },
       { version: 'v1.7.2', date: '2026-11-29', subject: '图片上传链路收敛与两端对齐', anchor: 'v1-7-2' },
-      { version: 'v1.7.3', date: '2026-11-29', subject: '校验工具收敛与死代码清理', anchor: 'v1-7-3' }
+      { version: 'v1.7.3', date: '2026-11-29', subject: '校验工具收敛与死代码清理', anchor: 'v1-7-3' },
+      { version: 'v1.7.4', date: '2026-11-30', subject: '权限修复与 admin 类型清欠', anchor: 'v1-7-4' }
     ]
   },
   {

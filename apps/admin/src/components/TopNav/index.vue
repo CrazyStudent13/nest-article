@@ -94,7 +94,8 @@ const activeMenu = computed(() => {
     if (!route.meta.link) {
       appStore.toggleSideBarHide(false);
     }
-  } else if (!route.children) {
+  } else if (!(route as any).children) {
+    // RuoYi 遗留判断：路由解析结果并无 children 属性（恒为 undefined），保留原语义仅做类型豁免
     activePath = path;
     appStore.toggleSideBarHide(true);
   }
@@ -104,7 +105,8 @@ const activeMenu = computed(() => {
 
 function setVisibleNumber() {
   const width = document.body.getBoundingClientRect().width / 3;
-  visibleNumber.value = parseInt(width / 85);
+  // Math.floor 与原 parseInt 的正数截断语义一致
+  visibleNumber.value = Math.floor(width / 85);
 }
 
 function handleSelect(key, keyPath) {

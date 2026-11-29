@@ -60,7 +60,7 @@ export function useTab() {
    * 关闭指定tab页签
    * @param {Object} obj - 可选，指定要关闭的页签对象
    */
-  const closePage = (obj?: any) => {
+  const closePage = (obj?: any): Promise<any> => {
     if (obj === undefined) {
       return useTagsViewStore()
         .delView(convertToTagView(router.currentRoute.value))

@@ -28,7 +28,7 @@ const useAppStore = defineStore('app', {
     size: Cookies.get('size') || 'default'
   }),
   actions: {
-    toggleSideBar(withoutAnimation: boolean) {
+    toggleSideBar(withoutAnimation = false) {
       if (this.sidebar.hide) {
         return false;
       }

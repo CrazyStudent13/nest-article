@@ -1,5 +1,6 @@
+import type { ApiResponse } from '@nest-acticle/shared';
 import { isValidBlob, serializeQuery } from '@nest-acticle/utils';
-import axios, { type AxiosInstance, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios';
+import axios, { type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios';
 import { saveAs } from 'file-saver';
 
 import useUserStore from '@/store/modules/user';
@@ -209,6 +210,16 @@ service.interceptors.response.use(
     return Promise.reject(error);
   }
 );
+
+/**
+ * 信封请求：响应拦截器对 JSON 响应统一返回 res.data（{ code, msg, data } 信封），
+ * axios 声明的 AxiosResponse 与运行时返回不符，api 层经此封装按信封契约收敛类型
+ * （契约类型来自 @nest-acticle/shared 的 ApiResponse，与 client apiFetch 同源）。
+ * 仅用于 JSON 信封端点；二进制下载走 download()。
+ */
+export function requestEnvelope<T = unknown>(config: AxiosRequestConfig): Promise<ApiResponse<T>> {
+  return service(config) as unknown as Promise<ApiResponse<T>>;
+}
 
 // 通用下载方法
 export function download(url: string, params: any, filename: string, config?: DownloadConfig) {

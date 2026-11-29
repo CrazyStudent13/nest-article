@@ -18,7 +18,7 @@ aside: false
 <details class="release-group" open>
 <summary>
 
-### v1.7.x（2026-11-29）
+### v1.7.x（2026-11-29 → 11-30）
 
 </summary>
 
@@ -89,6 +89,24 @@ aside: false
 
 - **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-acticle/utils/src/validate.ts`；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除，`isExternal/isHttp` auto-import 注入路径随目录扫描自动收敛、6 个显式导入消费方与 useRequest 全部改直连共享包
 - **utils/image.ts 死代码清理（admin）**：移除零消费的 `getImageUrlList`/`parseImageUrlList`/`stringifyImageUrlList`（RuoYi 上游遗留）；`isLocalImagePath`/`isExternalUrl` 收回为文件内私有
+
+#### v1.7.4
+
+**发布日期**：2026-11-30　**Git 标签**：`v1.7.4`
+
+权限修复与 admin 类型清欠（patch 版）：member 专栏自助权限与归属校验、admin 全量类型清欠后 vue-tsc 入 CI 门禁。
+
+##### 升级提示
+
+含种子变更：role 4 补授专栏权限 201/2010~2013（存量库增量 SQL 见 CHANGELOG v1.7.4 节，勿重跑全量 init.sql；登录态权限快照在登录时写入 Redis，存量已登录的 member 需重新登录后生效）。
+
+##### 修复
+
+- **member 角色补专栏自助权限 + 专栏改删归属校验（server/种子）**：创作者中心专栏页此前对 member 角色 403——`GET /post/subject/list` 要求 `post:subject:list`，而 role 4 只授了文章自助权限；现补授 201（列表）/2010（详情）/2011（新建）/2012（编辑）/2013（删除）并同步 `init.sql` 种子，同时给 `PUT /post/subject`、`DELETE /post/subject/:ids` 补 `assertOwnership` 服务层归属校验（管理员放行，非本人改/删返回 403）
+
+##### 工程化
+
+- **admin 全量类型清欠 + typecheck 挂 CI（admin/shared）**：`api/post/*` 10 个接口契约类型化（沿用 `import type` 复用 shared 镜像）；引入 `vue-tsc` 后清掉全量类型错误——SFC 相对导入补 `.vue` 后缀修 TS2307 13 处、TagsView/Sidebar/权限路由链路对齐 `AppRouteRecordRaw`/`TagView`、Crontab `dayRuleSup` 三态收敛、零散组件 props 类型化；根 `typecheck` 合并为 `client && admin`，`quality.yml` 与 `docker.yml` 门禁步骤同步
 
 </details>
 

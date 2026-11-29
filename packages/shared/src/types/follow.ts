@@ -3,9 +3,11 @@
  *
  * 契约来源（修改任一侧时必须同步）：
  * - apps/server/src/module/post/follow/follow.service.ts（follow/unfollow/status 返回载荷与列表行）
+ * - apps/server/src/module/post/follow/dto/index.ts（ListFollowDto）
  * - 数据库表 post_follow：一人一人一条记录（uk_follower_following），取关物理删除；
  *   fan_num/follow_num 不落冗余计数列，展示侧读时 COUNT
  */
+import type { PagingParams } from './api';
 
 /**
  * 访问者视角的关注状态（列表条目按钮三态）
@@ -70,4 +72,30 @@ export interface ReceivedFollowItem {
   followTime?: string | null;
   /** 列表主人对关注人的关注状态 */
   followState: ViewerFollowState;
+}
+
+/**
+ * 关注管理列表查询参数（对应 server ListFollowDto，管理端 /post/follow/list）
+ */
+export interface FollowQueryParams extends PagingParams {
+  /** 关注人昵称（模糊搜索，联 sys_user） */
+  followerName?: string;
+  /** 被关注人昵称（模糊搜索，联 sys_user） */
+  followingName?: string;
+}
+
+/**
+ * 关注管理列表行（admin 端，服务端联关注人/被关注人昵称拼平）
+ */
+export interface FollowAdminItem {
+  id: number;
+  /** 关注人用户 ID */
+  followerId: number;
+  /** 被关注人用户 ID */
+  followingId: number;
+  createTime: string;
+  /** 关注人昵称（用户已删时为 null） */
+  followerName: string | null;
+  /** 被关注人昵称（用户已删时为 null） */
+  followingName: string | null;
 }

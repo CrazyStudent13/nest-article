@@ -25,24 +25,42 @@ import Layout from '@/layout/index.vue';
   }
  */
 
-// 扩展路由元信息类型
-interface AppRouteMeta {
+// 扩展路由元信息类型（导出供 SidebarItem/permission 等消费）
+export interface AppRouteMeta {
   title?: string;
   icon?: string;
   noCache?: boolean;
   breadcrumb?: boolean;
   activeMenu?: string;
   affix?: boolean;
+  /** 内链路由目标地址（iframe 承载，InnerLink/TagsView 判定用） */
+  link?: string;
 }
 
-// 扩展路由记录类型，添加自定义属性
-interface AppRouteRecordRaw extends Omit<RouteRecordRaw, 'meta' | 'children'> {
-  hidden?: boolean;
-  permissions?: string[];
-  alwaysShow?: boolean;
-  meta?: AppRouteMeta;
-  children?: AppRouteRecordRaw[];
+// vue-router 官方 meta 扩展机制：让 RouteMeta 与 AppRouteMeta 字段对齐（自身索引签名保留），
+// 路由对象直传 TagView 形参（TagsView/useTab）与 RouteRecordRaw→AppRouteRecordRaw（permission）不再报"无公共属性"
+declare module 'vue-router' {
+  interface RouteMeta extends AppRouteMeta {}
 }
+
+// 扩展路由记录类型（导出供 SidebarItem/permission 等消费）。
+// 必须用分布式条件类型而非 interface + Omit：RouteRecordRaw 是多成员联合（SingleView/Redirect/...），
+// 非分发的 Omit 会把各成员 redirect 形状混合成含 path?: unknown 的怪类型，连自身赋值都过不了
+export type AppRouteRecordRaw<T extends RouteRecordRaw = RouteRecordRaw> = T extends RouteRecordRaw
+  ? Omit<T, 'meta' | 'children'> & {
+      hidden?: boolean;
+      permissions?: string[];
+      alwaysShow?: boolean;
+      /** 菜单默认查询参数（JSON 字符串，resolvePath/TopNav 解析后并入跳转） */
+      query?: string;
+      /** 顶栏模式运行时回填的父级路径（TopNav childrenMenus 写入） */
+      parentPath?: string;
+      meta?: AppRouteMeta;
+      // 不用 AppRouteRecordRaw[] 递归：vue-router 的 children 成员联合与 Omit 交叉在深度递归下
+      // 组合爆炸不可判定（Redirect 成员的 props?: never 反向污染匹配），children 元素结构交给运行时
+      children?: any[];
+    }
+  : never;
 
 // 公共路由
 export const constantRoutes: AppRouteRecordRaw[] = [

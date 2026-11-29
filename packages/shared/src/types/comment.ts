@@ -3,10 +3,12 @@
  *
  * 契约来源（修改任一侧时必须同步）：
  * - apps/server/src/module/post/comment/comment.service.ts（guest 列表/创建返回载荷）
+ * - apps/server/src/module/post/comment/dto/index.ts（ListCommentDto）
  * - 数据库表 post_comment：平铺一层展示（回复以 parent_id/reply_user_id 标记，
  *   列表不嵌套，前端按「回复 @某人」呈现，同掘金）；删除为物理删除，
  *   删除带回复的评论时级联删除其全部后代并回减计数
  */
+import type { PagingParams } from './api';
 
 /**
  * 评论作者公开信息（与文章userInfo口径一致：昵称+头像）
@@ -64,4 +66,36 @@ export interface MyCommentItem {
   replyUserId?: number | null;
   /** 被回复人的昵称（服务端联查，展示用；账号被删时为 null） */
   replyNickName?: string | null;
+}
+
+/**
+ * 评论管理列表查询参数（对应 server ListCommentDto，管理端 /post/comment/list）
+ */
+export interface CommentQueryParams extends PagingParams {
+  /** 所属文章标题（模糊搜索，联 post_article） */
+  title?: string;
+  /** 评论人昵称（模糊搜索，联 sys_user） */
+  nickName?: string;
+  /** 评论内容（模糊搜索） */
+  content?: string;
+}
+
+/**
+ * 评论管理列表行（admin 端，服务端联文章标题与评论人昵称拼平）
+ */
+export interface CommentAdminItem {
+  id: number;
+  articleId: number;
+  /** 所属文章标题（文章已删时为 null） */
+  articleTitle: string | null;
+  /** 评论人用户 ID */
+  userId: number;
+  /** 评论人昵称（用户已删时为 null） */
+  nickName: string | null;
+  content: string;
+  createTime: string;
+  /** 被回复的评论 id（根评论为 null） */
+  parentId: number | null;
+  /** 被回复人的昵称（服务端联查，根评论/被回复人已删时为 null） */
+  replyNickName: string | null;
 }

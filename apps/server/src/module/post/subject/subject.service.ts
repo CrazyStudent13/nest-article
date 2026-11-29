@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { applyLike, paginate } from 'src/common/query';
+import { applyLike, assertOwnership, paginate } from 'src/common/query';
 import { PostSubjectEntity } from './entities/subject.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostSubjectDto, UpdatePostSubjectDto, ListPostSubjectDto, PublishStatusEnum } from './dto/index';
@@ -209,7 +209,7 @@ export class PostSubjectService {
     return ResultData.ok({ ...subject, articleCount });
   }
 
-  async update(updateDto: UpdatePostSubjectDto) {
+  async update(updateDto: UpdatePostSubjectDto, user: UserDto) {
     const { id, ...updateData } = updateDto;
     const subject = await this.postSubjectRepository.findOne({ where: { id, delFlag: '0' } });
 
@@ -217,11 +217,16 @@ export class PostSubjectService {
       throw new BusinessException(500, '专栏不存在');
     }
 
+    // 权限验证：只能更新自己的专栏（管理员除外）
+    if (!assertOwnership(user, subject)) {
+      throw new BusinessException(403, '无权修改此专栏');
+    }
+
     await this.postSubjectRepository.update({ id }, updateData);
     return ResultData.ok();
   }
 
-  async remove(ids: number | number[]) {
+  async remove(ids: number | number[], user: UserDto) {
     // 统一转换为数组
     const idList = Array.isArray(ids) ? ids : [ids];
 
@@ -239,6 +244,12 @@ export class PostSubjectService {
 
     if (subjects.length === 0) {
       throw new BusinessException(500, '未找到可删除的专栏');
+    }
+
+    // 权限验证：只能删除自己的专栏（管理员除外）；检查是否有不属于当前用户的专栏
+    const unauthorized = subjects.filter((subject) => !assertOwnership(user, subject));
+    if (unauthorized.length > 0) {
+      throw new BusinessException(403, '无权删除部分专栏');
     }
 
     // 批量软删除

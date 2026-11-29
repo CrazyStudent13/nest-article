@@ -7,7 +7,8 @@ import { defineStore } from 'pinia';
 export interface TagView {
   title?: string;
   path: string;
-  name?: string;
+  /** route 直传场景（TagsView 存原始路由对象）下 RouteRecordName 为 string|symbol，缓存匹配消费时断言为 string */
+  name?: string | symbol | null;
   meta: {
     title?: string;
     noCache?: boolean;
@@ -56,13 +57,13 @@ const useTagsViewStore = defineStore('tags-view', {
       );
     },
     addCachedView(view: TagView) {
-      if (this.cachedViews.includes(view.name!)) return;
+      if (this.cachedViews.includes(view.name as string)) return;
       if (!view.meta.noCache) {
-        this.cachedViews.push(view.name!);
+        this.cachedViews.push(view.name as string);
       }
     },
     delView(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<{ visitedViews: TagView[]; cachedViews: string[] }>((resolve) => {
         this.delVisitedView(view);
         this.delCachedView(view);
         resolve({
@@ -72,7 +73,7 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delVisitedView(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<TagView[]>((resolve) => {
         for (const [i, v] of this.visitedViews.entries()) {
           if (v.path === view.path) {
             this.visitedViews.splice(i, 1);
@@ -84,14 +85,14 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delIframeView(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<TagView[]>((resolve) => {
         this.iframeViews = this.iframeViews.filter((item) => item.path !== view.path);
         resolve([...this.iframeViews]);
       });
     },
     delCachedView(view: TagView) {
-      return new Promise((resolve) => {
-        const index = this.cachedViews.indexOf(view.name!);
+      return new Promise<string[]>((resolve) => {
+        const index = this.cachedViews.indexOf(view.name as string);
         if (index > -1) {
           this.cachedViews.splice(index, 1);
         }
@@ -99,7 +100,7 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delOthersViews(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<{ visitedViews: TagView[]; cachedViews: string[] }>((resolve) => {
         this.delOthersVisitedViews(view);
         this.delOthersCachedViews(view);
         resolve({
@@ -109,7 +110,7 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delOthersVisitedViews(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<TagView[]>((resolve) => {
         this.visitedViews = this.visitedViews.filter((v) => {
           return v.meta.affix || v.path === view.path;
         });
@@ -118,8 +119,8 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delOthersCachedViews(view: TagView) {
-      return new Promise((resolve) => {
-        const index = this.cachedViews.indexOf(view.name!);
+      return new Promise<string[]>((resolve) => {
+        const index = this.cachedViews.indexOf(view.name as string);
         if (index > -1) {
           this.cachedViews = this.cachedViews.slice(index, index + 1);
         } else {
@@ -129,7 +130,7 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delAllViews(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<{ visitedViews: TagView[]; cachedViews: string[] }>((resolve) => {
         this.delAllVisitedViews(view);
         this.delAllCachedViews(view);
         resolve({
@@ -139,7 +140,7 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delAllVisitedViews(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<TagView[]>((resolve) => {
         const affixTags = this.visitedViews.filter((tag) => tag.meta.affix);
         this.visitedViews = affixTags;
         this.iframeViews = [];
@@ -147,7 +148,7 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delAllCachedViews(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<string[]>((resolve) => {
         this.cachedViews = [];
         resolve([...this.cachedViews]);
       });
@@ -161,7 +162,7 @@ const useTagsViewStore = defineStore('tags-view', {
       }
     },
     delRightTags(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<TagView[]>((resolve) => {
         const index = this.visitedViews.findIndex((v) => v.path === view.path);
         if (index === -1) {
           return;
@@ -170,7 +171,7 @@ const useTagsViewStore = defineStore('tags-view', {
           if (idx <= index || (item.meta && item.meta.affix)) {
             return true;
           }
-          const i = this.cachedViews.indexOf(item.name!);
+          const i = this.cachedViews.indexOf(item.name as string);
           if (i > -1) {
             this.cachedViews.splice(i, 1);
           }
@@ -184,7 +185,7 @@ const useTagsViewStore = defineStore('tags-view', {
       });
     },
     delLeftTags(view: TagView) {
-      return new Promise((resolve) => {
+      return new Promise<TagView[]>((resolve) => {
         const index = this.visitedViews.findIndex((v) => v.path === view.path);
         if (index === -1) {
           return;
@@ -193,7 +194,7 @@ const useTagsViewStore = defineStore('tags-view', {
           if (idx >= index || (item.meta && item.meta.affix)) {
             return true;
           }
-          const i = this.cachedViews.indexOf(item.name!);
+          const i = this.cachedViews.indexOf(item.name as string);
           if (i > -1) {
             this.cachedViews.splice(i, 1);
           }

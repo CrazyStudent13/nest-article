@@ -8,7 +8,7 @@
         :class="isActive(tag) ? 'active' : ''"
         :data-path="tag.path"
         :style="activeStyle(tag)"
-        :to="{ path: tag.path, query: tag.query, fullPath: tag.fullPath }"
+        :to="{ path: tag.path, query: tag.query }"
         @click.middle="!isAffix(tag) ? closeSelectedTag(tag) : ''"
         @contextmenu.prevent="openMenu(tag, $event)">
         {{ tag.title }}
@@ -55,7 +55,9 @@ import usePermissionStore from '@/store/modules/permission';
 import useSettingsStore from '@/store/modules/settings';
 import useTagsViewStore from '@/store/modules/tagsView';
 
-import ScrollPane from './ScrollPane';
+import ScrollPane from './ScrollPane.vue';
+
+import type { TagView } from '@/store/modules/tagsView';
 
 // ==================== Composables ====================
 const { refreshPage, closePage, closeRightPage, closeLeftPage, closeOtherPage, closeAllPage } = useTab();
@@ -63,7 +65,7 @@ const { refreshPage, closePage, closeRightPage, closeLeftPage, closeOtherPage, c
 const visible = ref(false);
 const top = ref(0);
 const left = ref(0);
-const selectedTag = ref({});
+const selectedTag = ref<Partial<TagView>>({});
 const affixTags = ref([]);
 const scrollPaneRef = ref(null);
 
@@ -197,7 +199,8 @@ function closeLeftTags() {
   });
 }
 function closeOthersTags() {
-  router.push(selectedTag.value).catch(() => {});
+  // 按页签快照的 fullPath 原样跳回（含 query/hash），与原对象式 push 的解析结果一致
+  router.push(selectedTag.value.fullPath || selectedTag.value.path || '/').catch(() => {});
   closeOtherPage(selectedTag.value).then(() => {
     moveToCurrentTag();
   });
@@ -210,7 +213,7 @@ function closeAllTags(view) {
     toLastView(visitedViews, view);
   });
 }
-function toLastView(visitedViews, view) {
+function toLastView(visitedViews: TagView[], view?: TagView) {
   const latestView = visitedViews.slice(-1)[0];
   if (latestView) {
     router.push(latestView.fullPath);

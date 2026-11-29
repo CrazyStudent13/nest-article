@@ -4,7 +4,9 @@
  * 契约来源（修改任一侧时必须同步）：
  * - apps/server/src/module/post/subject/entities/subject.entity.ts
  * - apps/server/src/module/post/subject/subject.service.ts（articleCount 统计挂载）
+ * - apps/server/src/module/post/subject/dto/index.ts（ListPostSubjectDto）
  */
+import type { PagingParams } from './api';
 
 /**
  * 专栏线格式类型（PostSubjectEntity 的 JSON 序列化形状）
@@ -44,4 +46,18 @@ export interface Subject {
   updateBy?: string;
   updateTime?: string | null;
   remark?: string;
+}
+
+/**
+ * 专栏列表查询参数（对应 server ListPostSubjectDto）
+ */
+export interface SubjectQueryParams extends PagingParams {
+  /** 标题模糊搜索 */
+  title?: string;
+  /** 按创建者用户 ID 过滤 */
+  userId?: number;
+  /** 取值见 PublishStatusEnum */
+  publishStatus?: string;
+  /** 取值见 AuditStatusEnum */
+  auditStatus?: string;
 }

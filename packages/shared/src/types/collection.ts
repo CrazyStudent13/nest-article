@@ -4,9 +4,11 @@
  * 契约来源（修改任一侧时必须同步）：
  * - apps/server/src/module/post/collection/entities/collection.entity.ts
  * - apps/server/src/module/post/collection/collection.service.ts（列表/详情/状态载荷）
+ * - apps/server/src/module/post/collection/dto/index.ts（ListAdminCollectionDto/ListCollectionArticleDto）
  * - 数据库表 post_collection / post_collection_article / post_collection_sub：
  *   一集一文一条收藏记录（uk_collection_article），一集一人一条订阅记录（uk_collection_user）
  */
+import type { PagingParams } from './api';
 import type { Article, ArticleUserInfo } from './article';
 
 /**
@@ -80,4 +82,32 @@ export interface ReceivedCollectItem {
   articleCover?: string | null;
   /** 收藏时间 */
   createTime: string;
+}
+
+/**
+ * 收藏集管理列表查询参数（对应 server ListAdminCollectionDto，管理端 /post/collection/list）
+ */
+export interface CollectionQueryParams extends PagingParams {
+  /** 收藏集名称（模糊搜索） */
+  name?: string;
+  /** 创建者昵称（模糊搜索，联 sys_user） */
+  nickName?: string;
+}
+
+/**
+ * 收藏集管理列表行（admin 端）：同 Collection 线格式，创建者信息为拼平的 nickName（无 userInfo 联查对象）
+ */
+export interface CollectionAdminItem extends Omit<Collection, 'userInfo'> {
+  /** 创建者昵称（服务端联查回填，查无时为空串） */
+  nickName: string;
+}
+
+/**
+ * 收藏集内文章列表查询参数（对应 server ListCollectionArticleDto，guest 接口，管理员会话可查私密集）
+ */
+export interface CollectionArticleQueryParams extends PagingParams {
+  /** 收藏集 id */
+  collectionId: number;
+  /** 文章标题（模糊搜索） */
+  title?: string;
 }

@@ -10,17 +10,20 @@
 </template>
 
 <script setup lang="ts">
+import type { RouteLocationMatched, RouteMeta } from 'vue-router';
+
 const route = useRoute();
 const router = useRouter();
 const levelList = ref([]);
 
 function getBreadcrumb() {
   // only show routes with meta.title
-  let matched = route.matched.filter((item) => item.meta && item.meta.title);
+  // 首页面包屑项为本地构造（非完整 RouteLocationMatched），与路由匹配项混排，类型放宽为二者联合
+  let matched: Array<RouteLocationMatched | { path: string; meta: RouteMeta }> = route.matched.filter((item) => item.meta && item.meta.title);
   const first = matched[0];
   // 判断是否为首�?
   if (!isDashboard(first)) {
-    matched = [{ path: '/index', meta: { title: '首页' } }].concat(matched);
+    matched = [{ path: '/index', meta: { title: '首页' } }, ...matched];
   }
 
   levelList.value = matched.filter((item) => item.meta && item.meta.title && item.meta.breadcrumb !== false);

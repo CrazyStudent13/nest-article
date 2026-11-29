@@ -11,7 +11,7 @@
         mode="vertical"
         :text-color="sideTheme === 'theme-dark' ? variables.menuColor : variables.menuLightColor"
         :unique-opened="true">
-        <sidebar-item v-for="(route, index) in sidebarRouters" :key="route.path + index" :base-path="route.path" :item="route" />
+        <sidebar-item v-for="(route, index) in sidebarRouters" :key="route.path + index" :base-path="route.path" :item="(route as AppRouteRecordRaw)" />
       </el-menu>
     </el-scrollbar>
   </div>
@@ -23,8 +23,10 @@ import useAppStore from '@/store/modules/app';
 import usePermissionStore from '@/store/modules/permission';
 import useSettingsStore from '@/store/modules/settings';
 
-import Logo from './Logo';
-import SidebarItem from './SidebarItem';
+import Logo from './Logo.vue';
+import SidebarItem from './SidebarItem.vue';
+
+import type { AppRouteRecordRaw } from '@/router';
 
 const route = useRoute();
 const appStore = useAppStore();

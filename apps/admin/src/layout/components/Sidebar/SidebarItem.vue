@@ -27,12 +27,15 @@ import { isExternal } from '@nest-acticle/utils';
 
 import { getNormalPath } from '@/composables/useCommon';
 
-import AppLink from './Link';
+import AppLink from './Link.vue';
+
+import type { PropType } from 'vue';
+import type { AppRouteRecordRaw } from '@/router';
 
 const props = defineProps({
   // route object
   item: {
-    type: Object,
+    type: Object as PropType<AppRouteRecordRaw>,
     required: true
   },
   isNest: {
@@ -45,7 +48,8 @@ const props = defineProps({
   }
 });
 
-const onlyOneChild = ref({});
+// 运行时两态：子路由项本身（hasOneShowingChild 命中唯一子路由）或父记录的降级快照（path 清空 + noShowingChildren 标记）
+const onlyOneChild = ref<Partial<AppRouteRecordRaw> & { noShowingChildren?: boolean }>({});
 
 function hasOneShowingChild(children = [], parent) {
   if (!children) {
@@ -75,7 +79,10 @@ function hasOneShowingChild(children = [], parent) {
   return false;
 }
 
-function resolvePath(routePath, routeQuery) {
+// 双重载：模板把单参调用结果直接喂给 el-menu-item 的 :index（string），带 query 的双参调用（app-link 的 :to）才可能返回定位对象
+function resolvePath(routePath: string): string;
+function resolvePath(routePath: string, routeQuery: string): string | { path: string; query: any };
+function resolvePath(routePath: string, routeQuery?: string): string | { path: string; query: any } {
   if (isExternal(routePath)) {
     return routePath;
   }
