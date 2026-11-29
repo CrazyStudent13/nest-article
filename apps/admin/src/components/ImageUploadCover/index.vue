@@ -22,7 +22,8 @@
 -->
 <template>
   <div class="upload-cover-container">
-    <el-upload ref="uploadRef" :action="uploadUrl" :before-upload="handleBeforeUpload" :http-request="customUpload" :show-file-list="false" accept="image/*" class="cover-uploader">
+    <!-- 上传热区：点击打开文件选择（预览操作按钮点击已 stop 冒泡） -->
+    <div class="cover-uploader" @click="triggerSelect">
       <!-- 预览区域 -->
       <div v-if="imageUrl" class="cover-preview">
         <img :src="imageUrl" class="cover-image" alt="封面" />
@@ -31,7 +32,7 @@
             <el-icon><ZoomIn /></el-icon>
             <span>预览</span>
           </div>
-          <div class="action-item" @click="handleReupload">
+          <div class="action-item" @click="triggerSelect">
             <el-icon><Refresh /></el-icon>
             <span>更换</span>
           </div>
@@ -50,7 +51,8 @@
         <span class="placeholder-text">{{ uploadText }}</span>
         <span v-if="sizeTip" class="placeholder-tip">{{ sizeTip }}</span>
       </div>
-    </el-upload>
+    </div>
+    <input ref="fileInputRef" accept="image/*" style="display: none" type="file" @change="handleFileChange" />
 
     <!-- 预览对话框 -->
     <el-dialog v-model="previewVisible" append-to-body title="封面预览" width="900px">
@@ -75,7 +77,7 @@ import { Delete, Plus, Refresh, ZoomIn } from '@element-plus/icons-vue';
 import { ImageCropDialog } from '@nest-acticle/ui';
 import '@nest-acticle/ui/style.css';
 
-import { getToken } from '@/utils/auth';
+import request from '@/composables/useRequest';
 import { compressImage } from '@/utils/image';
 
 const props = defineProps({
@@ -113,20 +115,15 @@ const props = defineProps({
     type: String,
     default: '100%'
   },
-  // 容器高度（支持具体值或aspect-ratio）
-  height: {
-    type: String,
-    default: ''
-  },
-  // 宽高比（如 16/9, 4/3, 1/1）
+  // 宽高比（如 16/9, 4/3, 1/1），同时是上传热区的占位比例
   aspectRatio: {
     type: String,
     default: '16 / 9'
   },
-  // 预览框宽高比（如 16/9, 4/3, 1/1），同时决定裁剪框比例
-  previewRatio: {
+  // 裁切框宽高比（如 16/9, 4/3, 1/1），不传与占位比例一致
+  cropRatio: {
     type: String,
-    default: '16 / 9'
+    default: ''
   },
   // 是否启用裁切功能
   enableCrop: {
@@ -142,10 +139,9 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue']);
 
-const uploadRef = ref(null);
+const fileInputRef = ref<HTMLInputElement | null>(null);
 const imageUrl = ref('');
 const previewVisible = ref(false);
-const uploadUrl = ref(`${import.meta.env.VITE_APP_BASE_API}/common/upload`);
 
 // 裁切相关数据
 const cropDialogVisible = ref(false);
@@ -153,9 +149,9 @@ const cropImageSource = ref('');
 const cropObjectUrl = ref('');
 const currentUploadFile = ref<File | null>(null); // 保存当前待上传的文件
 
-// 计算裁切框的固定宽高比（与预览框一致）
+// 计算裁切框的固定宽高比（默认与占位比例一致，cropRatio 可覆盖）
 const fixedNumber = computed(() => {
-  const ratio = props.previewRatio.split('/');
+  const ratio = (props.cropRatio || props.aspectRatio).split('/');
   return [parseFloat(ratio[0]), parseFloat(ratio[1])];
 });
 
@@ -185,50 +181,48 @@ watch(cropDialogVisible, (visible) => {
 });
 
 /**
- * 上传前验证
+ * 打开文件选择
  */
-function handleBeforeUpload(file: File) {
+function triggerSelect() {
+  fileInputRef.value?.click();
+}
+
+/**
+ * 文件选择校验：类型 / 大小 / 自定义回调，通过后分流裁切或直传
+ */
+function handleFileChange(event: Event) {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) {
+    return;
+  }
+
   // 验证文件类型
-  const isImage = file.type.startsWith('image/');
-  if (!isImage) {
+  if (!file.type.startsWith('image/')) {
     ElMessage.error('只能上传图片文件!');
-    return false;
+    return;
   }
 
   // 验证文件大小
-  const isLtMaxSize = file.size / 1024 / 1024 < props.maxSize;
-  if (!isLtMaxSize) {
+  if (file.size / 1024 / 1024 >= props.maxSize) {
     ElMessage.error(`图片大小不能超过 ${props.maxSize}MB!`);
-    return false;
+    return;
   }
 
   // 执行自定义验证回调
   if (props.beforeUploadCheck && typeof props.beforeUploadCheck === 'function') {
-    const checkResult = props.beforeUploadCheck();
-    if (checkResult === false) {
-      // 验证失败，阻止上传
-      return false;
+    if (props.beforeUploadCheck() === false) {
+      return;
     }
   }
 
-  // 验证通过，继续处理
-  // 如果启用了裁切功能，打开裁切对话框
+  // 校验通过：启用裁切则打开对话框，否则直接压缩上传
   if (props.enableCrop) {
     openCropDialog(file);
   } else {
-    // 否则直接压缩上传
     void processUpload(file, baseNameOf(file.name));
   }
-
-  // 阻止默认上传行为（因为我们已经手动处理了）
-  return false;
-}
-
-/**
- * 自定义上传逻辑（el-upload http-request 挂名，实际处理在 before-upload 分流）
- */
-function customUpload(options: { file: File }) {
-  void processUpload(options.file, baseNameOf(options.file.name));
 }
 
 /**
@@ -271,7 +265,7 @@ function skipCropAndUpload() {
 }
 
 /**
- * 统一上传管线：压缩编码 → FormData → 上传（裁切/跳过/免裁三条路径共用，原 customUpload + submitCrop 两份重复逻辑收敛于此）
+ * 统一上传管线：压缩编码 → FormData → 上传（裁切/跳过/免裁三条路径共用）
  * @param source 待上传图片（原图 File 或裁剪编码产物 Blob）
  * @param fileBaseName 目标文件名主干（不含扩展名，扩展名按实际编码类型落）
  * @param sourceType 产物的 MIME 类型（裁剪产物携带；原图路径缺省按压缩结果）
@@ -299,47 +293,29 @@ async function processUpload(source: Blob | File, fileBaseName: string, sourceTy
     const ext = type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : 'png';
     const uploadFile = new File([encoded], `${fileBaseName}.${ext}`, { type });
 
-    // 构建FormData
     const formData = new FormData();
     formData.append('file', uploadFile);
-
-    // 添加路径参数
     if (props.path) {
       formData.append('path', props.path);
     }
 
-    // 发送请求
-    const response = await fetch(uploadUrl.value, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${getToken()}`
-      },
-      body: formData
-    });
-
-    const res = await response.json();
-
-    if (res.code === 200) {
-      const data = res.data;
-      // 优先使用后端返回的 url 字段，如果没有则拼接 fileName
-      const previewUrl = data.url || (data.fileName.startsWith('http') || data.fileName.startsWith('/') ? data.fileName : `${import.meta.env.VITE_APP_BASE_API}${data.fileName}`);
-
-      // 更新预览URL
-      imageUrl.value = previewUrl;
-
-      // 触发v-model更新（通常保存 fileName 或 url）
-      emit('update:modelValue', data.url || data.fileName);
-
-      // 收起裁切对话框
-      cropDialogVisible.value = false;
-
-      ElMessage.success('上传成功');
-    } else {
-      ElMessage.error(res.msg || '上传失败');
+    // 失败信封由 useRequest 拦截器统一 message 提示，这里保持现场不重复提示
+    const res = await request({ url: '/common/upload', method: 'post', data: formData, timeout: 60000 });
+    const saved = res?.data?.url || res?.data?.fileName || '';
+    if (!saved) {
+      ElMessage.error('上传失败：未获取到图片地址');
+      return;
     }
+
+    // 更新预览URL（优先后端 url，相对路径拼完整地址）
+    imageUrl.value = saved.startsWith('http') || saved.startsWith('/') ? saved : `${import.meta.env.VITE_APP_BASE_API}${saved}`;
+    // 触发v-model更新（通常保存 fileName 或 url）
+    emit('update:modelValue', saved);
+    // 收起裁切对话框
+    cropDialogVisible.value = false;
+    ElMessage.success('上传成功');
   } catch (error) {
     console.error('上传失败:', error);
-    ElMessage.error('上传失败，请重试');
   } finally {
     loading.close();
   }
@@ -350,15 +326,6 @@ async function processUpload(source: Blob | File, fileBaseName: string, sourceTy
  */
 function baseNameOf(name: string) {
   return name.replace(/\.[^.]+$/, '') || 'image';
-}
-
-/**
- * 重新上传
- */
-function handleReupload() {
-  if (uploadRef.value) {
-    uploadRef.value.$el.querySelector('input').click();
-  }
 }
 
 /**
@@ -386,19 +353,17 @@ function handlePreview() {
 }
 
 .cover-uploader {
-  :deep(.el-upload) {
-    border: 2px dashed var(--el-border-color);
-    border-radius: 8px;
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-    transition: all 0.3s;
-    width: v-bind(width);
-    aspect-ratio: v-bind(aspectRatio);
+  border: 2px dashed var(--el-border-color);
+  border-radius: 8px;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s;
+  width: v-bind(width);
+  aspect-ratio: v-bind(aspectRatio);
 
-    &:hover {
-      border-color: var(--el-color-primary);
-    }
+  &:hover {
+    border-color: var(--el-color-primary);
   }
 }
 
