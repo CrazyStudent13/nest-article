@@ -1,12 +1,11 @@
 <!--
 /**
  * 封面裁切上传组件
- * @description 支持图片上传、在线裁切、WebP 压缩等功能的封面图片上传组件
+ * @description 支持图片上传、在线裁切、统一压缩编码的封面图片上传组件
  * @features
  * - 支持图片格式验证和大小限制
- * - 提供在线裁切功能，裁切框比例与预览框保持一致
- * - 自动将图片转换为 WebP 格式，减少文件体积
- * - 支持实时预览裁切效果
+ * - 提供在线裁切功能（共享 ImageCropDialog，裁切框比例与预览框保持一致）
+ * - 统一压缩编码：WebP q0.9 + 1600px 尺寸上限（utils/image.ts IMAGE_ENCODE_DEFAULTS，裁剪与跳过/免裁路径同口径）
  * - 支持预览、更换、删除等操作
  * - 可选裁切模式，支持跳过裁切直接上传
  *
@@ -15,12 +14,7 @@
  * <ImageUploadCover v-model="coverUrl" />
  *
  * // 自定义尺寸
- * <ImageUploadCover
- *   v-model="coverUrl"
- *   :max-size="10"
- *   width="400px"
- *   preview-width="400"
- * />
+ * <ImageUploadCover v-model="coverUrl" :max-size="10" width="400px" />
  *
  * // 禁用裁切功能
  * <ImageUploadCover v-model="coverUrl" :enable-crop="false" />
@@ -63,73 +57,25 @@
       <img :src="imageUrl" class="preview-full" alt="预览" />
     </el-dialog>
 
-    <!-- 裁切对话框 -->
-    <el-dialog v-model="cropDialogVisible" append-to-body title="裁切封面" width="900px" @close="closeCropDialog">
-      <el-row :gutter="20">
-        <el-col :span="12">
-          <div class="cropper-wrapper">
-            <VueCropper
-              v-if="cropDialogVisible"
-              ref="cropperRef"
-              :img="cropImageSource"
-              :auto-crop="true"
-              :fixed="true"
-              :fixed-number="fixedNumber"
-              :full="true"
-              :center-box="true"
-              :info="true"
-              :output-type="'png'"
-              :can-move="true"
-              :original="true"
-              :auto-crop-width="200"
-              :auto-crop-height="200"
-              :max-img-size="3000"
-              :can-scale="true"
-              @real-time="handleRealTime"
-              style="width: 100%; height: 100%" />
-          </div>
-        </el-col>
-        <el-col :span="12">
-          <div class="crop-preview-container">
-            <div
-              class="crop-preview-box"
-              :style="{
-                width: previewWidth + 'px',
-                height: computedPreviewHeight + 'px'
-              }">
-              <div v-if="cropPreviews.url" class="crop-preview-scaler" :style="previewScalerStyle">
-                <img :src="cropPreviews.url" :style="cropPreviews.img" alt="裁切预览" />
-              </div>
-            </div>
-            <p class="preview-tip">实时预览</p>
-          </div>
-        </el-col>
-      </el-row>
-      <template #footer>
-        <div class="crop-dialog-footer">
-          <div class="footer-left">
-            <el-button :icon="Plus" @click="changeScale(1)" title="放大" circle />
-            <el-button :icon="Minus" @click="changeScale(-1)" title="缩小" circle />
-            <el-button :icon="RefreshLeft" @click="rotateLeft" title="向左旋转" circle />
-            <el-button :icon="RefreshRight" @click="rotateRight" title="向右旋转" circle />
-          </div>
-          <div class="footer-right">
-            <el-button @click="closeCropDialog">取 消</el-button>
-            <el-button type="info" @click="skipCropAndUpload">跳过裁切</el-button>
-            <el-button type="primary" @click="submitCrop">确 定</el-button>
-          </div>
-        </div>
-      </template>
-    </el-dialog>
+    <!-- 裁切对话框（共享收敛版）：编码在对话框内完成，这里只接结果上传 -->
+    <ImageCropDialog
+      v-model="cropDialogVisible"
+      :img-src="cropImageSource"
+      title="裁切封面"
+      :aspect-ratio="fixedNumber"
+      :preview-width="previewWidth"
+      :preview-height="computedPreviewHeight"
+      :show-skip="true"
+      @confirm="handleCropConfirm"
+      @skip="skipCropAndUpload" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { Delete, Minus, Plus, Refresh, RefreshLeft, RefreshRight, ZoomIn } from '@element-plus/icons-vue';
-import { VueCropper } from 'vue-cropper';
-import 'vue-cropper/dist/index.css';
+import { Delete, Plus, Refresh, ZoomIn } from '@element-plus/icons-vue';
 
 import { getToken } from '@/utils/auth';
+import { compressImage } from '@/utils/image';
 
 const props = defineProps({
   modelValue: {
@@ -140,11 +86,6 @@ const props = defineProps({
   maxSize: {
     type: Number,
     default: 5
-  },
-  // 图片质量(0-1)
-  quality: {
-    type: Number,
-    default: 0.85
   },
   // 上传路径参数
   path: {
@@ -218,9 +159,8 @@ const uploadUrl = ref(`${import.meta.env.VITE_APP_BASE_API}/common/upload`);
 // 裁切相关数据
 const cropDialogVisible = ref(false);
 const cropImageSource = ref('');
-const cropperRef = ref(null);
-const cropPreviews = ref({});
-const currentUploadFile = ref(null); // 保存当前待上传的文件
+const cropObjectUrl = ref('');
+const currentUploadFile = ref<File | null>(null); // 保存当前待上传的文件
 
 // 计算裁切框的固定宽高比（与预览框一致）
 const fixedNumber = computed(() => {
@@ -239,23 +179,6 @@ const computedPreviewHeight = computed(() => {
   return Math.round(props.previewWidth / ratioValue);
 });
 
-// 实时预览缩放：vue-cropper 的 real-time 样式以裁切框实际尺寸为基准，
-// 需要把预览窗口设为裁切框尺寸后再等比缩放到预览框，内容才能与选区对齐
-const previewScalerStyle = computed(() => {
-  const cropW = cropPreviews.value.w;
-  const cropH = cropPreviews.value.h;
-  if (!cropW || !cropH) {
-    return {};
-  }
-  const scale = Math.min(props.previewWidth / cropW, computedPreviewHeight.value / cropH);
-  return {
-    width: `${cropW}px`,
-    height: `${cropH}px`,
-    transform: `scale(${scale})`,
-    transformOrigin: 'top left'
-  };
-});
-
 // 监听modelValue变化
 watch(
   () => props.modelValue,
@@ -269,59 +192,22 @@ watch(
   { immediate: true }
 );
 
-/**
- * 将图片转换为WebP格式
- * @param {File} file - 原始图片文件
- * @param {Number} quality - WebP质量(0-1)
- * @returns {Promise<Blob>} - WebP格式的Blob
- */
-function convertToWebP(file, quality = 0.85) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-
-    reader.onload = (e) => {
-      const img = new Image();
-
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-
-        canvas.toBlob(
-          (blob) => {
-            if (blob) {
-              resolve(blob);
-            } else {
-              reject(new Error('WebP转换失败'));
-            }
-          },
-          'image/webp',
-          quality
-        );
-      };
-
-      img.onerror = () => {
-        reject(new Error('图片加载失败'));
-      };
-
-      img.src = e.target.result;
-    };
-
-    reader.onerror = () => {
-      reject(new Error('文件读取失败'));
-    };
-
-    reader.readAsDataURL(file);
-  });
-}
+// 裁切对话框收起时清理现场
+watch(cropDialogVisible, (visible) => {
+  if (!visible) {
+    if (cropObjectUrl.value) {
+      URL.revokeObjectURL(cropObjectUrl.value);
+      cropObjectUrl.value = '';
+    }
+    cropImageSource.value = '';
+    currentUploadFile.value = null;
+  }
+});
 
 /**
  * 上传前验证
  */
-function handleBeforeUpload(file) {
+function handleBeforeUpload(file: File) {
   // 验证文件类型
   const isImage = file.type.startsWith('image/');
   if (!isImage) {
@@ -350,8 +236,8 @@ function handleBeforeUpload(file) {
   if (props.enableCrop) {
     openCropDialog(file);
   } else {
-    // 否则直接上传
-    customUpload({ file });
+    // 否则直接压缩上传
+    void processUpload(file, baseNameOf(file.name));
   }
 
   // 阻止默认上传行为（因为我们已经手动处理了）
@@ -359,32 +245,69 @@ function handleBeforeUpload(file) {
 }
 
 /**
- * 自定义上传逻辑
+ * 自定义上传逻辑（el-upload http-request 挂名，实际处理在 before-upload 分流）
  */
-async function customUpload(options) {
-  const { file } = options;
-  let uploadFile = file;
+function customUpload(options: { file: File }) {
+  void processUpload(options.file, baseNameOf(options.file.name));
+}
+
+/**
+ * 打开裁切对话框
+ */
+function openCropDialog(file: File) {
+  currentUploadFile.value = file;
+  cropObjectUrl.value = URL.createObjectURL(file);
+  cropImageSource.value = cropObjectUrl.value;
+  cropDialogVisible.value = true;
+}
+
+/**
+ * 裁切确认：编码已在对话框内完成（WebP q0.9 + 1600px 上限），这里只接结果上传
+ */
+function handleCropConfirm({ blob, type }: { blob: Blob; type: string }) {
+  void processUpload(blob, 'cover', type);
+}
+
+/**
+ * 跳过裁切直接上传（原图走同一压缩管线）
+ */
+function skipCropAndUpload() {
+  if (!currentUploadFile.value) {
+    ElMessage.error('没有可上传的文件');
+    return;
+  }
+  cropDialogVisible.value = false;
+  void processUpload(currentUploadFile.value, baseNameOf(currentUploadFile.value.name));
+}
+
+/**
+ * 统一上传管线：压缩编码 → FormData → 上传（裁切/跳过/免裁三条路径共用，原 customUpload + submitCrop 两份重复逻辑收敛于此）
+ * @param source 待上传图片（原图 File 或裁剪编码产物 Blob）
+ * @param fileBaseName 目标文件名主干（不含扩展名，扩展名按实际编码类型落）
+ * @param sourceType 产物的 MIME 类型（裁剪产物携带；原图路径缺省按压缩结果）
+ */
+async function processUpload(source: Blob | File, fileBaseName: string, sourceType?: string) {
+  // 显示加载提示
+  const loading = ElLoading.service({
+    lock: true,
+    text: '正在处理图片...',
+    background: 'rgba(0, 0, 0, 0.7)'
+  });
 
   try {
-    // 显示加载提示
-    const loading = ElLoading.service({
-      lock: true,
-      text: '正在处理图片...',
-      background: 'rgba(0, 0, 0, 0.7)'
-    });
-
+    // 统一压缩编码（跳过/免裁路径同样生效，大图等比缩至 1600 上限）
+    let encoded: Blob = source;
     try {
-      // 转换为WebP格式
-      const webpBlob = await convertToWebP(file, props.quality);
-
-      // 创建新的File对象
-      uploadFile = new File([webpBlob], file.name.replace(/\.[^.]+$/, '.webp'), {
-        type: 'image/webp'
-      });
+      encoded = await compressImage(source);
     } catch (error) {
-      console.error('WebP转换失败，使用原图上传:', error);
-      ElMessage.warning('WebP转换失败，将使用原图上传');
+      console.error('图片编码失败，使用原图上传:', error);
+      ElMessage.warning('图片编码失败，将使用原图上传');
     }
+
+    // 按实际类型命名（client 裁剪导出同口径）
+    const type = sourceType || encoded.type || 'image/png';
+    const ext = type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : 'png';
+    const uploadFile = new File([encoded], `${fileBaseName}.${ext}`, { type });
 
     // 构建FormData
     const formData = new FormData();
@@ -405,7 +328,6 @@ async function customUpload(options) {
     });
 
     const res = await response.json();
-    loading.close();
 
     if (res.code === 200) {
       const data = res.data;
@@ -417,6 +339,10 @@ async function customUpload(options) {
 
       // 触发v-model更新（通常保存 fileName 或 url）
       emit('update:modelValue', data.url || data.fileName);
+
+      // 收起裁切对话框
+      cropDialogVisible.value = false;
+
       ElMessage.success('上传成功');
     } else {
       ElMessage.error(res.msg || '上传失败');
@@ -424,7 +350,16 @@ async function customUpload(options) {
   } catch (error) {
     console.error('上传失败:', error);
     ElMessage.error('上传失败，请重试');
+  } finally {
+    loading.close();
   }
+}
+
+/**
+ * 取文件名主干（去扩展名）
+ */
+function baseNameOf(name: string) {
+  return name.replace(/\.[^.]+$/, '') || 'image';
 }
 
 /**
@@ -452,165 +387,6 @@ function handlePreview() {
   if (imageUrl.value) {
     previewVisible.value = true;
   }
-}
-
-/**
- * 打开裁切对话框
- */
-function openCropDialog(file) {
-  currentUploadFile.value = file; // 保存文件引用
-  const reader = new FileReader();
-  reader.readAsDataURL(file);
-  reader.onload = () => {
-    cropImageSource.value = reader.result;
-    cropDialogVisible.value = true;
-  };
-  reader.onerror = () => {
-    ElMessage.error('图片读取失败');
-  };
-}
-
-/**
- * 关闭裁切对话框
- */
-function closeCropDialog() {
-  cropDialogVisible.value = false;
-  cropImageSource.value = '';
-  cropPreviews.value = {};
-  currentUploadFile.value = null;
-}
-
-/**
- * 图片缩放
- */
-function changeScale(num) {
-  num = num || 1;
-  cropperRef.value?.changeScale(num);
-}
-
-/**
- * 向左旋转
- */
-function rotateLeft() {
-  cropperRef.value?.rotateLeft();
-}
-
-/**
- * 向右旋转
- */
-function rotateRight() {
-  cropperRef.value?.rotateRight();
-}
-
-/**
- * 实时预览
- */
-function handleRealTime(data) {
-  cropPreviews.value = data;
-}
-
-/**
- * 跳过裁切直接上传
- */
-async function skipCropAndUpload() {
-  if (!currentUploadFile.value) {
-    ElMessage.error('没有可上传的文件');
-    return;
-  }
-
-  // 关闭裁切对话框
-  closeCropDialog();
-
-  // 直接上传原图
-  await customUpload({ file: currentUploadFile.value });
-}
-
-/**
- * 提交裁切并上传
- */
-async function submitCrop() {
-  return new Promise((resolve, reject) => {
-    cropperRef.value?.getCropBlob(async (blob) => {
-      if (!blob) {
-        ElMessage.error('裁切图片失败');
-        reject(new Error('裁切失败'));
-        return;
-      }
-
-      try {
-        // 显示加载提示
-        const loading = ElLoading.service({
-          lock: true,
-          text: '正在处理图片...',
-          background: 'rgba(0, 0, 0, 0.7)'
-        });
-
-        try {
-          // 将裁切后的 Blob 转换为 File
-          const croppedFile = new File([blob], 'cover.png', { type: blob.type });
-
-          // 转换为 WebP 格式
-          const webpBlob = await convertToWebP(croppedFile, props.quality);
-
-          // 创建新的 File 对象
-          const uploadFile = new File([webpBlob], 'cover.webp', {
-            type: 'image/webp'
-          });
-
-          // 构建 FormData
-          const formData = new FormData();
-          formData.append('file', uploadFile);
-
-          // 添加路径参数
-          if (props.path) {
-            formData.append('path', props.path);
-          }
-
-          // 发送请求
-          const response = await fetch(uploadUrl.value, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${getToken()}`
-            },
-            body: formData
-          });
-
-          const res = await response.json();
-          loading.close();
-
-          if (res.code === 200) {
-            const data = res.data;
-            // 优先使用后端返回的 url 字段，如果没有则拼接 fileName
-            const previewUrl = data.url || (data.fileName.startsWith('http') || data.fileName.startsWith('/') ? data.fileName : `${import.meta.env.VITE_APP_BASE_API}${data.fileName}`);
-
-            // 更新预览 URL
-            imageUrl.value = previewUrl;
-
-            // 触发 v-model 更新
-            emit('update:modelValue', data.url || data.fileName);
-
-            // 关闭对话框
-            closeCropDialog();
-
-            ElMessage.success('上传成功');
-            resolve(res);
-          } else {
-            ElMessage.error(res.msg || '上传失败');
-            reject(new Error(res.msg || '上传失败'));
-          }
-        } catch (error) {
-          loading.close();
-          console.error('WebP 转换或上传失败:', error);
-          ElMessage.error('图片处理失败，请重试');
-          reject(error);
-        }
-      } catch (error) {
-        console.error('裁切处理失败:', error);
-        ElMessage.error('处理失败，请重试');
-        reject(error);
-      }
-    });
-  });
 }
 </script>
 
@@ -731,78 +507,5 @@ async function submitCrop() {
   object-fit: contain;
   display: block;
   margin: 0 auto;
-}
-
-// 裁切预览区域样式
-.crop-preview-container {
-  width: 100%;
-  height: 400px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-
-  .crop-preview-box {
-    border: 2px dashed var(--el-border-color);
-    border-radius: 8px;
-    overflow: hidden;
-    background: var(--el-fill-color-lighter);
-    position: relative;
-    transition: all 0.3s;
-  }
-
-  .crop-preview-scaler {
-    position: relative;
-    overflow: hidden;
-
-    img {
-      position: absolute;
-      top: 0;
-      left: 0;
-      display: block;
-    }
-  }
-
-  .preview-tip {
-    margin-top: 12px;
-    font-size: 14px;
-    color: var(--el-text-color-secondary);
-  }
-}
-
-// 裁切器包裹层
-.cropper-wrapper {
-  width: 100%;
-  height: 400px;
-  border: 2px solid var(--el-border-color);
-  border-radius: 8px;
-  overflow: hidden;
-  background: #f5f5f5;
-  // 添加棋盘格背景，模拟遮罩效果
-  background-image: linear-gradient(45deg, #e0e0e0 25%, transparent 25%), linear-gradient(-45deg, #e0e0e0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e0e0e0 75%), linear-gradient(-45deg, transparent 75%, #e0e0e0 75%);
-  background-size: 20px 20px;
-  background-position:
-    0 0,
-    0 10px,
-    10px -10px,
-    -10px 0px;
-}
-
-// 裁切对话框底部样式
-.crop-dialog-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0 10px;
-
-  .footer-left {
-    display: flex;
-    gap: 10px;
-  }
-
-  .footer-right {
-    display: flex;
-    gap: 10px;
-  }
 }
 </style>

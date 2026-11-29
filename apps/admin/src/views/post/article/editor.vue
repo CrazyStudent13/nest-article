@@ -41,7 +41,7 @@
             </el-form-item>
 
             <el-form-item label="封面图片">
-              <ImageUploadCover v-model="articleData.cover" path="article" :max-size="5" :quality="0.85" width="100%" aspect-ratio="16 / 9" />
+              <ImageUploadCover v-model="articleData.cover" path="article" :max-size="5" width="100%" aspect-ratio="16 / 9" />
             </el-form-item>
 
             <el-form-item label="定时发布">

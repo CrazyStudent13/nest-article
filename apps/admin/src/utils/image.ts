@@ -1,5 +1,6 @@
-import defAva from '@/assets/images/avatar.webp';
 import { isExternalUrl } from '@nest-acticle/utils';
+
+import defAva from '@/assets/images/avatar.webp';
 
 /**
  * 图片资源统一处理工具
@@ -119,4 +120,80 @@ export function getUserAvatar(avatarPath: string, options: { forceAbsolute?: boo
     return getDefaultAvatar();
   }
   return getImageUrl(avatarPath, options);
+}
+
+// ==================== 图片压缩编码（admin 收敛版，参数口径与 client 裁剪导出一致） ====================
+
+/**
+ * 图片编码统一参数：
+ * - format/quality：统一编码 WebP q0.9（近无损，同观感体积比 PNG/JPEG 小 30-50%）
+ * - maxWidth/maxHeight：输出尺寸上限（等比缩小、只缩不放），大图不再只转格式不降尺寸
+ */
+export interface ImageEncodeOptions {
+  format?: string;
+  quality?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  smoothing?: ImageSmoothingQuality;
+}
+
+export const IMAGE_ENCODE_DEFAULTS: Required<ImageEncodeOptions> = {
+  format: 'image/webp',
+  quality: 0.9,
+  maxWidth: 1600,
+  maxHeight: 1600,
+  smoothing: 'high'
+};
+
+/**
+ * 图片压缩：解码后等比缩放至尺寸上限内，再按统一参数编码
+ * @param source 原始图片（File/Blob，裁剪产物或原图均可）
+ * @param options 编码参数，缺省用 IMAGE_ENCODE_DEFAULTS
+ * @returns 编码后的 Blob（失败 reject，调用方决定是否回落原图上传）
+ */
+export function compressImage(source: Blob | File, options: ImageEncodeOptions = {}): Promise<Blob> {
+  const { format, quality, maxWidth, maxHeight, smoothing } = { ...IMAGE_ENCODE_DEFAULTS, ...options };
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(source);
+    const img = new Image();
+    const cleanup = () => URL.revokeObjectURL(objectUrl);
+
+    img.onload = () => {
+      // 等比缩放至尺寸上限内（仅缩小不放大）
+      const scale = Math.min(1, maxWidth / img.naturalWidth, maxHeight / img.naturalHeight);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        cleanup();
+        reject(new Error('canvas 上下文获取失败'));
+        return;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = smoothing;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob(
+        (blob) => {
+          cleanup();
+          if (blob) {
+            resolve(blob);
+          } else {
+            reject(new Error('图片编码失败'));
+          }
+        },
+        format,
+        quality
+      );
+    };
+
+    img.onerror = () => {
+      cleanup();
+      reject(new Error('图片解码失败'));
+    };
+
+    img.src = objectUrl;
+  });
 }

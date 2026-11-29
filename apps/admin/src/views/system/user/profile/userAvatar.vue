@@ -1,55 +1,26 @@
 <template>
   <div class="user-info-head" @click="openDialog()">
     <img class="img-circle img-lg" :src="imgSource" title="点击上传头像" />
-    <el-dialog v-model="dialogVisible" append-to-body title="修改头像" width="800px" @close="closeDialog" @opened="onDialogOpened">
-      <el-row>
-        <el-col :md="12" :style="{ height: '350px' }" :xs="24">
-          <vue-cropper v-if="cropperVisible" ref="cropperRef" :auto-crop="true" :auto-crop-height="200" :auto-crop-width="200" :fixed-box="true" :img="imgSource" :info="true" :output-type="'png'" @real-time="handleRealTime" />
-        </el-col>
-        <el-col :md="12" :style="{ height: '350px' }" :xs="24">
-          <div class="avatar-upload-preview">
-            <img :src="previews.url" :style="previews.img" />
-          </div>
-        </el-col>
-      </el-row>
-      <br />
-      <el-row>
-        <el-col :lg="2" :md="2">
-          <el-upload action="#" :before-upload="handleFileSelect" :show-file-list="false">
-            <el-button>
-              选择
-              <el-icon class="el-icon--right">
-                <upload />
-              </el-icon>
-            </el-button>
-          </el-upload>
-        </el-col>
-        <el-col :lg="{ span: 1, offset: 2 }" :md="2">
-          <el-button :icon="Plus" @click="changeScale(1)" />
-        </el-col>
-        <el-col :lg="{ span: 1, offset: 1 }" :md="2">
-          <el-button :icon="Minus" @click="changeScale(-1)" />
-        </el-col>
-        <el-col :lg="{ span: 1, offset: 1 }" :md="2">
-          <el-button :icon="RefreshLeft" @click="rotateLeft()" />
-        </el-col>
-        <el-col :lg="{ span: 1, offset: 1 }" :md="2">
-          <el-button :icon="RefreshRight" @click="rotateRight()" />
-        </el-col>
-        <el-col :lg="{ span: 2, offset: 6 }" :md="2">
-          <el-button type="primary" @click="submitCrop()">确认</el-button>
-        </el-col>
-      </el-row>
-    </el-dialog>
+    <!-- 裁剪对话框（共享收敛版）：固定尺寸选区 + 圆形预览，弹窗内可重新选图 -->
+    <ImageCropDialog
+      v-model="dialogVisible"
+      :img-src="cropSource"
+      title="修改头像"
+      width="800px"
+      :fixed-box="true"
+      :crop-box-width="200"
+      :crop-box-height="200"
+      :circle-preview="true"
+      :preview-width="200"
+      :preview-height="200"
+      :show-reselect="true"
+      @confirm="handleCropConfirm"
+      @reselect="triggerSelect" />
+    <input ref="fileInputRef" accept="image/*" style="display: none" type="file" @change="handleFileChange" />
   </div>
 </template>
 
 <script setup lang="ts">
-// ==================== 导入区域 ====================
-import { Minus, Plus, RefreshLeft, RefreshRight, Upload } from '@element-plus/icons-vue';
-import 'vue-cropper/dist/index.css';
-import { VueCropper } from 'vue-cropper';
-
 import { uploadAvatar } from '@/api/system/user';
 import defAva from '@/assets/images/avatar.webp';
 import useUserStore from '@/store/modules/user';
@@ -69,14 +40,11 @@ const emit = defineEmits(['updateAvatar']);
 // ==================== 实例和字段 ====================
 const userStore = useUserStore();
 
-// ==================== 表单引用 ====================
-const cropperRef = ref(null);
-
 // ==================== 响应式数据 ====================
 const dialogVisible = ref(false);
-const cropperVisible = ref(false);
-const imgSource = ref('');
-const previews = ref({});
+const imgSource = ref(''); // 头像展示（默认头像 / 已上传头像）
+const cropSource = ref(''); // 裁剪源（打开时取当前头像，弹窗内重选后指向新图）
+const fileInputRef = ref<HTMLInputElement | null>(null);
 
 // ==================== 监听 Props 变化 ====================
 // 监听 user prop 变化，更新头像显示
@@ -94,117 +62,84 @@ watch(
 
 // ==================== 方法定义 ====================
 
-// 打开裁剪弹窗
+// 打开裁剪弹窗（以当前头像为初始裁剪源）
 const openDialog = () => {
+  cropSource.value = imgSource.value;
   dialogVisible.value = true;
 };
 
-// 弹窗打开完成后的回调
-const onDialogOpened = () => {
-  cropperVisible.value = true;
+// 弹窗内重新选图
+const triggerSelect = () => {
+  fileInputRef.value?.click();
 };
 
-// 关闭弹窗
-const closeDialog = () => {
-  dialogVisible.value = false;
-  cropperVisible.value = false;
-  // 恢复原始图片
-  imgSource.value = userStore.avatar;
-};
+// 选择图片文件（校验类型与 2MB 上限，读入为裁剪源）
+const handleFileChange = (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) {
+    return;
+  }
 
-// 选择图片文件
-const handleFileSelect = (file) => {
   // 验证文件类型
   if (!file.type.startsWith('image/')) {
     ElMessage.error('文件格式错误，请上传图片类型，如：JPG，PNG 后缀的文件');
-    return false;
+    return;
   }
 
   // 验证文件大小 2MB 以内
-  const maxSize = 2 * 1024 * 1024; // 2MB
-  if (file.size > maxSize) {
+  if (file.size > 2 * 1024 * 1024) {
     ElMessage.error('头像图片大小不能超过 2MB');
-    return false;
+    return;
   }
 
-  // 读取文件并显示
+  // 读取文件并更新裁剪源
   const reader = new FileReader();
   reader.readAsDataURL(file);
   reader.onload = () => {
-    imgSource.value = reader.result;
+    cropSource.value = reader.result as string;
   };
-  return false; // 阻止默认上传行为
 };
 
-// 图片缩放
-const changeScale = (num) => {
-  num = num || 1;
-  cropperRef.value?.changeScale(num);
-};
+// 裁剪确认：编码已在对话框内完成（WebP q0.9 统一口径），这里只接结果上传
+const handleCropConfirm = async ({ blob, type }: { blob: Blob; type: string }) => {
+  // 生成带时间戳的文件名，扩展名按实际编码类型落（WebP 统一口径）
+  const ext = type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : 'png';
+  const fileName = `avatar_${Date.now()}.${ext}`;
 
-// 向左旋转
-const rotateLeft = () => {
-  cropperRef.value?.rotateLeft();
-};
+  // 创建 FormData
+  const formData = new FormData();
+  formData.append('avatarfile', new File([blob], fileName, { type }), fileName);
 
-// 向右旋转
-const rotateRight = () => {
-  cropperRef.value?.rotateRight();
-};
+  try {
+    // 上传到服务器
+    const response = await uploadAvatar(formData);
 
-// 实时预览
-const handleRealTime = (data) => {
-  previews.value = data;
-};
+    // 后端返回的 data 就是完整的用户对象，包含 avatar 字段
+    const avatarPath = response.data.avatar || response.data.imgUrl;
 
-// 提交裁剪的图片
-const submitCrop = async () => {
-  return new Promise((resolve, reject) => {
-    cropperRef.value?.getCropBlob((blob) => {
-      if (!blob) {
-        ElMessage.error('裁剪图片失败');
-        reject(new Error('裁剪失败'));
-        return;
-      }
+    // 获取完整的图片 URL（使用统一工具方法）
+    const imgUrl = getImageUrl(avatarPath);
 
-      // 创建 FormData
-      const formData = new FormData();
-      // 生成带时间戳的文件名，确保唯一
-      const fileName = `avatar_${Date.now()}.png`;
-      formData.append('avatarfile', blob, fileName);
+    // 1. 先通知父组件更新（这样外部头像会立即刷新）
+    emit('updateAvatar', avatarPath);
 
-      // 上传到服务器
-      uploadAvatar(formData)
-        .then((response) => {
-          // 后端返回的 data 就是完整的用户对象，包含 avatar 字段
-          const avatarPath = response.data.avatar || response.data.imgUrl;
+    // 2. 更新 Pinia Store
+    userStore.avatar = imgUrl;
 
-          // 获取完整的图片 URL（使用统一工具方法）
-          const imgUrl = getImageUrl(avatarPath);
+    // 3. 更新本地显示
+    imgSource.value = imgUrl;
 
-          // 1. 先通知父组件更新（这样外部头像会立即刷新）
-          emit('updateAvatar', avatarPath);
+    // 4. 关闭弹窗
+    dialogVisible.value = false;
 
-          // 2. 更新 Pinia Store
-          userStore.avatar = imgUrl;
-
-          // 3. 更新本地显示
-          imgSource.value = imgUrl;
-
-          // 4. 关闭弹窗
-          closeDialog();
-
-          // 5. 显示成功提示
-          ElMessage.success('修改成功');
-          resolve(response);
-        })
-        .catch((error) => {
-          console.error('上传头像失败:', error);
-          ElMessage.error('上传头像失败，请重试');
-          reject(error);
-        });
-    });
-  });
+    // 5. 显示成功提示
+    ElMessage.success('修改成功');
+  } catch (error) {
+    console.error('上传头像失败:', error);
+    ElMessage.error('上传头像失败，请重试');
+  }
 };
 </script>
 
@@ -241,16 +176,5 @@ const submitCrop = async () => {
 .img-lg {
   width: 120px;
   height: 120px;
-}
-
-.avatar-upload-preview {
-  position: absolute;
-  top: 50%;
-  transform: translate(50%, -50%);
-  width: 200px;
-  height: 200px;
-  border-radius: 50%;
-  box-shadow: 0 0 4px #ccc;
-  overflow: hidden;
 }
 </style>
