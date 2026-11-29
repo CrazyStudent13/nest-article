@@ -4,13 +4,15 @@ export default defineConfig({
   base: '/manual/',
   title: 'nest-acticle 文档',
   description: 'nest-acticle 的部署与开发文档',
+  // 历史审查/整合记录留档，不参与站点构建与死链检查
+  srcExclude: ['archive/**'],
   themeConfig: {
     nav: [
       { text: '首页', link: '/' },
-      { text: '部署', link: '/deploy-online/step' },
+      { text: '部署', link: '/deploy-online/docker' },
       { text: 'Admin 端', link: '/admin/overview' },
       { text: 'Client 端', link: '/client/overview' },
-      { text: '开发', link: '/development-tips/partner' },
+      { text: '开发', link: '/development-tips/release-notes' },
       { text: '发布记录', link: '/releases' },
     ],
 
@@ -18,22 +20,9 @@ export default defineConfig({
     sidebar: {
       '/deploy-online/': [
         {
-          text: '在线部署',
+          text: '部署',
           items: [
-            { text: '部署概览', link: '/deploy-online/step' },
-            { text: 'MySQL', link: '/deploy-online/mysql' },
-            { text: 'Redis', link: '/deploy-online/redis' },
-            { text: 'PM2', link: '/deploy-online/pm2' },
-            { text: 'Nginx', link: '/deploy-online/nginx' },
-          ],
-        },
-        {
-          text: '自动部署',
-          items: [
-            { text: '最小闭环', link: '/deploy-online/auto-deploy-overview' },
-            { text: '密钥配置', link: '/deploy-online/auto-deploy-secrets' },
-            { text: '问题排查', link: '/deploy-online/auto-deploy-troubleshooting' },
-            { text: '命令速查', link: '/deploy-online/auto-deploy-checklist' },
+            { text: 'Docker 部署（Actions + ghcr）', link: '/deploy-online/docker' },
           ],
         },
       ],
@@ -63,7 +52,6 @@ export default defineConfig({
         {
           text: '开发',
           items: [
-            { text: '协作开发', link: '/development-tips/partner' },
             { text: '发布记录维护', link: '/development-tips/release-notes' },
           ],
         },
