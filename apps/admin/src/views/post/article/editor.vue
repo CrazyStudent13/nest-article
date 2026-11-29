@@ -100,7 +100,7 @@ import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useArticleEditor } from '@/composables/post/useArticleEditor';
 import request from '@/composables/useRequest';
 import useUserStore from '@/store/modules/user';
-import { getImageUrl } from '@/utils/image';
+import { getImageUrl, compressImage } from '@/utils/image';
 
 // 使用组合函数
 const { title, content, loading, isEdit, subjectList, sidebarCollapsed, articleData, handleTitleInput, toggleSidebar, handleSaveDraft, handlePublish } = useArticleEditor();
@@ -168,8 +168,18 @@ const handleUploadImage = async (file) => {
     ElMessage.error(`图片大小不能超过 ${MAX_IMG_SIZE_MB}MB`);
     throw new Error('oversize-image');
   }
+  // 统一压缩（WebP q0.9 + 1600px 上限，与全站上传口径一致）；失败回落原图不阻塞
+  let payload = file;
+  try {
+    payload = await compressImage(file);
+  } catch {
+    /* 回落原图 */
+  }
+  // 回落时保持原 File；编码成功按实际类型重命名（client 裁剪导出同口径）
+  const ext = payload.type === 'image/webp' ? 'webp' : payload.type === 'image/jpeg' ? 'jpg' : 'png';
+  const uploadFile = payload === file ? file : new File([payload], `${file.name.replace(/\.[^.]+$/, '')}.${ext}`, { type: payload.type || file.type });
   const formData = new FormData();
-  formData.append('file', file);
+  formData.append('file', uploadFile);
   // 默认 axios 超时 10s 对大图上传偏紧，单独放宽；失败信封由 useRequest 拦截器统一 message 提示，
   // 这里把失败抛回组件，保证不往正文插入残缺内容
   const res = await request({ url: '/common/upload', method: 'post', data: formData, timeout: 60000 });
