@@ -33,6 +33,14 @@ interface AppRouteMeta {
   breadcrumb?: boolean;
   activeMenu?: string;
   affix?: boolean;
+  /** 内链路由目标地址（iframe 承载，InnerLink/TagsView 判定用） */
+  link?: string;
+}
+
+// vue-router 官方 meta 扩展机制：让 RouteMeta 与 AppRouteMeta 字段对齐（自身索引签名保留），
+// 路由对象直传 TagView 形参（TagsView/useTab）与 RouteRecordRaw→AppRouteRecordRaw（permission）不再报"无公共属性"
+declare module 'vue-router' {
+  interface RouteMeta extends AppRouteMeta {}
 }
 
 // 扩展路由记录类型，添加自定义属性
