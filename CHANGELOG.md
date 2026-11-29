@@ -12,13 +12,17 @@
 - **docs 部署区合一（apps/docs）**：删除 9 篇描述已废弃链路的文档（PM2/Nginx/MySQL/Redis 单点教程 + 1Panel/RustFS/SSH 同步时代的最小闭环/密钥/排查/速查），合并为一页「Docker 部署（Actions + ghcr）」：发布链路、7 容器表、首次部署、日常更新、常见问题
 - **文档站首页与导航重写（apps/docs）**：hero 由上游 nest-admin 文案改为本仓定位，features 指向部署/Admin/Client/发布记录；顶部导航「部署」「开发」指向新页面；删除上游多人协作指南 partner.md
 - **历史文档归档（apps/docs/archive）**：CODE-REVIEW-2026-11-20.md 与 INTEGRATION-PLAN.md 移入 docs archive，`srcExclude` 排除，不参与站点构建与死链检查
+- **文档漂移修正**：file-storage README 删除已无实现的腾讯云COS 存储行；quality.yml 与 docker.yml 的测试数量注释校正为 10 suites / 112 tests
 
 ### 精简与死代码清理
 
 - **文件上传移除分片/COS 遗留链路（server）**：`common/upload` 删除 `/chunk/uploadId`、`/chunk`、`/chunk/merge`、`/chunk/result`、`/cos/authorization` 五个接口及对应 service 方法（约 250 行）、4 个 DTO；单文件上传与列表/删除走 FileStorageFactory 不受影响；移除 `cos-nodejs-sdk-v5` 依赖与 dev.example/prod/test.example 的 cos 配置段（前端无任何调用）
 - **移除未使用的内部依赖（server/shared）**：`@redocly/redoc`（Redoc 页面走 CDN 与 deploy/nginx 静态资源，npm 包无人引用）；shared 的 `openapi.d.ts`（5724 行、从未被 import）与 `gen:api` 管线（check-openapi-freshness 脚本、openapi-typescript devDep、`./openapi` 导出、根 gen:api 脚本）一并删除
 - **定时任务清理（server）**：删除仅 console.log 的 BackupService（dailyBackup）与 task.monitorSystem / task.backupDatabase 空实现；init.sql 种子未引用这些任务名，存量库无需处理
-- **前端死资产（client/admin）**：删除无引用的 ArticleCard.vue 与 admin `assets/401_images`
+- **前端死资产（admin）**：删除无引用的 `assets/401_images` 与 `components/iFrame`（唯一使用方 druid 页已随监控清理删除）
+- **恢复 ArticleCard.vue（client）**：首页/专栏/个人空间以 kebab-case `<article-card>` 引用，曾被零引用扫描误判删除导致卡片不渲染（列表有 total、无条目），已还原
+- **server 孤儿文件与无用依赖清理**：删除从未接入的 `config/winston.config.ts`、代码生成器遗留 `common/constant/gen.constant.ts`、无人使用的 `apiDataResponse.decorator.ts`；依赖移除 winston/winston-daily-rotate-file/request-ip/fs-extra/express-static-gzip/http-proxy（`http-proxy-middleware` 保留）；dev.example/prod/test.example 移除从未被代码读取的 `log:` 段与 `swagger.path` 键
+- **shared 零引用契约清理**：移除 WARNING_CODE、DICT_TYPE、CommentPayload（admin 字典实际用字符串字面量，DICT_TYPE 旁路从未接入）；包 README 同步
 
 ### 站点信息收敛
 

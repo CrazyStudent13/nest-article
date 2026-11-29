@@ -11,7 +11,7 @@ monorepo 契约共享包：响应信封、分页契约、状态枚举、文章/�
 | 模块 | 内容 |
 | --- | --- |
 | `enums.ts` | PublishStatusEnum / AuditStatusEnum / ArticleSourceEnum / SortRuleEnum |
-| `constants.ts` | SUCCESS_CODE 等业务码、`*:*:*`/`admin` 权限字面量、DICT_TYPE 字典类型 |
+| `constants.ts` | SUCCESS_CODE 等业务码、`*:*:*`/`admin` 权限字面量 |
 | `types/api.ts` | ApiResponse（信封）、PageResult、PageQuery、PagingParams |
 | `types/article.ts` | Article、ArticleUserInfo、ArticleQueryParams、ArticleAuditParams |
 | `types/subject.ts` | Subject |

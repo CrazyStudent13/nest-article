@@ -39,7 +39,7 @@ jobs:
       - name: typecheck（client nuxt / admin vue-tsc）
         run: pnpm typecheck
 
-      - name: server test（jest，2 suites / 8 tests）
+      - name: server test（jest，10 suites / 112 tests）
         run: pnpm test
 
       # nest-cli.json 未启用 swc builder，nest build 即 tsc 编译检查，兼作 server 的类型关

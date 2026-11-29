@@ -79,17 +79,9 @@ mail:
   pass: ''                      # SMTP 授权码（QQ/163 等是授权码而非登录密码）
   from: ''                      # 发件人展示，如 '"nest-admin" <xxx@qq.com>'，留空则用 user
 
-# 日志配置
-log:
-  dir: 'logs'                   # 日志目录
-  level: 'debug'                # 测试环境建议设为 debug
-  maxFiles: '30d'               # 日志保留天数
-  maxSize: '20m'                # 日志文件大小限制
-
 # swagger 配置
 swagger:
   enable: true                  # 测试环境可以开启 Swagger
-  path: 'api-docs'              # Swagger 文档路径
 
 # 权限配置 - 白名单路由（不需要 token 验证的接口）
 perm:

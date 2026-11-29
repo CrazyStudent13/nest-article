@@ -91,17 +91,9 @@ jwt:
   expiresin: '24h'
   refreshExpiresIn: '7d'
 
-# 日志配置
-log:
-  dir: 'logs'
-  level: 'info'
-  maxFiles: '30d'
-  maxSize: '20m'
-
 # swagger 配置
 swagger:
   enable: true
-  path: 'api-docs'
 
 # 权限配置 - 白名单路由（不需要 token 验证的接口）
 perm:

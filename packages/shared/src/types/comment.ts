@@ -40,17 +40,6 @@ export interface CommentItem {
 }
 
 /**
- * 创建评论载荷（带 parentId 即为回复）
- */
-export interface CommentPayload {
-  articleId: number;
-  /** 1-500 字 */
-  content: string;
-  /** 被回复的评论 id（回复时必传，服务端校验同文章） */
-  parentId?: number;
-}
-
-/**
  * 我的评论行（通知中心「评论」栏：当前登录用户发表的评论与回复，服务端联文章标题与被回复人昵称）
  */
 export interface MyCommentItem {
