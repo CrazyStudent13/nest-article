@@ -12,15 +12,16 @@
     "build:prod": "vite build",
     "build:stage": "vite build --mode staging",
     "lint": "eslint .",
+    "typecheck": "vue-tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "2.3.2",
     "@nest-acticle/editor": "workspace:*",
     "@nest-acticle/markdown": "workspace:*",
     "@nest-acticle/shared": "workspace:*",
     "@nest-acticle/ui": "workspace:*",
     "@nest-acticle/utils": "workspace:*",
-    "@element-plus/icons-vue": "2.3.2",
     "@vueuse/core": "15.0.0",
     "axios": "1.15.2",
     "dayjs": "^1.11.13",
@@ -50,6 +51,7 @@
     "vite": "^8.0.10",
     "vite-plugin-compression": "^0.5.1",
     "vite-plugin-svg-icons": "^2.0.1",
-    "vite-plugin-vue-setup-extend": "^0.4.0"
+    "vite-plugin-vue-setup-extend": "^0.4.0",
+    "vue-tsc": "3.3.14"
   }
 }
