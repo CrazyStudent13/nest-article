@@ -49,7 +49,7 @@ jobs:
       - name: lint（server + admin eslint）
         run: pnpm lint
 
-      - name: client typecheck（nuxt typecheck / vue-tsc）
+      - name: typecheck（client nuxt / admin vue-tsc）
         run: pnpm typecheck
 
       - name: server test（jest，2 suites / 8 tests）

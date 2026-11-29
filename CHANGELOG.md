@@ -2,6 +2,14 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [CODE-REVIEW-2026-11-20.md](./CODE-REVIEW-2026-11-20.md)。
 
+## 未发布
+
+> 升级提示：无种子变更——全新导入跑 init.sql 无需处理；存量库无需任何 SQL 或清理动作（本轮以类型层与 CI 门禁为主）。
+
+### 工程化
+
+- **admin 全量类型清欠 + vue-tsc/typecheck 挂 CI（admin/shared）**：管理端 `api/post/*` 10 个接口（article/subject/comment/like/follow/collection/report/feedback/file/workbench）契约类型化，沿用 `import type ... from '@nest-acticle/shared'` 复用 server DTO 线格式镜像（与 client 同源，缺失的管理行/处理载荷契约按需补进 shared）；引入 `vue-tsc` devDep 与 `typecheck` 脚本后清掉全量类型错误——SFC 相对导入补 `.vue` 后缀修 TS2307 13 处、TagsView/Sidebar/权限路由链路对齐 `AppRouteRecordRaw`/`TagView` 契约、Crontab `dayRuleSup` 三态收敛、零散组件 props（App 字号/DictTag/分页/右工具栏）类型化；根 `typecheck` 合并为 `client && admin`，`quality.yml` 与 `docker.yml` 门禁步骤同步改为「typecheck（client nuxt / admin vue-tsc）」，完成“暂不挂 CI”的收尾；api/types 层零 `@ts-ignore`/`any` 压制
+
 ## v1.7.3（2026-11-29）
 
 校验工具收敛与死代码清理（patch 版）：isValidBlob 迁入共享校验包、useValidator shim 删除、utils/image 零消费列表工具清理。
