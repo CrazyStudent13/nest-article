@@ -70,7 +70,8 @@ const releases: Release[] = [
     anchor: 'v1-8-0',
     patches: [
       { version: 'v1.8.1', date: '2026-11-30', subject: '安全与正确性修复包：专栏权限收回、管理端草稿、窄屏站点入口', anchor: 'v1-8-1' },
-      { version: 'v1.8.2', date: '2026-11-30', subject: 'CI 收尾：声明入库、漂移守卫与鉴权 api TS 化', anchor: 'v1-8-2' }
+      { version: 'v1.8.2', date: '2026-11-30', subject: 'CI 收尾：声明入库、漂移守卫与鉴权 api TS 化', anchor: 'v1-8-2' },
+      { version: 'v1.8.3', date: '2026-11-30', subject: '上传存储统一：compose 改 bind mount', anchor: 'v1-8-3' }
     ]
   },
   {
