@@ -72,9 +72,10 @@
 import dayjs from 'dayjs'
 import type { NoticeItem } from '~/composables/useNotice'
 
-// 数据依赖客户端 token，守卫先行避免未登录发必 401 的请求
+// 数据依赖客户端 token，守卫先行避免未登录发必 401 的请求；hideSiteFooter：阅读页不渲染窄屏页脚（正文卡撑满视口，与文章详情同口径）
 definePageMeta({
-  middleware: 'auth'
+  middleware: 'auth',
+  hideSiteFooter: true
 })
 
 const route = useRoute()
