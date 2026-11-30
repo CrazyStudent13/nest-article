@@ -110,6 +110,20 @@ aside: false
 - **自动导入声明漂移守卫（CI）**：`quality.yml` 与 `docker.yml` 的 admin `build:prod` 之后增加 `git diff --exit-code` 校验——diff 非空即说明改了组件/自动导入配置却漏提交生成文件；`.gitattributes` 将两个声明标记 `linguist-generated=true`，GitHub 上按生成物折叠 diff
 - **admin 鉴权链路 api TS 化（admin）**：`login.js` / `menu.js` 转 TS 并标注返回契约——`/login`、`/captchaImage`、`/getRouters` 走 `requestEnvelope<T>`，`/getInfo`（RuoYi 扁平结构）单独建模，补上 user/permission store 与 `useLogin` 的隐式 any 断点；system/monitor 其余 api 与 JS 视图维持现状随重写再 TS 化
 
+#### v1.8.3
+
+**发布日期**：2026-11-30　**Git 标签**：`v1.8.3`
+
+工程化修复包（patch 版）：server 上传目录由命名卷改为宿主目录直挂，统一本地原生与容器的上传存储；无业务代码与库表变更。
+
+##### 升级提示
+
+含部署存储迁移：存量部署更新到本版本后，上传文件仍在旧命名卷、新挂载点是宿主 `apps/server/upload`，须先迁移否则已有图片全部 404（迁移命令见 CHANGELOG v1.8.3 节）；确认迁完后再自行删除旧卷。
+
+##### 工程化
+
+- **server 上传目录改 bind mount**：`server_upload` 命名卷改直挂 `./apps/server/upload`，本地原生 server 与容器共用同一份上传文件（此前两边各存一份，原生端上传的文件在容器里 404）
+
 </details>
 
 <details class="release-group">

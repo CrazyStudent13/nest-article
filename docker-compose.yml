@@ -64,7 +64,8 @@ services:
       MAIL_PASS: ${MAIL_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
     volumes:
-      - server_upload:/app/apps/server/upload
+      # 宿主目录直挂：本地原生 server（apps/server/upload）与容器共用同一份上传文件，避免两边各存一份导致图片 404
+      - ./apps/server/upload:/app/apps/server/upload
     depends_on:
       mysql:
         condition: service_healthy
@@ -135,4 +136,3 @@ services:
 volumes:
   mysql_data:
   redis_data:
-  server_upload:
