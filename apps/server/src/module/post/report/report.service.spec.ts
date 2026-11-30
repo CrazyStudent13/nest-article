@@ -3,6 +3,7 @@ import { PublishStatusEnum } from '@nest-acticle/shared';
 import { PostReportService, AUTO_OFFLINE_REPORTERS } from './report.service';
 import { PostReportEntity } from './entities/report.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
+import { PostWorkbenchReadEntity } from '../workbench/entities/workbench-read.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 
 /**
@@ -427,12 +428,13 @@ describe('PostReportService', () => {
   });
 
   describe('removeByIds', () => {
-    it('物理删除命中的举报记录', async () => {
+    it('物理删除命中的举报记录，并同事务清理对应的工作台已读行', async () => {
       manager.find.mockResolvedValue([{ id: 1 }, { id: 2 }]);
 
       await service.removeByIds([1, 2]);
 
-      expect(manager.delete).toHaveBeenCalledWith(PostReportEntity, { id: expect.anything() });
+      expect(manager.delete).toHaveBeenCalledWith(PostReportEntity, { id: In([1, 2]) });
+      expect(manager.delete).toHaveBeenCalledWith(PostWorkbenchReadEntity, { source: 'report', sourceId: In([1, 2]) });
     });
 
     it('无命中记录：直接返回，不发删除', async () => {

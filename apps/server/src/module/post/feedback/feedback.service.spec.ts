@@ -1,6 +1,7 @@
 import { In } from 'typeorm';
 import { PostFeedbackService } from './feedback.service';
 import { PostFeedbackEntity } from './entities/feedback.entity';
+import { PostWorkbenchReadEntity } from '../workbench/entities/workbench-read.entity';
 
 /**
  * 用户反馈服务核心路径：
@@ -359,12 +360,13 @@ describe('PostFeedbackService', () => {
   });
 
   describe('removeByIds', () => {
-    it('物理删除命中的反馈记录', async () => {
+    it('物理删除命中的反馈记录，并同事务清理对应的工作台已读行', async () => {
       manager.find.mockResolvedValue([{ id: 1 }, { id: 2 }]);
 
       await service.removeByIds([1, 2]);
 
-      expect(manager.delete).toHaveBeenCalledWith(PostFeedbackEntity, { id: expect.anything() });
+      expect(manager.delete).toHaveBeenCalledWith(PostFeedbackEntity, { id: In([1, 2]) });
+      expect(manager.delete).toHaveBeenCalledWith(PostWorkbenchReadEntity, { source: 'feedback', sourceId: In([1, 2]) });
     });
 
     it('无命中记录：直接返回，不发删除', async () => {

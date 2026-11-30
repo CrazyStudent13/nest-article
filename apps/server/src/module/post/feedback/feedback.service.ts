@@ -208,7 +208,7 @@ export class PostFeedbackService {
   }
 
   /**
-   * 管理端批量删除反馈记录：物理删除（同 post_report 口径），仅清理记录本身；
+   * 管理端批量删除反馈记录：物理删除（同 post_report 口径），同事务清理对应工作台已读行；
    * del_flag 不参与（反馈不做软删，物理删除即从列表消失，用户侧反馈通知不受影响）
    */
   async removeByIds(ids: number[]) {
@@ -218,7 +218,9 @@ export class PostFeedbackService {
         return ResultData.ok();
       }
 
-      await manager.delete(PostFeedbackEntity, { id: In(rows.map((row) => row.id)) });
+      const hitIds = rows.map((row) => row.id);
+      await manager.delete(PostFeedbackEntity, { id: In(hitIds) });
+      await manager.delete(PostWorkbenchReadEntity, { source: 'feedback', sourceId: In(hitIds) });
 
       this.logger.log(`管理员删除反馈记录 ${rows.length} 条`);
       return ResultData.ok();

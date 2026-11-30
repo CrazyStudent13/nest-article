@@ -355,7 +355,7 @@ export class PostReportService {
   }
 
   /**
-   * 管理端批量删除举报记录：物理删除（同 post_follow 口径），仅清理历史/待处理记录本身；
+   * 管理端批量删除举报记录：物理删除（同 post_follow 口径），同事务清理对应工作台已读行；
    * 重复举报的去重由待处理唯一索引承担，与删除动作无关（处理完本就可再次举报）
    */
   async removeByIds(ids: number[]) {
@@ -365,7 +365,9 @@ export class PostReportService {
         return ResultData.ok();
       }
 
-      await manager.delete(PostReportEntity, { id: In(rows.map((row) => row.id)) });
+      const hitIds = rows.map((row) => row.id);
+      await manager.delete(PostReportEntity, { id: In(hitIds) });
+      await manager.delete(PostWorkbenchReadEntity, { source: 'report', sourceId: In(hitIds) });
 
       this.logger.log(`管理员删除举报记录 ${rows.length} 条`);
       return ResultData.ok();
