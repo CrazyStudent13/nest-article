@@ -63,6 +63,10 @@ jobs:
       - name: admin build:prod（vite build，看住 admin 依赖链可构建）
         run: pnpm --filter admin build:prod
 
+      # 两个声明文件随源码入库，build:prod 会按当前源码重新生成——diff 非空说明改了组件/自动导入却漏提交生成文件
+      - name: 校验自动导入声明未漂移
+        run: git diff --exit-code -- apps/admin/auto-imports.d.ts apps/admin/components.d.ts
+
       # VitePress 构建自带死链检查，文档坏链/构建错误在这里拦截，不等镜像构建才暴露
       - name: docs build（VitePress，含死链检查）
         run: pnpm --filter docs build

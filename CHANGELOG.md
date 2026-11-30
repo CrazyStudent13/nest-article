@@ -9,6 +9,7 @@
 ### 工程化
 
 - **admin 自动导入声明文件入库（admin/CI）**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件（unplugin `dts: true` 仅 dev/build 时生成），干净 runner 上 vue-tsc 缺自动导入声明，满屏 `TS2304 Cannot find name 'computed'/'ref'/'watch'`——quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红并触发 GitHub 失败通知邮件（v1.8.1 补 `@nest-acticle/ui` 构建后仍失败即此因）；现将两个声明随源码入库，自动导入/组件变化时由本地构建重新生成并提交
+- **自动导入声明漂移守卫（CI）**：`quality.yml` 与 `docker.yml` 的 admin `build:prod` 之后增加 `git diff --exit-code -- apps/admin/auto-imports.d.ts apps/admin/components.d.ts`——构建会按当前源码重写两个声明，diff 非空即说明改了组件/自动导入配置却漏提交生成文件；根目录新增 `.gitattributes` 将两者标记 `linguist-generated=true`，GitHub 上按生成物折叠 diff
 
 ## v1.8.1（2026-11-30）
 
