@@ -69,7 +69,8 @@ const releases: Release[] = [
     subject: '1.8 对齐版：文档与代码对齐、死资产清理、站点信息收敛',
     anchor: 'v1-8-0',
     patches: [
-      { version: 'v1.8.1', date: '2026-11-30', subject: '安全与正确性修复包：专栏权限收回、管理端草稿、窄屏站点入口', anchor: 'v1-8-1' }
+      { version: 'v1.8.1', date: '2026-11-30', subject: '安全与正确性修复包：专栏权限收回、管理端草稿、窄屏站点入口', anchor: 'v1-8-1' },
+      { version: 'v1.8.2', date: '2026-11-30', subject: 'CI 收尾：声明入库、漂移守卫与鉴权 api TS 化', anchor: 'v1-8-2' }
     ]
   },
   {

@@ -94,6 +94,22 @@ aside: false
 
 - **CI 质量门禁补建 `@nest-acticle/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它，干净 runner 上 typecheck 与 admin build 会解析失败
 
+#### v1.8.2
+
+**发布日期**：2026-11-30　**Git 标签**：`v1.8.2`
+
+工程化修复包（patch 版）：v1.8.1 发布后的 CI 收尾——修复 quality-gate 在干净 runner 上必红的根因（自动导入声明文件入库）、补构建后漂移守卫、完成鉴权链路 api TS 化，无业务逻辑与库表变更。
+
+##### 升级提示
+
+无数据库/种子变更，无接口契约变化——全新导入与存量库均无需执行任何 SQL；前端改动仅类型层，运行时行为不变。
+
+##### 工程化
+
+- **admin 自动导入声明文件入库**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件，干净 runner 上 vue-tsc 缺自动导入声明满屏 `TS2304`，quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红；现随源码入库，自动导入/组件变化时本地构建重新生成并提交
+- **自动导入声明漂移守卫（CI）**：`quality.yml` 与 `docker.yml` 的 admin `build:prod` 之后增加 `git diff --exit-code` 校验——diff 非空即说明改了组件/自动导入配置却漏提交生成文件；`.gitattributes` 将两个声明标记 `linguist-generated=true`，GitHub 上按生成物折叠 diff
+- **admin 鉴权链路 api TS 化（admin）**：`login.js` / `menu.js` 转 TS 并标注返回契约——`/login`、`/captchaImage`、`/getRouters` 走 `requestEnvelope<T>`，`/getInfo`（RuoYi 扁平结构）单独建模，补上 user/permission store 与 `useLogin` 的隐式 any 断点；system/monitor 其余 api 与 JS 视图维持现状随重写再 TS 化
+
 </details>
 
 <details class="release-group">
