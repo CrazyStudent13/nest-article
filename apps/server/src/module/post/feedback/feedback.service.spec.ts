@@ -346,6 +346,16 @@ describe('PostFeedbackService', () => {
       // "第一行 " 占 4 码点 + 16 个完整 emoji = 20 码点，无半个代理对且无换行/控制符
       expect(notice.noticeTitle).toBe(`反馈「第一行 ${'😀'.repeat(16)}…」已关闭`);
     });
+
+    it('字典/Redis 异常时 resolveTypeLabel 回退「反馈」，不阻断处理事务', async () => {
+      manager.findOne.mockResolvedValue(pendingFeedback);
+      dictService.findOneDataType.mockRejectedValueOnce(new Error('Redis connection lost'));
+
+      await service.handle(1, { status: '2' } as any, 99);
+
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(String(notice.noticeContent)).toContain('您提交的【反馈】已处理');
+    });
   });
 
   describe('removeByIds', () => {

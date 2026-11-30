@@ -242,14 +242,19 @@ export class PostFeedbackService {
 
   /**
    * 通知首行【】里的反馈类型标签：按字典 post_feedback_type 解析 dictLabel（功能建议/问题反馈/其他），
-   * 走 DictService 全量字典缓存（Redis）零额外库压；字典项缺失时兜底「反馈」（不阻塞处理主流程）
+   * 走 DictService 全量字典缓存（Redis）零额外库压；字典项缺失或 Redis 异常时兜底「反馈」（不阻断事务主流程）
    */
   private async resolveTypeLabel(type: string) {
-    const typeRes = await this.dictService.findOneDataType('post_feedback_type');
-    const item = ((typeRes.data || []) as Array<{ dictValue: string; dictLabel: string }>).find(
-      (candidate) => candidate.dictValue === type,
-    );
-    return item?.dictLabel || '反馈';
+    try {
+      const typeRes = await this.dictService.findOneDataType('post_feedback_type');
+      const item = ((typeRes.data || []) as Array<{ dictValue: string; dictLabel: string }>).find(
+        (candidate) => candidate.dictValue === type,
+      );
+      return item?.dictLabel || '反馈';
+    } catch (error) {
+      this.logger.warn(`解析反馈类型字典标签失败（type=${type}），回退默认文案：${(error as Error)?.message}`);
+      return '反馈';
+    }
   }
 
   /** 通知标题里的反馈内容摘要：清理换行/控制符后按 Unicode 码点截断加省略号（防劈断 emoji 代理对） */
