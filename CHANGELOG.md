@@ -2,6 +2,14 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布（dev 分支，随下版本发布）
+
+> 提示：v1.8.1 发布后的 CI 修复。
+
+### 工程化
+
+- **admin 自动导入声明文件入库（admin/CI）**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件（unplugin `dts: true` 仅 dev/build 时生成），干净 runner 上 vue-tsc 缺自动导入声明，满屏 `TS2304 Cannot find name 'computed'/'ref'/'watch'`——quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红并触发 GitHub 失败通知邮件（v1.8.1 补 `@nest-acticle/ui` 构建后仍失败即此因）；现将两个声明随源码入库，自动导入/组件变化时由本地构建重新生成并提交
+
 ## v1.8.1（2026-11-30）
 
 安全与正确性修复包（patch 版）：v1.8.0 总览复审发现的问题——收回普通用户的专栏管理权限、修复管理端存草稿直接发布、恢复窄屏站点信息入口、CI 门禁补建 ui 包，另含归属校验、频控原子化与若干边界修复，无新功能。
