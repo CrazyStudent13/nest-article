@@ -33,15 +33,6 @@ export interface AuthCodeInfo {
   uuid: string; // 验证码唯一标识
 }
 
-/**
- * 验证码接口返回数据
- */
-interface CaptchaData {
-  captchaEnabled?: boolean;
-  uuid?: string;
-  img?: string;
-}
-
 // ==================== 登录状态 ====================
 
 /** 登录按钮加载状态 */
@@ -76,7 +67,7 @@ export const getValidateCode = async (form: Pick<LoginForm, 'username' | 'code'>
   if (isClick) authCodeInfo.refreshing = true;
   try {
     // 返回格式: { code: 200, msg: '操作成功', data: { captchaEnabled, uuid, img } }
-    const { data } = (await getCodeImg(form.username, captchaType)) as { data?: CaptchaData };
+    const { data } = await getCodeImg(form.username, captchaType);
     authCodeInfo.captchaEnabled = Boolean(data?.captchaEnabled);
     authCodeInfo.uuid = data?.uuid || '';
     authCodeInfo.imgUrl = data?.img || '';

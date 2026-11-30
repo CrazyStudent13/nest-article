@@ -2,6 +2,18 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.8.2（2026-11-30）
+
+工程化修复包（patch 版）：v1.8.1 发布后的 CI 收尾——修复 quality-gate 在干净 runner 上必红的根因（自动导入声明文件入库）、补构建后漂移守卫、完成鉴权链路 api TS 化，无业务逻辑与库表变更。
+
+> 升级提示：**无数据库/种子变更，无接口契约变化**——全新导入与存量库均无需执行任何 SQL；前端改动仅类型层，运行时行为不变，正常更新即可。
+
+### 工程化
+
+- **admin 自动导入声明文件入库（admin/CI）**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件（unplugin `dts: true` 仅 dev/build 时生成），干净 runner 上 vue-tsc 缺自动导入声明，满屏 `TS2304 Cannot find name 'computed'/'ref'/'watch'`——quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红并触发 GitHub 失败通知邮件（v1.8.1 补 `@nest-acticle/ui` 构建后仍失败即此因）；现将两个声明随源码入库，自动导入/组件变化时由本地构建重新生成并提交
+- **自动导入声明漂移守卫（CI）**：`quality.yml` 与 `docker.yml` 的 admin `build:prod` 之后增加 `git diff --exit-code -- apps/admin/auto-imports.d.ts apps/admin/components.d.ts`——构建会按当前源码重写两个声明，diff 非空即说明改了组件/自动导入配置却漏提交生成文件；根目录新增 `.gitattributes` 将两者标记 `linguist-generated=true`，GitHub 上按生成物折叠 diff
+- **admin 鉴权链路 api TS 化（admin）**：`login.js` / `menu.js` 转 TS 并显式标注返回契约——`/login`、`/captchaImage`、`/getRouters` 走 `requestEnvelope<T>`，`/getInfo`（RuoYi 扁平结构，`user`/`roles`/`permissions` 与 `code`/`msg` 同级）单独标注 `UserInfoResponse`；`user`/`permission` store 与 `useLogin` 的验证码解包去掉手写 cast，补上鉴权链路最后的隐式 any 断点。system/monitor 其余 14 个 api 与 18 个 JS 视图维持现状（`allowJs: false` 刻意排除，随页面重写再 TS 化）
+
 ## v1.8.1（2026-11-30）
 
 安全与正确性修复包（patch 版）：v1.8.0 总览复审发现的问题——收回普通用户的专栏管理权限、修复管理端存草稿直接发布、恢复窄屏站点信息入口、CI 门禁补建 ui 包，另含归属校验、频控原子化与若干边界修复，无新功能。
