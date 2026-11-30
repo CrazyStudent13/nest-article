@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { applyLike, assertOwnership, paginate } from 'src/common/query';
+import { applyLike, assertOwnership, hasPermission, paginate } from 'src/common/query';
 import { PostSubjectEntity } from './entities/subject.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostSubjectDto, UpdatePostSubjectDto, ListPostSubjectDto, PublishStatusEnum } from './dto/index';
@@ -19,14 +19,25 @@ export class PostSubjectService {
   ) {}
 
   async create(createDto: CreatePostSubjectDto, user: UserDto) {
-    // 从当前登录用户信息中获取 userId
-    const userId = user.user.userId;
+    // 从当前登录用户信息中获取 userId 与作者昵称（不信任请求体的 author，防冒用他人昵称）
+    const userId = user.userId ?? user.user?.userId;
+    const author = user.user?.nickName || user.user?.userName || user.username || '';
 
-    // 创建专栏实体，并设置 userId
-    const subject = this.postSubjectRepository.create({
-      ...createDto,
-      userId: userId,
-    });
+    const { auditStatus, scheduledPublishTime, ...rest } = createDto;
+    const payload: Partial<PostSubjectEntity> = {
+      ...rest,
+      userId,
+      author,
+      ...(scheduledPublishTime ? { scheduledPublishTime: new Date(scheduledPublishTime) } : {}),
+    };
+
+    // init.sql 当前未设独立 post:subject:audit 菜单；项 1 已从 member 收回 post:subject:list（201），
+    // 以 post:subject:list 作为后台专栏管理角色判据（超管 *:*:* 通配放行），无权限时剥离 auditStatus 落表默认 '0'
+    if (auditStatus !== undefined && hasPermission(user, 'post:subject:list')) {
+      payload.auditStatus = auditStatus;
+    }
+
+    const subject = this.postSubjectRepository.create(payload);
 
     await this.postSubjectRepository.save(subject);
     return ResultData.ok();
@@ -227,7 +238,7 @@ export class PostSubjectService {
   }
 
   async update(updateDto: UpdatePostSubjectDto, user: UserDto) {
-    const { id, ...updateData } = updateDto;
+    const { id, ...rawUpdateData } = updateDto;
     const subject = await this.postSubjectRepository.findOne({ where: { id, delFlag: '0' } });
 
     if (!subject) {
@@ -237,6 +248,22 @@ export class PostSubjectService {
     // 权限验证：只能更新自己的专栏（管理员除外）
     if (!assertOwnership(user, subject)) {
       throw new BusinessException(403, '无权修改此专栏');
+    }
+
+    const { auditStatus, author, scheduledPublishTime, ...rest } = rawUpdateData;
+    const updateData: Partial<PostSubjectEntity> = {
+      ...rest,
+      ...(scheduledPublishTime !== undefined ? { scheduledPublishTime: scheduledPublishTime ? new Date(scheduledPublishTime) : null } : {}),
+    };
+
+    // 非后台专栏管理角色剥离 auditStatus 与 author（防止绕过 create 强制昵称与自写审核状态）
+    if (hasPermission(user, 'post:subject:list')) {
+      if (auditStatus !== undefined) {
+        updateData.auditStatus = auditStatus;
+      }
+      if (author !== undefined) {
+        updateData.author = author;
+      }
     }
 
     await this.postSubjectRepository.update({ id }, updateData);

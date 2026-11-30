@@ -1,4 +1,7 @@
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { PostSubjectService } from './subject.service';
+import { CreatePostSubjectDto } from './dto/index';
 
 /**
  * 专栏服务核心路径：
@@ -77,6 +80,115 @@ describe('PostSubjectService', () => {
 
       expect(subjectChain.andWhere).not.toHaveBeenCalledWith('subject.userId = :userId', expect.anything());
       expect(res.data.list[0].articleCount).toBe(0);
+    });
+  });
+
+  describe('create / update（author 与 auditStatus 防篡改）', () => {
+    const member = {
+      userId: 7,
+      username: 'alice',
+      user: { userId: 7, userName: 'alice', nickName: '爱丽丝' },
+      roles: ['member'],
+      permissions: ['post:subject:add', 'post:subject:edit'],
+    } as any;
+    const admin = {
+      userId: 1,
+      username: 'admin',
+      user: { userId: 1, userName: 'admin', nickName: '超管' },
+      roles: ['admin'],
+      permissions: ['*:*:*'],
+    } as any;
+
+    it('create：普通用户提交伪造 author 与 auditStatus 时，强制覆盖 author 为本人昵称并剥离 auditStatus', async () => {
+      subjectRepo.create.mockImplementation((data) => data);
+      subjectRepo.save.mockResolvedValue({});
+
+      await service.create(
+        {
+          title: '技术笔记',
+          author: '冒用大佬',
+          auditStatus: '2',
+          publishStatus: '2',
+        } as any,
+        member,
+      );
+
+      expect(subjectRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: '技术笔记',
+          userId: 7,
+          author: '爱丽丝',
+          publishStatus: '2',
+        }),
+      );
+      const createdArg = subjectRepo.create.mock.calls[0][0];
+      expect(createdArg.auditStatus).toBeUndefined();
+    });
+
+    it('create：超管（*:*:*）可指定 auditStatus，但 author 仍取当前用户昵称', async () => {
+      subjectRepo.create.mockImplementation((data) => data);
+      subjectRepo.save.mockResolvedValue({});
+
+      await service.create({ title: '官方专栏', author: '他人', auditStatus: '2' } as any, admin);
+
+      expect(subjectRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: 1,
+          author: '超管',
+          auditStatus: '2',
+        }),
+      );
+    });
+
+    it('update：普通用户更新自己专栏时剥离 auditStatus 与 author', async () => {
+      subjectRepo.findOne.mockResolvedValue({ id: 5, userId: 7, title: '旧名' });
+      subjectRepo.update.mockResolvedValue({ affected: 1 });
+
+      await service.update({ id: 5, title: '新名', author: '冒用', auditStatus: '2' } as any, member);
+
+      const updatePayload = subjectRepo.update.mock.calls[0][1];
+      expect(updatePayload.title).toBe('新名');
+      expect(updatePayload.auditStatus).toBeUndefined();
+      expect(updatePayload.author).toBeUndefined();
+    });
+
+    it('update：具备后台专栏管理权限（*:*:* / post:subject:list）可更新 auditStatus', async () => {
+      subjectRepo.findOne.mockResolvedValue({ id: 5, userId: 7, title: '旧名' });
+      subjectRepo.update.mockResolvedValue({ affected: 1 });
+
+      await service.update({ id: 5, title: '新名', auditStatus: '2' } as any, admin);
+
+      expect(subjectRepo.update).toHaveBeenCalledWith({ id: 5 }, expect.objectContaining({ title: '新名', auditStatus: '2' }));
+    });
+  });
+
+  describe('CreatePostSubjectDto 校验约束', () => {
+    it('合法输入通过校验', async () => {
+      const dto = plainToInstance(CreatePostSubjectDto, {
+        title: '专栏标题',
+        desc: '简介',
+        cover: '/profile/upload/a.png',
+        author: '作者',
+        scheduledPublishTime: '2026-12-01T10:00:00.000Z',
+        sort: 10,
+      });
+
+      const errors = await validate(dto);
+      expect(errors).toHaveLength(0);
+    });
+
+    it('title 超 64 字、cover 超 255 字、author 超 64 字、非法日期、越界 sort 均被拦截', async () => {
+      const dto = plainToInstance(CreatePostSubjectDto, {
+        title: '长'.repeat(65),
+        cover: 'a'.repeat(256),
+        author: '名'.repeat(65),
+        scheduledPublishTime: 'not-a-date',
+        sort: -1,
+      });
+
+      const errors = await validate(dto);
+      const props = errors.map((err) => err.property).sort();
+      expect(props).toEqual(['author', 'cover', 'scheduledPublishTime', 'sort', 'title']);
     });
   });
 });
