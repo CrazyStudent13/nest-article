@@ -2,6 +2,14 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布（dev 分支，随下版本发布）
+
+> 提示：v1.8.2 发布后的上传存储统一，**存量部署切换前须迁移旧卷数据**。
+
+### 工程化
+
+- **server 上传目录改 bind mount（compose/部署）**：`server_upload` 命名卷改为直挂 `./apps/server/upload`，本地原生 server 与容器共用同一份上传文件（此前两边各存一份，原生端上传的文件在容器里 404）。**存量部署切换前必须把旧卷数据迁到宿主目录**，否则已有图片全部 404（迁移放在切新 compose 之前或之后均可，`blog-server` 容器存在期间执行）：`docker run --rm -v nest-acticle_server_upload:/from -v "$PWD/apps/server/upload":/to alpine sh -c 'cp -an /from/. /to/'`——卷名以 `docker volume ls` 实际为准（随 compose 项目名前缀），旧卷确认迁完后再自行删除
+
 ## v1.8.2（2026-11-30）
 
 工程化修复包（patch 版）：v1.8.1 发布后的 CI 收尾——修复 quality-gate 在干净 runner 上必红的根因（自动导入声明文件入库）、补构建后漂移守卫、完成鉴权链路 api TS 化，无业务逻辑与库表变更。
