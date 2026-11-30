@@ -77,27 +77,47 @@ export class PostArticleService {
     // 从当前登录用户信息中获取 userId
     const userId = user.userId ?? user.user?.userId;
 
-    await this.assertValidSubject(createDto.subjectId, userId, user);
-
-    // 数据验证：检查描述字段是否过长或重复
-    if (createDto.desc && createDto.desc.length > 255) {
-      console.warn('⚠️ [创建文章] 描述字段过长，已截断');
-      createDto.desc = createDto.desc.substring(0, 255);
+    // 草稿是管理端专用语义，门控 post:article:publish（init.sql sys_role_menu：member/role 4 只有
+    // 菜单 2001 add / 2002 edit / 2003 remove，不持有 2006 publish）——前台没有草稿列表管理入口，
+    // 放行 member 造草稿会让草稿用户自己找不到也发不出去。不把 publishStatus 收回 Create DTO 是为了
+    // 保留 BUG-6（2026-11-23）的 mass assignment 修复；isDraft 只是布尔标记，携带不了伪造的状态值
+    const { isDraft, ...articleFields } = createDto;
+    if (isDraft && !hasPermission(user, 'post:article:publish')) {
+      throw new BusinessException(403, '当前账号无权保存草稿');
     }
 
-    // 创建文章实体，并设置 userId（强制覆盖前端传来的任何userId）；未选专栏存 0 表示未归类
+    await this.assertValidSubject(createDto.subjectId, userId, user);
+
+    // 数据验证：检查描述字段是否过长或重复（截断作用在剥离 isDraft 后的字段对象上）
+    if (articleFields.desc && articleFields.desc.length > 255) {
+      console.warn('⚠️ [创建文章] 描述字段过长，已截断');
+      articleFields.desc = articleFields.desc.substring(0, 255);
+    }
+
+    // 创建文章实体，并设置 userId（强制覆盖前端传来的任何userId）；未选专栏存 0 表示未归类；
+    // isDraft 已解构剥离，不进入实体（避免 TypeORM 落未知列）
     const article = this.postArticleRepository.create({
-      ...createDto,
+      ...articleFields,
       subjectId: createDto.subjectId ?? 0,
       userId: userId, // 这里会覆盖 createDto 中可能存在的 userId
     });
 
-    // 状态/计数一律服务端写死，不信任请求体（相关字段已从 DTO 移除，此处再兜底覆盖一次）：
-    // 保留前台发文免审流程——直接已发布并落发布时间；audit_status 与 init.sql 默认值一致（0 未提交），
-    // 走人工审核流转需经 /audit 端点；计数只能由点赞/评论/浏览事务维护，禁止客户端指定
-    article.publishStatus = PublishStatusEnum.PUBLISHED;
-    article.auditStatus = AuditStatusEnum.NOT_SUBMITTED;
-    article.publishTime = new Date();
+    // 状态/计数一律服务端写死，不信任请求体（publishStatus/auditStatus/计数列不在 Create DTO 内，
+    // 此处兜底覆盖；isDraft 为唯一受控例外）：
+    // - 缺省/false：维持前台发文免审直发——直接已发布并落发布时间；audit_status 与 init.sql
+    //   默认值一致（0 未提交），走人工审核流转需经 /audit 端点
+    // - isDraft=true（管理端存草稿，需 post:article:publish）：落草稿态且不落发布时间，
+    //   后续经 PUT 状态流转发布时由 update() 补落发布时间
+    // 计数只能由点赞/评论/浏览事务维护，禁止客户端指定
+    if (isDraft) {
+      article.publishStatus = PublishStatusEnum.DRAFT;
+      article.auditStatus = AuditStatusEnum.NOT_SUBMITTED;
+      article.publishTime = null;
+    } else {
+      article.publishStatus = PublishStatusEnum.PUBLISHED;
+      article.auditStatus = AuditStatusEnum.NOT_SUBMITTED;
+      article.publishTime = new Date();
+    }
     article.likeNum = 0;
     article.readNum = 0;
     article.commentNum = 0;
@@ -464,8 +484,9 @@ export class PostArticleService {
       throw new BusinessException(403, '无权修改此文章');
     }
 
-    // 确保不会更新 userId 字段；计数列不允许经通用更新修改（点赞/评论事务维护，DTO 已双重兜底）
-    const { userId, likeNum, readNum, commentNum, publishStatus, auditStatus, publishTime, ...safeUpdateData } = updateData as any;
+    // 确保不会更新 userId 字段；计数列不允许经通用更新修改（点赞/评论事务维护，DTO 已双重兜底）；
+    // isDraft 仅创建时生效（Update 继承 Create 字段，更新路径剥离，不能借它改状态）
+    const { userId, likeNum, readNum, commentNum, publishStatus, auditStatus, publishTime, isDraft, ...safeUpdateData } = updateData as any;
 
     // 关联专栏存在性与归属校验（防普通用户将文章挂入他人专栏）
     if (safeUpdateData.subjectId !== undefined) {

@@ -332,3 +332,66 @@ describe('PostArticleService subjectId 归属校验', () => {
     expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 88 }));
   });
 });
+
+/**
+ * 创建文章的 isDraft 草稿语义（2026-11-30 管理端存草稿修复）：
+ * - isDraft=true 且持有 post:article:publish：落草稿态（publish_status=0、audit_status=0、publish_time 为 null），
+ *   后续经 PUT 状态流转发布（update() 对尚无发布时间的文章补落）
+ * - 缺省/false：维持免审直发，前台发文流程不变
+ * - 门控在 post:article:publish 而非 post:article:add：member（role 4）持有 add 但不持有 publish，
+ *   前台没有草稿管理入口，不允许普通用户造草稿；publishStatus 不在 Create DTO 内，
+ *   isDraft 是创建状态唯一的服务端受控例外（布尔标记携带不了伪造的状态值）
+ */
+describe('PostArticleService.create（isDraft 草稿语义）', () => {
+  const articleRepo = { create: jest.fn(), save: jest.fn() };
+  const subjectRepo = { findOne: jest.fn() };
+  let service: PostArticleService;
+
+  const member = { userId: 7, user: { userId: 7 }, roles: ['member'], permissions: ['post:article:add', 'post:subject:edit'] };
+  const admin = { userId: 1, user: { userId: 1 }, roles: ['admin'], permissions: ['*:*:*'] };
+  const editor = { userId: 3, user: { userId: 3 }, roles: ['editor'], permissions: ['post:article:add'] };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.create.mockImplementation((data) => ({ ...data }));
+    articleRepo.save.mockImplementation(async (entity) => ({ ...entity, id: 101 }));
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any);
+  });
+
+  it('isDraft=true（管理角色）：落草稿态、审核未提交、发布时间为 null', async () => {
+    await service.create({ title: '文章', content: '正文', isDraft: true } as any, admin as any);
+
+    const saved = articleRepo.save.mock.calls[0][0];
+    expect(saved.publishStatus).toBe('0');
+    expect(saved.auditStatus).toBe('0');
+    expect(saved.publishTime).toBeNull();
+  });
+
+  it('isDraft=true：标记本身不进入实体（避免 TypeORM 落未知列）', async () => {
+    await service.create({ title: '文章', isDraft: true } as any, admin as any);
+
+    expect('isDraft' in articleRepo.save.mock.calls[0][0]).toBe(false);
+  });
+
+  it('缺省 isDraft：维持免审直发（已发布 + 发布时间落当前）', async () => {
+    await service.create({ title: '文章', content: '正文' } as any, member as any);
+
+    const saved = articleRepo.save.mock.calls[0][0];
+    expect(saved.publishStatus).toBe('2');
+    expect(saved.auditStatus).toBe('0');
+    expect(saved.publishTime).toBeInstanceOf(Date);
+  });
+
+  it('member 传 isDraft=true：403 拒绝（前台无草稿管理入口），不落库', async () => {
+    await expect(service.create({ title: '文章', isDraft: true } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '当前账号无权保存草稿',
+    });
+    expect(articleRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('持有 add 而无 publish 的角色传 isDraft=true 同样 403：门控在 publish 而非 add', async () => {
+    await expect(service.create({ title: '文章', isDraft: true } as any, editor as any)).rejects.toMatchObject({ code: 403 });
+    expect(articleRepo.save).not.toHaveBeenCalled();
+  });
+});
