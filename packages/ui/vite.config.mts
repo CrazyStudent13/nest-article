@@ -16,7 +16,9 @@ export default defineConfig({
     },
     rollupOptions: {
       // vue 为 peerDependency；utils/vue-cropper 声明为 dependencies，均由宿主解析，不打进产物
-      external: ['vue', 'vue-cropper', '@nest-acticle/utils']
+      // external 用前缀正则而非精确字符串：ImageCropDialog 直引 vue-cropper 编译产物子路径
+      // （dist/vue-cropper.es.js / dist/index.css），精确匹配不上会把 cropper 本体（约 55KB）打进产物
+      external: [/^vue($|\/)/, /^vue-cropper($|\/)/, /^@nest-acticle\/utils($|\/)/]
     },
     target: 'es2021',
     minify: false,

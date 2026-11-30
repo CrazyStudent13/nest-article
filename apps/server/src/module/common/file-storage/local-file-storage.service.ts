@@ -4,7 +4,6 @@ import { IFileStorage, UploadResult } from './interfaces/file-storage.interface'
 import fs from 'fs';
 import path from 'path';
 import iconv from 'iconv-lite';
-import Mime from 'mime-types';
 
 /**
  * 本地文件存储实现
@@ -35,11 +34,13 @@ export class LocalFileStorage implements IFileStorage {
     }
 
     // 处理文件名编码（Multer 已处理大部分情况，这里做二次保障）
-    // 支持中文等特殊字符的文件名
+    // 支持中文等特殊字符的文件名；落盘扩展名改取 originalname 并转小写，与上传白名单校验对象一致，
+    // 防止客户端伪造 Content-Type（如 image/svg+xml、text/html）落地危险扩展名
     const originalname = iconv.decode(Buffer.from(fileName, 'binary'), 'utf8');
-    const ext = Mime.extension(contentType);
+    const safeBaseName = path.basename(originalname).replace(/[^\w\u4e00-\u9fa5.-]+/g, '_');
+    const ext = path.extname(safeBaseName).toLowerCase();
     // 重新生成文件名：保留中文原名 + 时间戳 + 作者名，避免重名
-    const newFileName = this.getNewFileName(originalname, authorName) + '.' + ext;
+    const newFileName = this.getNewFileName(originalname, authorName) + ext;
 
     // 清理路径，防止路径遍历攻击
     const safePath = customPath.replace(/\.\./g, '').replace(/^\/+|\/+$/g, '');

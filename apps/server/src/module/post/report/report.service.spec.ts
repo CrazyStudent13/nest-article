@@ -3,6 +3,7 @@ import { PublishStatusEnum } from '@nest-acticle/shared';
 import { PostReportService, AUTO_OFFLINE_REPORTERS } from './report.service';
 import { PostReportEntity } from './entities/report.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
+import { PostWorkbenchReadEntity } from '../workbench/entities/workbench-read.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 
 /**
@@ -36,6 +37,7 @@ describe('PostReportService', () => {
   const dictService = { findOneDataType: jest.fn() };
   const userService = { disableUserSessions: jest.fn() };
   const readRepo = { find: jest.fn().mockResolvedValue([]) };
+  const redisService = { incr: jest.fn() };
 
   let manager: ReturnType<typeof makeManager>;
   let service: PostReportService;
@@ -43,6 +45,7 @@ describe('PostReportService', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     readRepo.find.mockResolvedValue([]);
+    redisService.incr.mockResolvedValue(1);
     manager = makeManager();
     userRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     reportRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
@@ -60,7 +63,15 @@ describe('PostReportService', () => {
       }),
     );
 
-    service = new PostReportService(reportRepo as any, articleRepo as any, userRepo as any, readRepo as any, dictService as any, userService as any);
+    service = new PostReportService(
+      reportRepo as any,
+      articleRepo as any,
+      userRepo as any,
+      readRepo as any,
+      dictService as any,
+      userService as any,
+      redisService as any,
+    );
   });
 
   const baseDto = { targetType: 'post' as any, targetId: 10, reasonType: 'spam' };
@@ -76,14 +87,16 @@ describe('PostReportService', () => {
   });
 
   describe('create', () => {
-    it('文章举报成功：参数化 INSERT IGNORE 落库（含快照），返回 reported', async () => {
+    it('文章举报成功：先 Redis 原子占额再参数化 INSERT IGNORE 落库（含快照），返回 reported', async () => {
       articleRepo.findOne.mockResolvedValue(publishedPost());
-      reportRepo.count.mockResolvedValue(0);
+      redisService.incr.mockResolvedValue(1);
       // 第一次 INSERT，第二次是自动下架阈值统计（未达阈值）
       manager.query.mockResolvedValueOnce({ affectedRows: 1 }).mockResolvedValueOnce([{ cnt: '1' }]);
 
       const res = await service.create(baseDto, 7);
 
+      expect(redisService.incr).toHaveBeenCalledWith('report:rate:7', 24 * 60 * 60 * 1000);
+      expect(redisService.incr.mock.invocationCallOrder[0]).toBeLessThan(manager.query.mock.invocationCallOrder[0]);
       expect(manager.query.mock.calls[0][1]).toEqual(['post', 10, 7, 'spam', null, '被举报文章 · 简介']);
       expect(res.data).toEqual({ reported: true });
     });
@@ -92,12 +105,12 @@ describe('PostReportService', () => {
       articleRepo.findOne.mockResolvedValue(publishedPost({ publishStatus: PublishStatusEnum.OFFLINE }));
 
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '举报的文章不存在或已下架' });
-      expect(reportRepo.count).not.toHaveBeenCalled();
+      expect(redisService.incr).not.toHaveBeenCalled();
     });
 
     it('已有待处理举报：affectedRows=0 抛业务异常（不同于关注幂等静默）', async () => {
       articleRepo.findOne.mockResolvedValue(publishedPost());
-      reportRepo.count.mockResolvedValue(0);
+      redisService.incr.mockResolvedValue(1);
       manager.query.mockResolvedValueOnce({ affectedRows: 0 });
 
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '该内容已有待处理的举报，请耐心等待处理结果' });
@@ -105,9 +118,9 @@ describe('PostReportService', () => {
 
     it('不能举报自己的文章', async () => {
       articleRepo.findOne.mockResolvedValue(publishedPost({ userId: 7 }));
-      reportRepo.count.mockResolvedValue(0);
 
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '不能举报自己的文章' });
+      expect(redisService.incr).not.toHaveBeenCalled();
       expect(userRepo.manager.transaction).not.toHaveBeenCalled();
     });
 
@@ -115,6 +128,7 @@ describe('PostReportService', () => {
       await expect(service.create({ targetType: 'user' as any, targetId: 7, reasonType: 'spam' }, 7)).rejects.toMatchObject({
         msg: '不能举报自己',
       });
+      expect(redisService.incr).not.toHaveBeenCalled();
     });
 
     it('用户目标按 delFlag 过滤，已注销账号按不存在拒绝', async () => {
@@ -128,7 +142,7 @@ describe('PostReportService', () => {
 
     it('用户举报成功：昵称作为快照落库', async () => {
       userRepo.findOne.mockResolvedValue({ userId: 9, nickName: '用户B' });
-      reportRepo.count.mockResolvedValue(0);
+      redisService.incr.mockResolvedValue(1);
       manager.query.mockResolvedValueOnce({ affectedRows: 1 });
 
       await service.create({ targetType: 'user' as any, targetId: 9, reasonType: 'spam' }, 7);
@@ -136,11 +150,12 @@ describe('PostReportService', () => {
       expect(manager.query.mock.calls[0][1]).toEqual(['user', 9, 7, 'spam', null, '用户B']);
     });
 
-    it('24 小时内跨目标举报达到上限：拒绝', async () => {
+    it('24 小时内跨目标举报超过上限（第 11 次）：Redis 原子频控拒绝，不进事务', async () => {
       articleRepo.findOne.mockResolvedValue(publishedPost());
-      reportRepo.count.mockResolvedValue(10);
+      redisService.incr.mockResolvedValue(11);
 
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '举报过于频繁，请 24 小时后再试' });
+      expect(userRepo.manager.transaction).not.toHaveBeenCalled();
     });
 
     it('字典值非法：拒绝提交且不查目标', async () => {
@@ -148,11 +163,12 @@ describe('PostReportService', () => {
 
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '举报目标类型无效' });
       expect(articleRepo.findOne).not.toHaveBeenCalled();
+      expect(redisService.incr).not.toHaveBeenCalled();
     });
 
     it(`不同用户待处理举报达到 ${AUTO_OFFLINE_REPORTERS} 人：自动下架并定向通知作者`, async () => {
       articleRepo.findOne.mockResolvedValue(publishedPost());
-      reportRepo.count.mockResolvedValue(0);
+      redisService.incr.mockResolvedValue(1);
       manager.query.mockResolvedValueOnce({ affectedRows: 1 }).mockResolvedValueOnce([{ cnt: String(AUTO_OFFLINE_REPORTERS) }]);
       manager.findOne.mockResolvedValue({ id: 10, title: '争议文章', userId: 2 });
 
@@ -165,7 +181,7 @@ describe('PostReportService', () => {
 
     it('自动下架条件更新未命中（文章已非已发布）：不重复通知', async () => {
       articleRepo.findOne.mockResolvedValue(publishedPost());
-      reportRepo.count.mockResolvedValue(0);
+      redisService.incr.mockResolvedValue(1);
       manager.query.mockResolvedValueOnce({ affectedRows: 1 }).mockResolvedValueOnce([{ cnt: String(AUTO_OFFLINE_REPORTERS) }]);
       manager.update.mockResolvedValueOnce({ affected: 0 });
 
@@ -412,12 +428,13 @@ describe('PostReportService', () => {
   });
 
   describe('removeByIds', () => {
-    it('物理删除命中的举报记录', async () => {
+    it('物理删除命中的举报记录，并同事务清理对应的工作台已读行', async () => {
       manager.find.mockResolvedValue([{ id: 1 }, { id: 2 }]);
 
       await service.removeByIds([1, 2]);
 
-      expect(manager.delete).toHaveBeenCalledWith(PostReportEntity, { id: expect.anything() });
+      expect(manager.delete).toHaveBeenCalledWith(PostReportEntity, { id: In([1, 2]) });
+      expect(manager.delete).toHaveBeenCalledWith(PostWorkbenchReadEntity, { source: 'report', sourceId: In([1, 2]) });
     });
 
     it('无命中记录：直接返回，不发删除', async () => {

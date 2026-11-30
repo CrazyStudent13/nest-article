@@ -29,8 +29,8 @@ export class ListTodoDto extends PagingDto {
 }
 
 /**
- * 标记待办已读 DTO：工作区行点击时调用；幂等由唯一索引 INSERT IGNORE 兜底（重复标记静默）
- * 个人视图状态写入无内容返回——仅登录不校验源权限（对不可见源标记无泄露无意义），source 枚举校验
+ * 标记待办已读 DTO：工作区/管理页行点击时调用；
+ * 服务层校验对应源权限（listPerm）与记录存在性，幂等由唯一索引 INSERT IGNORE 兜底（重复标记静默）
  */
 export class MarkTodoReadDto {
   @ApiProperty({ required: true, enum: ['report', 'feedback'], description: '待办源' })

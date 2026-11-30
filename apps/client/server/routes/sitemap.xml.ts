@@ -38,12 +38,21 @@ export default defineEventHandler(async (event) => {
       page += 1
     }
 
-    // 专栏
-    const res: any = await $fetch(`${apiBase}/api/post/subject/guest/list`, {
-      query: { pageNum: 1, pageSize: 100 }
-    })
-    for (const item of res?.data?.list || []) {
-      urls.push({ loc: `${origin}/column/detail?id=${item.id}`, lastmod: item.createTime })
+    // 专栏全量分页拉取（与文章同口径：只拉第一页会静默漏掉 100 条之后的专栏）
+    let subjectPage = 1
+    for (;;) {
+      const res: any = await $fetch(`${apiBase}/api/post/subject/guest/list`, {
+        query: { pageNum: subjectPage, pageSize: 100 }
+      })
+      const list: any[] = res?.data?.list || []
+      for (const item of list) {
+        urls.push({ loc: `${origin}/column/detail?id=${item.id}`, lastmod: item.createTime })
+      }
+      const total: number = res?.data?.total || 0
+      if (!list.length || subjectPage * 100 >= total) {
+        break
+      }
+      subjectPage += 1
     }
   } catch {
     // 后端不可达时至少返回静态路由，不让 sitemap 整体 500

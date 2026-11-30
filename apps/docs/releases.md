@@ -18,9 +18,12 @@ aside: false
 <details class="release-group" open>
 <summary>
 
-### v1.8.0
+### v1.8.x（2026-11-30 → 11-30）
 
 </summary>
+
+
+#### v1.8.0
 
 **发布日期**：2026-11-30　**Git 标签**：`v1.8.0`
 
@@ -57,6 +60,39 @@ aside: false
 
 - **docs 构建纳入 CI 质量门禁**：`quality.yml` 与 `docker.yml` 的 quality job 增加 `pnpm --filter docs build`（VitePress 自带死链检查），dev/master 推送与 release 构建前置拦截文档坏链与构建错误
 - **docs 纳入镜像构建矩阵**：`docker.yml` 由三镜像扩为四镜像（server/client/admin/docs），docs 与三端同一条发布链路；`deploy/update.sh` 同步拉取
+
+#### v1.8.1
+
+**发布日期**：2026-11-30　**Git 标签**：`v1.8.1`
+
+安全与正确性修复包（patch 版）：v1.8.0 总览复审发现的问题——收回普通用户的专栏管理权限、修复管理端存草稿直接发布、恢复窄屏站点信息入口、CI 门禁补建 ui 包，另含归属校验、频控原子化与若干边界修复，无新功能。
+
+##### 升级提示
+
+含安全修复与种子变更：收回 role 4 的专栏列表/详情权限 201/2010（存量库增量 SQL 见 CHANGELOG v1.8.1 节，勿重跑全量 init.sql）。登录态权限快照在登录时写入 Redis，存量已登录的 member 需重新登录后生效；**前端须与服务端同批部署**（前台专栏列表已改走新端点，只升服务端会使普通用户的创作者中心专栏页 403）。
+
+##### 安全
+
+- **专栏新增 `/my/list` 并收回 member 的列表/详情权限（server/种子/client）**：`GET /post/subject/list` 与 `/:id` 此前无归属过滤、`userId` 筛选只由客户端带，任意注册用户不传参即可拉全站专栏（含草稿/待发布/下架与审核字段）；新增 `GET /post/subject/my/list`（登录即可、不挂权限串）服务端强制只查本人，`init.sql` 收回 role 4 的 201/2010（保留改删权限，已有归属校验）
+- **工作台标记已读接口补齐权限与存在性校验（server）**：`POST /post/workbench/read` 先按源校验管理权限（无权 403），再校验记录存在性（不存在 404），防止任意登录用户对任意 id 写入垃圾已读行
+- **文章关联专栏存在性与归属校验（server）**：文章 `create`/`update` 传入 `subjectId` 时校验专栏存在、未软删且归属作者本人（仅管理员放行），阻断把文章挂入他人专栏
+- **专栏 DTO 边界约束与字段防篡改（server）**：补齐 `title`/`desc`/`cover`/`author` 长度约束与 `scheduledPublishTime`/`sort` 的类型和范围校验；`create` 强制 `author` 为当前用户昵称（防冒用），无后台专栏管理权限的用户提交 `auditStatus` 被忽略
+- **本地存储落盘扩展名改取 `originalname` 且 `helmet` 前置（server）**：落盘扩展名与上传白名单校验对象保持一致（阻断伪造 `Content-Type` 落地 `.svg`/`.html`）；`helmet` 移到静态服务之前，`/profile/*` 静态响应带上 `nosniff`
+
+##### 修复
+
+- **管理端新建文章「存草稿」不再直接发布（server/admin）**：此前提示「草稿保存成功」文章却已对外可见——请求里的 `publishStatus` 不在新建 DTO 内被静默剥离，服务端无条件写成已发布。新建 DTO 新增布尔标记 `isDraft`，按 `post:article:publish` 门控（member 无此权限，前台发文仍是免审直发）
+- **专栏越权读的前台配套（client）**：`useSubject.fetchSubjects` 改走 `/my/list`；发布弹窗的专栏下拉从「不传参拉全站」改为只拉自己的专栏
+- **窄屏站点信息入口回归（client）**：v1.7.1 移除全站页脚后，关于/用户协议/隐私政策/举报邮箱只剩首页右侧栏，≤1000px 下被隐藏。新增 `Common/SiteFooterLinks` 挂在 default 布局底部，仅 ≤1000px 显示（桌面端维持去页脚决策）；文章与通知详情页经 `definePageMeta({ hideSiteFooter: true })` 排除
+- **sitemap 专栏改循环分页（client）**：此前专栏只取前 100 条，超过会静默漏掉
+- **`vue-cropper` 不再打进 `@nest-acticle/ui` 产物（ui）**：external 改前缀正则，`index.mjs` 55KB→7.7KB
+- **字典 `fresh=true` 接入 60 秒限频（server）**：登录态带 `fresh` 不再每次全量重建缓存；游客分支维持忽略
+- **反馈与举报 24h 频控改为 Redis 原子计数（server）**：放弃先数后插，改用 `incr` 先占额后写库，阻断并发突破上限
+- **工作台已读与反馈/举报细节收口（server）**：已读表实体补唯一索引声明；反馈通知标题摘要按 Unicode 码点截断防劈断 emoji；反馈处理事务内字典解析异常回退默认文案；物理删除反馈/举报时同事务清理孤儿已读行
+
+##### 工程化
+
+- **CI 质量门禁补建 `@nest-acticle/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它，干净 runner 上 typecheck 与 admin build 会解析失败
 
 </details>
 

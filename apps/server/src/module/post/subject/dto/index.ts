@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsEnum } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsEnum, Length, IsDateString, IsInt, Min, Max } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
 import { Transform } from 'class-transformer';
@@ -10,21 +10,25 @@ export { AuditStatusEnum, PublishStatusEnum };
 export class CreatePostSubjectDto {
   @ApiProperty({ required: true, description: '专栏标题' })
   @IsString()
+  @Length(1, 64)
   title: string;
 
   @ApiProperty({ required: false, description: '专栏简介' })
   @IsOptional()
   @IsString()
+  @Length(0, 255)
   desc?: string;
 
   @ApiProperty({ required: false, description: '专栏封面' })
   @IsOptional()
   @IsString()
+  @Length(0, 255)
   cover?: string;
 
   @ApiProperty({ required: false, description: '作者昵称' })
   @IsOptional()
   @IsString()
+  @Length(0, 64)
   author?: string;
 
   @ApiProperty({ required: false, description: '发布状态', enum: PublishStatusEnum })
@@ -32,18 +36,21 @@ export class CreatePostSubjectDto {
   @IsEnum(PublishStatusEnum)
   publishStatus?: string;
 
-  @ApiProperty({ required: false, description: '审核状态', enum: AuditStatusEnum })
+  @ApiProperty({ required: false, description: '审核状态（仅后台专栏管理角色可写，普通用户提交会被忽略）', enum: AuditStatusEnum })
   @IsOptional()
   @IsEnum(AuditStatusEnum)
   auditStatus?: string;
 
-  @ApiProperty({ required: false, description: '定时发布时间' })
+  @ApiProperty({ required: false, description: '定时发布时间（ISO 8601 日期字符串）' })
   @IsOptional()
-  scheduledPublishTime?: Date;
+  @IsDateString()
+  scheduledPublishTime?: string;
 
   @ApiProperty({ required: false, description: '排序' })
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
   sort?: number;
 }
 

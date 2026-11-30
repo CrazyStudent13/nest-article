@@ -35,6 +35,28 @@ async function bootstrap() {
       max: 1000, // 限制15分钟内最多只能访问1000次
     }),
   );
+
+  // web 安全，防常见漏洞（注册在静态服务与代理之前，确保 /profile/* 静态响应同样携带 X-Content-Type-Options: nosniff）
+  // 注意：开发环境如果开启 nest static module 需要将 crossOriginResourcePolicy 设置为 false 否则静态资源 跨域不可访问
+  app.use(
+    helmet({
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+      crossOriginResourcePolicy: false,
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: [`'self'`],
+          styleSrc: [`'self'`, `'unsafe-inline'`, 'cdn.redoc.ly', 'cdn.jsdelivr.net', 'fonts.googleapis.com'],
+          fontSrc: [`'self'`, 'data:', 'fonts.gstatic.com', 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
+          scriptSrc: [`'self'`, `'unsafe-inline'`, 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
+          imgSrc: [`'self'`, 'data:', 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
+          connectSrc: [`'self'`, 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
+          frameAncestors: [`'self'`, 'http://localhost:*', 'https://localhost:*'], // 允许本地任意端口嵌套
+          upgradeInsecureRequests: null,
+        },
+      },
+    }),
+  );
+
   // 设置 api 访问前缀
   const prefix = config.get<string>('app.prefix');
 
@@ -108,27 +130,6 @@ async function bootstrap() {
   // 全局验证
   app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true }));
   app.useGlobalFilters(new AllExceptionsFilter());
-
-  // web 安全，防常见漏洞
-  // 注意：开发环境如果开启 nest static module 需要将 crossOriginResourcePolicy 设置为 false 否则静态资源 跨域不可访问
-  app.use(
-    helmet({
-      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
-      crossOriginResourcePolicy: false,
-      contentSecurityPolicy: {
-        directives: {
-          defaultSrc: [`'self'`],
-          styleSrc: [`'self'`, `'unsafe-inline'`, 'cdn.redoc.ly', 'cdn.jsdelivr.net', 'fonts.googleapis.com'],
-          fontSrc: [`'self'`, 'data:', 'fonts.gstatic.com', 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
-          scriptSrc: [`'self'`, `'unsafe-inline'`, 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
-          imgSrc: [`'self'`, 'data:', 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
-          connectSrc: [`'self'`, 'cdn.redoc.ly', 'cdn.jsdelivr.net'],
-          frameAncestors: [`'self'`, 'http://localhost:*', 'https://localhost:*'], // 允许本地任意端口嵌套
-          upgradeInsecureRequests: null,
-        },
-      },
-    }),
-  );
 
   // API 文档开关（swagger.enable）：dev.yml 开、prod.yml 关。仅显式 true 才注册文档路由，
   // 配置缺失或非布尔 true 一律按关闭处理（fail-safe），避免接口规格在默认配置下对外暴露

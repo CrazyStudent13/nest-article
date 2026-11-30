@@ -104,6 +104,11 @@ import type { Article, Subject } from '@nest-acticle/shared'
 import { getArticleSourceLabel } from '~/utils/articleSource'
 import '@nest-acticle/editor/style.css'
 
+// 阅读页不渲染窄屏站点信息页脚（与文章/通知详情同口径）：正文卡按「视口-站头」撑满，default 布局按此 meta 排除
+definePageMeta({
+  hideSiteFooter: true
+})
+
 const config = useRuntimeConfig()
 const route = useRoute()
 const articleId = computed(() => (route.query.id as string) || '')

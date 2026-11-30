@@ -10,6 +10,7 @@ import { debounce } from 'radash';
 import { useArticle } from '@/composables/post/useArticle';
 import { useSubject } from '@/composables/post/useSubject';
 
+import type { AddArticlePayload } from '@/api/post/article';
 import type { Article } from '@/types/api';
 
 export function useArticleEditor() {
@@ -165,10 +166,10 @@ export function useArticleEditor() {
   /**
    * 准备保存数据
    */
-  const prepareSaveData = (publishStatus: string): Partial<Article> & { title: string } => {
+  const prepareSaveData = (publishStatus: string): AddArticlePayload => {
     // title/content 以编辑器当前值为准：程序赋值（如拖入 .md 自动回填标题）不触发 el-input 的 @input，
     // articleData.title 会停留在旧值，直接提交会丢标题；title 同时是 server Create/Update DTO 必填项
-    const saveData: Partial<Article> & { title: string } = { ...articleData, title: title.value };
+    const saveData: AddArticlePayload = { ...articleData, title: title.value };
     saveData.publishStatus = publishStatus;
     saveData.content = content.value;
 
@@ -195,6 +196,15 @@ export function useArticleEditor() {
     loading.value = true;
     try {
       const saveData = prepareSaveData(publishStatus);
+
+      // 新建文章的「存草稿」改传 isDraft 标记：server 的 CreatePostArticleDto 没有 publishStatus 字段，
+      // 传 publishStatus='0' 会被全局 ValidationPipe whitelist 静默剥离，服务端按缺省免审直发落库
+      // （表现为「草稿保存成功」但文章直接对外可见）；isDraft=true 才会落草稿态（服务端按
+      // post:article:publish 权限门控）。已有文章走 update 端点，publishStatus 在 Update DTO 内按权限生效
+      if (!articleData.id && publishStatus === PublishStatusEnum.DRAFT) {
+        saveData.isDraft = true;
+        delete saveData.publishStatus;
+      }
 
       // 使用统一的 saveArticle 方法，自动判断新增或更新
       const result = await articleManager.saveArticle(saveData);
@@ -224,6 +234,7 @@ export function useArticleEditor() {
   /**
    * 保存草稿（带防抖）：仅新建或当前已是草稿/待发布的文章才落「草稿」；
    * 编辑已发布/已下架文章时保持原状态只更新内容，避免"随手存草稿"把线上文章打回草稿（游客列表随即消失）
+   * 新建文章的草稿落库走 isDraft 标记（Create DTO 不收 publishStatus，见 executeSave 内说明）
    */
   const handleSaveDraft = debounce({ delay: 300 }, () => {
     const current = articleData.publishStatus || PublishStatusEnum.DRAFT;

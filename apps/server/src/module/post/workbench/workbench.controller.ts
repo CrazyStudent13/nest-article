@@ -35,12 +35,12 @@ export class WorkbenchController {
   }
 
   /**
-   * 标记待办已读（工作区行点击时调用；幂等，重复标记静默）
+   * 标记待办已读（工作区行点击时调用；校验源权限与记录存在性，幂等重复标记静默）
    */
   @ApiOperation({ summary: '工作台-标记待办已读' })
   @HttpCode(200)
   @Post('/read')
   markRead(@Body() dto: MarkTodoReadDto, @User() user: UserDto) {
-    return this.workbenchService.markRead(dto, user.userId);
+    return this.workbenchService.markRead(dto, user);
   }
 }

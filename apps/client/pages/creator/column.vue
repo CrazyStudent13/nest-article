@@ -66,7 +66,7 @@ const loading = ref(false)
 const loadError = ref('')
 const finished = computed(() => rows.value.length >= total.value)
 
-// 拉取当前用户的专栏列表（前端固定带 userId，只管自己的专栏）
+// 拉取当前用户的专栏列表（/my/list 服务端强制只查自己）
 const loadList = async (reset = true) => {
   if (!user.value) {
     return
@@ -77,7 +77,6 @@ const loadList = async (reset = true) => {
   }
   try {
     const data = await fetchSubjects({
-      userId: user.value.userId,
       pageNum: pageNum.value,
       pageSize: PAGE_SIZE,
       orderByColumn: 'createTime',

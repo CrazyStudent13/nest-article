@@ -6,7 +6,7 @@ import { DeleteStatusEntity } from 'src/common/entities/base';
  * 用户反馈实体类
  * 对应数据库表：post_feedback
  * 登录用户提交（身份已知，无 contact 字段）；不做 pending 去重（多条不同反馈合法），
- * 防刷靠用户维度 24h 窗口频控（service 层 count + idx_user_id/create_time 统计）；
+ * 防刷靠用户维度 24h Redis 原子频控（表上 idx_user_id 仅单列索引，供按提交人查询）；
  * 管理端删除为物理删除（同 post_report 口径），del_flag 仅为建表口径完整性保留（默认 '0'，业务不软删）。
  * 反馈类型存字典 dictValue（post_feedback_type），处理状态流转 0→1/2（终态不可重复处理，服务端条件更新门控）
  */

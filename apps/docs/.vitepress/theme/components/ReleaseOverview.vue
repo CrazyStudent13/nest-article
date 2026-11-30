@@ -68,7 +68,9 @@ const releases: Release[] = [
     date: '2026-11-30',
     subject: '1.8 对齐版：文档与代码对齐、死资产清理、站点信息收敛',
     anchor: 'v1-8-0',
-    patches: []
+    patches: [
+      { version: 'v1.8.1', date: '2026-11-30', subject: '安全与正确性修复包：专栏权限收回、管理端草稿、窄屏站点入口', anchor: 'v1-8-1' }
+    ]
   },
   {
     version: 'v1.7.0',

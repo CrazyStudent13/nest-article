@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, MoreThan, Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
@@ -13,11 +13,14 @@ import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { DictService } from 'src/module/system/dict/dict.service';
 import { UserService } from 'src/module/system/user/user.service';
+import { RedisService } from 'src/module/common/redis/redis.service';
 import { StatusEnum } from 'src/common/enum/index';
 import { SYS_USER_TYPE } from 'src/common/constant/index';
 
 /** 单用户 24h 内跨目标举报上限（防刷；同目标重复由唯一索引挡住，这里管的是「换目标刷举报」） */
 const MAX_REPORTS_PER_DAY = 10;
+const REPORT_RATE_KEY_PREFIX = 'report:rate:';
+const REPORT_RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
  * 文章自动下架阈值：同一文章的**不同用户**待处理举报达到该人数时，提交举报事务内自动下架。
@@ -49,6 +52,7 @@ export class PostReportService {
     private readonly readRepo: Repository<PostWorkbenchReadEntity>,
     private readonly dictService: DictService,
     private readonly userService: UserService,
+    private readonly redisService: RedisService,
   ) {}
 
   /**
@@ -92,11 +96,10 @@ export class PostReportService {
       targetSnapshot = target.nickName;
     }
 
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recent = await this.reportRepo.count({
-      where: { reporterId: userId, createTime: MoreThan(since) },
-    });
-    if (recent >= MAX_REPORTS_PER_DAY) {
+    // Redis 原子计数防并发超限：先占额后落库；前置已完成字典/目标/自查校验，
+    // 落库失败或重复举报不回补（防脚本刷重绕过限额 + 避免边界 DECR 造无 TTL 僵尸键，与 feedback/auth 同口径）
+    const count = await this.redisService.incr(`${REPORT_RATE_KEY_PREFIX}${userId}`, REPORT_RATE_WINDOW_MS);
+    if (count > MAX_REPORTS_PER_DAY) {
       throw new BusinessException(500, '举报过于频繁，请 24 小时后再试');
     }
 
@@ -352,7 +355,7 @@ export class PostReportService {
   }
 
   /**
-   * 管理端批量删除举报记录：物理删除（同 post_follow 口径），仅清理历史/待处理记录本身；
+   * 管理端批量删除举报记录：物理删除（同 post_follow 口径），同事务清理对应工作台已读行；
    * 重复举报的去重由待处理唯一索引承担，与删除动作无关（处理完本就可再次举报）
    */
   async removeByIds(ids: number[]) {
@@ -362,7 +365,9 @@ export class PostReportService {
         return ResultData.ok();
       }
 
-      await manager.delete(PostReportEntity, { id: In(rows.map((row) => row.id)) });
+      const hitIds = rows.map((row) => row.id);
+      await manager.delete(PostReportEntity, { id: In(hitIds) });
+      await manager.delete(PostWorkbenchReadEntity, { source: 'report', sourceId: In(hitIds) });
 
       this.logger.log(`管理员删除举报记录 ${rows.length} 条`);
       return ResultData.ok();

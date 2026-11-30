@@ -1,4 +1,4 @@
-import { Column, CreateDateColumn, Entity, In, PrimaryGeneratedColumn, Repository } from 'typeorm';
+import { Column, CreateDateColumn, Entity, In, Index, PrimaryGeneratedColumn, Repository } from 'typeorm';
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
@@ -8,6 +8,7 @@ import { ApiProperty } from '@nestjs/swagger';
  * 与「处理过」无关（处理走各管理页）——待办/已办两 tab 统一口径，逐条标记（非水位模型）
  */
 @Entity('post_workbench_read', { comment: '工作台待办逐条已读库' })
+@Index('uk_user_source_record', ['userId', 'source', 'sourceId'], { unique: true })
 export class PostWorkbenchReadEntity {
   @ApiProperty({ type: Number, description: '自增 id' })
   @PrimaryGeneratedColumn({ type: 'int', comment: '自增 id' })
