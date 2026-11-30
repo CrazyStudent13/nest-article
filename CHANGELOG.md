@@ -3,8 +3,7 @@
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
 ## 未发布（dev 分支，随下版本发布）
-
-> 升级提示：**含种子变更（收回 role 4 的专栏列表/详情权限 201/2010）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下述增量 SQL 执行即可。登录态权限快照在登录时写入 Redis，存量已登录的 member 用户需重新登录后权限生效：
+> 升级提示：**含种子变更（收回 role 4 的专栏列表/详情权限 201/2010）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下述增量 SQL 执行即可。登录态权限快照在登录时写入 Redis，存量已登录的 member 用户需重新登录后权限生效；**前端须与服务端同批部署**（前台专栏列表已改走新端点，只升服务端会使普通用户的创作者中心专栏页 403）：
 >
 > ```sql
 > DELETE FROM sys_role_menu WHERE role_id='4' AND menu_id IN (201, 2010);
@@ -12,7 +11,7 @@
 
 ### 安全
 
-- **专栏新增 `/my/list` 并收回 member 的列表/详情权限（server/种子）**：新增 `GET /post/subject/my/list`（登录即可、不挂权限串），服务层 `findMyAll` 强制 `userId=本人`（不信任 `query.userId`）并复用公共列表筛选与文章数统计逻辑；`init.sql` 收回 role 4 的 `201`（`post:subject:list`）与 `2010`（`post:subject:query`），保留 `2011/2012/2013` 改删权限（已有 `assertOwnership` 归属校验），阻断普通用户拉取全站未发布专栏与审核字段
+- **专栏新增 `/my/list` 并收回 member 的列表/详情权限（server/种子/client）**：新增 `GET /post/subject/my/list`（登录即可、不挂权限串），服务层 `findMyAll` 强制 `userId=本人`（不信任 `query.userId`）并复用公共列表筛选与文章数统计逻辑；`init.sql` 收回 role 4 的 `201`（`post:subject:list`）与 `2010`（`post:subject:query`），保留 `2011/2012/2013` 改删权限（已有 `assertOwnership` 归属校验），阻断普通用户拉取全站未发布专栏与审核字段
 - **工作台标记已读接口补齐权限与存在性校验（server）**：`POST /post/workbench/read` 改为先按 `TODO_SOURCE_DEFS.listPerm`（`post:report:list` / `post:feedback:list`）走 `hasPermission` 校验源权限（无权 403），再校验源记录存在性（不存在 404），防止普通登录用户越权探测或对任意 id 写入垃圾已读行
 - **文章关联专栏存在性与归属校验（server）**：文章 `create`/`update` 传入非空且非 0 的 `subjectId` 时校验专栏存在且未软删（`delFlag='0'`），且归属文章作者本人（仅管理员放行），阻断普通用户将文章挂入他人专栏
 - **专栏 DTO 边界约束与字段防篡改（server）**：`CreatePostSubjectDto` 补齐 `title`/`desc`/`cover`/`author` 长度约束、`scheduledPublishTime` `@IsDateString()`、`sort` `@IsInt() @Min(0) @Max(2147483647)`；`create` 强制覆盖 `author` 为当前用户昵称（防冒用），`create`/`update` 对无后台专栏管理权限（`post:subject:list`）用户剥离 `auditStatus`（`update` 同步剥离 `author`）
@@ -20,9 +19,18 @@
 
 ### 修复
 
+- **管理端新建文章「存草稿」不再直接发布（server/admin）**：此前存草稿传的 `publishStatus` 不在新建 DTO 内、被全局 whitelist 静默剥离，服务端无条件写成已发布，表现为提示「草稿保存成功」文章却已对外可见。`CreatePostArticleDto` 新增布尔标记 `isDraft`（不把状态字段加回新建 DTO，保留 11-23 的批量赋值修复）：`true` 落草稿且发布时间为空，缺省维持前台免审直发；草稿语义按 `post:article:publish` 门控（member 持有 `add` 但不持有 `publish`），无权传 `isDraft=true` 返回 403；`update` 剥离该标记，草稿→发布复用既有「尚无发布时间时补落」逻辑
+- **专栏越权读的前台配套（client）**：`useSubject.fetchSubjects` 改走 `/post/subject/my/list`（服务端强制只查本人），创作者中心专栏页与文章页去掉自传的 `userId`；发布弹窗专栏下拉从「不传参拉全站」改为只拉自己的专栏（此前混入他人专栏，选中会被归属校验拒绝）
+- **窄屏站点信息入口回归（client）**：v1.7.1 移除全站页脚后，关于/用户协议/隐私政策/举报邮箱只剩首页右侧栏承载，≤1000px 下右栏被隐藏，手机与窄窗口访客在站内找不到协议与隐私政策。新增 `Common/SiteFooterLinks`（四个站点链接 + 版权行，`--color-*` 语义 token 随暗色模式）挂在 default 布局底部，组件内 media query 控制仅 ≤1000px 显示，桌面端维持 v1.7.1 的去页脚决策；文章与通知详情页经 `definePageMeta({ hideSiteFooter: true })` 页面级声明排除（取代旧的路径字符串开关），正文卡保持撑满视口
+- **sitemap 专栏改循环分页（client）**：此前专栏只请求一次 `pageSize=100`，超过 100 条静默漏掉；改为与文章同款的全量分页，后端不可达仍走 catch 兜底只出静态路由
+- **`vue-cropper` 不再打进 `@nest-acticle/ui` 产物（ui）**：`ImageCropDialog` 直引的是子路径 `vue-cropper/dist/...`，vite 的 external 精确字符串匹配不上，cropper 本体被内联进产物；external 改前缀正则后 `index.mjs` 55KB→7.7KB、`style.css` 5.9KB→2.8KB，由宿主经 pnpm 解析
 - **字典 `fresh=true` 接入 60 秒限频机制（server）**：`GET /system/dict/data/type/:id?fresh=true` 与 `/data/all?fresh=true` 复用既有 `rebuildIfStale`（60 秒限频 + 单飞兜底），窗口内重复 `fresh` 回落读 Redis 缓存、缓存缺失仍直接重建；游客分支维持完全忽略 `fresh`
 - **反馈与举报 24h 频控改为 Redis 原子计数（server）**：`feedback.service` 与 `report.service` 放弃 `count-then-insert` 非原子频控，改用 `redisService.incr(key, 24h)` 先占额后写库，阻断并发提交突破 10 条/24h 上限
 - **工作台已读与反馈/举报细节收口（server）**：`PostWorkbenchReadEntity` 补齐 `uk_user_source_record` 唯一索引装饰器；反馈通知标题摘要清洗换行与控制符并按 `Array.from` Unicode 码点截断防劈断 emoji；反馈处理事务内 `resolveTypeLabel` 异常捕获并回退「反馈」；反馈与举报物理删除同事务清理 `post_workbench_read` 孤儿已读行；修正 `PostFeedbackEntity` 频控索引注释
+
+### 工程化
+
+- **CI 质量门禁补建 `@nest-acticle/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它（无 prepare 钩子），admin 与 client 都依赖它，干净 runner 上 typecheck 与 admin build 会解析失败；两处逐字同步追加 `--filter @nest-acticle/ui`
 
 ## v1.8.0（2026-11-30）
 
