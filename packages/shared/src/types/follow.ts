@@ -85,6 +85,37 @@ export interface FollowQueryParams extends PagingParams {
 }
 
 /**
+ * 创作中心「粉丝/关注」列表的方向：fans=关注我的人，following=我关注的人
+ */
+export type RelationSection = 'fans' | 'following';
+
+/**
+ * 创作中心「粉丝/关注」列表的互关筛选：all=全部 mutual=仅互关
+ */
+export type MutualFilter = 'all' | 'mutual';
+
+/**
+ * 创作中心「粉丝/关注」列表查询参数（对应 server ListMyRelationDto，/post/follow/fans|following 仅当前登录人）
+ */
+export interface RelationQueryParams extends PagingParams {
+  type?: MutualFilter;
+  /** 对方昵称（模糊搜索） */
+  keyword?: string;
+}
+
+/**
+ * 创作中心「粉丝/关注」列表载荷：行复用 FollowUserItem，头部统计与列表同请求返回
+ */
+export interface RelationListResult {
+  list: FollowUserItem[];
+  total: number;
+  /** 该方向总数（粉丝数或关注数，不随筛选/搜索变化） */
+  totalCount: number;
+  /** 互关数 */
+  mutualNum: number;
+}
+
+/**
  * 关注管理列表行（admin 端，服务端联关注人/被关注人昵称拼平）
  */
 export interface FollowAdminItem {

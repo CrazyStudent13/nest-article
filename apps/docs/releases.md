@@ -18,6 +18,28 @@ aside: false
 <details class="release-group" open>
 <summary>
 
+### v1.9.0
+
+</summary>
+
+**发布日期**：2026-12-01　**Git 标签**：`v1.9.0`
+
+创作中心互动管理（minor 版）：新增「关注与粉丝」页，粉丝/关注双 tab 共享一套列表与统计，行内可直接回关/取消关注；服务端两方向共用一条查询，无库表变更。
+
+#### 升级提示
+
+无数据库/种子变更，无破坏性接口变化——全新导入与存量库均无需执行任何 SQL；仅新增 `GET /post/follow/fans` 与 `GET /post/follow/following` 两个只读接口，原有接口契约与前端调用不变，正常更新即可。
+
+#### 新增
+
+- **创作中心-关注与粉丝页（client）**：新增 `/creator/follow` 页（创作中心「互动」菜单），粉丝/关注双 tab 共用——粉丝总数或关注总数 + 互关统计卡片、仅看互关开关、昵称搜索（400ms 防抖）、列表行内回关/取消关注（复用 `FollowUserRow` 三态按钮与 `FollowButton` 动作后回读 status），分页复用 `usePagedList`，空态按 tab/筛选/关键词区分文案
+- **我的粉丝/关注列表接口（server）**：`GET /post/follow/fans`、`GET /post/follow/following`（仅 JWT，服务端强制归属当前登录人）返回 `{list,total,totalCount,mutualNum}`；两方向共用一条查询（方向对调），互关筛选走「目标集合 ∩ 反向关注我的人」子查询，互关数走自连接 COUNT；维持读时 COUNT 口径、无冗余计数列、无库表变更
+
+</details>
+
+<details class="release-group">
+<summary>
+
 ### v1.8.x（2026-11-30 → 11-30）
 
 </summary>

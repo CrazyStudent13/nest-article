@@ -1,7 +1,7 @@
 import { Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PostFollowService } from './follow.service';
-import { ListFollowDto, ListGuestFollowDto, ListMyFollowDto } from './dto/index';
+import { ListFollowDto, ListGuestFollowDto, ListMyFollowDto, ListMyRelationDto } from './dto/index';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
 import { NotRequireAuth, User, UserDto } from 'src/module/system/user/user.decorator';
 
@@ -35,6 +35,24 @@ export class PostFollowController {
   @Get('/received/list')
   findReceivedList(@Query() query: ListMyFollowDto, @User() user: UserDto) {
     return this.followService.findReceivedList(user.userId, query);
+  }
+
+  /**
+   * 创作中心「关注与粉丝」- 我的粉丝列表（全部/互关 + 昵称搜索，含粉丝总数与互关数）
+   */
+  @ApiOperation({ summary: '关注-我的粉丝列表（创作中心）' })
+  @Get('/fans')
+  findMyFans(@Query() query: ListMyRelationDto, @User() user: UserDto) {
+    return this.followService.findMyFans(user.userId, query);
+  }
+
+  /**
+   * 创作中心「关注与粉丝」- 我的关注列表（全部/互关 + 昵称搜索，含关注总数与互关数）
+   */
+  @ApiOperation({ summary: '关注-我的关注列表（创作中心）' })
+  @Get('/following')
+  findFollowing(@Query() query: ListMyRelationDto, @User() user: UserDto) {
+    return this.followService.findFollowing(user.userId, query);
   }
 
   /**

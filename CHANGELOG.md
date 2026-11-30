@@ -2,6 +2,16 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.9.0（2026-12-01）
+
+创作中心互动管理（minor 版）：新增「关注与粉丝」页，粉丝/关注双 tab 共享一套列表与统计，行内可直接回关/取消关注；服务端两方向共用一条查询，无库表变更。
+
+> 升级提示：**无数据库/种子变更，无破坏性接口变化**——全新导入与存量库均无需执行任何 SQL；仅新增 `GET /post/follow/fans` 与 `GET /post/follow/following` 两个只读接口，原有接口契约与前端调用不变，正常更新即可。
+
+### 新增
+
+- **创作中心-关注与粉丝（client/server）**：新增 `/creator/follow` 页——粉丝/关注双 tab 共用（粉丝总数或关注总数 + 互关统计、仅看互关开关、昵称搜索、列表行内回关/取消关注，复用 `FollowUserRow` 三态按钮与 `usePagedList` 分页状态机）；服务端新增 `GET /post/follow/fans` 与 `GET /post/follow/following`（仅 JWT，服务端强制归属当前登录人，返回 `{list,total,totalCount,mutualNum}`），两方向共用一条查询（方向对调），互关筛选走「目标集合 ∩ 反向关注我的人」子查询、互关数自连接 COUNT，维持读时 COUNT 口径无冗余计数列，无库表变更
+
 ## v1.8.3（2026-11-30）
 
 工程化修复包（patch 版）：server 上传目录由命名卷改为宿主目录直挂，统一本地原生与容器的上传存储；无业务代码与库表变更。

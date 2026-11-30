@@ -5,7 +5,7 @@ import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
 import { PostFollowEntity } from './entities/follow.entity';
-import { FollowListTypeEnum, ListFollowDto, ListGuestFollowDto, ListMyFollowDto } from './dto/index';
+import { FollowListTypeEnum, ListFollowDto, ListGuestFollowDto, ListMyFollowDto, ListMyRelationDto, MutualFilterEnum } from './dto/index';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 
 /**
@@ -175,6 +175,92 @@ export class PostFollowService {
     }
 
     return ResultData.ok({ list, total });
+  }
+
+  /**
+   * 创作中心-我的粉丝列表（互关筛选 + 昵称搜索），头部统计同请求返回
+   */
+  async findMyFans(userId: number, query: ListMyRelationDto) {
+    return this.findMyRelation(userId, FollowListTypeEnum.FANS, query);
+  }
+
+  /**
+   * 创作中心-我的关注列表（互关筛选 + 昵称搜索），头部统计同请求返回
+   */
+  async findFollowing(userId: number, query: ListMyRelationDto) {
+    return this.findMyRelation(userId, FollowListTypeEnum.FOLLOWING, query);
+  }
+
+  /**
+   * 创作中心「粉丝/关注」共用查询：direction=fans 查关注我的人，following 查我关注的人
+   * 行内 followState 复用统一解析（fans 只会 none/mutual，following 只会 following/mutual）；
+   * 统计：totalCount 为该方向总数（不随筛选/搜索变化），mutualNum 为互关数
+   */
+  private async findMyRelation(userId: number, direction: FollowListTypeEnum, query: ListMyRelationDto) {
+    const isFollowing = direction === FollowListTypeEnum.FOLLOWING;
+    // 行主体列（列表展示的人）与归属列（关系挂在谁身上）
+    const targetColumn = isFollowing ? 'follow.followingId' : 'follow.followerId';
+    const selfColumn = isFollowing ? 'follow.followerId' : 'follow.followingId';
+
+    const entity = this.followRepo.createQueryBuilder('follow');
+    entity
+      .leftJoin(UserEntity, 'user', `user.userId = ${targetColumn}`)
+      .addSelect(['user.nickName', 'user.avatar', 'user.signature'])
+      .where(`${selfColumn} = :userId`, { userId })
+      .andWhere(`${targetColumn} <> :userId`, { userId });
+
+    // 互关筛选：目标集合 ∩ 反向关注我的人（自关注已被服务层禁止，子查询无需再排除）
+    if (query.type === MutualFilterEnum.MUTUAL) {
+      const reverseColumn = isFollowing ? 'follower_id' : 'following_id';
+      const reverseOwnerColumn = isFollowing ? 'following_id' : 'follower_id';
+      entity.andWhere(
+        `${targetColumn} IN (SELECT mr.${reverseColumn} FROM post_follow mr WHERE mr.${reverseOwnerColumn} = :userId)`,
+        { userId },
+      );
+    }
+    applyLike(entity, 'user.nickName', query.keyword);
+
+    paginate(entity, query);
+
+    entity.orderBy('follow.createTime', 'DESC').addOrderBy('follow.id', 'DESC');
+
+    const { raw } = await entity.getRawAndEntities();
+    const total = await entity.getCount();
+
+    const list = raw.map((row: Record<string, any>) => ({
+      userId: isFollowing ? row.follow_following_id : row.follow_follower_id,
+      nickName: row.user_nick_name || '',
+      avatar: row.user_avatar || null,
+      signature: row.user_signature || null,
+      followTime: row.follow_create_time,
+      fanNum: 0,
+      followState: 'none' as ViewerFollowState,
+    }));
+
+    const targetIds = list.map((item) => item.userId);
+    const [fanNumMap, stateMap, totalCount, mutualNum] = await Promise.all([
+      this.countFans(targetIds),
+      this.resolveViewerStates(userId, targetIds),
+      this.followRepo.count({ where: isFollowing ? { followerId: userId } : { followingId: userId } }),
+      this.countMutual(userId),
+    ]);
+    for (const item of list) {
+      item.fanNum = fanNumMap.get(item.userId) ?? 0;
+      item.followState = stateMap.get(item.userId) ?? 'none';
+    }
+
+    return ResultData.ok({ list, total, totalCount, mutualNum });
+  }
+
+  /**
+   * 互关数：粉丝集合 ∩ 我关注的人（一次自连接 COUNT，不落冗余计数列）
+   */
+  private async countMutual(userId: number): Promise<number> {
+    const rows: Array<{ cnt: string | number }> = await this.followRepo.query(
+      'SELECT COUNT(*) AS cnt FROM post_follow a INNER JOIN post_follow b ON b.follower_id = a.following_id AND b.following_id = a.follower_id WHERE a.following_id = ?',
+      [userId],
+    );
+    return Number(rows[0]?.cnt ?? 0);
   }
 
   /**
