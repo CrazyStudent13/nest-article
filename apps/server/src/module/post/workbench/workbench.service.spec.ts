@@ -88,18 +88,66 @@ describe('WorkbenchService', () => {
     });
 
     describe('markRead', () => {
-      it('标记已读：INSERT IGNORE 参数化落库（唯一索引兜底幂等），返回成功信封', async () => {
-        const res = await service.markRead({ source: 'report', id: 9 } as any, 1);
+      const adminUser = { userId: 1, permissions: ['*:*:*'] } as any;
+      const reportAdmin = { userId: 2, permissions: ['post:report:list'] } as any;
+      const memberUser = { userId: 3, permissions: ['post:article:add'] } as any;
 
-        expect(userRepo.manager.query).toHaveBeenCalledWith('INSERT IGNORE INTO post_workbench_read (user_id, source, source_id) VALUES (?, ?, ?)', [1, 'report', 9]);
+      it('有权且记录存在：INSERT IGNORE 参数化落库（唯一索引兜底幂等），返回成功信封', async () => {
+        userRepo.manager.query.mockResolvedValueOnce([{ id: 9 }]).mockResolvedValueOnce({});
+
+        const res = await service.markRead({ source: 'report', id: 9 } as any, reportAdmin);
+
+        expect(userRepo.manager.query).toHaveBeenNthCalledWith(1, 'SELECT id FROM post_report WHERE id = ? LIMIT 1', [9]);
+        expect(userRepo.manager.query).toHaveBeenNthCalledWith(
+          2,
+          'INSERT IGNORE INTO post_workbench_read (user_id, source, source_id) VALUES (?, ?, ?)',
+          [2, 'report', 9],
+        );
         expect(res.code).toBe(200);
       });
 
-      it('重复标记：同样 INSERT IGNORE 静默（唯一索引挡住，不报错）', async () => {
-        const res = await service.markRead({ source: 'feedback', id: 5 } as any, 1);
+      it('超管通配（*:*:*）且记录存在：放行重复标记静默', async () => {
+        userRepo.manager.query.mockResolvedValueOnce([{ id: 5 }]).mockResolvedValueOnce({});
 
-        expect(userRepo.manager.query).toHaveBeenCalledWith('INSERT IGNORE INTO post_workbench_read (user_id, source, source_id) VALUES (?, ?, ?)', [1, 'feedback', 5]);
+        const res = await service.markRead({ source: 'feedback', id: 5 } as any, adminUser);
+
+        expect(userRepo.manager.query).toHaveBeenNthCalledWith(1, 'SELECT id FROM post_feedback WHERE id = ? LIMIT 1', [5]);
+        expect(userRepo.manager.query).toHaveBeenNthCalledWith(
+          2,
+          'INSERT IGNORE INTO post_workbench_read (user_id, source, source_id) VALUES (?, ?, ?)',
+          [1, 'feedback', 5],
+        );
         expect(res.code).toBe(200);
+      });
+
+      it('无该待办源权限：返回 403 且不查表不写入', async () => {
+        await expect(service.markRead({ source: 'feedback', id: 5 } as any, reportAdmin)).rejects.toMatchObject({
+          code: 403,
+          msg: '无权操作该待办源',
+        });
+        await expect(service.markRead({ source: 'report', id: 9 } as any, memberUser)).rejects.toMatchObject({
+          code: 403,
+          msg: '无权操作该待办源',
+        });
+        expect(userRepo.manager.query).not.toHaveBeenCalled();
+      });
+
+      it('源记录不存在：返回 404 且不写入已读行', async () => {
+        userRepo.manager.query.mockResolvedValueOnce([]);
+
+        await expect(service.markRead({ source: 'report', id: 9999 } as any, adminUser)).rejects.toMatchObject({
+          code: 404,
+          msg: '待办记录不存在',
+        });
+        expect(userRepo.manager.query).toHaveBeenCalledTimes(1);
+      });
+
+      it('非法待办源：直接返回 400 不查库', async () => {
+        await expect(service.markRead({ source: 'unknown', id: 1 } as any, adminUser)).rejects.toMatchObject({
+          code: 400,
+          msg: '待办源无效',
+        });
+        expect(userRepo.manager.query).not.toHaveBeenCalled();
       });
     });
 

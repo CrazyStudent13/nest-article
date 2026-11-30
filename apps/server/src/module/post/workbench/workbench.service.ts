@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
+import { BusinessException } from 'src/common/exceptions/business.exception';
 import { hasPermission } from 'src/common/query';
 import { UserDto } from 'src/module/system/user/user.decorator';
 import { ReportStatusEnum, FeedbackStatusEnum } from '@nest-acticle/shared';
@@ -144,11 +145,29 @@ export class WorkbenchService {
   }
 
   /**
-   * 标记待办已读（工作区行点击时调用）
-   * 唯一索引 INSERT IGNORE 幂等：重复标记静默（同举报去重的落库口径）；
-   * 个人视图状态写入无内容返回——仅登录不校验源权限（对不可见源标记无泄露无意义），source 枚举由 DTO 校验
+   * 标记待办已读（工作区/管理页行点击时调用）
+   * - 服务层按 TODO_SOURCE_DEFS.listPerm 校验源权限（hasPermission 通配感知，拒绝无权用户探测或灌脏行）
+   * - 校验源记录存在性（不存在抛 404，防止恶意对任意 id 无限插入垃圾已读行）
+   * - 唯一索引 INSERT IGNORE 幂等：重复标记静默（同举报去重的落库口径）
    */
-  async markRead(dto: MarkTodoReadDto, userId: number) {
+  async markRead(dto: MarkTodoReadDto, user: UserDto) {
+    const def = TODO_SOURCE_DEFS[dto.source as TodoSourceKey];
+    if (!def) {
+      throw new BusinessException(400, '待办源无效');
+    }
+    if (!hasPermission(user, def.listPerm)) {
+      throw new BusinessException(403, '无权操作该待办源');
+    }
+
+    const exists: Array<{ id: number }> = await this.userRepo.manager.query(
+      `SELECT id FROM ${def.table} WHERE id = ? LIMIT 1`,
+      [dto.id],
+    );
+    if (!exists.length) {
+      throw new BusinessException(404, '待办记录不存在');
+    }
+
+    const userId = user.userId ?? user.user?.userId;
     await this.userRepo.manager.query(
       'INSERT IGNORE INTO post_workbench_read (user_id, source, source_id) VALUES (?, ?, ?)',
       [userId, dto.source, dto.id],
