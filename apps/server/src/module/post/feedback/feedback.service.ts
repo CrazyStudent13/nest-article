@@ -252,9 +252,12 @@ export class PostFeedbackService {
     return item?.dictLabel || '反馈';
   }
 
-  /** 通知标题里的反馈内容摘要：超长截断加省略号 */
+  /** 通知标题里的反馈内容摘要：清理换行/控制符后按 Unicode 码点截断加省略号（防劈断 emoji 代理对） */
   private summarize(content: string) {
-    return content.length > NOTICE_TITLE_SUMMARY_LENGTH ? `${content.slice(0, NOTICE_TITLE_SUMMARY_LENGTH)}…` : content;
+    // eslint-disable-next-line no-control-regex
+    const normalized = (content || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const chars = Array.from(normalized);
+    return chars.length > NOTICE_TITLE_SUMMARY_LENGTH ? `${chars.slice(0, NOTICE_TITLE_SUMMARY_LENGTH).join('')}…` : normalized;
   }
 
   /** 附件归一化（去空白、去重）后序列化为 JSON 字符串；无附件返回 null */

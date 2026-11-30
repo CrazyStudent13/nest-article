@@ -335,6 +335,17 @@ describe('PostFeedbackService', () => {
       expect(notice.noticeTitle).toBe(`反馈「${'长'.repeat(20)}…」已关闭`);
       expect(String(notice.noticeContent)).toBe('尊敬的论坛用户，您提交的【问题反馈】已处理，感谢您的提议，欢迎继续提出建议。');
     });
+
+    it('标题摘要清洗换行/控制符并按码点截断（不劈断 emoji 代理对）', async () => {
+      const emojis = '😀'.repeat(25);
+      manager.findOne.mockResolvedValue({ ...pendingFeedback, content: `第一行\r\n\t\x00${emojis}` });
+
+      await service.handle(1, { status: '2' } as any, 99);
+
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      // "第一行 " 占 4 码点 + 16 个完整 emoji = 20 码点，无半个代理对且无换行/控制符
+      expect(notice.noticeTitle).toBe(`反馈「第一行 ${'😀'.repeat(16)}…」已关闭`);
+    });
   });
 
   describe('removeByIds', () => {
