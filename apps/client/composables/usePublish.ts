@@ -1,4 +1,5 @@
-// 发布弹窗逻辑：专栏拉取（走 useSubject guest 列表）/封面 16:9 裁剪上传（复用 useImageCrop+useUpload）/
+// 发布弹窗逻辑：专栏拉取（走 useSubject /my/list，只拉自己的专栏；发布前必有登录态——
+// 使用方 editor/new.vue 挂 auth middleware，且服务端文章创建会校验专栏归属）/封面 16:9 裁剪上传（复用 useImageCrop+useUpload）/
 // 发布校验与提示/提交。提交保留 apiFetch<{ id: number }> 直调——
 // useArticleManage 的 updateArticle 签名（PUT+publishStatus 必填）与本页 POST/PUT 共用体不吻合，URL 与 body 逐字保留。
 // 状态经 reactive 返回（PublishStore）：PublishModal 组件以单一 store prop + v-model 显隐对接，
@@ -47,8 +48,9 @@ export const usePublish = (options: PublishOptions) => {
   const fetchSubjects = async () => {
     subjectsLoading.value = true
     try {
-      const { fetchGuestSubjects } = useSubject()
-      const data = await fetchGuestSubjects({ pageNum: 1, pageSize: 50 })
+      // /my/list 只回自己的专栏（含未发布）：guest 全站列表会把他人专栏混进下拉，选了会被服务端归属校验拒掉
+      const { fetchSubjects: fetchMySubjects } = useSubject()
+      const data = await fetchMySubjects({ pageNum: 1, pageSize: 50 })
       subjects.value = data.list || []
     } catch {
       // 拉取失败按无专栏处理：行隐藏、允许继续发布，仅提示可稍后归类

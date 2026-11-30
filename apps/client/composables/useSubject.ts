@@ -1,18 +1,18 @@
 // 专栏：创作者中心的列表/新建/编辑/删除 + 公开（guest）列表。
-// 管理接口要求登录态（服务端按创建者校验归属）；guest 列表公开可看（编辑器发布弹窗选专栏、个人空间专栏栏）
+// 列表走 /my/list（登录即可、服务端强制只查自己；member 无 post:subject:list，管理端 /list 调了会 403）；
+// 新建/编辑/删除要求登录态（服务端按创建者校验归属）；guest 列表公开可看（个人空间专栏栏）
 import type { PageResult, Subject } from '@nest-acticle/shared'
 
 export const useSubject = () => {
-  // 专栏列表（登录接口）：创作者中心按 userId 只查自己的，标题模糊搜索 + 排序分页
+  // 专栏列表（登录接口）：服务端强制 userId=当前登录用户（不认 query.userId），标题模糊搜索 + 排序分页
   const fetchSubjects = async (params: {
-    userId: number
     pageNum?: number
     pageSize?: number
     orderByColumn?: string
     isAsc?: string
     title?: string
   }): Promise<PageResult<Subject>> => {
-    const res = await apiFetch<PageResult<Subject>>('/api/post/subject/list', {
+    const res = await apiFetch<PageResult<Subject>>('/api/post/subject/my/list', {
       query: { ...params }
     })
     return res.data ?? { list: [], total: 0 }

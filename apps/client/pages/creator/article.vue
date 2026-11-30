@@ -240,7 +240,7 @@ const loadSubjects = async () => {
     return
   }
   try {
-    const data = await fetchSubjects({ userId: user.value.userId, pageNum: 1, pageSize: 100 })
+    const data = await fetchSubjects({ pageNum: 1, pageSize: 100 })
     const map: Record<number, string> = {}
     for (const item of data.list || []) {
       if (item.id !== undefined) {
