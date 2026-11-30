@@ -3361,17 +3361,7 @@ insert into
 values
   ('4', '2003');
 
--- 专栏自助权限：创作者中心专栏管理（列表/详情/新建/编辑/删除；服务层校验仅限本人）
-insert into
-  sys_role_menu
-values
-  ('4', '201');
-
-insert into
-  sys_role_menu
-values
-  ('4', '2010');
-
+-- 专栏自助权限：创作者中心专栏管理（新建/编辑/删除；服务层校验仅限本人；我的专栏列表走 /post/subject/my/list 不挂权限串，不含管理端列表/详情权限）
 insert into
   sys_role_menu
 values

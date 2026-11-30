@@ -46,6 +46,17 @@ export class PostSubjectController {
     return this.postSubjectService.findAll(query);
   }
 
+  /**
+   * 我的专栏列表（登录用户，服务端强制只查自己的；创作者中心专栏管理数据源）
+   * 不挂权限串（同 article/my/list、comment/my/list 口径）：注册用户角色（member）没有 post:subject:list，
+   * 而管理端 /list 可查任意人（含他人草稿/待发布/下架与审核字段），不能下放给普通用户
+   */
+  @ApiOperation({ summary: '专栏-我的列表' })
+  @Get('/my/list')
+  findMyAll(@Query() query: ListPostSubjectDto, @User() user: UserDto) {
+    return this.postSubjectService.findMyAll(query, user);
+  }
+
   @ApiOperation({ summary: '专栏-详情' })
   @RequirePermission('post:subject:query')
   @Get(':id')

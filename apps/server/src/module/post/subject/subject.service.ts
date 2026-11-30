@@ -33,6 +33,23 @@ export class PostSubjectService {
   }
 
   async findAll(query: ListPostSubjectDto) {
+    return this.querySubjectList(query);
+  }
+
+  /**
+   * 我的专栏列表（登录用户，服务端强制 userId=本人）：创作者中心专栏管理数据源
+   * 与管理端 /list 的差异：不挂权限串（member 注册用户没有 post:subject:list）且只能查自己；
+   * 请求参数里指定的他人 userId 会被强制覆盖
+   */
+  async findMyAll(query: ListPostSubjectDto, user: UserDto) {
+    const userId = user.userId ?? user.user?.userId;
+    return this.querySubjectList({ ...query, userId });
+  }
+
+  /**
+   * 专栏列表查询公共实现（findAll / findMyAll 共用）：条件筛选、排序、分页与文章数批量回填
+   */
+  private async querySubjectList(query: ListPostSubjectDto) {
     const entity = this.postSubjectRepository.createQueryBuilder('subject');
     entity.where('subject.delFlag = :delFlag', { delFlag: '0' });
 
