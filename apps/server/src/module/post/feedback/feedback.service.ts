@@ -261,7 +261,6 @@ export class PostFeedbackService {
 
   /** 通知标题里的反馈内容摘要：清理换行/控制符后按 Unicode 码点截断加省略号（防劈断 emoji 代理对） */
   private summarize(content: string) {
-    // eslint-disable-next-line no-control-regex
     const normalized = (content || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
     const chars = Array.from(normalized);
     return chars.length > NOTICE_TITLE_SUMMARY_LENGTH ? `${chars.slice(0, NOTICE_TITLE_SUMMARY_LENGTH).join('')}…` : normalized;
