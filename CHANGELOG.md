@@ -2,6 +2,28 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布（dev 分支，随下版本发布）
+
+> 升级提示：**含种子变更（收回 role 4 的专栏列表/详情权限 201/2010）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下述增量 SQL 执行即可。登录态权限快照在登录时写入 Redis，存量已登录的 member 用户需重新登录后权限生效：
+>
+> ```sql
+> DELETE FROM sys_role_menu WHERE role_id='4' AND menu_id IN (201, 2010);
+> ```
+
+### 安全
+
+- **专栏新增 `/my/list` 并收回 member 的列表/详情权限（server/种子）**：新增 `GET /post/subject/my/list`（登录即可、不挂权限串），服务层 `findMyAll` 强制 `userId=本人`（不信任 `query.userId`）并复用公共列表筛选与文章数统计逻辑；`init.sql` 收回 role 4 的 `201`（`post:subject:list`）与 `2010`（`post:subject:query`），保留 `2011/2012/2013` 改删权限（已有 `assertOwnership` 归属校验），阻断普通用户拉取全站未发布专栏与审核字段
+- **工作台标记已读接口补齐权限与存在性校验（server）**：`POST /post/workbench/read` 改为先按 `TODO_SOURCE_DEFS.listPerm`（`post:report:list` / `post:feedback:list`）走 `hasPermission` 校验源权限（无权 403），再校验源记录存在性（不存在 404），防止普通登录用户越权探测或对任意 id 写入垃圾已读行
+- **文章关联专栏存在性与归属校验（server）**：文章 `create`/`update` 传入非空且非 0 的 `subjectId` 时校验专栏存在且未软删（`delFlag='0'`），且归属文章作者本人（仅管理员放行），阻断普通用户将文章挂入他人专栏
+- **专栏 DTO 边界约束与字段防篡改（server）**：`CreatePostSubjectDto` 补齐 `title`/`desc`/`cover`/`author` 长度约束、`scheduledPublishTime` `@IsDateString()`、`sort` `@IsInt() @Min(0) @Max(2147483647)`；`create` 强制覆盖 `author` 为当前用户昵称（防冒用），`create`/`update` 对无后台专栏管理权限（`post:subject:list`）用户剥离 `auditStatus`（`update` 同步剥离 `author`）
+- **本地存储落盘扩展名改取 `originalname` 且 `helmet` 前置（server）**：`LocalFileStorage.uploadFile` 扩展名改为消毒后 `path.extname(originalname).toLowerCase()`，与上传白名单校验对象一致（阻断伪造 `Content-Type` 落地 `.svg`/`.html`）；`main.ts` 将 `helmet` 逐字保留原配置移至静态服务与代理注册之前，确保 `/profile/*` 静态响应携带 `X-Content-Type-Options: nosniff`
+
+### 修复
+
+- **字典 `fresh=true` 接入 60 秒限频机制（server）**：`GET /system/dict/data/type/:id?fresh=true` 与 `/data/all?fresh=true` 复用既有 `rebuildIfStale`（60 秒限频 + 单飞兜底），窗口内重复 `fresh` 回落读 Redis 缓存、缓存缺失仍直接重建；游客分支维持完全忽略 `fresh`
+- **反馈与举报 24h 频控改为 Redis 原子计数（server）**：`feedback.service` 与 `report.service` 放弃 `count-then-insert` 非原子频控，改用 `redisService.incr(key, 24h)` 先占额后写库，阻断并发提交突破 10 条/24h 上限
+- **工作台已读与反馈/举报细节收口（server）**：`PostWorkbenchReadEntity` 补齐 `uk_user_source_record` 唯一索引装饰器；反馈通知标题摘要清洗换行与控制符并按 `Array.from` Unicode 码点截断防劈断 emoji；反馈处理事务内 `resolveTypeLabel` 异常捕获并回退「反馈」；反馈与举报物理删除同事务清理 `post_workbench_read` 孤儿已读行；修正 `PostFeedbackEntity` 频控索引注释
+
 ## v1.8.0（2026-11-30）
 
 1.8 对齐版（minor 版）：文档与代码实际状态对齐、清掉长期无人调用的遗留链路与死资产、站点信息收敛为单一来源，docs 构建纳入 CI 质量门禁。
