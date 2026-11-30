@@ -48,9 +48,9 @@
             <span>专栏管理</span>
           </NuxtLink>
           <span class="menu-group">互动</span>
-          <NuxtLink to="/creator/fans" class="menu-item" :class="{ active: route.path.startsWith('/creator/fans') }">
+          <NuxtLink to="/creator/follow" class="menu-item" :class="{ active: route.path.startsWith('/creator/follow') }">
             <span class="menu-icon" v-html="icons.fans" />
-            <span>粉丝管理</span>
+            <span>关注与粉丝</span>
           </NuxtLink>
         </nav>
       </aside>

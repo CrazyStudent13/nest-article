@@ -6,7 +6,7 @@
 
 ### 新增
 
-- **创作中心-粉丝管理（client/server）**：新增 `/creator/fans` 页——粉丝总数/互关数统计卡、全部/互关 tab、昵称搜索、粉丝列表行内回关/取关（复用 `FollowUserRow` 三态按钮与 `usePagedList` 分页状态机）；服务端新增 `GET /post/follow/fans`（仅 JWT，服务端强制归属当前登录人，返回 `{list,total,fanNum,mutualNum}`），互关筛选走「粉丝集合 ∩ 我关注的人」子查询、互关数自连接 COUNT，维持读时 COUNT 口径无冗余计数列，无库表变更
+- **创作中心-关注与粉丝（client/server）**：新增 `/creator/follow` 页——粉丝/关注双 tab 共用（粉丝总数或关注总数 + 互关统计、仅看互关开关、昵称搜索、列表行内回关/取消关注，复用 `FollowUserRow` 三态按钮与 `usePagedList` 分页状态机）；服务端新增 `GET /post/follow/fans` 与 `GET /post/follow/following`（仅 JWT，服务端强制归属当前登录人，返回 `{list,total,totalCount,mutualNum}`），两方向共用一条查询（方向对调），互关筛选走「目标集合 ∩ 反向关注我的人」子查询、互关数自连接 COUNT，维持读时 COUNT 口径无冗余计数列，无库表变更
 
 ## v1.8.3（2026-11-30）
 

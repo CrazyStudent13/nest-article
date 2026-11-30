@@ -33,23 +33,23 @@ export class ListGuestFollowDto extends PagingDto {
 export class ListMyFollowDto extends PagingDto {}
 
 /**
- * 创作中心粉丝管理筛选：all=全部粉丝，mutual=仅互关粉丝
+ * 创作中心「粉丝/关注」列表的互关筛选：all=全部，mutual=仅互关
  */
-export enum FanListTypeEnum {
+export enum MutualFilterEnum {
   ALL = 'all',
   MUTUAL = 'mutual',
 }
 
 /**
- * 创作中心粉丝管理查询 DTO（服务端按 @User 强制归属当前登录人，不接收 userId）
+ * 创作中心「我的粉丝/我的关注」列表查询 DTO（服务端按 @User 强制归属当前登录人，不接收 userId）
  */
-export class ListMyFansDto extends PagingDto {
-  @ApiProperty({ required: false, enum: FanListTypeEnum, description: '筛选：all 全部 / mutual 仅互关（缺省 all）' })
+export class ListMyRelationDto extends PagingDto {
+  @ApiProperty({ required: false, enum: MutualFilterEnum, description: '筛选：all 全部 / mutual 仅互关（缺省 all）' })
   @IsOptional()
-  @IsEnum(FanListTypeEnum)
-  type?: FanListTypeEnum;
+  @IsEnum(MutualFilterEnum)
+  type?: MutualFilterEnum;
 
-  @ApiProperty({ required: false, description: '粉丝昵称（模糊搜索）' })
+  @ApiProperty({ required: false, description: '对方昵称（模糊搜索）' })
   @IsOptional()
   @IsString()
   @Length(0, 64)

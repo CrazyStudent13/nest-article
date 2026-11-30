@@ -3,7 +3,7 @@
 // 本人空间与他人空间共用 guest/list（userId + type 区分归属与方向）；
 // 带登录态访问时服务端会回填访问者视角的 followState（条目按钮三态），未登录一律 none；
 // 收到的关注按登录态过滤，须保证守卫先行
-import type { FanListResult, FanQueryParams, FollowActionResult, FollowStatus, FollowUserItem, PageResult, ReceivedFollowItem } from '@nest-acticle/shared'
+import type { FollowActionResult, FollowStatus, FollowUserItem, PageResult, ReceivedFollowItem, RelationListResult, RelationQueryParams, RelationSection } from '@nest-acticle/shared'
 
 // 列表方向：following=TA 关注的人，fans=关注 TA 的人
 export type FollowListType = 'following' | 'fans'
@@ -44,13 +44,13 @@ export const useFollow = () => {
     return res.data ?? { list: [], total: 0 }
   }
 
-  // 创作中心粉丝管理：当前登录人的粉丝列表（全部/互关 + 昵称搜索），头部统计同请求返回
-  const fetchMyFans = async (params: FanQueryParams = {}): Promise<FanListResult> => {
-    const res = await apiFetch<FanListResult>('/api/post/follow/fans', {
+  // 创作中心「关注与粉丝」：当前登录人的粉丝/关注列表（全部/互关 + 昵称搜索），头部统计同请求返回
+  const fetchMyRelations = async (section: RelationSection, params: RelationQueryParams = {}): Promise<RelationListResult> => {
+    const res = await apiFetch<RelationListResult>(`/api/post/follow/${section}`, {
       query: { ...params }
     })
-    return res.data ?? { list: [], total: 0, fanNum: 0, mutualNum: 0 }
+    return res.data ?? { list: [], total: 0, totalCount: 0, mutualNum: 0 }
   }
 
-  return { fetchFollowStatus, followUser, unfollowUser, fetchUserFollows, fetchReceivedFollows, fetchMyFans }
+  return { fetchFollowStatus, followUser, unfollowUser, fetchUserFollows, fetchReceivedFollows, fetchMyRelations }
 }

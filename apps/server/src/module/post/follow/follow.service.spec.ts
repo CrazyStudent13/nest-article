@@ -1,6 +1,6 @@
 import { In } from 'typeorm';
 import { PostFollowService } from './follow.service';
-import { FanListTypeEnum } from './dto/index';
+import { MutualFilterEnum } from './dto/index';
 
 /**
  * 关注服务核心路径：
@@ -210,20 +210,21 @@ describe('PostFollowService', () => {
           },
         ],
         total: 1,
-        fanNum: 4,
+        totalCount: 4,
         mutualNum: 2,
       });
-      // 互关数走自连接 COUNT，参数为当前登录人
+      // 粉丝方向：总数按 followingId 统计；互关数走自连接 COUNT，参数为当前登录人
+      expect(followRepo.count).toHaveBeenCalledWith({ where: { followingId: 7 } });
       expect(followRepo.query).toHaveBeenCalledWith(expect.stringContaining('INNER JOIN post_follow b'), [7]);
     });
 
     it('互关筛选：追加「粉丝 ∩ 我关注的人」子查询条件', async () => {
       const listChain = makeFanChains();
 
-      await service.findMyFans(7, { type: FanListTypeEnum.MUTUAL } as any);
+      await service.findMyFans(7, { type: MutualFilterEnum.MUTUAL } as any);
 
       expect(listChain.andWhere).toHaveBeenCalledWith(
-        expect.stringContaining('SELECT mf.following_id FROM post_follow mf'),
+        expect.stringContaining('SELECT mr.following_id FROM post_follow mr WHERE mr.follower_id = :userId'),
         { userId: 7 },
       );
     });
@@ -236,6 +237,31 @@ describe('PostFollowService', () => {
       expect(listChain.andWhere).toHaveBeenCalledWith('user.nickName LIKE :user_nickName_kw', {
         user_nickName_kw: '%粉丝%',
       });
+    });
+
+    it('我的关注：方向对调——取 following_id 行、按 followerId 统计总数，互关子查询反向', async () => {
+      const listChain = makeChain();
+      listChain.getRawAndEntities.mockResolvedValue({
+        raw: [{ follow_following_id: 9, user_nick_name: '关注B', user_avatar: null, user_signature: null, follow_create_time: null }],
+        entities: [],
+      });
+      listChain.getCount.mockResolvedValue(1);
+      countChain.getRawMany.mockResolvedValue([]);
+      followRepo.createQueryBuilder.mockReturnValueOnce(listChain);
+      followRepo.count.mockResolvedValue(3);
+      followRepo.query.mockResolvedValue([{ cnt: '0' }]);
+      followRepo.find.mockResolvedValue([]);
+
+      const res = await service.findFollowing(7, { type: MutualFilterEnum.MUTUAL } as any);
+
+      expect(listChain.where).toHaveBeenCalledWith('follow.followerId = :userId', { userId: 7 });
+      expect(listChain.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('SELECT mr.follower_id FROM post_follow mr WHERE mr.following_id = :userId'),
+        { userId: 7 },
+      );
+      expect(followRepo.count).toHaveBeenCalledWith({ where: { followerId: 7 } });
+      expect(res.data).toMatchObject({ total: 1, totalCount: 3, mutualNum: 0 });
+      expect(res.data.list[0]).toMatchObject({ userId: 9, nickName: '关注B', followState: 'none' });
     });
   });
 
