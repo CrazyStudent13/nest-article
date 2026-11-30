@@ -76,7 +76,7 @@ const useUserStore = defineStore('user', {
     // 接口失败不阻塞本地清理：token 过期或网络异常时也要保证登出成功
     async logOut(): Promise<void> {
       try {
-        await logout(this.token);
+        await logout();
       } catch (error) {
         console.warn('[用户] 登出接口失败，仍执行本地清理:', error);
       } finally {
