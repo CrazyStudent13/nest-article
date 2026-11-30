@@ -29,9 +29,10 @@ jobs:
       - name: 安装依赖（frozen lockfile）
         run: pnpm install --frozen-lockfile
 
-      # shared/utils/markdown/editor 的 types 指向 dist 构建产物，client typecheck 与 server/admin build 的模块解析都依赖它，必须先构建
+      # shared/utils/markdown/editor/ui 的 types 指向 dist 构建产物，client typecheck 与 server/admin build 的模块解析都依赖它，必须先构建
+      # ui 的 dist 被 gitignore 且无 prepare/postinstall 钩子，install 不会自动构建，漏掉会在干净 runner 上挂 admin/client 解析
       - name: 构建 workspace 共享包
-        run: pnpm --filter @nest-acticle/shared --filter @nest-acticle/utils --filter @nest-acticle/markdown --filter @nest-acticle/editor build
+        run: pnpm --filter @nest-acticle/shared --filter @nest-acticle/utils --filter @nest-acticle/markdown --filter @nest-acticle/editor --filter @nest-acticle/ui build
 
       - name: lint（server + admin eslint）
         run: pnpm lint
