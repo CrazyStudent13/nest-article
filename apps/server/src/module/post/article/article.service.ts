@@ -12,6 +12,7 @@ import { UserDto } from 'src/module/system/user/user.decorator';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { PostReportEntity } from '../report/entities/report.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
+import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { AUTO_OFFLINE_REPORTERS } from '../report/report.service';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { RedisService } from 'src/module/common/redis/redis.service';
@@ -37,7 +38,34 @@ export class PostArticleService {
     @InjectRepository(PostReportEntity)
     private readonly reportRepo: Repository<PostReportEntity>,
     private readonly redisService: RedisService,
+    @InjectRepository(PostSubjectEntity)
+    private readonly postSubjectRepository: Repository<PostSubjectEntity>,
   ) {}
+
+  /**
+   * 校验文章关联专栏的存在性与归属：
+   * subjectId 非空且非 0 时要求专栏存在且未软删（delFlag='0'），且 subject.userId === 文章作者 userId；
+   * 仅管理员放行（沿用 assertOwnership 管理员口径 + *:*:* 通配感知；不以 post:subject:edit 放行，
+   * 因普通 member 角色同样持有 post:subject:edit 用于编辑自己的专栏）
+   */
+  private async assertValidSubject(subjectId: number | null | undefined, authorUserId: number, operator: UserDto) {
+    if (!subjectId) {
+      return;
+    }
+
+    const subject = await this.postSubjectRepository.findOne({
+      where: { id: subjectId, delFlag: '0' },
+      select: ['id', 'userId'],
+    });
+    if (!subject) {
+      throw new BusinessException(400, '专栏不存在');
+    }
+
+    const isAdmin = operator?.roles?.includes('admin') || hasPermission(operator, '*:*:*');
+    if (!isAdmin && subject.userId !== authorUserId) {
+      throw new BusinessException(403, '无权将文章关联到他人专栏');
+    }
+  }
 
   /**
    * 创建文章
@@ -47,7 +75,9 @@ export class PostArticleService {
    */
   async create(createDto: CreatePostArticleDto, user: UserDto) {
     // 从当前登录用户信息中获取 userId
-    const userId = user.user.userId;
+    const userId = user.userId ?? user.user?.userId;
+
+    await this.assertValidSubject(createDto.subjectId, userId, user);
 
     // 数据验证：检查描述字段是否过长或重复
     if (createDto.desc && createDto.desc.length > 255) {
@@ -436,6 +466,11 @@ export class PostArticleService {
 
     // 确保不会更新 userId 字段；计数列不允许经通用更新修改（点赞/评论事务维护，DTO 已双重兜底）
     const { userId, likeNum, readNum, commentNum, publishStatus, auditStatus, publishTime, ...safeUpdateData } = updateData as any;
+
+    // 关联专栏存在性与归属校验（防普通用户将文章挂入他人专栏）
+    if (safeUpdateData.subjectId !== undefined) {
+      await this.assertValidSubject(safeUpdateData.subjectId, article.userId, user);
+    }
 
     // 状态字段有条件放开（管理端抽屉/创作者中心上下架共用本端点）：
     // - publishStatus：具备 post:article:publish 权限的角色（管理员/编辑）可任意流转；

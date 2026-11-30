@@ -16,8 +16,8 @@ describe('PostArticleService.recordRead', () => {
     for (const step of ['update', 'set', 'where', 'andWhere']) {
       updateChain[step].mockReturnValue(updateChain);
     }
-    // 第三参 reportRepo：阅读上报用不到，占位空对象（update() 的举报下架校验才消费）
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, { getClient: () => ({ set: redisSet }) } as any);
+    // 第三参 reportRepo、第五参 subjectRepo：阅读上报用不到，占位空对象
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, { getClient: () => ({ set: redisSet }) } as any, {} as any);
   });
 
   it('首次上报：占键成功后原子自增并回读最新阅读数', async () => {
@@ -90,7 +90,7 @@ describe('PostArticleService.update（发布状态自管理）', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     articleRepo.update.mockResolvedValue({ affected: 1 });
-    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any);
+    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, {} as any);
   });
 
   it('作者草稿直接改已发布：拒绝，不落库', async () => {
@@ -196,7 +196,7 @@ describe('PostArticleService.findFollowAll（关注 feed）', () => {
     for (const step of ['select', 'where', 'andWhere', 'innerJoin', 'orderBy', 'addOrderBy', 'skip', 'take']) {
       chain[step].mockReturnValue(chain);
     }
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any);
   });
 
   it('join 关注关系 + 仅已发布，按发布时间倒序并回填作者信息', async () => {
@@ -237,5 +237,98 @@ describe('PostArticleService.findFollowAll（关注 feed）', () => {
 
     expect(chain.orderBy).toHaveBeenCalledWith('article.publishTime', 'DESC');
     expect(chain.addOrderBy).toHaveBeenCalledWith('article.id', 'DESC');
+  });
+});
+
+/**
+ * 文章关联专栏存在性与归属校验（create / update）：
+ * - subjectId 为空或 0（未归类）直接放行，不查专栏表
+ * - 非 0 时要求专栏存在且 delFlag='0'，且 subject.userId === 文章作者 userId
+ * - 普通用户（含持有 post:subject:edit 的 member）不可将文章挂入他人专栏；管理员放行
+ */
+describe('PostArticleService subjectId 归属校验', () => {
+  const articleRepo = {
+    create: jest.fn((data) => ({ ...data })),
+    save: jest.fn(async (entity) => ({ ...entity, id: 101 })),
+    findOne: jest.fn(),
+    update: jest.fn(),
+  };
+  const subjectRepo = { findOne: jest.fn() };
+  let service: PostArticleService;
+
+  const member = { userId: 7, user: { userId: 7 }, roles: ['member'], permissions: ['post:article:add', 'post:subject:edit'] };
+  const admin = { userId: 1, user: { userId: 1 }, roles: ['admin'], permissions: ['*:*:*'] };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.create.mockImplementation((data) => ({ ...data }));
+    articleRepo.save.mockImplementation(async (entity) => ({ ...entity, id: 101 }));
+    articleRepo.update.mockResolvedValue({ affected: 1 });
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any);
+  });
+
+  it('create：未传或 subjectId=0 直接放行不查专栏表', async () => {
+    await service.create({ title: '文章', content: '正文', subjectId: 0 } as any, member as any);
+
+    expect(subjectRepo.findOne).not.toHaveBeenCalled();
+    expect(articleRepo.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('create：专栏不存在或已软删时拒绝', async () => {
+    subjectRepo.findOne.mockResolvedValue(null);
+
+    await expect(service.create({ title: '文章', content: '正文', subjectId: 88 } as any, member as any)).rejects.toMatchObject({
+      code: 400,
+      msg: '专栏不存在',
+    });
+    expect(subjectRepo.findOne).toHaveBeenCalledWith({ where: { id: 88, delFlag: '0' }, select: ['id', 'userId'] });
+    expect(articleRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('create：普通用户（即使有 post:subject:edit）不可关联他人专栏', async () => {
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
+
+    await expect(service.create({ title: '文章', content: '正文', subjectId: 88 } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '无权将文章关联到他人专栏',
+    });
+    expect(articleRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('create：本人专栏校验通过', async () => {
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 7 });
+
+    await service.create({ title: '文章', content: '正文', subjectId: 88 } as any, member as any);
+
+    expect(articleRepo.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('update：普通用户把文章改挂到他人专栏被拒', async () => {
+    articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7, publishStatus: '2', auditStatus: '0' });
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
+
+    await expect(service.update({ id: 10, title: '改标题', subjectId: 88 } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '无权将文章关联到他人专栏',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('update：subjectId=0（移出专栏）直接放行不查专栏表', async () => {
+    articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7, publishStatus: '2', auditStatus: '0' });
+
+    await service.update({ id: 10, title: '改标题', subjectId: 0 } as any, member as any);
+
+    expect(subjectRepo.findOne).not.toHaveBeenCalled();
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 0 }));
+  });
+
+  it('update：管理员可将文章调整到他人名下存在的专栏', async () => {
+    articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7, publishStatus: '2', auditStatus: '0' });
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
+
+    await service.update({ id: 10, title: '改标题', subjectId: 88 } as any, admin as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 88 }));
   });
 });
