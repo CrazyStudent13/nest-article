@@ -125,7 +125,7 @@ export class DictController {
 
   @ApiOperation({
     summary: '字典数据-类型-详情【走缓存】',
-    description: '传 fresh=true 时跳过 Redis 缓存，直接查询数据库（仅登录态生效）；公开字典（is_public=Y）游客可读，非公开字典游客返回 403；游客强制走缓存，不接受 fresh',
+    description: '传 fresh=true 时触发限频缓存重建（60 秒窗口内回落读缓存，仅登录态生效）；公开字典（is_public=Y）游客可读，非公开字典游客返回 403；游客强制走缓存，不接受 fresh',
   })
   @NotRequireAuth()
   @Get('/data/type/:id')
@@ -172,7 +172,7 @@ export class DictController {
 
   @ApiOperation({
     summary: '字典数据-全部【走缓存】',
-    description: '一次性获取所有字典类型及其对应的字典数据，传 fresh=true 时跳过缓存直接重建',
+    description: '一次性获取所有字典类型及其对应的字典数据，传 fresh=true 时触发 60 秒限频缓存重建（窗口内回落读缓存）',
   })
   @Get('/data/all')
   findAllDictData(@Query('fresh') fresh?: string) {

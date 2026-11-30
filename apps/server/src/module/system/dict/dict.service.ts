@@ -128,17 +128,21 @@ export class DictService {
 
   /**
    * 根据字典类型查询字典数据
-   * 缓存只有“有/无”两种状态，缺失或强制刷新时重建全部字典；
-   * 命中但查无此类型时走限频自愈重建（见 rebuildIfStale）——字典可能在 CRUD 之外变更
+   * 缓存只有“有/无”两种状态，缺失时重建全部字典；
+   * 传 fresh=true 走 rebuildIfStale 60 秒限频重建（间隔内回落读缓存，防登录态反复 fresh 打库写 Redis）；
+   * 命中但查无此类型时同样走 rebuildIfStale 限频自愈重建——字典可能在 CRUD 之外变更
    * （删卷重建/手工 SQL 入库），全量缓存陈旧后不自愈则新类型登录态查询永远返回空；
    * 确实不存在的类型重建后仍为空，|| [] 兜底不变；
    * 不做访问控制：管理端/服务端内部调用（如举报理由）走这里；游客入口见 findOneDataTypeForGuest
    */
   async findOneDataType(dictType: string, fresh = false) {
-    let dicts = fresh ? null : await this.readDictCache();
-    if (dicts && !Object.prototype.hasOwnProperty.call(dicts, dictType)) {
-      await this.rebuildIfStale();
+    let dicts = fresh ? await this.rebuildIfStale() : null;
+    if (!dicts) {
       dicts = await this.readDictCache();
+    }
+    if (dicts && !Object.prototype.hasOwnProperty.call(dicts, dictType)) {
+      const rebuilt = await this.rebuildIfStale();
+      dicts = rebuilt ?? (await this.readDictCache());
     }
     if (!dicts) {
       dicts = await this.rebuildDictCache();
@@ -196,18 +200,23 @@ export class DictService {
 
   /**
    * 获取所有字典数据，按字典类型分组
+   * fresh=true 走 rebuildIfStale 60 秒限频重建（间隔内回落读缓存，防频繁全量查库写 Redis）；
+   * 缓存缺失时仍直接重建，不受限频间隔阻塞
    * @returns 返回所有字典数据，格式为 { dictType: [dictDataList] }
    */
   async findAllDictData(fresh = false) {
     try {
-      if (!fresh) {
-        const cached = await this.readDictCache();
-        if (cached) {
-          return ResultData.ok(cached);
-        }
+      const rebuilt = fresh ? await this.rebuildIfStale() : null;
+      if (rebuilt) {
+        return ResultData.ok(rebuilt);
       }
 
-      // 缓存缺失或强制刷新时，从数据库重建全部字典缓存
+      const cached = await this.readDictCache();
+      if (cached) {
+        return ResultData.ok(cached);
+      }
+
+      // 缓存缺失时，从数据库重建全部字典缓存
       return ResultData.ok(await this.rebuildDictCache());
     } catch (error) {
       console.error('获取全部字典数据失败:', error);
@@ -327,16 +336,16 @@ export class DictService {
   private static readonly STALE_REBUILD_INTERVAL = 60 * 1000;
 
   /**
-   * 缓存陈旧自愈重建：查无目标类型（缓存命中但未收录该键）时强制重建一次，
-   * 60s 限频 + 单飞兜底并发——确实不存在的类型也最多每 60s 花一次全量查询
+   * 缓存陈旧自愈 / fresh 限频重建：60s 限频 + 单飞兜底并发，
+   * 间隔内重复触发直接返回 null（调用方回落读缓存），防未知类型或登录态高频 fresh 循环打库
    */
-  private async rebuildIfStale(): Promise<void> {
+  private async rebuildIfStale(): Promise<Record<string, any[]> | null> {
     const now = Date.now();
     if (now - this.lastStaleRebuildAt < DictService.STALE_REBUILD_INTERVAL) {
-      return;
+      return null;
     }
     this.lastStaleRebuildAt = now;
-    await this.rebuildDictCache();
+    return this.rebuildDictCache();
   }
 
   /**
