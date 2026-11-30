@@ -30,6 +30,7 @@ describe('PostFeedbackService', () => {
   const userRepo = { find: jest.fn(), manager: { transaction: jest.fn() } };
   const dictService = { findOneDataType: jest.fn() };
   const readRepo = { find: jest.fn().mockResolvedValue([]) };
+  const redisService = { incr: jest.fn() };
 
   let manager: ReturnType<typeof makeManager>;
   let service: PostFeedbackService;
@@ -37,6 +38,7 @@ describe('PostFeedbackService', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     readRepo.find.mockResolvedValue([]);
+    redisService.incr.mockResolvedValue(1);
     manager = makeManager();
     userRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     feedbackRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
@@ -50,17 +52,19 @@ describe('PostFeedbackService', () => {
       ],
     });
 
-    service = new PostFeedbackService(feedbackRepo as any, userRepo as any, readRepo as any, dictService as any);
+    service = new PostFeedbackService(feedbackRepo as any, userRepo as any, readRepo as any, dictService as any, redisService as any);
   });
 
   const baseDto = { type: '2', content: '文章保存时偶尔报错' };
 
   describe('create', () => {
-    it('提交成功：记录绑定登录身份（userId 落库、无 contact 字段），status 落待处理', async () => {
-      feedbackRepo.count.mockResolvedValue(0);
+    it('提交成功：先 Redis 原子占额再落库，记录绑定登录身份（userId 落库、无 contact 字段），status 落待处理', async () => {
+      redisService.incr.mockResolvedValue(1);
 
       const res = await service.create(baseDto, 7);
 
+      expect(redisService.incr).toHaveBeenCalledWith('feedback:rate:7', 24 * 60 * 60 * 1000);
+      expect(redisService.incr.mock.invocationCallOrder[0]).toBeLessThan(feedbackRepo.insert.mock.invocationCallOrder[0]);
       expect(feedbackRepo.insert).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 7, type: '2', content: '文章保存时偶尔报错', status: '0' }),
       );
@@ -73,7 +77,7 @@ describe('PostFeedbackService', () => {
       dictService.findOneDataType.mockResolvedValue({ data: [] });
 
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '反馈类型无效' });
-      expect(feedbackRepo.count).not.toHaveBeenCalled();
+      expect(redisService.incr).not.toHaveBeenCalled();
     });
 
     it('字典项存在但已停用：拒绝提交', async () => {
@@ -82,17 +86,16 @@ describe('PostFeedbackService', () => {
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '反馈类型无效' });
     });
 
-    it('24 小时窗口内提交达到上限：频控拒绝', async () => {
-      feedbackRepo.count.mockResolvedValue(10);
+    it('24 小时窗口内提交超过上限（第 11 次）：Redis 原子频控拒绝，不落库', async () => {
+      redisService.incr.mockResolvedValue(11);
 
       await expect(service.create(baseDto, 7)).rejects.toMatchObject({ msg: '反馈提交过于频繁，请 24 小时后再试' });
       expect(feedbackRepo.insert).not.toHaveBeenCalled();
-      // 频控按用户维度统计（含 userId 条件）
-      expect(feedbackRepo.count).toHaveBeenCalledWith({ where: { userId: 7, createTime: expect.anything() } });
+      expect(redisService.incr).toHaveBeenCalledWith('feedback:rate:7', 24 * 60 * 60 * 1000);
     });
 
     it('不做 pending 去重：窗口内未达上限时多条不同反馈均放行', async () => {
-      feedbackRepo.count.mockResolvedValue(3);
+      redisService.incr.mockResolvedValueOnce(4).mockResolvedValueOnce(5);
 
       await service.create(baseDto, 7);
       await service.create({ type: '1', content: '建议加个夜间模式' }, 7);
@@ -101,7 +104,7 @@ describe('PostFeedbackService', () => {
     });
 
     it('带截图附件：归一化（去空白/去重）后 JSON 序列化落库', async () => {
-      feedbackRepo.count.mockResolvedValue(0);
+      redisService.incr.mockResolvedValue(1);
 
       await service.create(
         {
@@ -117,7 +120,7 @@ describe('PostFeedbackService', () => {
     });
 
     it('附件全为空白或未传：attachments 落 null', async () => {
-      feedbackRepo.count.mockResolvedValue(0);
+      redisService.incr.mockResolvedValue(1);
 
       await service.create({ type: '1', content: '无图反馈', attachments: ['  '] }, 7);
       const withBlank = feedbackRepo.insert.mock.calls[0][0] as Record<string, unknown>;

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, MoreThan, Not, Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, attachUserInfo, paginate } from 'src/common/query';
@@ -11,10 +11,13 @@ import { CreateFeedbackDto, HandleFeedbackDto, ListFeedbackDto } from './dto/ind
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { DictService } from 'src/module/system/dict/dict.service';
+import { RedisService } from 'src/module/common/redis/redis.service';
 import { StatusEnum } from 'src/common/enum/index';
 
 /** 单用户 24h 内反馈提交上限（防刷；不做 pending 去重——多条不同反馈合法，这里只管「连环刷」） */
 const MAX_FEEDBACKS_PER_DAY = 10;
+const FEEDBACK_RATE_KEY_PREFIX = 'feedback:rate:';
+const FEEDBACK_RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** 通知标题里的反馈内容摘要长度：标题列 varchar(50)，含「」与结论词需留余量，20 字截断（正文不再引用全文，详见 handle 通知模板） */
 const NOTICE_TITLE_SUMMARY_LENGTH = 20;
@@ -39,22 +42,20 @@ export class PostFeedbackService {
     @InjectRepository(PostWorkbenchReadEntity)
     private readonly readRepo: Repository<PostWorkbenchReadEntity>,
     private readonly dictService: DictService,
+    private readonly redisService: RedisService,
   ) {}
 
   /**
    * 提交反馈（登录用户）
-   * 类型字典校验 → 24h 频控 → 单条插入
+   * 类型字典校验 → 24h Redis 原子频控（先占额后落库，防并发超限；落库失败不回补，避免边界 DECR 造无 TTL 键，与 auth 限流同口径）→ 单条插入
    * 无 contact 字段（登录身份已知）、不做 pending 去重（多条不同反馈合法，服务端不做任何合并）；
    * 截图附件经 DTO 前缀/张数校验后归一化（去空去重）序列化为 JSON 落库
    */
   async create(dto: CreateFeedbackDto, userId: number) {
     await this.assertDictValue(dto.type);
 
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recent = await this.feedbackRepo.count({
-      where: { userId, createTime: MoreThan(since) },
-    });
-    if (recent >= MAX_FEEDBACKS_PER_DAY) {
+    const count = await this.redisService.incr(`${FEEDBACK_RATE_KEY_PREFIX}${userId}`, FEEDBACK_RATE_WINDOW_MS);
+    if (count > MAX_FEEDBACKS_PER_DAY) {
       throw new BusinessException(500, '反馈提交过于频繁，请 24 小时后再试');
     }
 
