@@ -2,6 +2,12 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布（dev 分支，随下版本发布）
+
+### 新增
+
+- **创作中心-粉丝管理（client/server）**：新增 `/creator/fans` 页——粉丝总数/互关数统计卡、全部/互关 tab、昵称搜索、粉丝列表行内回关/取关（复用 `FollowUserRow` 三态按钮与 `usePagedList` 分页状态机）；服务端新增 `GET /post/follow/fans`（仅 JWT，服务端强制归属当前登录人，返回 `{list,total,fanNum,mutualNum}`），互关筛选走「粉丝集合 ∩ 我关注的人」子查询、互关数自连接 COUNT，维持读时 COUNT 口径无冗余计数列，无库表变更
+
 ## v1.8.3（2026-11-30）
 
 工程化修复包（patch 版）：server 上传目录由命名卷改为宿主目录直挂，统一本地原生与容器的上传存储；无业务代码与库表变更。

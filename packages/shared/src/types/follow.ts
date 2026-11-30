@@ -85,6 +85,32 @@ export interface FollowQueryParams extends PagingParams {
 }
 
 /**
+ * 创作中心粉丝列表筛选：all=全部粉丝 mutual=仅互关粉丝
+ */
+export type FanListType = 'all' | 'mutual';
+
+/**
+ * 创作中心粉丝列表查询参数（对应 server ListMyFansDto，/post/follow/fans 仅当前登录人）
+ */
+export interface FanQueryParams extends PagingParams {
+  type?: FanListType;
+  /** 粉丝昵称（模糊搜索） */
+  keyword?: string;
+}
+
+/**
+ * 创作中心粉丝列表载荷：行复用 FollowUserItem，头部统计与列表同请求返回
+ */
+export interface FanListResult {
+  list: FollowUserItem[];
+  total: number;
+  /** 当前用户的粉丝总数 */
+  fanNum: number;
+  /** 互关粉丝数 */
+  mutualNum: number;
+}
+
+/**
  * 关注管理列表行（admin 端，服务端联关注人/被关注人昵称拼平）
  */
 export interface FollowAdminItem {

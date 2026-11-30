@@ -1,5 +1,6 @@
 import { In } from 'typeorm';
 import { PostFollowService } from './follow.service';
+import { FanListTypeEnum } from './dto/index';
 
 /**
  * 关注服务核心路径：
@@ -9,10 +10,10 @@ import { PostFollowService } from './follow.service';
  * 查询构建器 mock 与 notify spec 同款：链式自返回 + 末端取数
  */
 describe('PostFollowService', () => {
-  // qb 链工厂：select/addSelect/where/andWhere/leftJoin/groupBy/skip/take/orderBy 自返回
+  // qb 链工厂：select/addSelect/where/andWhere/leftJoin/groupBy/skip/take/orderBy/addOrderBy 自返回
   const makeChain = () => {
     const chain: Record<string, jest.Mock> = {};
-    for (const step of ['select', 'addSelect', 'leftJoin', 'where', 'andWhere', 'groupBy', 'skip', 'take', 'orderBy']) {
+    for (const step of ['select', 'addSelect', 'leftJoin', 'where', 'andWhere', 'groupBy', 'skip', 'take', 'orderBy', 'addOrderBy']) {
       chain[step] = jest.fn().mockReturnValue(chain);
     }
     chain.getRawMany = jest.fn().mockResolvedValue([]);
@@ -29,6 +30,8 @@ describe('PostFollowService', () => {
     createQueryBuilder: jest.fn().mockImplementation(() => (followChain as any)),
     find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn().mockResolvedValue(null),
+    count: jest.fn().mockResolvedValue(0),
+    query: jest.fn().mockResolvedValue([]),
     manager: { transaction: jest.fn() },
   };
   const userRepo = {
@@ -41,7 +44,9 @@ describe('PostFollowService', () => {
     followRepo.createQueryBuilder.mockImplementation(() => followChain);
     followRepo.find.mockResolvedValue([]);
     followRepo.findOne.mockResolvedValue(null);
-    for (const step of ['select', 'addSelect', 'leftJoin', 'where', 'andWhere', 'groupBy', 'skip', 'take', 'orderBy']) {
+    followRepo.count.mockResolvedValue(0);
+    followRepo.query.mockResolvedValue([]);
+    for (const step of ['select', 'addSelect', 'leftJoin', 'where', 'andWhere', 'groupBy', 'skip', 'take', 'orderBy', 'addOrderBy']) {
       followChain[step].mockReturnValue(followChain);
       countChain[step].mockReturnValue(countChain);
     }
@@ -158,6 +163,79 @@ describe('PostFollowService', () => {
       const res = await service.status(8, 7);
 
       expect(res.data).toEqual({ followed: true, mutual: false, fanNum: 0 });
+    });
+  });
+
+  describe('findMyFans', () => {
+    // 列表主链 + countFans 聚合链按调用先后分配；count/query 走仓库级 mock
+    const makeFanChains = () => {
+      const listChain = makeChain();
+      listChain.getRawAndEntities.mockResolvedValue({
+        raw: [
+          {
+            follow_follower_id: 8,
+            user_nick_name: '粉丝A',
+            user_avatar: null,
+            user_signature: 'signature',
+            follow_create_time: '2026-11-30T00:00:00.000Z',
+          },
+        ],
+        entities: [],
+      });
+      listChain.getCount.mockResolvedValue(1);
+      countChain.getRawMany.mockResolvedValue([{ fid: 8, cnt: '3' }]);
+      followRepo.createQueryBuilder.mockReturnValueOnce(listChain).mockReturnValueOnce(countChain);
+      followRepo.count.mockResolvedValue(4);
+      followRepo.query.mockResolvedValue([{ cnt: '2' }]);
+      // 互关解析：我→TA、TA→我 双向命中
+      followRepo.find.mockResolvedValueOnce([{ followingId: 8 }]).mockResolvedValueOnce([{ followerId: 8 }]);
+      return listChain;
+    };
+
+    it('全部粉丝：行映射 + 粉丝数/访问者状态回填 + 头部统计（总数/互关数）', async () => {
+      makeFanChains();
+
+      const res = await service.findMyFans(7, {} as any);
+
+      expect(res.data).toEqual({
+        list: [
+          {
+            userId: 8,
+            nickName: '粉丝A',
+            avatar: null,
+            signature: 'signature',
+            followTime: '2026-11-30T00:00:00.000Z',
+            fanNum: 3,
+            followState: 'mutual',
+          },
+        ],
+        total: 1,
+        fanNum: 4,
+        mutualNum: 2,
+      });
+      // 互关数走自连接 COUNT，参数为当前登录人
+      expect(followRepo.query).toHaveBeenCalledWith(expect.stringContaining('INNER JOIN post_follow b'), [7]);
+    });
+
+    it('互关筛选：追加「粉丝 ∩ 我关注的人」子查询条件', async () => {
+      const listChain = makeFanChains();
+
+      await service.findMyFans(7, { type: FanListTypeEnum.MUTUAL } as any);
+
+      expect(listChain.andWhere).toHaveBeenCalledWith(
+        expect.stringContaining('SELECT mf.following_id FROM post_follow mf'),
+        { userId: 7 },
+      );
+    });
+
+    it('昵称搜索：追加 sys_user 昵称 LIKE 条件', async () => {
+      const listChain = makeFanChains();
+
+      await service.findMyFans(7, { keyword: '粉丝' } as any);
+
+      expect(listChain.andWhere).toHaveBeenCalledWith('user.nickName LIKE :user_nickName_kw', {
+        user_nickName_kw: '%粉丝%',
+      });
     });
   });
 

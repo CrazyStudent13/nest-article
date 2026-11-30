@@ -5,7 +5,7 @@ import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
 import { PostFollowEntity } from './entities/follow.entity';
-import { FollowListTypeEnum, ListFollowDto, ListGuestFollowDto, ListMyFollowDto } from './dto/index';
+import { FanListTypeEnum, FollowListTypeEnum, ListFollowDto, ListGuestFollowDto, ListMyFansDto, ListMyFollowDto } from './dto/index';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 
 /**
@@ -175,6 +175,70 @@ export class PostFollowService {
     }
 
     return ResultData.ok({ list, total });
+  }
+
+  /**
+   * 创作中心粉丝管理：当前登录人的粉丝列表（互关筛选 + 昵称搜索），头部统计同请求返回
+   * 行内 followState 复用统一解析——行本身证明「对方关注我」，只会是 none（待回关）/ mutual（已互关）
+   */
+  async findMyFans(userId: number, query: ListMyFansDto) {
+    const entity = this.followRepo.createQueryBuilder('follow');
+    entity
+      .leftJoin(UserEntity, 'user', 'user.userId = follow.followerId')
+      .addSelect(['user.nickName', 'user.avatar', 'user.signature'])
+      .where('follow.followingId = :userId', { userId })
+      .andWhere('follow.followerId <> :userId', { userId });
+
+    // 互关筛选：粉丝集合 ∩ 我关注的人（自关注已由服务层禁止，子查询无需再排除）
+    if (query.type === FanListTypeEnum.MUTUAL) {
+      entity.andWhere(
+        'follow.followerId IN (SELECT mf.following_id FROM post_follow mf WHERE mf.follower_id = :userId)',
+        { userId },
+      );
+    }
+    applyLike(entity, 'user.nickName', query.keyword);
+
+    paginate(entity, query);
+
+    entity.orderBy('follow.createTime', 'DESC').addOrderBy('follow.id', 'DESC');
+
+    const { raw } = await entity.getRawAndEntities();
+    const total = await entity.getCount();
+
+    const list = raw.map((row: Record<string, any>) => ({
+      userId: row.follow_follower_id,
+      nickName: row.user_nick_name || '',
+      avatar: row.user_avatar || null,
+      signature: row.user_signature || null,
+      followTime: row.follow_create_time,
+      fanNum: 0,
+      followState: 'none' as ViewerFollowState,
+    }));
+
+    const followerIds = list.map((item) => item.userId);
+    const [fanNumMap, stateMap, fanNum, mutualNum] = await Promise.all([
+      this.countFans(followerIds),
+      this.resolveViewerStates(userId, followerIds),
+      this.followRepo.count({ where: { followingId: userId } }),
+      this.countMutual(userId),
+    ]);
+    for (const item of list) {
+      item.fanNum = fanNumMap.get(item.userId) ?? 0;
+      item.followState = stateMap.get(item.userId) ?? 'none';
+    }
+
+    return ResultData.ok({ list, total, fanNum, mutualNum });
+  }
+
+  /**
+   * 互关粉丝数：粉丝集合 ∩ 我关注的人（一次自连接 COUNT，不落冗余计数列）
+   */
+  private async countMutual(userId: number): Promise<number> {
+    const rows: Array<{ cnt: string | number }> = await this.followRepo.query(
+      'SELECT COUNT(*) AS cnt FROM post_follow a INNER JOIN post_follow b ON b.follower_id = a.following_id AND b.following_id = a.follower_id WHERE a.following_id = ?',
+      [userId],
+    );
+    return Number(rows[0]?.cnt ?? 0);
   }
 
   /**
