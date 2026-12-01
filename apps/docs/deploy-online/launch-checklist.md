@@ -1,0 +1,122 @@
+---
+outline: deep
+---
+
+# 首次上线检查清单（v1.9.0）
+
+> 适用：把 v1.9.0 作为第一版正式使用前的逐项核对。部署命令与命令细节见 [Docker 部署（Actions + ghcr）](/deploy-online/docker)，本文只按顺序给「该做什么、怎么算通过」。
+>
+> 备份脚本：[`deploy/backup.sh`](https://github.com/CrazyStudent13/nest-article/blob/master/deploy/backup.sh)（MySQL 全库 + 上传目录 + `.env`，默认保留 7 天）。
+
+## A. 发布与镜像
+
+- [ ] `dev` → `master` 已合并并推送（v1.9.0 已完成）
+- [ ] 把 `master` 合入 `release` 分支并推送，触发 `build-images`；或到 Actions 手动 `workflow_dispatch`
+- [ ] Actions 中 quality 通过、server / client / admin / docs 四个镜像构建成功
+- [ ] ghcr 上四个包可见；私有包需在服务器 `docker login ghcr.io`（PAT 勾 `read:packages`），或把四个包设为 public 免登录
+
+## B. 服务器准备
+
+- [ ] 2G 内存机器已挂 swap：`free -h` 能看到 2G swap（步骤见部署页「准备 swap」）
+- [ ] 代码 clone 到固定目录（下文以 `/opt/nest-article` 为例，后续 cron 路径保持一致）
+- [ ] `cp .env.example .env` 并逐项确认：
+
+| 变量 | 要求 |
+|---|---|
+| `JWT_SECRETKEY` | 换成随机长串（32 位以上），缺失会拒绝启动 |
+| `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
+| `IMAGE_PREFIX` | `ghcr.io/crazystudent13/nest-acticle`（与仓库一致、全小写） |
+| `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代才填绝对地址 |
+| `SWAGGER_ENABLE` | `false`（公网必须关闭接口文档） |
+| `MAIL_*` | 需要邮箱验证码/找回密码时启用：`MAIL_ENABLED=true` 且 host/user/pass/from 齐全 |
+
+- [ ] `chmod 600 .env`，并确认 `git status` 里不出现 `.env`
+- [ ] 上传目录存在：`mkdir -p apps/server/upload`（v1.8.3 起为宿主 bind mount，容器与宿主共用）
+- [ ] 已 `docker login ghcr.io`（若为私有包）
+- [ ] `docker compose up -d --no-build` 启动；首次启动 MySQL 自动导入 `init.sql`
+- [ ] `docker compose ps`：7 个容器 Up，`blog-mysql` 为 healthy
+
+## C. 首次验证（全部通过才算上线就绪）
+
+- [ ] `curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8888/api/register/config` 返回 200
+- [ ] 博客首页 `http://<IP>:8888` 正常渲染，静态资源无 404
+- [ ] 管理后台 `http://<IP>:8081` 可登录（默认 `admin / 123456`）→ **登录后立即修改密码**
+- [ ] 文档站 `http://<IP>:8888/manual/` 可访问
+- [ ] 注册一个普通账号（启用邮件时确认能收到验证码）
+- [ ] 上传一张图片：前台可见，且 `apps/server/upload` 下能看到同一文件（验证 bind mount）
+- [ ] 完整发一篇测试文章：草稿 → 发布 → 前台详情/列表正常 → 后台审核无误
+- [ ] 互动走一遍：评论、回复、点赞、收藏、关注/取关、消息通知
+- [ ] 反馈：前台提交 → 后台处理 → 收到「反馈回复」通知
+- [ ] 举报流程（文章/用户）可正常提交与处理
+
+## D. 安全
+
+- [ ] 管理员/测试账号默认密码已修改，无用测试账号已禁用
+- [ ] `SWAGGER_ENABLE=false`，`/api/swagger-ui` 不可访问
+- [ ] `MYSQL` / `REDIS` 仅绑 `127.0.0.1`（compose 已内置）
+- [ ] 云安全组/防火墙只放行 22 / 80 / 443；`8888`、`8081` 通过反代对外，不再直接暴露
+- [ ] 域名 + HTTPS：1Panel OpenResty 反代 `127.0.0.1:8888`（博客）与 `127.0.0.1:8081`（后台），启用证书与强制跳转；**后台站点关闭缓存**
+- [ ] 注册/登录至少有图形验证码或邮箱验证码一处生效
+
+## E. 备份（上线前必做，含恢复演练）
+
+- [ ] 手动跑一次：`bash deploy/backup.sh`，确认生成 `db-*.sql.gz`、`uploads-*.tar.gz`、`env-*.env` 三类文件
+- [ ] 1Panel「计划任务 → Shell 脚本」，用户选 **root**，每天 03:30 执行：
+
+```bash
+cd /opt/nest-article && BACKUP_DIR=/opt/backups/nest-article bash deploy/backup.sh >> /var/log/nest-article-backup.log 2>&1
+```
+
+- [ ] 备份目录不在仓库内（默认 `./backups` 已被 gitignore；推荐上面指向数据盘绝对路径）
+- [ ] 确认磁盘余量：`df -h` 剩余 > 5G；脚本默认保留 7 天（`RETENTION_DAYS` 可调）
+- [ ] **恢复演练一次**（可按下面步骤在服务器上验证）：
+
+```bash
+# 1) 停后端，避免恢复期间有新写入
+docker compose stop server
+# 2) 恢复数据库（容器内读取密码，不会出现在宿主命令行）
+gunzip -c /opt/backups/nest-article/db-<时间戳>.sql.gz | \
+  docker exec -i blog-mysql sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
+# 3) 恢复上传目录
+tar -xzf /opt/backups/nest-article/uploads-<时间戳>.tar.gz -C apps/server
+# 4) 起后端并验证首页/登录
+docker compose start server && curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8888/api/register/config
+```
+
+- [ ] （建议）把备份目录再同步到对象存储或另一台机器，防止单机故障
+
+## F. 更新与回滚
+
+- [ ] 更新前先留档当前镜像：
+
+```bash
+docker compose images   # 查看当前运行的镜像 ID
+docker tag ghcr.io/crazystudent13/nest-acticle-server:latest ghcr.io/crazystudent13/nest-acticle-server:prev
+docker tag ghcr.io/crazystudent13/nest-acticle-client:latest ghcr.io/crazystudent13/nest-acticle-client:prev
+docker tag ghcr.io/crazystudent13/nest-acticle-admin:latest  ghcr.io/crazystudent13/nest-acticle-admin:prev
+docker tag ghcr.io/crazystudent13/nest-acticle-docs:latest   ghcr.io/crazystudent13/nest-acticle-docs:prev
+```
+
+- [ ] 更新：先 `bash deploy/backup.sh`，再 `git pull && bash deploy/update.sh`
+- [ ] 回滚：把 `prev` 重新打成 `:latest` 后重建：
+
+```bash
+docker tag ghcr.io/crazystudent13/nest-acticle-server:prev ghcr.io/crazystudent13/nest-acticle-server:latest
+# client / admin / docs 同理，然后：
+docker compose up -d --no-build
+```
+
+- 镜像目前只推 `latest`，回滚依赖上面的本地留档；这一版先按此执行，后续需要更正式的版本化镜像再调整 CI
+
+## G. 日常运维
+
+- [ ] 每周看一眼：`docker compose ps`、`docker stats --no-stream`、`df -h`
+- [ ] 排查入口：`docker compose logs --tail=100 blog-server` / `blog-nginx`
+- [ ] 每周抽查一次备份日志与备份文件大小
+- [ ] 版本节奏：`dev` 修复 → 发 patch → 合 `release` 触发构建 → 服务器 `update.sh`
+
+## 已知但不阻塞上线的事项
+
+- 粉丝/关注页暂无「移除粉丝」与批量管理；通知里的关注类消息暂无详情跳转
+- admin 的 system/monitor 下仍有未 TS 化的 JS 视图（上游 RuoYi 遗产），功能可用，非重点维护区
+- 评论区 guest/list 为内存分页、跨文章保留草稿等为刻意取舍，按当前规模够用，不做改动

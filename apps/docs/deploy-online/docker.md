@@ -8,6 +8,8 @@ outline: deep
 
 当前仓库已移除 PM2、1Panel、SSH 自动同步等历史方案，整条链路只有三样东西：GitHub Actions、ghcr 镜像仓库、服务器上的 docker compose。
 
+首次正式上线建议按 [首次上线检查清单](/deploy-online/launch-checklist) 逐项核对（含备份脚本与恢复演练步骤）。
+
 ## 架构与容器
 
 ```
@@ -58,7 +60,7 @@ cp .env.example .env
 |---|---|
 | `JWT_SECRETKEY` | 生产必填，joi 非空校验，缺失拒绝启动；换成复杂随机值 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
-| `NUXT_PUBLIC_API_BASE` | 填 `http://<服务器IP或域名>:8888`，浏览器据此访问后端 |
+| `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代的特殊部署才填 `http://<服务器IP或域名>:8888` |
 | `IMAGE_PREFIX` | 与 GitHub 仓库 `<owner>/<repo>` 一致（全小写），compose 据此拼镜像名 |
 | `SWAGGER_ENABLE` | 公网部署保持 `false`；内网调试可临时开 |
 
@@ -76,7 +78,7 @@ docker login ghcr.io -u <GitHub用户名>   # 密码填 PAT
 docker compose up -d --no-build
 ```
 
-首次启动 MySQL 会自动导入 `init.sql`（26 张表 + 种子数据，默认账号 admin / 123456）。上传文件持久化在 `server_upload` 卷，`docker compose down` 不丢数据。
+首次启动 MySQL 会自动导入 `init.sql`（26 张表 + 种子数据，默认账号 admin / 123456）。上传文件持久化在宿主 `apps/server/upload`（v1.8.3 起为 bind mount，容器与宿主共用同一份），`docker compose down` 不丢数据；**旧版本（命名卷 `server_upload`）升级**需先把旧卷数据迁到该目录，命令见根 CHANGELOG v1.8.3，全新部署无需处理。
 
 ### 4. 验证
 

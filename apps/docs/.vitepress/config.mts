@@ -23,6 +23,7 @@ export default defineConfig({
           text: '部署',
           items: [
             { text: 'Docker 部署（Actions + ghcr）', link: '/deploy-online/docker' },
+            { text: '首次上线检查清单', link: '/deploy-online/launch-checklist' },
           ],
         },
       ],
