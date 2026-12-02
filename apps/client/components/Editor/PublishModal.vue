@@ -43,10 +43,13 @@
         <label v-if="publish.subjectsLoading || publish.subjects.length" class="modal-row">
           <span class="row-label">专栏</span>
           <span class="row-field">
-            <select v-model="publish.publishForm.subjectId" class="form-input">
-              <option value="" disabled>{{ publish.subjectsLoading ? '专栏加载中…' : '请选择专栏' }}</option>
-              <option v-for="s in publish.subjects" :key="s.id" :value="String(s.id)">{{ s.title }}</option>
-            </select>
+            <CommonSelect
+              v-model="publish.publishForm.subjectId"
+              class="subject-select"
+              :options="subjectSelectOptions"
+              :placeholder="publish.subjectsLoading ? '专栏加载中…' : '请选择专栏'"
+              :disabled="publish.subjectsLoading || !subjectSelectOptions.length"
+            />
           </span>
         </label>
 
@@ -79,12 +82,16 @@
 <script setup lang="ts">
 import type { PublishStore } from '~/composables/usePublish'
 
-defineProps<{
+const props = defineProps<{
   // 页面侧 usePublish() 返回的 reactive store（状态+动作同源，页面与弹窗共用同一实例，随页面挂载销毁）
   publish: PublishStore
   // 编辑模式（?id=）标识：切换弹窗标题/确认按钮文案
   editId: string
 }>()
+
+const subjectSelectOptions = computed(() =>
+  props.publish.subjects.map((item) => ({ value: String(item.id), label: item.title || '' }))
+)
 
 // 显隐双向绑定：页面 openPublish 校验通过后置 true，遮罩点击/×/取消/发布成功后关闭
 const open = defineModel<boolean>()
@@ -163,6 +170,11 @@ const coverInput = ref<HTMLInputElement | null>(null)
         display: flex;
         align-items: center;
         gap: 8px;
+
+        .subject-select {
+          flex: 1;
+          min-width: 0;
+        }
       }
     }
 
