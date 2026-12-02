@@ -20,7 +20,8 @@
     </div>
 
     <div class="actions">
-      <button class="act-btn primary" type="button" @click.stop="emit('edit')">编辑</button>
+      <button class="act-btn primary" type="button" @click.stop="emit('manage')">管理文章</button>
+      <button class="act-btn" type="button" @click.stop="emit('edit')">编辑</button>
       <button class="act-btn danger" type="button" @click.stop="emit('remove')">删除</button>
     </div>
   </article>
@@ -36,6 +37,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'view'): void
+  (e: 'manage'): void
   (e: 'edit'): void
   (e: 'remove'): void
 }>()

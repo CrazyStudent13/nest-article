@@ -21,6 +21,7 @@
           :key="row.id"
           :column-info="row"
           @view="goView(row)"
+          @manage="openManage(row)"
           @edit="openEdit(row)"
           @remove="removeRow(row)"
         />
@@ -37,6 +38,9 @@
 
     <!-- 新建/编辑专栏弹窗：保存成功后刷新列表 -->
     <CreatorColumnEditModal v-if="editOpen" :column="editingColumn" @close="editOpen = false" @saved="onSaved" />
+
+    <!-- 管理专栏文章弹窗：勾选加入/取消移出，保存后刷新列表更新文章数 -->
+    <CreatorColumnArticleModal v-if="manageColumn" :column="manageColumn" @close="manageColumn = null" @saved="onArticlesSaved" />
   </div>
 </template>
 
@@ -156,6 +160,18 @@ const onSaved = () => {
   editOpen.value = false
   pageNum.value = 1
   return loadList(true)
+}
+
+// ---------- 管理专栏文章 ----------
+const manageColumn = ref<Subject | null>(null)
+
+const openManage = (row: Subject) => {
+  manageColumn.value = row
+}
+
+const onArticlesSaved = () => {
+  pageNum.value = 1
+  loadList(true)
 }
 
 // 查看公开专栏详情

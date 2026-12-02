@@ -25,6 +25,7 @@
     <section class="feed-panel">
       <div class="feed-header">
         <h2 class="feed-title">专栏文章</h2>
+        <button v-if="isOwner" class="manage-btn" type="button" @click="manageOpen = true">管理文章</button>
       </div>
 
         <template v-if="articles.length">
@@ -44,6 +45,9 @@
       </div>
       <p v-else-if="articles.length && finished && loadedMore" class="feed-end">已经到底了</p>
     </section>
+
+    <!-- 作者本人：管理本专栏文章（勾选加入/取消移出） -->
+    <CreatorColumnArticleModal v-if="manageOpen" :column="subject" @close="manageOpen = false" @saved="onArticlesSaved" />
   </div>
 </template>
 
@@ -55,7 +59,7 @@ const route = useRoute()
 const config = useRuntimeConfig()
 const subjectId = computed(() => (route.query.id as string) || '')
 
-const { data: subjectRes } = await useFetch<{ data?: Subject | null }>(
+const { data: subjectRes, refresh: refreshSubject } = await useFetch<{ data?: Subject | null }>(
   `${config.public.apiBase}/api/post/subject/guest/detail`,
   {
     query: {
@@ -75,7 +79,7 @@ useSeoMeta({
 const createTime = computed(() => formatDate(subject.value.createTime))
 const coverUrl = computed(() => toCoverUrl(config.public.apiBase, subject.value.cover))
 
-const { data: articleRes } = await useFetch<{ data?: { list?: Article[]; total?: number } }>(
+const { data: articleRes, refresh: refreshArticles } = await useFetch<{ data?: { list?: Article[]; total?: number } }>(
   `${config.public.apiBase}/api/post/article/guest/list`,
   {
     query: computed(() => ({
@@ -88,10 +92,20 @@ const { data: articleRes } = await useFetch<{ data?: { list?: Article[]; total?:
 )
 
 // 筛选条件只含 subjectId，pageNum/pageSize 由 useArticleFeed 统一管理
-const { articles, total, loading, loadError, finished, loadedMore, loadMore } = useArticleFeed(
+const { articles, total, loading, loadError, finished, loadedMore, loadMore, reset } = useArticleFeed(
   articleRes,
   computed(() => ({ subjectId: subjectId.value }))
 )
+
+// 作者本人显示「管理文章」入口：勾选加入/取消移出后刷新文章流与专栏统计
+const { user, isLoggedIn } = useUser()
+const isOwner = computed(() => !!subject.value.userId && isLoggedIn.value && user.value?.userId === subject.value.userId)
+const manageOpen = ref(false)
+
+const onArticlesSaved = async () => {
+  reset()
+  await Promise.all([refreshArticles(), refreshSubject()])
+}
 
 const handleRowClick = (item: Article) => {
   return navigateTo({
@@ -170,6 +184,22 @@ const handleRowClick = (item: Article) => {
       font-size: 12px;
       color: var(--color-text-3);
     }
+  }
+}
+
+// 作者本人入口：与专栏列表「加载更多」同款描边按钮
+.manage-btn {
+  padding: 5px 14px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  font-size: 13px;
+  color: var(--color-primary);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+
+  &:hover {
+    background-color: var(--color-primary-light);
   }
 }
 </style>

@@ -2,7 +2,7 @@ import { Controller, Get, Post, Body, Put, Param, Query, Delete, HttpCode, Parse
 import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { Request } from 'express';
 import { PostArticleService } from './article.service';
-import { CreatePostArticleDto, UpdatePostArticleDto, ListPostArticleDto, AuditPostArticleDto } from './dto/index';
+import { CreatePostArticleDto, UpdatePostArticleDto, UpdateArticleSubjectDto, ListPostArticleDto, AuditPostArticleDto } from './dto/index';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
 import { GetClientIp } from 'src/common/utils/index';
 import { NotRequireAuth, User, UserDto } from 'src/module/system/user/user.decorator';
@@ -89,6 +89,17 @@ export class PostArticleController {
   @Get('/follow/list')
   findFollowAll(@Query() query: ListPostArticleDto, @User() user: UserDto) {
     return this.postArticleService.findFollowAll(query, user);
+  }
+
+  /**
+   * 批量设置文章专栏归属（专栏侧管理文章：勾选加入，取消勾选传 subjectId=0 移出）
+   * 不挂权限串（同 /my/list 口径）：只能操作本人文章，服务端二次校验归属
+   */
+  @ApiOperation({ summary: '文章-批量设置专栏' })
+  @ApiBody({ type: UpdateArticleSubjectDto, required: true })
+  @Put('/subject')
+  updateSubjectBatch(@Body() dto: UpdateArticleSubjectDto, @User() user: UserDto) {
+    return this.postArticleService.updateSubjectBatch(dto, user);
   }
 
   /**
