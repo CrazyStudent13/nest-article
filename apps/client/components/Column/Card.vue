@@ -15,6 +15,7 @@
       <h3 class="title">{{ title }}</h3>
       <p v-if="desc" class="desc">{{ desc }}</p>
       <div class="meta">
+        <span v-if="authorName">作者：{{ authorName }}</span>
         <span v-if="createTime">{{ createTime }}</span>
         <span v-if="articleNum">文章数 {{ articleNum }}</span>
         <span>{{ count }} 人订阅</span>
@@ -39,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import { formatDateTime } from '@nest-acticle/utils'
+import { formatDate } from '@nest-acticle/utils'
 import type { Subject } from '@nest-acticle/shared'
 
 const props = withDefaults(
@@ -61,9 +62,10 @@ const { subscribeSubject, unsubscribeSubject } = useSubject()
 
 const title = computed(() => props.columnInfo?.title || '未命名专栏')
 const desc = computed(() => props.columnInfo?.desc || '')
+const authorName = computed(() => props.columnInfo?.author || '')
 const articleNum = computed(() => props.columnInfo?.articleCount || '')
 const coverUrl = computed(() => toCoverUrl(config.public.apiBase, props.columnInfo?.cover))
-const createTime = computed(() => formatDateTime(props.columnInfo?.createTime, 'YYYY-MM-DD HH:mm'))
+const createTime = computed(() => formatDate(props.columnInfo?.createTime))
 
 // 作者本人不显示订阅按钮（服务端也拒绝自订阅）
 const isOwner = computed(
