@@ -25,7 +25,7 @@
             <span v-if="createTime">{{ createTime }}</span>
           </div>
         </div>
-        <!-- 非作者：订阅/已订阅（未登录点击弹登录框） -->
+        <!-- 非作者：订阅/已订阅（未登录点击弹登录框）；作者：管理本专栏文章 -->
         <button
           v-if="!isOwner"
           class="subscribe-btn"
@@ -36,6 +36,7 @@
         >
           {{ subscribeBusy ? '处理中…' : subject.isSubscribed ? '已订阅' : '订阅' }}
         </button>
+        <button v-else class="manage-btn" type="button" @click="manageOpen = true">管理文章</button>
       </div>
     </section>
 
@@ -64,7 +65,6 @@
             <option value="reads">最多阅读</option>
             <option value="likes">最多点赞</option>
           </select>
-          <button v-if="isOwner" class="manage-btn" type="button" @click="manageOpen = true">管理文章</button>
         </div>
       </div>
 
