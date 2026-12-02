@@ -68,7 +68,9 @@ const releases: Release[] = [
     date: '2026-12-02',
     subject: '专栏订阅与浏览优化：订阅/更新通知、管理文章、文章搜索排序与最新/订阅双 tab',
     anchor: 'v1-10-0',
-    patches: []
+    patches: [
+      { version: 'v1.10.1', date: '2026-12-02', subject: '客户端体验：下拉交互统一、6px 圆角与阅读页目录优化', anchor: 'v1-10-1' }
+    ]
   },
   {
     version: 'v1.9.0',
