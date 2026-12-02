@@ -196,8 +196,7 @@ const confirmSubmit = async () => {
   overflow-y: auto;
   padding: 20px 24px;
   background-color: var(--color-surface);
-  // 圆角收敛到 8px：--radius-md(12px) 在小弹窗上观感偏圆（同举报弹窗口径）
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   box-shadow: var(--shadow-2);
 }
 

@@ -698,7 +698,7 @@ onMounted(() => {
       min-width: 18px;
       height: 18px;
       padding: 0 5px;
-      border-radius: 9px;
+      border-radius: var(--radius-full);
       background-color: #f04142;
       font-size: 11px;
       line-height: 18px;

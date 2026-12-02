@@ -172,7 +172,7 @@ const handleLogout = async () => {
       min-width: 16px;
       height: 16px;
       padding: 0 4px;
-      border-radius: 8px;
+      border-radius: var(--radius-full);
       background-color: #f04142;
       font-size: 11px;
       line-height: 16px;

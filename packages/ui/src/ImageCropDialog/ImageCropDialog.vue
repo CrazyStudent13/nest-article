@@ -182,7 +182,7 @@ const handleConfirm = () => {
   overflow-y: auto;
   padding: 16px 20px;
   background-color: var(--color-surface, #fff);
-  border-radius: 8px;
+  border-radius: var(--radius-md, 8px);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
 }
 
@@ -217,7 +217,7 @@ const handleConfirm = () => {
 .crop-stage {
   height: 360px;
   background-color: var(--color-bg, #f7f8fa);
-  border-radius: 6px;
+  border-radius: var(--radius-md, 6px);
   overflow: hidden;
 }
 
@@ -234,7 +234,7 @@ const handleConfirm = () => {
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 6px;
+    border-radius: var(--radius-sm, 6px);
     background-color: transparent;
     color: var(--color-text-2, #606266);
     cursor: pointer;
@@ -264,7 +264,7 @@ const handleConfirm = () => {
   .btn {
     padding: 8px 16px;
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: var(--radius-sm, 6px);
     font-size: 13px;
     line-height: 20px;
     cursor: pointer;
