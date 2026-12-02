@@ -18,6 +18,29 @@ aside: false
 <details class="release-group" open>
 <summary>
 
+### v1.10.0
+
+</summary>
+
+**发布日期**：2026-12-02　**Git 标签**：`v1.10.0`
+
+专栏订阅与浏览优化（minor 版）：专栏支持非作者订阅，订阅后可在通知中心「专栏更新」栏与铃铛角标看到订阅之后发布的新文章（订阅前已存在的文章归入专栏不算更新）；专栏作者可在专栏侧「管理文章」勾选自己的已发布文章加入/移出；专栏页补齐作者展示、文章搜索与排序，列表拆「最新 / 订阅」双 tab。
+
+#### 升级提示
+
+**含增量 SQL（2 条，均幂等、可重复执行）**——全新导入跑 `init.sql` 无需处理；存量库更新到本版本后执行 `post_subject.subscriber_count` 字段与 `post_subject_sub` 表的增量语句（完整 SQL 见 CHANGELOG v1.10.0 节，勿重跑全量 `init.sql`）。
+
+#### 新增
+
+- **专栏订阅与更新通知（client/server）**：专栏列表卡与详情页新增订阅/已订阅按钮（作者本人不显示，游客点击弹登录框）并展示订阅人数；个人空间专栏栏拆「我创建的 / 我订阅的」；通知中心新增「专栏更新」栏与铃铛 `subject` 分类未读角标，进入即推平水位。服务端新增 `POST/DELETE /post/subject/:id/subscribe`（幂等、禁止订阅自己的专栏、仅已发布专栏可订阅）、`GET /post/subject/guest/subscribed` 与 `GET /post/notify/subject/list`；更新口径为 `article.publish_time > 订阅时间`（老文章归入不算更新）。种子与 `init.sql` 增加 `post_subject.subscriber_count` 与 `post_subject_sub` 表（见上方升级提示）
+- **专栏侧管理文章（client/server）**：专栏详情页（作者本人）与创作者中心专栏行新增「管理文章」弹窗——按标题搜索、分页加载我的已发布文章，勾选加入本专栏、取消勾选移出，行内标注归属，保存后刷新专栏文章流与文章数；服务端新增 `PUT /post/article/subject`（`subjectId=0` 表示移出），校验专栏归属与文章全部属于本人，任一文章不存在或越权即整体拒绝，无库表变更
+- **专栏浏览优化（client）**：专栏列表卡与详情页展示作者（详情页作者可进个人空间），创建时间只显示日期；详情页文章区新增标题搜索（400ms 防抖）与「最新发布 / 最早发布 / 最多阅读 / 最多点赞」排序，首屏与加载更多共用筛选条件；专栏列表拆「最新 / 订阅」双 tab（订阅栏登录后懒加载、两栏无限滚动，行内退订即移除该行），「管理文章」入口移至专栏信息卡右上角与订阅按钮互斥
+
+</details>
+
+<details class="release-group">
+<summary>
+
 ### v1.9.0
 
 </summary>
