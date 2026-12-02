@@ -9,7 +9,7 @@
         </div>
 
         <label class="modal-row">
-          <span class="row-label">标题</span>
+          <span class="row-label"><em class="required-mark" aria-hidden="true">*</em>标题</span>
           <span class="row-field">
             <span class="field-wrap">
               <input v-model="form.title" class="form-input" type="text" maxlength="20" placeholder="请输入专栏标题（20 字以内）" />
@@ -19,7 +19,7 @@
         </label>
 
         <label class="modal-row">
-          <span class="row-label">简介</span>
+          <span class="row-label"><em v-if="!isEdit" class="required-mark" aria-hidden="true">*</em>简介</span>
           <span class="row-field">
             <span class="field-wrap">
               <textarea
@@ -27,7 +27,7 @@
                 class="form-input form-textarea"
                 rows="4"
                 maxlength="250"
-                placeholder="介绍一下这个专栏的内容，留空则不填"
+                :placeholder="isEdit ? '介绍一下这个专栏的内容，留空则不修改' : '介绍一下这个专栏的内容（必填）'"
               />
               <span class="char-count" :class="{ over: form.desc.length >= 250 }">{{ form.desc.length }}/250</span>
             </span>
@@ -35,7 +35,7 @@
         </label>
 
         <label class="modal-row">
-          <span class="row-label">封面</span>
+          <span class="row-label"><em v-if="!isEdit" class="required-mark" aria-hidden="true">*</em>封面</span>
           <span class="row-field">
             <button class="cover-box" type="button" :disabled="coverUploading" @click="coverInput?.click()">
               <img v-if="form.cover" class="cover-img" :src="coverPreview" alt="封面" />
@@ -53,9 +53,7 @@
           </span>
         </label>
         <!-- 上传前提示限制，超限时顶部 toast 提醒 -->
-        <p class="upload-hint">封面支持 JPG、PNG，不超过 5M</p>
-
-        <p v-if="tip" class="form-tip tip-error">{{ tip }}</p>
+        <p class="upload-hint">封面支持 JPG、PNG，不超过 5M{{ isEdit ? '' : '（必填）' }}</p>
 
         <div class="modal-actions">
           <button class="btn ghost" type="button" @click="emit('close')">取消</button>
@@ -87,7 +85,6 @@ const { createSubject, updateSubject } = useSubject()
 const isEdit = computed(() => !!props.column?.id)
 
 const form = reactive({ title: '', desc: '', cover: '' })
-const tip = ref('')
 const submitting = ref(false)
 const coverUploading = ref(false)
 const coverInput = ref<HTMLInputElement | null>(null)
@@ -114,7 +111,7 @@ const handleCoverChange = async (event: Event) => {
     return
   }
   if (!/^image\//.test(file.type)) {
-    tip.value = '请选择图片文件'
+    showToast('请选择图片文件', 'error')
     return
   }
   if (file.size > 5 * 1024 * 1024) {
@@ -122,14 +119,13 @@ const handleCoverChange = async (event: Event) => {
     return
   }
   coverUploading.value = true
-  tip.value = ''
   try {
     const cropped = await cropImage(file, { title: '裁剪专栏封面', aspectRatio: 16 / 9 })
     form.cover = await uploadImage(cropped, 'subject/cover')
   } catch (error: any) {
     // 取消裁剪静默结束，其余报错提示
     if (error?.message !== 'cancel') {
-      tip.value = error?.message || '封面上传失败'
+      showToast(error?.message || '封面上传失败', 'error')
     }
   } finally {
     coverUploading.value = false
@@ -139,42 +135,54 @@ const handleCoverChange = async (event: Event) => {
 const confirmSubmit = async () => {
   const title = form.title.trim()
   if (!title) {
-    tip.value = '请输入专栏标题'
+    showToast('请输入专栏标题', 'error')
     return
   }
   // maxlength 只对真实键入生效，程序化赋值可绕过，提交前再校验一次
   if (title.length > 20) {
-    tip.value = '标题不能超过 20 字'
+    showToast('标题不能超过 20 字', 'error')
     return
+  }
+  const desc = form.desc.trim()
+  const cover = form.cover.trim()
+  // 新建时标题/简介/封面均为必填；编辑保持补丁式可选
+  if (!isEdit.value) {
+    if (!desc) {
+      showToast('请输入专栏简介', 'error')
+      return
+    }
+    if (!cover) {
+      showToast('请上传专栏封面', 'error')
+      return
+    }
   }
   // 后端 post_subject.desc 列为 varchar(255)，简介限制在 250 字留出余量；maxlength 拦不住程序化赋值，提交前再校验
   if (form.desc.length > 250) {
-    tip.value = '简介不能超过 250 字'
+    showToast('简介不能超过 250 字', 'error')
     return
   }
   submitting.value = true
-  tip.value = ''
   try {
     if (props.column?.id) {
       // 编辑为补丁式更新，不传 publishStatus（保持原状态）
       await updateSubject({
         id: props.column.id,
         title,
-        desc: form.desc.trim() || undefined,
-        cover: form.cover || undefined
+        desc: desc || undefined,
+        cover: cover || undefined
       })
     } else {
       // 新建必须显式发布（后端默认 publishStatus='0' 草稿，guest 列表只显示 '2'）
       await createSubject({
         title,
-        desc: form.desc.trim() || undefined,
-        cover: form.cover || undefined,
+        desc,
+        cover,
         publishStatus: '2'
       })
     }
     emit('saved')
   } catch (error: any) {
-    tip.value = error?.message || '保存失败，请稍后重试'
+    showToast(error?.message || '保存失败，请稍后重试', 'error')
   } finally {
     submitting.value = false
   }
@@ -240,6 +248,12 @@ const confirmSubmit = async () => {
       font-size: 13px;
       color: var(--color-text-2);
       text-align: right;
+
+      .required-mark {
+        margin-right: 2px;
+        font-style: normal;
+        color: #d1242f;
+      }
     }
 
     .row-field {
@@ -374,15 +388,6 @@ const confirmSubmit = async () => {
   .form-textarea {
     resize: vertical;
     line-height: 1.7;
-  }
-
-  .form-tip {
-    margin: 0 0 4px 60px;
-    font-size: 12px;
-
-    &.tip-error {
-      color: #d1242f;
-    }
   }
 
   .modal-actions {
