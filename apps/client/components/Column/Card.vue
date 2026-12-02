@@ -1,4 +1,5 @@
-<!-- 专栏横向行卡（专栏列表/个人空间共用）：封面左+标题/简介/文章数右，跳详情由外层点击绑定；订阅按钮为占位（后端暂无订阅能力，点击提示"即将上线"2 秒还原） -->
+<!-- 专栏横向行卡（专栏列表/个人空间共用）：封面左+标题/简介/文章数右，跳详情由外层点击绑定；
+     订阅按钮为真实订阅/退订（作者本人不显示；未登录点击弹登录框），状态变化向外 emit change 供父级刷新列表 -->
 <template>
   <article class="column-card">
     <div class="cover">
@@ -16,16 +17,23 @@
       <div class="meta">
         <span v-if="createTime">{{ createTime }}</span>
         <span v-if="articleNum">文章数 {{ articleNum }}</span>
+        <span>{{ count }} 人订阅</span>
       </div>
     </div>
 
-    <!-- 订阅占位：后端暂无订阅能力 -->
-    <button class="subscribe-btn" type="button" :disabled="!!subTip" @click.stop="handleSubscribe">
-      <svg v-if="!subTip" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <button
+      v-if="!isOwner"
+      class="subscribe-btn"
+      :class="{ subscribed }"
+      type="button"
+      :disabled="busy"
+      @click.stop="handleSubscribe"
+    >
+      <svg v-if="!subscribed" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <line x1="12" y1="5" x2="12" y2="19" />
         <line x1="5" y1="12" x2="19" y2="12" />
       </svg>
-      {{ subTip || '订阅' }}
+      {{ busy ? '处理中…' : subscribed ? '已订阅' : '订阅' }}
     </button>
   </article>
 </template>
@@ -43,32 +51,70 @@ const props = withDefaults(
   }
 )
 
+const emit = defineEmits<{
+  (e: 'change', payload: { subjectId?: number; subscribed: boolean; subscriberCount: number }): void
+}>()
+
 const config = useRuntimeConfig()
+const { user, isLoggedIn } = useUser()
+const { subscribeSubject, unsubscribeSubject } = useSubject()
 
 const title = computed(() => props.columnInfo?.title || '未命名专栏')
 const desc = computed(() => props.columnInfo?.desc || '')
 const articleNum = computed(() => props.columnInfo?.articleCount || '')
-
 const coverUrl = computed(() => toCoverUrl(config.public.apiBase, props.columnInfo?.cover))
-
 const createTime = computed(() => formatDateTime(props.columnInfo?.createTime, 'YYYY-MM-DD HH:mm'))
 
-// 订阅占位反馈：按钮文字短暂切换，2 秒还原
-const subTip = ref('')
-let subTimer: ReturnType<typeof setTimeout> | null = null
-const handleSubscribe = () => {
-  subTip.value = '即将上线'
-  if (subTimer) {
-    clearTimeout(subTimer)
-  }
-  subTimer = setTimeout(() => (subTip.value = ''), 2000)
-}
+// 作者本人不显示订阅按钮（服务端也拒绝自订阅）
+const isOwner = computed(
+  () => !!props.columnInfo?.userId && isLoggedIn.value && user.value?.userId === props.columnInfo.userId
+)
 
-onBeforeUnmount(() => {
-  if (subTimer) {
-    clearTimeout(subTimer)
+// 订阅态以父级数据为准，动作成功后本地即时更新（父级重拉/切列表时 watch 同步回来）
+const subscribed = ref(!!props.columnInfo?.isSubscribed)
+const count = ref(props.columnInfo?.subscriberCount ?? 0)
+watch(
+  () => [props.columnInfo?.isSubscribed, props.columnInfo?.subscriberCount] as const,
+  ([value, num]) => {
+    if (typeof value === 'boolean') {
+      subscribed.value = value
+    }
+    if (typeof num === 'number') {
+      count.value = num
+    }
   }
-})
+)
+
+const busy = ref(false)
+const handleSubscribe = async () => {
+  if (busy.value) {
+    return
+  }
+  if (!isLoggedIn.value) {
+    useAuthModal().openLogin()
+    return
+  }
+  busy.value = true
+  try {
+    const result = subscribed.value
+      ? await unsubscribeSubject(props.columnInfo.id!)
+      : await subscribeSubject(props.columnInfo.id!)
+    subscribed.value = !!result?.subscribed
+    if (result?.subscriberCount !== undefined) {
+      count.value = result.subscriberCount
+    }
+    showToast(subscribed.value ? '订阅成功' : '已退订', 'success')
+    emit('change', {
+      subjectId: props.columnInfo.id,
+      subscribed: subscribed.value,
+      subscriberCount: count.value
+    })
+  } catch (error: any) {
+    showToast(error?.message || '操作失败，请稍后重试', 'error')
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 
 <style lang="less" scoped>
@@ -169,6 +215,11 @@ onBeforeUnmount(() => {
 
     &:hover:not(:disabled) {
       opacity: 0.85;
+    }
+
+    &.subscribed {
+      background-color: var(--color-primary-light);
+      color: var(--color-primary);
     }
 
     &:disabled {

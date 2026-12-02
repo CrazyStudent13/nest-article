@@ -5850,6 +5850,7 @@ create table
     cover varchar(255) default null comment '专栏封面',
     author varchar(64) default null comment '作者昵称',
     article_count int default '0' comment '文章数量',
+    subscriber_count int default '0' comment '订阅人数',
     publish_status char(1) default '0' comment '发布状态（0 草稿 1 待发布 2 已发布 3 已下架）',
     audit_status char(1) default '0' comment '审核状态（0 未提交 1 审核中 2 审核通过 3 审核拒绝）',
     scheduled_publish_time datetime default null comment '定时发布时间',
@@ -5981,6 +5982,22 @@ create table
     unique key uk_collection_user (collection_id, user_id),
     key idx_user_id (user_id)
   ) engine = innodb comment = '收藏集订阅库';
+
+-- ----------------------------
+-- 28、专栏订阅库
+-- ----------------------------
+drop table if exists post_subject_sub;
+
+create table
+  post_subject_sub (
+    id int not null auto_increment comment '订阅记录 id',
+    subject_id int not null comment '专栏 id',
+    user_id int not null comment '订阅用户ID',
+    create_time datetime default current_timestamp comment '订阅时间',
+    primary key (id),
+    unique key uk_subject_user (subject_id, user_id),
+    key idx_user_id (user_id)
+  ) engine = innodb comment = '专栏订阅库';
 
 -- ----------------------------
 -- 27、关注库

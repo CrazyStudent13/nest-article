@@ -8,9 +8,9 @@ import { Type } from 'class-transformer';
  * 系统通知不走水位（逐条已读见 MarkNoticesDto）
  */
 export class MarkReadDto {
-  @ApiProperty({ required: false, enum: ['comment', 'like', 'collect', 'follow'], description: '通知分类（缺省标记全部互动分类）' })
+  @ApiProperty({ required: false, enum: ['comment', 'like', 'collect', 'follow', 'subject'], description: '通知分类（缺省标记全部互动分类）' })
   @IsOptional()
-  @IsIn(['comment', 'like', 'collect', 'follow'], { message: '通知分类仅支持 comment/like/collect/follow' })
+  @IsIn(['comment', 'like', 'collect', 'follow', 'subject'], { message: '通知分类仅支持 comment/like/collect/follow/subject' })
   category?: string;
 }
 

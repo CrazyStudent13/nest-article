@@ -28,6 +28,10 @@ export interface Subject {
   author?: string;
   /** 专栏内文章数量（server 恒返回，guest 端点为实时统计值） */
   articleCount?: number;
+  /** 订阅人数（订阅/退订接口与 guest 列表/详情返回） */
+  subscriberCount?: number;
+  /** 当前登录者是否已订阅（仅登录态返回；游客与专栏作者本人恒 false） */
+  isSubscribed?: boolean;
   /** 发布状态，取值见 PublishStatusEnum */
   publishStatus?: string;
   /** 审核状态，取值见 AuditStatusEnum */

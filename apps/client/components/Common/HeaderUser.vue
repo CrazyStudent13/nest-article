@@ -1,4 +1,4 @@
-<!-- 顶栏右侧用户区（主站头部 / 创作者中心共用）：通知铃铛（点击进 /notification、悬停下拉四分类、未读红标在挂载/登录成功时刷新，不做轮询）+ 头像昵称 + 退出；未登录不渲染 -->
+<!-- 顶栏右侧用户区（主站头部 / 创作者中心共用）：通知铃铛（点击进 /notification、悬停下拉五分类、未读红标在挂载/登录成功时刷新，不做轮询）+ 头像昵称 + 退出；未登录不渲染 -->
 <template>
   <div v-if="isLoggedIn" class="header-user">
     <!-- 通知入口：仿掘金——铃铛点击进通知中心，悬停展开分类面板 -->
@@ -75,6 +75,9 @@ const catUnread = (key: NoticeCat['key']) => {
   }
   if (key === 'follower') {
     return unread.value.follow
+  }
+  if (key === 'subject') {
+    return unread.value.subject
   }
   if (key === 'system') {
     return unread.value.system

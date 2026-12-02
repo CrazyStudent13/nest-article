@@ -10,16 +10,36 @@
 /**
  * 未读计数（头部铃铛红标）
  * comment=收到的评论 like=收到的赞 collect=收到的收藏 follow=收到的关注
+ * subject=订阅专栏更新（订阅之后专栏里新发布的文章，非作者本人）
  * system=系统通知（sys_notice 生效中的全员公告 + 发给我的定向通知，如举报反馈）
- * total=以上五类合计
+ * total=以上六类合计
  */
 export interface NotifyUnreadCount {
   comment: number;
   like: number;
   collect: number;
   follow: number;
+  subject: number;
   system: number;
   total: number;
+}
+
+/**
+ * 「专栏更新」列表行（通知中心订阅更新栏）：
+ * 我订阅的专栏在订阅之后发布的文章（不含自己写的），最新发布在前
+ */
+export interface SubjectUpdateItem {
+  /** 文章 ID（列表 key） */
+  articleId: number;
+  articleTitle: string | null;
+  articleDesc?: string | null;
+  articleCover?: string | null;
+  /** 文章作者昵称（冗余列） */
+  author?: string | null;
+  publishTime?: string | null;
+  /** 所属专栏 */
+  subjectId: number;
+  subjectTitle: string;
 }
 
 /**

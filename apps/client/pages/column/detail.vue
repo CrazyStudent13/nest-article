@@ -16,9 +16,21 @@
           <p v-if="subject.desc" class="desc">{{ subject.desc }}</p>
           <div class="meta">
             <span v-if="total">共 {{ total }} 篇文章</span>
+            <span>{{ subject.subscriberCount || 0 }} 人订阅</span>
             <span v-if="createTime">{{ createTime }}</span>
           </div>
         </div>
+        <!-- 非作者：订阅/已订阅（未登录点击弹登录框） -->
+        <button
+          v-if="!isOwner"
+          class="subscribe-btn"
+          :class="{ subscribed: subject.isSubscribed }"
+          type="button"
+          :disabled="subscribeBusy"
+          @click="toggleSubscribe"
+        >
+          {{ subscribeBusy ? '处理中…' : subject.isSubscribed ? '已订阅' : '订阅' }}
+        </button>
       </div>
     </section>
 
@@ -98,9 +110,61 @@ const { articles, total, loading, loadError, finished, loadedMore, loadMore, res
 )
 
 // 作者本人显示「管理文章」入口：勾选加入/取消移出后刷新文章流与专栏统计
-const { user, isLoggedIn } = useUser()
+const { user, isLoggedIn, ensureUserRestored } = useUser()
+const { fetchGuestSubjectDetail, subscribeSubject, unsubscribeSubject } = useSubject()
 const isOwner = computed(() => !!subject.value.userId && isLoggedIn.value && user.value?.userId === subject.value.userId)
 const manageOpen = ref(false)
+
+// 登录态恢复后带 token 重拉详情，拿到 isSubscribed（SSR 直出恒 false）；失败保持公开数据
+const refreshSubjectAuth = async () => {
+  const id = subjectId.value
+  if (!id || !user.value) {
+    return
+  }
+  try {
+    const fresh = await fetchGuestSubjectDetail(id)
+    if (fresh && String(fresh.id) === String(subjectId.value)) {
+      subjectRes.value = { data: fresh }
+    }
+  } catch {
+    /* 静默：订阅状态缺失不影响阅读 */
+  }
+}
+
+onMounted(async () => {
+  await ensureUserRestored()
+  refreshSubjectAuth()
+})
+watch(subjectId, () => {
+  refreshSubjectAuth()
+})
+
+// 订阅/退订（未登录先弹登录框）
+const { openLogin } = useAuthModal()
+const subscribeBusy = ref(false)
+const toggleSubscribe = async () => {
+  const data = subjectRes.value?.data
+  if (!data?.id) {
+    return
+  }
+  if (!isLoggedIn.value) {
+    openLogin()
+    return
+  }
+  subscribeBusy.value = true
+  try {
+    const result = data.isSubscribed ? await unsubscribeSubject(data.id) : await subscribeSubject(data.id)
+    data.isSubscribed = !!result?.subscribed
+    if (result?.subscriberCount !== undefined) {
+      data.subscriberCount = result.subscriberCount
+    }
+    showToast(data.isSubscribed ? '订阅成功' : '已退订', 'success')
+  } catch (error: any) {
+    showToast(error?.message || '操作失败，请稍后重试', 'error')
+  } finally {
+    subscribeBusy.value = false
+  }
+}
 
 const onArticlesSaved = async () => {
   reset()
@@ -127,6 +191,7 @@ const handleRowClick = (item: Article) => {
 
   .header-top {
     display: flex;
+    align-items: flex-start;
     gap: 20px;
   }
 
@@ -200,6 +265,33 @@ const handleRowClick = (item: Article) => {
 
   &:hover {
     background-color: var(--color-primary-light);
+  }
+}
+
+// 非作者：订阅态按钮，已订阅用浅底
+.subscribe-btn {
+  flex-shrink: 0;
+  padding: 5px 14px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary);
+  font-size: 13px;
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+
+  &:hover {
+    opacity: 0.9;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  &.subscribed {
+    background-color: var(--color-primary-light);
+    color: var(--color-primary);
   }
 }
 </style>

@@ -12,6 +12,7 @@
         :key="item.id || item.title"
         :column-info="item"
         @click="handleRowClick(item)"
+        @change="onSubscribeChange"
       />
     </div>
     <div v-else class="feed-panel">
@@ -43,6 +44,31 @@ const { data } = await useFetch<{ data?: { list?: Subject[] } }>(
 )
 
 const columns = computed(() => data.value?.data?.list || [])
+
+// SSR 无 token：挂载后恢复登录态再带 token 重拉，回填 isSubscribed（失败保持公开数据）
+const { user, ensureUserRestored } = useUser()
+const { fetchGuestSubjects } = useSubject()
+onMounted(async () => {
+  await ensureUserRestored()
+  if (!user.value) {
+    return
+  }
+  try {
+    const res = await fetchGuestSubjects({ pageNum: 1, pageSize: 20 })
+    data.value = { data: { list: res.list } }
+  } catch {
+    /* 静默：订阅状态缺失不影响浏览 */
+  }
+})
+
+// 卡内订阅/退订后同步列表项，翻页/重进时以接口数据为准
+const onSubscribeChange = (payload: { subjectId?: number; subscribed: boolean; subscriberCount: number }) => {
+  const item = columns.value.find((column) => column.id === payload.subjectId)
+  if (item) {
+    item.isSubscribed = payload.subscribed
+    item.subscriberCount = payload.subscriberCount
+  }
+}
 
 const handleRowClick = (item: Subject) => {
   return navigateTo({
