@@ -59,12 +59,7 @@
               @keyup.enter="applyKeyword"
             />
           </div>
-          <select v-model="sortKey" class="sort-select" aria-label="文章排序">
-            <option value="latest">最新发布</option>
-            <option value="oldest">最早发布</option>
-            <option value="reads">最多阅读</option>
-            <option value="likes">最多点赞</option>
-          </select>
+          <CommonSelect v-model="sortKey" class="sort-select" :options="sortOptions" aria-label="文章排序" />
         </div>
       </div>
 
@@ -126,7 +121,14 @@ const authorHref = computed(() => (subject.value.userId ? `/user/space?id=${subj
 // 文章流筛选：标题搜索（400ms 防抖）+ 排序；subjectId 之外的参数直接透传给 guest/list
 const keyword = ref('')
 const appliedKeyword = ref('')
-const sortKey = ref<'latest' | 'oldest' | 'reads' | 'likes'>('latest')
+const sortOptions = [
+  { value: 'latest', label: '最新发布' },
+  { value: 'oldest', label: '最早发布' },
+  { value: 'reads', label: '最多阅读' },
+  { value: 'likes', label: '最多点赞' }
+] as const
+type SortKey = (typeof sortOptions)[number]['value']
+const sortKey = ref<SortKey>('latest')
 let keywordTimer: ReturnType<typeof setTimeout> | undefined
 const applyKeyword = () => {
   if (keywordTimer) {
@@ -401,18 +403,7 @@ const handleRowClick = (item: Article) => {
 }
 
 .sort-select {
-  padding: 6px 8px;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg);
-  font-size: 13px;
-  color: var(--color-text-1);
-  outline: none;
-  cursor: pointer;
-
-  &:focus {
-    border-color: var(--color-primary);
-  }
+  min-width: 108px;
 }
 
 @media (max-width: 640px) {

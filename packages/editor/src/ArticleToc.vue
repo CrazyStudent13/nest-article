@@ -220,8 +220,25 @@ watch(
 }
 
 .na-toc-list-wrap {
-  max-height: calc(100vh - 150px);
+  max-height: min(420px, calc(100vh - 300px));
   overflow-y: auto;
+
+  &::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background-color: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    border-radius: 2px;
+    background-color: var(--scrollbar-thumb, #cccccc);
+
+    &:hover {
+      background-color: var(--scrollbar-thumb-hover, #b8b8b8);
+    }
+  }
 }
 
 .na-toc-item {

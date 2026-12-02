@@ -15,10 +15,13 @@
 
         <div class="feedback-row">
           <span class="row-label">反馈类型</span>
-          <select v-model="form.type" class="type-select">
-            <option value="" disabled>{{ typeOptions.length ? '请选择反馈类型' : '类型加载中…' }}</option>
-            <option v-for="opt in typeOptions" :key="opt.dictValue" :value="opt.dictValue">{{ opt.dictLabel }}</option>
-          </select>
+          <CommonSelect
+            v-model="form.type"
+            class="type-select"
+            :options="typeSelectOptions"
+            :placeholder="typeOptions.length ? '请选择反馈类型' : '类型加载中…'"
+            :disabled="!typeOptions.length"
+          />
         </div>
 
         <div class="feedback-row">
@@ -76,6 +79,9 @@ const MAX_ATTACHMENTS = 3
 
 // 类型选项走字典（运营可在管理端扩类型，前端不写死）；弹窗 v-if 挂载即已登录，满足登录守卫
 const typeOptions = useDict('post_feedback_type')
+const typeSelectOptions = computed(() =>
+  typeOptions.value.map((item) => ({ value: item.dictValue, label: item.dictLabel }))
+)
 const { submitFeedback } = useFeedback()
 const { uploadImage } = useUpload()
 
@@ -245,22 +251,10 @@ const confirmSubmit = async () => {
     }
   }
 
-  // 类型下拉：与发布弹窗的 select 同款表单风格
+  // 类型下拉：宽度跟随表单行，外观由 CommonSelect 统一
   .type-select {
     display: block;
     width: 100%;
-    padding: 8px 12px;
-    border: 1px solid var(--color-border-light);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-surface);
-    font-size: 13px;
-    color: var(--color-text-1);
-    cursor: pointer;
-
-    &:focus {
-      outline: none;
-      border-color: var(--color-primary);
-    }
   }
 }
 

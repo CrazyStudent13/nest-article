@@ -14,9 +14,15 @@
       </NuxtLink>
 
       <!-- 文章类型：字典 post_article_source（原创/转载/翻译/整理），与发布弹窗共用同一表单值 -->
-      <select v-model="publish.publishForm.source" class="type-select" aria-label="文章类型" title="文章类型">
-        <option v-for="item in sourceOptions" :key="item.dictValue" :value="item.dictValue">{{ item.dictLabel }}</option>
-      </select>
+      <CommonSelect
+        v-model="publish.publishForm.source"
+        class="type-select"
+        size="sm"
+        :options="sourceSelectOptions"
+        :disabled="!sourceSelectOptions.length"
+        aria-label="文章类型"
+        title="文章类型"
+      />
 
       <input
         v-model="title"
@@ -239,6 +245,9 @@ const publish = usePublish({ title, content, editId, setTopTip, clearCurrentDraf
 // 顶栏文章类型下拉：选项走字典（拉取失败按空字典兜底，已选值仍原样提交）；
 // 登录后才拉取，避免未登录落地页的字典 401 再触发一次登录弹窗
 const sourceOptions = useDict('post_article_source', { enabled: computed(() => !!user.value) })
+const sourceSelectOptions = computed(() =>
+  sourceOptions.value.map((item) => ({ value: item.dictValue, label: item.dictLabel }))
+)
 
 // ---------- 发布前预览（遮罩版式/ESC/锁滚动/定格时间在共享 ArticlePreview 内，本页只备展示数据） ----------
 const previewOpen = ref(false)
@@ -418,21 +427,7 @@ const loadArticle = async (id: string) => {
   // 标题左侧的文章类型下拉：比放标题右侧更显眼，窄屏保持可见
   .type-select {
     flex-shrink: 0;
-    height: 30px;
-    padding: 0 8px;
-    border: 1px solid var(--color-border-light);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-bg);
-    font-size: 13px;
-    color: var(--color-text-2);
-    cursor: pointer;
-    outline: none;
-    transition: border-color 0.2s ease;
-
-    &:hover,
-    &:focus {
-      border-color: var(--color-primary);
-    }
+    width: 88px;
   }
 
   .save-hint {
