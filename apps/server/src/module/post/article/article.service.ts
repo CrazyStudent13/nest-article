@@ -7,7 +7,15 @@ import { applyLike, assertOwnership, attachUserInfo, hasPermission, paginate } f
 import { ReportStatusEnum } from '@nest-acticle/shared';
 import { StatusEnum } from 'src/common/enum/index';
 import { PostArticleEntity } from './entities/article.entity';
-import { CreatePostArticleDto, UpdatePostArticleDto, ListPostArticleDto, AuditPostArticleDto, PublishStatusEnum, AuditStatusEnum } from './dto/index';
+import {
+  CreatePostArticleDto,
+  UpdatePostArticleDto,
+  UpdateArticleSubjectDto,
+  ListPostArticleDto,
+  AuditPostArticleDto,
+  PublishStatusEnum,
+  AuditStatusEnum,
+} from './dto/index';
 import { UserDto } from 'src/module/system/user/user.decorator';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { PostReportEntity } from '../report/entities/report.entity';
@@ -334,6 +342,32 @@ export class PostArticleService {
       list: processedList,
       total,
     });
+  }
+
+  /**
+   * 批量设置文章专栏归属（专栏侧「管理文章」：勾选加入，取消勾选移出）
+   * - subjectId 非 0 时校验专栏存在且属于本人（管理员放行）；subjectId=0 表示移出专栏
+   * - 文章必须全部存在且属于本人（管理员放行），防止借批量端点改动他人文章
+   * - 幂等：重复提交相同归属不报错
+   */
+  async updateSubjectBatch(dto: UpdateArticleSubjectDto, user: UserDto) {
+    const userId = user.userId ?? user.user?.userId;
+    await this.assertValidSubject(dto.subjectId, userId, user);
+
+    const articleIds = [...new Set(dto.articleIds)];
+    const articles = await this.postArticleRepository.find({
+      where: { id: In(articleIds), delFlag: '0' },
+      select: ['id', 'userId'],
+    });
+    if (articles.length !== articleIds.length) {
+      throw new BusinessException(400, '部分文章不存在或已删除');
+    }
+    if (articles.some((article) => !assertOwnership(user, article))) {
+      throw new BusinessException(403, '无权操作他人文章');
+    }
+
+    await this.postArticleRepository.update({ id: In(articleIds) }, { subjectId: dto.subjectId });
+    return ResultData.ok({ count: articleIds.length });
   }
 
   /**

@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Put, Param, Query, Delete, HttpCode } from '@nestjs/common';
+import { Controller, Get, Post, Body, Put, Param, Query, Delete, HttpCode, ParseIntPipe } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { PostSubjectService } from './subject.service';
 import { CreatePostSubjectDto, UpdatePostSubjectDto, ListPostSubjectDto } from './dto/index';
@@ -20,23 +20,53 @@ export class PostSubjectController {
   }
 
   /**
-   * 查询专栏列表（游客可访问，仅返回已发布专栏）
+   * 查询专栏列表（游客可访问，仅返回已发布专栏；登录态回填 isSubscribed）
    */
   @ApiOperation({ summary: '专栏-游客-列表' })
   @NotRequireAuth()
   @Get('/guest/list')
-  findGuestAll(@Query() query: ListPostSubjectDto) {
-    return this.postSubjectService.findGuestAll(query);
+  findGuestAll(@Query() query: ListPostSubjectDto, @User() user: UserDto) {
+    return this.postSubjectService.findGuestAll(query, user);
   }
 
   /**
-   * 查询专栏详情（游客可访问，仅返回已发布专栏）
+   * 查询专栏详情（游客可访问，仅返回已发布专栏；登录态回填 isSubscribed）
    */
   @ApiOperation({ summary: '专栏-游客-详情' })
   @NotRequireAuth()
   @Get('/guest/detail')
-  findGuestOne(@Query('id') id: number) {
-    return this.postSubjectService.findGuestOne(id);
+  findGuestOne(@Query('id') id: number, @User() user: UserDto) {
+    return this.postSubjectService.findGuestOne(id, user);
+  }
+
+  /**
+   * 指定用户订阅的专栏列表（公开：个人空间专栏栏本人/访客共用）
+   */
+  @ApiOperation({ summary: '专栏-指定用户订阅的专栏列表' })
+  @NotRequireAuth()
+  @Get('/guest/subscribed')
+  findGuestSubscribed(@Query() query: ListPostSubjectDto) {
+    return this.postSubjectService.findGuestSubscribed(query);
+  }
+
+  /**
+   * 订阅专栏（幂等；仅已发布专栏、不能订阅自己的）
+   */
+  @ApiOperation({ summary: '专栏-订阅' })
+  @HttpCode(200)
+  @Post('/:id/subscribe')
+  subscribe(@Param('id', ParseIntPipe) id: number, @User() user: UserDto) {
+    return this.postSubjectService.subscribe(id, user.userId);
+  }
+
+  /**
+   * 退订专栏（幂等）
+   */
+  @ApiOperation({ summary: '专栏-退订' })
+  @HttpCode(200)
+  @Delete('/:id/subscribe')
+  unsubscribe(@Param('id', ParseIntPipe) id: number, @User() user: UserDto) {
+    return this.postSubjectService.unsubscribe(id, user.userId);
   }
 
   @ApiOperation({ summary: '专栏-列表' })

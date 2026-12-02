@@ -15,16 +15,57 @@
           <h1 class="title">《{{ subject.title || '专栏详情' }}》</h1>
           <p v-if="subject.desc" class="desc">{{ subject.desc }}</p>
           <div class="meta">
-            <span v-if="total">共 {{ total }} 篇文章</span>
+            <span v-if="authorName">
+              作者：
+              <NuxtLink v-if="authorHref" class="author-link" :to="authorHref">{{ authorName }}</NuxtLink>
+              <template v-else>{{ authorName }}</template>
+            </span>
+            <span v-if="articleTotal">共 {{ articleTotal }} 篇文章</span>
+            <span>{{ subject.subscriberCount || 0 }} 人订阅</span>
             <span v-if="createTime">{{ createTime }}</span>
           </div>
         </div>
+        <!-- 非作者：订阅/已订阅（未登录点击弹登录框）；作者：管理本专栏文章 -->
+        <button
+          v-if="!isOwner"
+          class="subscribe-btn"
+          :class="{ subscribed: subject.isSubscribed }"
+          type="button"
+          :disabled="subscribeBusy"
+          @click="toggleSubscribe"
+        >
+          {{ subscribeBusy ? '处理中…' : subject.isSubscribed ? '已订阅' : '订阅' }}
+        </button>
+        <button v-else class="manage-btn" type="button" @click="manageOpen = true">管理文章</button>
       </div>
     </section>
 
     <section class="feed-panel">
       <div class="feed-header">
         <h2 class="feed-title">专栏文章</h2>
+        <div class="feed-tools">
+          <div class="article-search">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="16.5" y1="16.5" x2="21" y2="21" />
+            </svg>
+            <input
+              v-model="keyword"
+              class="search-input"
+              type="search"
+              placeholder="搜索专栏文章"
+              maxlength="64"
+              @input="onKeywordInput"
+              @keyup.enter="applyKeyword"
+            />
+          </div>
+          <select v-model="sortKey" class="sort-select" aria-label="文章排序">
+            <option value="latest">最新发布</option>
+            <option value="oldest">最早发布</option>
+            <option value="reads">最多阅读</option>
+            <option value="likes">最多点赞</option>
+          </select>
+        </div>
       </div>
 
         <template v-if="articles.length">
@@ -35,6 +76,8 @@
             @click="handleRowClick(item)"
           />
         </template>
+        <CommonEmptyState v-else-if="articleStatus === 'pending'">加载中…</CommonEmptyState>
+        <CommonEmptyState v-else-if="appliedKeyword">未找到与“{{ appliedKeyword }}”相关的文章</CommonEmptyState>
         <CommonEmptyState v-else>该专栏下还没有文章</CommonEmptyState>
 
       <div v-if="articles.length && !finished" class="feed-loadmore">
@@ -44,6 +87,9 @@
       </div>
       <p v-else-if="articles.length && finished && loadedMore" class="feed-end">已经到底了</p>
     </section>
+
+    <!-- 作者本人：管理本专栏文章（勾选加入/取消移出） -->
+    <CreatorColumnArticleModal v-if="manageOpen" :column="subject" @close="manageOpen = false" @saved="onArticlesSaved" />
   </div>
 </template>
 
@@ -55,7 +101,7 @@ const route = useRoute()
 const config = useRuntimeConfig()
 const subjectId = computed(() => (route.query.id as string) || '')
 
-const { data: subjectRes } = await useFetch<{ data?: Subject | null }>(
+const { data: subjectRes, refresh: refreshSubject } = await useFetch<{ data?: Subject | null }>(
   `${config.public.apiBase}/api/post/subject/guest/detail`,
   {
     query: {
@@ -74,24 +120,133 @@ useSeoMeta({
 })
 const createTime = computed(() => formatDate(subject.value.createTime))
 const coverUrl = computed(() => toCoverUrl(config.public.apiBase, subject.value.cover))
+const authorName = computed(() => subject.value.author || '')
+const authorHref = computed(() => (subject.value.userId ? `/user/space?id=${subject.value.userId}` : ''))
 
-const { data: articleRes } = await useFetch<{ data?: { list?: Article[]; total?: number } }>(
-  `${config.public.apiBase}/api/post/article/guest/list`,
-  {
-    query: computed(() => ({
-      subjectId: subjectId.value,
-      pageNum: 1,
-      pageSize: 10
-    })),
-    default: () => ({ data: { list: [] } })
+// 文章流筛选：标题搜索（400ms 防抖）+ 排序；subjectId 之外的参数直接透传给 guest/list
+const keyword = ref('')
+const appliedKeyword = ref('')
+const sortKey = ref<'latest' | 'oldest' | 'reads' | 'likes'>('latest')
+let keywordTimer: ReturnType<typeof setTimeout> | undefined
+const applyKeyword = () => {
+  if (keywordTimer) {
+    clearTimeout(keywordTimer)
+    keywordTimer = undefined
   }
+  appliedKeyword.value = keyword.value.trim()
+}
+const onKeywordInput = () => {
+  if (keywordTimer) {
+    clearTimeout(keywordTimer)
+  }
+  keywordTimer = setTimeout(applyKeyword, 400)
+}
+onBeforeUnmount(() => {
+  if (keywordTimer) {
+    clearTimeout(keywordTimer)
+  }
+})
+
+const feedFilters = computed(() => {
+  const filters: Record<string, any> = { subjectId: subjectId.value }
+  if (appliedKeyword.value) {
+    filters.title = appliedKeyword.value
+  }
+  // 最新发布走服务端默认（publishTime DESC），其余显式传排序字段
+  if (sortKey.value === 'oldest') {
+    filters.orderByColumn = 'publishTime'
+    filters.isAsc = 'ascending'
+  } else if (sortKey.value === 'reads') {
+    filters.orderByColumn = 'readNum'
+    filters.isAsc = 'descending'
+  } else if (sortKey.value === 'likes') {
+    filters.orderByColumn = 'likeNum'
+    filters.isAsc = 'descending'
+  }
+  return filters
+})
+
+const { data: articleRes, refresh: refreshArticles, status: articleStatus } = await useFetch<{
+  data?: { list?: Article[]; total?: number }
+}>(`${config.public.apiBase}/api/post/article/guest/list`, {
+  query: computed(() => ({
+    ...feedFilters.value,
+    pageNum: 1,
+    pageSize: 10
+  })),
+  default: () => ({ data: { list: [] } })
+})
+
+// 筛选条件与首屏查询共用，加载更多时自动携带搜索与排序参数
+const { articles, total, loading, loadError, finished, loadedMore, loadMore, reset } = useArticleFeed(
+  articleRes,
+  feedFilters
 )
 
-// 筛选条件只含 subjectId，pageNum/pageSize 由 useArticleFeed 统一管理
-const { articles, total, loading, loadError, finished, loadedMore, loadMore } = useArticleFeed(
-  articleRes,
-  computed(() => ({ subjectId: subjectId.value }))
-)
+// 头部统计用专栏总数，不随搜索/排序的筛选结果变化
+const articleTotal = computed(() => subject.value.articleCount ?? total.value)
+
+// 作者本人显示「管理文章」入口：勾选加入/取消移出后刷新文章流与专栏统计
+const { user, isLoggedIn, ensureUserRestored } = useUser()
+const { fetchGuestSubjectDetail, subscribeSubject, unsubscribeSubject } = useSubject()
+const isOwner = computed(() => !!subject.value.userId && isLoggedIn.value && user.value?.userId === subject.value.userId)
+const manageOpen = ref(false)
+
+// 登录态恢复后带 token 重拉详情，拿到 isSubscribed（SSR 直出恒 false）；失败保持公开数据
+const refreshSubjectAuth = async () => {
+  const id = subjectId.value
+  if (!id || !user.value) {
+    return
+  }
+  try {
+    const fresh = await fetchGuestSubjectDetail(id)
+    if (fresh && String(fresh.id) === String(subjectId.value)) {
+      subjectRes.value = { data: fresh }
+    }
+  } catch {
+    /* 静默：订阅状态缺失不影响阅读 */
+  }
+}
+
+onMounted(async () => {
+  await ensureUserRestored()
+  refreshSubjectAuth()
+})
+watch(subjectId, () => {
+  refreshSubjectAuth()
+})
+
+// 订阅/退订（未登录先弹登录框）
+const { openLogin } = useAuthModal()
+const subscribeBusy = ref(false)
+const toggleSubscribe = async () => {
+  const data = subjectRes.value?.data
+  if (!data?.id) {
+    return
+  }
+  if (!isLoggedIn.value) {
+    openLogin()
+    return
+  }
+  subscribeBusy.value = true
+  try {
+    const result = data.isSubscribed ? await unsubscribeSubject(data.id) : await subscribeSubject(data.id)
+    data.isSubscribed = !!result?.subscribed
+    if (result?.subscriberCount !== undefined) {
+      data.subscriberCount = result.subscriberCount
+    }
+    showToast(data.isSubscribed ? '订阅成功' : '已退订', 'success')
+  } catch (error: any) {
+    showToast(error?.message || '操作失败，请稍后重试', 'error')
+  } finally {
+    subscribeBusy.value = false
+  }
+}
+
+const onArticlesSaved = async () => {
+  reset()
+  await Promise.all([refreshArticles(), refreshSubject()])
+}
 
 const handleRowClick = (item: Article) => {
   return navigateTo({
@@ -113,6 +268,7 @@ const handleRowClick = (item: Article) => {
 
   .header-top {
     display: flex;
+    align-items: flex-start;
     gap: 20px;
   }
 
@@ -170,6 +326,130 @@ const handleRowClick = (item: Article) => {
       font-size: 12px;
       color: var(--color-text-3);
     }
+  }
+}
+
+// 作者本人入口：与专栏列表「加载更多」同款描边按钮
+.manage-btn {
+  padding: 5px 14px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  font-size: 13px;
+  color: var(--color-primary);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+
+  &:hover {
+    background-color: var(--color-primary-light);
+  }
+}
+
+// 头部作者：可点进个人空间
+.author-link {
+  color: var(--color-text-2);
+  transition: color 0.2s ease;
+
+  &:hover {
+    color: var(--color-primary);
+  }
+}
+
+// 文章流工具条：标题搜索 + 排序 + 作者管理入口
+.feed-header {
+  flex-wrap: wrap;
+  gap: 10px;
+
+  .feed-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.article-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 200px;
+  padding: 0 10px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg);
+  color: var(--color-text-3);
+  transition: border-color 0.2s ease;
+
+  &:focus-within {
+    border-color: var(--color-primary);
+  }
+
+  .search-input {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 0;
+    border: 0;
+    background-color: transparent;
+    font-size: 13px;
+    color: var(--color-text-1);
+    outline: none;
+
+    &::placeholder {
+      color: var(--color-text-3);
+    }
+  }
+}
+
+.sort-select {
+  padding: 6px 8px;
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg);
+  font-size: 13px;
+  color: var(--color-text-1);
+  outline: none;
+  cursor: pointer;
+
+  &:focus {
+    border-color: var(--color-primary);
+  }
+}
+
+@media (max-width: 640px) {
+  .feed-header .feed-tools {
+    width: 100%;
+  }
+
+  .article-search {
+    flex: 1;
+    width: auto;
+  }
+}
+
+// 非作者：订阅态按钮，已订阅用浅底
+.subscribe-btn {
+  flex-shrink: 0;
+  padding: 5px 14px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary);
+  font-size: 13px;
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+
+  &:hover {
+    opacity: 0.9;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
+
+  &.subscribed {
+    background-color: var(--color-primary-light);
+    color: var(--color-primary);
   }
 }
 </style>

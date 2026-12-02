@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧四分类竖栏（评论/赞和收藏/新增粉丝/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；互动三分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/专栏更新/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位；专栏更新只计订阅后发布的文章），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -268,6 +268,38 @@
           <CommonEmptyState v-else-if="followLoading" text="加载中…" />
           <CommonEmptyState v-else>还没有粉丝，发布优质内容就会有人关注你</CommonEmptyState>
         </template>
+
+        <!-- 专栏更新：我订阅的专栏在订阅之后发布的文章（老文章归入专栏不算更新） -->
+        <template v-else-if="activeTab === 'subject'">
+          <template v-if="subjectUpdates.length">
+            <article v-for="row in subjectUpdates" :key="row.articleId" class="notice-item notify-item">
+              <div class="notify-main">
+                <p class="notify-head">
+                  订阅的专栏
+                  <NuxtLink class="notify-user" :to="{ path: '/column/detail', query: { id: String(row.subjectId) } }">
+                    《{{ row.subjectTitle }}》
+                  </NuxtLink>
+                  发布了新文章
+                </p>
+                <NuxtLink class="notify-quote" :to="{ path: '/article/detail', query: { id: String(row.articleId) } }">
+                  《{{ row.articleTitle || '文章已删除' }}》
+                </NuxtLink>
+                <time class="notify-time">{{ formatRelativeTime(row.publishTime) }}</time>
+              </div>
+              <NuxtLink
+                v-if="row.articleCover"
+                class="notify-thumb"
+                :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+              >
+                <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle || ''" loading="lazy" />
+              </NuxtLink>
+            </article>
+            <CommonPagination :page="subjectPage" :total="subjectTotal" :page-size="PAGE_SIZE" @update:page="loadSubjectUpdates" />
+          </template>
+          <CommonEmptyState v-else-if="subjectLoading" text="加载中…" />
+          <CommonEmptyState v-else-if="subjectError">{{ subjectError }}</CommonEmptyState>
+          <CommonEmptyState v-else>还没有专栏更新，订阅喜欢的专栏后新文章会在这里提醒你</CommonEmptyState>
+        </template>
       </section>
     </div>
   </div>
@@ -276,7 +308,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import { formatRelativeTime } from '@nest-acticle/utils'
-import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedFollowItem, ReceivedLikeItem, ViewerFollowState } from '@nest-acticle/shared'
+import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedFollowItem, ReceivedLikeItem, SubjectUpdateItem, ViewerFollowState } from '@nest-acticle/shared'
 import type { NoticeItem, NoticeTab } from '~/composables/useNotice'
 
 // 登录守卫走 auth middleware：未登录弹登录框并回首页，数据加载保持在组件内（守卫先行不发必 401 的请求）
@@ -319,7 +351,7 @@ const switchCat = (key: NoticeTab) => {
 // ---------- 系统通知列表：分页拉取，服务端按 status='0' 过滤已关闭公告；403 等业务错误降级为空态提示 ----------
 const { fetchNotices, fetchMyComments } = useNotice()
 // markNoticesRead 不在本页使用：系统通知严格逐条已读，仅详情页标单条（notice/detail.vue）；本页「全部已读」走 markAllNoticesRead
-const { unread, markRead, markAllNoticesRead, refreshBadge, fetchReceivedComments } = useNotify()
+const { unread, markRead, markAllNoticesRead, refreshBadge, fetchReceivedComments, fetchSubjectUpdates } = useNotify()
 const { user } = useUser()
 
 // 当前登录人 id：收到的评论行判定「回复了我的评论」用
@@ -336,13 +368,16 @@ const catUnread = (key: NoticeTab) => {
   if (key === 'follower') {
     return unread.value.follow
   }
+  if (key === 'subject') {
+    return unread.value.subject
+  }
   if (key === 'system') {
     return unread.value.system
   }
   return 0
 }
 
-// 分类栏进入即清该栏红标（水位推至当前）：评论/赞和收藏/新增粉丝逐栏清；
+// 分类栏进入即清该栏红标（水位推至当前）：评论/赞和收藏/新增粉丝/专栏更新逐栏清；
 // 系统通知是逐条已读模型——进栏不清，加载本页后按行标已读（见 loadSystemPage），角标随刷新回落
 // 赞和收藏栏同时推平 like 与 collect 两个水位（红标为两者合计，进入即全清）
 const onTabEnter = (tab: NoticeTab) => {
@@ -356,11 +391,14 @@ const onTabEnter = (tab: NoticeTab) => {
   if (tab === 'follower') {
     markRead('follow').catch(() => {})
   }
+  if (tab === 'subject') {
+    markRead('subject').catch(() => {})
+  }
 }
 
 const PAGE_SIZE = 10
 
-// ---------- 五个列表共用 usePagedList：页码/总数/加载态/错误态/请求序号都在里面，页面只管「何时加载哪一页」----------
+// ---------- 六个列表共用 usePagedList：页码/总数/加载态/错误态/请求序号都在里面，页面只管「何时加载哪一页」----------
 // 翻页走分页器的 update:page → load(页码)，切分类/子栏走 reload()（回第一页）；不再 watch 页码自动加载，
 // 所以「重置页码 + 显式加载」每次切换只发一发请求。解构出的名字与模板一一对应
 
@@ -523,6 +561,20 @@ const onFollowRowChange = (row: ReceivedFollowItem, payload: { state: ViewerFoll
   row.followState = payload.state
 }
 
+// ---------- 专栏更新（专栏更新 tab）：我订阅的专栏在订阅后发布的文章，按发布时间倒序 ----------
+const subjectUpdateList = usePagedList<SubjectUpdateItem>((params) => fetchSubjectUpdates(params), {
+  pageSize: PAGE_SIZE,
+  errorMsg: '专栏更新加载失败'
+})
+const {
+  page: subjectPage,
+  total: subjectTotal,
+  list: subjectUpdates,
+  loading: subjectLoading,
+  error: subjectError
+} = subjectUpdateList
+const loadSubjectUpdates = subjectUpdateList.load
+
 // 加载当前分类栏（按子栏）：首屏（登录守卫之后）与切分类共用，每次只发当前栏的那一发
 const reloadActiveTab = () => {
   if (activeTab.value === 'system') {
@@ -543,6 +595,8 @@ const reloadActiveTab = () => {
     }
   } else if (activeTab.value === 'follower') {
     followNoticeList.reload()
+  } else if (activeTab.value === 'subject') {
+    subjectUpdateList.reload()
   }
 }
 

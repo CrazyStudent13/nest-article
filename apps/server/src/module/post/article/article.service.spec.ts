@@ -395,3 +395,85 @@ describe('PostArticleService.create（isDraft 草稿语义）', () => {
     expect(articleRepo.save).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * 专栏侧「管理文章」批量设置归属（2026-12-02）：
+ * - subjectId=0：移出专栏，不查专栏表
+ * - subjectId 非 0：校验专栏存在且属于本人（管理员放行）
+ * - 文章必须全部存在且属于本人，否则整体拒绝（不产生部分更新）
+ */
+describe('PostArticleService.updateSubjectBatch（专栏侧批量管理文章）', () => {
+  const articleRepo = { find: jest.fn(), update: jest.fn() };
+  const subjectRepo = { findOne: jest.fn() };
+  let service: PostArticleService;
+
+  const member = { userId: 7, user: { userId: 7 }, roles: ['member'], permissions: ['post:article:edit'] };
+  const admin = { userId: 1, user: { userId: 1 }, roles: ['admin'], permissions: ['*:*:*'] };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.update.mockResolvedValue({ affected: 2 });
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any);
+  });
+
+  it('subjectId=0：移出专栏，不查专栏表，按 id 批量更新', async () => {
+    articleRepo.find.mockResolvedValue([
+      { id: 11, userId: 7 },
+      { id: 12, userId: 7 },
+    ]);
+
+    await service.updateSubjectBatch({ subjectId: 0, articleIds: [11, 12] } as any, member as any);
+
+    expect(subjectRepo.findOne).not.toHaveBeenCalled();
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: expect.anything() }, { subjectId: 0 });
+  });
+
+  it('非 0 时校验专栏归属：他人专栏拒绝且不更新', async () => {
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
+
+    await expect(service.updateSubjectBatch({ subjectId: 88, articleIds: [11] } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '无权将文章关联到他人专栏',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('包含不存在/他人文章时整体拒绝，不产生部分更新', async () => {
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 7 });
+    articleRepo.find.mockResolvedValue([{ id: 11, userId: 7 }]);
+
+    await expect(service.updateSubjectBatch({ subjectId: 88, articleIds: [11, 12] } as any, member as any)).rejects.toMatchObject({
+      code: 400,
+      msg: '部分文章不存在或已删除',
+    });
+
+    articleRepo.find.mockResolvedValue([
+      { id: 11, userId: 7 },
+      { id: 12, userId: 99 },
+    ]);
+    await expect(service.updateSubjectBatch({ subjectId: 88, articleIds: [11, 12] } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '无权操作他人文章',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('正常加入：去重后批量更新为本专栏', async () => {
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 7 });
+    articleRepo.find.mockResolvedValue([{ id: 11, userId: 7 }]);
+
+    await service.updateSubjectBatch({ subjectId: 88, articleIds: [11, 11] } as any, member as any);
+
+    expect(articleRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { id: expect.anything(), delFlag: '0' } }));
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: expect.anything() }, { subjectId: 88 });
+  });
+
+  it('管理员可操作他人文章挂到任意专栏', async () => {
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
+    articleRepo.find.mockResolvedValue([{ id: 11, userId: 7 }]);
+
+    await service.updateSubjectBatch({ subjectId: 88, articleIds: [11] } as any, admin as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: expect.anything() }, { subjectId: 88 });
+  });
+});

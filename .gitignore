@@ -24,6 +24,9 @@ ormlogs.log
 # 本地环境备份（dev.yml/.env 的换机拷贝，含密钥严禁入库）
 local-config/
 
+# 备份产物（deploy/backup.sh 默认输出目录，含 .env 与数据库导出）
+backups/
+
 # uploads（目录本身保留，内容不入库）
 apps/server/upload/*
 !apps/server/upload/.gitkeep

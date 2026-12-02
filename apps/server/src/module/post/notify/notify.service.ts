@@ -10,7 +10,11 @@ import { PostCollectionArticleEntity } from '../collection/entities/collection-a
 import { PostCollectionEntity } from '../collection/entities/collection.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
+import { PostSubjectEntity } from '../subject/entities/subject.entity';
+import { PostSubjectSubEntity } from '../subject/entities/subject-sub.entity';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
+import { PagingDto } from 'src/common/dto/index';
+import { paginate } from 'src/common/query';
 
 /**
  * 互动通知分类（与 post_notify_read.category 对应；
@@ -25,6 +29,7 @@ export const NotifyCategory = {
   LIKE: 'like',
   COLLECT: 'collect',
   FOLLOW: 'follow',
+  SUBJECT: 'subject',
 } as const;
 
 /**
@@ -52,6 +57,10 @@ export class PostNotifyService {
     private readonly articleRepo: Repository<PostArticleEntity>,
     @InjectRepository(PostFollowEntity)
     private readonly followRepo: Repository<PostFollowEntity>,
+    @InjectRepository(PostSubjectEntity)
+    private readonly subjectRepo: Repository<PostSubjectEntity>,
+    @InjectRepository(PostSubjectSubEntity)
+    private readonly subjectSubRepo: Repository<PostSubjectSubEntity>,
     @InjectRepository(SysNoticeEntity)
     private readonly noticeRepo: Repository<SysNoticeEntity>,
   ) {}
@@ -113,6 +122,27 @@ export class PostNotifyService {
   }
 
   /**
+   * 订阅专栏更新未读条件：我订阅的专栏里、订阅之后发布的文章（不含自己写的），
+   * 专栏与文章均须处于已发布可见状态。按文章 publish_time 与订阅时间比较——
+   * 「把既有老文章归入专栏」不算更新（publish_time 早于订阅时间）。
+   * 更新时间用 publish_time（秒级 datetime），未读水位比较时由 SQL 截断到秒（见 unreadCount）
+   */
+  private receivedSubjectQb(userId: number) {
+    return this.subjectSubRepo
+      .createQueryBuilder('sub')
+      .innerJoin(PostArticleEntity, 'article', 'article.subjectId = sub.subjectId')
+      .innerJoin(PostSubjectEntity, 'subject', 'subject.id = sub.subjectId')
+      .where('sub.userId = :userId', { userId })
+      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
+      .andWhere('article.userId <> :userId', { userId })
+      .andWhere('article.publishTime > sub.createTime')
+      .andWhere('subject.delFlag = :delFlag', { delFlag: '0' })
+      .andWhere('subject.status = :status', { status: '0' })
+      .andWhere('subject.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED });
+  }
+
+  /**
    * 系统通知未读条件：生效中的全员公告 + 发给我的定向通知（举报反馈等），
    * 与 notice.service.findAll 的 scope=mine 口径严格一致（delFlag='0' + status='0' + 定向过滤），
    * 并排除已读标记（post_notify_read category='n:<noticeId>'）——角标数必须能被列表/详情的标已读动作清掉
@@ -130,8 +160,8 @@ export class PostNotifyService {
   }
 
   /**
-   * 未读计数（铃铛红标）：按分类返回，total 为互动四分类 + 系统通知合计。
-   * 互动四分类走 create_time > 水位；system 走逐条已读（NOT EXISTS 标记，无水位比较）
+   * 未读计数（铃铛红标）：按分类返回，total 为互动五分类 + 系统通知合计。
+   * 互动五分类走时间 > 水位；system 走逐条已读（NOT EXISTS 标记，无水位比较）
    */
   async unreadCount(userId: number) {
     const watermarks = await this.readRepo.find({ where: { userId } });
@@ -165,9 +195,56 @@ export class PostNotifyService {
     }
     const follow = await followQb.getCount();
 
+    const subjectQb = this.receivedSubjectQb(userId);
+    const subjectRead = readMap.get(NotifyCategory.SUBJECT);
+    if (subjectRead) {
+      // publish_time 为秒级 datetime：把毫秒水位截断到秒再严格比较，
+      // 同秒内新发布的文章按已读处理（窗口 ≤1s，避免毫秒水位把同秒文章永久排除）
+      subjectQb.andWhere("article.publishTime > DATE_FORMAT(:subjectRead, '%Y-%m-%d %H:%i:%s')", { subjectRead });
+    }
+    const subject = await subjectQb.getCount();
+
     const system = await this.receivedSystemQb(userId).getCount();
 
-    return ResultData.ok({ comment, like, collect, follow, system, total: comment + like + collect + follow + system });
+    return ResultData.ok({ comment, like, collect, follow, subject, system, total: comment + like + collect + follow + subject + system });
+  }
+
+  /**
+   * 专栏更新列表（通知中心「专栏更新」栏）：我订阅的专栏在订阅之后发布的文章，最新在前
+   * 与未读计数同口径（含订阅时间基线），进入该栏推平 subject 水位
+   */
+  async findSubjectUpdates(userId: number, query: PagingDto) {
+    const entity = this.receivedSubjectQb(userId)
+      .addSelect([
+        'article.id',
+        'article.title',
+        'article.desc',
+        'article.cover',
+        'article.author',
+        'article.publishTime',
+        'subject.id',
+        'subject.title',
+      ])
+      .orderBy('article.publishTime', 'DESC')
+      .addOrderBy('article.id', 'DESC');
+
+    paginate(entity, query);
+
+    const { raw } = await entity.getRawAndEntities();
+    const total = await entity.getCount();
+
+    const list = raw.map((row: Record<string, any>) => ({
+      articleId: row.article_id,
+      articleTitle: row.article_title,
+      articleDesc: row.article_desc,
+      articleCover: row.article_cover,
+      author: row.article_author,
+      publishTime: row.article_publish_time,
+      subjectId: row.subject_id,
+      subjectTitle: row.subject_title,
+    }));
+
+    return ResultData.ok({ list, total });
   }
 
   /**
@@ -212,7 +289,7 @@ export class PostNotifyService {
 
   /**
    * 标记已读（互动分类）：把分类的水位推至当前，角标随即清零
-   * 带 category 只推该分类（通知中心逐栏进入逐栏清），缺省推平全部互动分类；
+   * 带 category 只推该分类（通知中心逐栏进入逐栏清），缺省推平全部互动分类（含专栏更新）；
    * 系统通知不走此端点（逐条已读见 readNotices）
    * 水位为 datetime(3) 毫秒粒度，与互动 create_time 同粒度比较（类注释附粒度论证）
    */

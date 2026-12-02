@@ -44,10 +44,15 @@ export const useArticleManage = () => {
     await apiFetch('/api/post/article', { method: 'PUT', body: payload })
   }
 
+  // 批量设置专栏归属（专栏侧管理文章：勾选加入；subjectId=0 表示移出专栏）
+  const updateArticleSubjectBatch = async (payload: { subjectId: number; articleIds: number[] }) => {
+    await apiFetch('/api/post/article/subject', { method: 'PUT', body: payload })
+  }
+
   // 删除（软删除）
   const deleteArticle = async (id: number | string) => {
     await apiFetch(`/api/post/article/${id}`, { method: 'DELETE' })
   }
 
-  return { fetchArticles, fetchGuestArticles, updateArticle, deleteArticle }
+  return { fetchArticles, fetchGuestArticles, updateArticle, updateArticleSubjectBatch, deleteArticle }
 }

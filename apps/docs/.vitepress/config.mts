@@ -23,6 +23,7 @@ export default defineConfig({
           text: '部署',
           items: [
             { text: 'Docker 部署（Actions + ghcr）', link: '/deploy-online/docker' },
+            { text: '首次上线检查清单', link: '/deploy-online/launch-checklist' },
           ],
         },
       ],
@@ -60,7 +61,8 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
-            { text: 'v1.9.0 · 2026-12-01', link: '/releases#v1-9-0' },
+            { text: 'v1.10.0 · 2026-12-02', link: '/releases#v1-10-0' },
+        { text: 'v1.9.0 · 2026-12-01', link: '/releases#v1-9-0' },
             {
               text: 'v1.8.x · 2026-11-30',
               link: '/releases#v1-8-0',

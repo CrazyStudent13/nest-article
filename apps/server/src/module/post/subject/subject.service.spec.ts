@@ -33,6 +33,31 @@ describe('PostSubjectService', () => {
     createQueryBuilder: jest.fn(),
     count: jest.fn(),
   };
+  const subjectSubRepo = {
+    find: jest.fn().mockResolvedValue([]),
+    findOne: jest.fn(),
+    createQueryBuilder: jest.fn(),
+  };
+
+  // 订阅/退订走事务：manager 提供 findOne/query/increment/delete/createQueryBuilder
+  const makeManager = () => {
+    const updateChain: Record<string, jest.Mock> = {};
+    updateChain.set = jest.fn().mockReturnValue(updateChain);
+    updateChain.where = jest.fn().mockReturnValue(updateChain);
+    updateChain.execute = jest.fn().mockResolvedValue({});
+    return {
+      findOne: jest.fn(),
+      query: jest.fn().mockResolvedValue({ affectedRows: 1 }),
+      increment: jest.fn().mockResolvedValue({}),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
+      createQueryBuilder: jest.fn(() => ({ update: jest.fn().mockReturnValue(updateChain) })),
+      updateChain,
+    };
+  };
+  let manager: ReturnType<typeof makeManager>;
+  const subjectManager = {
+    transaction: jest.fn(),
+  };
 
   let service: PostSubjectService;
 
@@ -42,7 +67,11 @@ describe('PostSubjectService', () => {
     articleChain = makeChain();
     subjectRepo.createQueryBuilder.mockReturnValue(subjectChain);
     articleRepo.createQueryBuilder.mockReturnValue(articleChain);
-    service = new PostSubjectService(subjectRepo as any, articleRepo as any);
+    subjectSubRepo.find.mockResolvedValue([]);
+    manager = makeManager();
+    subjectManager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
+    (subjectRepo as any).manager = subjectManager;
+    service = new PostSubjectService(subjectRepo as any, subjectSubRepo as any, articleRepo as any);
   });
 
   describe('findMyAll', () => {
@@ -159,6 +188,67 @@ describe('PostSubjectService', () => {
       await service.update({ id: 5, title: '新名', auditStatus: '2' } as any, admin);
 
       expect(subjectRepo.update).toHaveBeenCalledWith({ id: 5 }, expect.objectContaining({ title: '新名', auditStatus: '2' }));
+    });
+  });
+
+  describe('subscribe / unsubscribe（订阅关系与计数）', () => {
+    const published = { id: 5, userId: 7, delFlag: '0', status: '0', publishStatus: '2', subscriberCount: 0 };
+
+    it('订阅：拒绝自己的专栏，不写订阅关系', async () => {
+      manager.findOne.mockResolvedValueOnce({ ...published, userId: 7 });
+
+      await expect(service.subscribe(5, 7)).rejects.toMatchObject({ msg: '不能订阅自己的专栏' });
+      expect(manager.query).not.toHaveBeenCalled();
+      expect(manager.increment).not.toHaveBeenCalled();
+    });
+
+    it('订阅：未发布专栏不可订阅', async () => {
+      manager.findOne.mockResolvedValueOnce({ ...published, publishStatus: '0' });
+
+      await expect(service.subscribe(5, 8)).rejects.toMatchObject({ msg: '专栏未发布，不可订阅' });
+      expect(manager.query).not.toHaveBeenCalled();
+    });
+
+    it('订阅：首次插入订阅关系并 +1，返回最新订阅数', async () => {
+      manager.findOne.mockResolvedValueOnce(published).mockResolvedValueOnce({ subscriberCount: 1 });
+      manager.query.mockResolvedValueOnce({ affectedRows: 1 });
+
+      const res = await service.subscribe(5, 8);
+
+      expect(manager.query).toHaveBeenCalledWith('INSERT IGNORE INTO post_subject_sub (subject_id, user_id) VALUES (?, ?)', [5, 8]);
+      expect(manager.increment).toHaveBeenCalledWith(expect.anything(), { id: 5 }, 'subscriberCount', 1);
+      expect(res.data).toEqual({ subscribed: true, subscriberCount: 1 });
+    });
+
+    it('订阅：重复订阅（INSERT IGNORE affectedRows=0）不重复计数', async () => {
+      manager.findOne.mockResolvedValueOnce(published).mockResolvedValueOnce({ subscriberCount: 3 });
+      manager.query.mockResolvedValueOnce({ affectedRows: 0 });
+
+      const res = await service.subscribe(5, 8);
+
+      expect(manager.increment).not.toHaveBeenCalled();
+      expect(res.data).toEqual({ subscribed: true, subscriberCount: 3 });
+    });
+
+    it('退订：删除关系后计数 -1（GREATEST 兜底），返回最新订阅数', async () => {
+      manager.findOne.mockResolvedValueOnce(published).mockResolvedValueOnce({ subscriberCount: 0 });
+      manager.delete.mockResolvedValueOnce({ affected: 1 });
+
+      const res = await service.unsubscribe(5, 8);
+
+      expect(manager.delete).toHaveBeenCalledWith(expect.anything(), { subjectId: 5, userId: 8 });
+      expect(manager.createQueryBuilder).toHaveBeenCalled();
+      expect(res.data).toEqual({ subscribed: false, subscriberCount: 0 });
+    });
+
+    it('退订：未订阅（删除 0 行）不扣减计数', async () => {
+      manager.findOne.mockResolvedValueOnce(published).mockResolvedValueOnce({ subscriberCount: 3 });
+      manager.delete.mockResolvedValueOnce({ affected: 0 });
+
+      const res = await service.unsubscribe(5, 8);
+
+      expect(manager.createQueryBuilder).not.toHaveBeenCalled();
+      expect(res.data).toEqual({ subscribed: false, subscriberCount: 3 });
     });
   });
 

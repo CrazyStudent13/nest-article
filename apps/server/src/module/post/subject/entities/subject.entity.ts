@@ -38,6 +38,10 @@ export class PostSubjectEntity extends BaseEntity {
   @Column({ type: 'int', name: 'article_count', default: 0, comment: '文章数量' })
   public articleCount: number;
 
+  @ApiProperty({ type: Number, description: '订阅人数' })
+  @Column({ type: 'int', name: 'subscriber_count', default: 0, comment: '订阅人数' })
+  public subscriberCount: number;
+
   @ApiProperty({ type: String, description: '发布状态（0 草稿 1 待发布 2 已发布 3 已下架）' })
   @Column({ type: 'char', name: 'publish_status', length: 1, default: '0', comment: '发布状态（0 草稿 1 待发布 2 已发布 3 已下架）' })
   public publishStatus: string;

@@ -5,6 +5,7 @@ import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, assertOwnership, hasPermission, paginate } from 'src/common/query';
 import { PostSubjectEntity } from './entities/subject.entity';
+import { PostSubjectSubEntity } from './entities/subject-sub.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostSubjectDto, UpdatePostSubjectDto, ListPostSubjectDto, PublishStatusEnum } from './dto/index';
 import { UserDto } from 'src/module/system/user/user.decorator';
@@ -14,6 +15,8 @@ export class PostSubjectService {
   constructor(
     @InjectRepository(PostSubjectEntity)
     private readonly postSubjectRepository: Repository<PostSubjectEntity>,
+    @InjectRepository(PostSubjectSubEntity)
+    private readonly postSubjectSubRepository: Repository<PostSubjectSubEntity>,
     @InjectRepository(PostArticleEntity)
     private readonly postArticleRepository: Repository<PostArticleEntity>,
   ) {}
@@ -162,10 +165,12 @@ export class PostSubjectService {
 
   /**
    * 查询专栏列表（游客，仅返回已发布专栏，不包含审核信息等内部数据）
+   * 登录态（携带 token 可选）批量回填 isSubscribed，供列表订阅按钮展示当前状态
    * @param query 查询参数
+   * @param user 可选登录用户（游客不传）
    * @returns 专栏列表和总数
    */
-  async findGuestAll(query: ListPostSubjectDto) {
+  async findGuestAll(query: ListPostSubjectDto, user?: UserDto) {
     const entity = this.postSubjectRepository.createQueryBuilder('subject');
     entity
       .select([
@@ -175,6 +180,7 @@ export class PostSubjectService {
         'subject.userId',
         'subject.cover',
         'subject.author',
+        'subject.subscriberCount',
         'subject.createTime',
       ])
       .where('subject.delFlag = :delFlag', { delFlag: '0' })
@@ -204,9 +210,14 @@ export class PostSubjectService {
       list.map((subject) => subject.id),
       true,
     );
+    const subscribedIds = await this.subscribedIdSet(
+      user?.userId,
+      list.map((subject) => subject.id),
+    );
     const processedList = list.map((subject) => ({
       ...subject,
       articleCount: countMap.get(subject.id) ?? 0,
+      isSubscribed: subscribedIds.has(subject.id),
     }));
 
     return ResultData.ok({ list: processedList, total });
@@ -214,10 +225,12 @@ export class PostSubjectService {
 
   /**
    * 查询专栏详情（游客，仅返回已发布专栏，不包含审核信息等内部数据）
+   * 登录态额外返回 isSubscribed；subscriberCount 直接取专栏表冗余计数
    * @param id 专栏ID
+   * @param user 可选登录用户（游客不传）
    * @returns 专栏详情
    */
-  async findGuestOne(id: number) {
+  async findGuestOne(id: number, user?: UserDto) {
     const subjectId = Number(id);
     if (!subjectId) {
       throw new BusinessException(500, '专栏不存在');
@@ -225,7 +238,7 @@ export class PostSubjectService {
 
     const subject = await this.postSubjectRepository.findOne({
       where: { id: subjectId, delFlag: '0', status: '0', publishStatus: PublishStatusEnum.PUBLISHED },
-      select: ['id', 'title', 'desc', 'userId', 'cover', 'author', 'createTime'],
+      select: ['id', 'title', 'desc', 'userId', 'cover', 'author', 'subscriberCount', 'createTime'],
     });
 
     if (!subject) {
@@ -233,8 +246,144 @@ export class PostSubjectService {
     }
 
     const articleCount = await this.countGuestArticles(subjectId);
+    const isSubscribed = user?.userId
+      ? !!(await this.postSubjectSubRepository.findOne({
+          where: { subjectId, userId: user.userId },
+          select: ['id'],
+        }))
+      : false;
 
-    return ResultData.ok({ ...subject, articleCount });
+    return ResultData.ok({ ...subject, articleCount, isSubscribed });
+  }
+
+  /**
+   * 批量判断当前登录者订阅了哪些专栏（列表页一次查询回填，避免逐卡查询）
+   */
+  private async subscribedIdSet(userId: number | undefined, subjectIds: number[]): Promise<Set<number>> {
+    if (!userId || subjectIds.length === 0) {
+      return new Set<number>();
+    }
+    const rows = await this.postSubjectSubRepository.find({
+      where: { userId, subjectId: In(subjectIds) },
+      select: ['subjectId'],
+    });
+    return new Set(rows.map((row) => row.subjectId));
+  }
+
+  /**
+   * 订阅专栏（幂等：已订阅直接返回当前状态；仅已发布专栏可订阅）
+   * 不能订阅自己的专栏：订阅是「关注他人内容」语义，自订阅只会让订阅数虚高
+   */
+  async subscribe(subjectId: number, userId: number) {
+    return this.postSubjectRepository.manager.transaction(async (manager) => {
+      const subject = await manager.findOne(PostSubjectEntity, { where: { id: subjectId, delFlag: '0' } });
+      if (!subject) {
+        throw new BusinessException(500, '专栏不存在');
+      }
+      if (subject.status !== '0' || subject.publishStatus !== PublishStatusEnum.PUBLISHED) {
+        throw new BusinessException(400, '专栏未发布，不可订阅');
+      }
+      if (subject.userId === userId) {
+        throw new BusinessException(400, '不能订阅自己的专栏');
+      }
+
+      const inserted: any = await manager.query(
+        'INSERT IGNORE INTO post_subject_sub (subject_id, user_id) VALUES (?, ?)',
+        [subjectId, userId],
+      );
+      if (inserted?.affectedRows) {
+        await manager.increment(PostSubjectEntity, { id: subjectId }, 'subscriberCount', 1);
+      }
+
+      const fresh = await manager.findOne(PostSubjectEntity, { where: { id: subjectId }, select: ['subscriberCount'] });
+      return ResultData.ok({ subscribed: true, subscriberCount: fresh?.subscriberCount ?? subject.subscriberCount });
+    });
+  }
+
+  /**
+   * 退订专栏（幂等：未订阅直接返回当前状态）
+   * 不校验发布状态：专栏下架后订阅者仍应能退订
+   */
+  async unsubscribe(subjectId: number, userId: number) {
+    return this.postSubjectRepository.manager.transaction(async (manager) => {
+      const subject = await manager.findOne(PostSubjectEntity, { where: { id: subjectId, delFlag: '0' } });
+      if (!subject) {
+        throw new BusinessException(500, '专栏不存在');
+      }
+
+      const removed = await manager.delete(PostSubjectSubEntity, { subjectId, userId });
+      if (removed.affected) {
+        await manager
+          .createQueryBuilder()
+          .update(PostSubjectEntity)
+          .set({ subscriberCount: () => 'GREATEST(subscriber_count - 1, 0)' })
+          .where('id = :id', { id: subjectId })
+          .execute();
+      }
+
+      const fresh = await manager.findOne(PostSubjectEntity, { where: { id: subjectId }, select: ['subscriberCount'] });
+      return ResultData.ok({ subscribed: false, subscriberCount: fresh?.subscriberCount ?? subject.subscriberCount });
+    });
+  }
+
+  /**
+   * 指定用户订阅的专栏列表（guest/subscribed：我订阅的/他人的订阅列表，本人/访客共用）
+   * 只回已发布专栏（下架/删除后自动从列表消失），按订阅时间倒序
+   */
+  async findGuestSubscribed(query: ListPostSubjectDto) {
+    const userId = query.userId;
+    if (!userId) {
+      throw new BusinessException(400, '缺少用户ID');
+    }
+
+    const entity = this.postSubjectSubRepository.createQueryBuilder('sub');
+    entity
+      .innerJoin(PostSubjectEntity, 'subject', 'subject.id = sub.subjectId')
+      .addSelect([
+        'subject.id',
+        'subject.title',
+        'subject.desc',
+        'subject.userId',
+        'subject.cover',
+        'subject.author',
+        'subject.subscriberCount',
+        'subject.createTime',
+        'subject.updateTime',
+      ])
+      .where('sub.userId = :userId', { userId })
+      .andWhere('subject.delFlag = :delFlag', { delFlag: '0' })
+      .andWhere('subject.status = :status', { status: '0' })
+      .andWhere('subject.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED });
+
+    paginate(entity, query);
+    entity.orderBy('sub.createTime', 'DESC');
+
+    const { raw } = await entity.getRawAndEntities();
+    const total = await entity.getCount();
+
+    // raw 键格式为「别名_数据库列名」
+    const list = raw.map((row: Record<string, any>): Record<string, any> => ({
+      id: row.subject_id,
+      title: row.subject_title,
+      desc: row.subject_desc,
+      userId: row.subject_user_id,
+      cover: row.subject_cover,
+      author: row.subject_author,
+      subscriberCount: row.subject_subscriber_count,
+      createTime: row.subject_create_time,
+      updateTime: row.subject_update_time,
+      isSubscribed: true,
+    }));
+
+    const countMap = await this.countArticlesBySubjectMap(
+      list.map((item) => item.id),
+      true,
+    );
+    for (const item of list) {
+      item.articleCount = countMap.get(item.id) ?? 0;
+    }
+
+    return ResultData.ok({ list, total });
   }
 
   async update(updateDto: UpdatePostSubjectDto, user: UserDto) {

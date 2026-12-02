@@ -1,4 +1,4 @@
-<!-- 个人空间页：带 ?id= 看他人空间（公开资料接口取昵称/头像+文章统计+点赞栏，零文章用户同样能解析出资料），否则自己的空间（完整账号信息+编辑资料入口）；文章 tab 标题搜索+时间正/倒序（400ms 防抖），专栏 tab 复用 ColumnCard，点赞 tab 展示空间主人点赞过的文章（公开），关注/粉丝 tab 展示空间主人的关注与粉丝列表（公开，条目带访问者视角三态关注按钮） -->
+<!-- 个人空间页：带 ?id= 看他人空间（公开资料接口取昵称/头像+文章统计+点赞栏，零文章用户同样能解析出资料），否则自己的空间（完整账号信息+编辑资料入口）；文章 tab 标题搜索+时间正/倒序（400ms 防抖），专栏 tab 我创建的/我订阅的子栏复用 ColumnCard，点赞 tab 展示空间主人点赞过的文章（公开），关注/粉丝 tab 展示空间主人的关注与粉丝列表（公开，条目带访问者视角三态关注按钮） -->
 <template>
   <div class="space-page">
     <!-- 资料卡：自己的空间展示完整字段，他人空间只展示公开信息 -->
@@ -108,19 +108,42 @@
         </CommonEmptyState>
       </template>
 
-      <!-- 专栏 tab：复用 ColumnCard 行列表 -->
+      <!-- 专栏 tab：我创建的/我订阅的子栏，复用 ColumnCard 行列表 -->
       <template v-else-if="activeTab === 'subject'">
-        <div v-if="subjects.length" class="column-list">
+        <div class="collect-bar">
+          <button
+            class="pill"
+            :class="{ active: subjectBox === 'created' }"
+            type="button"
+            @click="switchSubjectBox('created')"
+          >
+            我创建的 {{ createdSubjectTotal }}
+          </button>
+          <button
+            class="pill"
+            :class="{ active: subjectBox === 'subscribed' }"
+            type="button"
+            @click="switchSubjectBox('subscribed')"
+          >
+            我订阅的 {{ subscribedSubjectTotal }}
+          </button>
+        </div>
+
+        <div v-if="currentSubjects.length" class="column-list">
           <column-card
-            v-for="item in subjects"
+            v-for="item in currentSubjects"
             :key="item.id || item.title"
             :column-info="item"
             @click="goColumn(item)"
+            @change="onSubjectChange"
           />
         </div>
-        <CommonEmptyState v-else-if="subjectsLoading" text="加载中…" />
-        <CommonEmptyState v-else>
+        <CommonEmptyState v-else-if="subjectLoading" text="加载中…" />
+        <CommonEmptyState v-else-if="subjectBox === 'created'">
           {{ isSelf ? '还没有创建专栏' : 'TA 还没有创建专栏' }}
+        </CommonEmptyState>
+        <CommonEmptyState v-else>
+          {{ isSelf ? '还没有订阅专栏，去专栏频道发现感兴趣的内容吧' : 'TA 还没有订阅专栏' }}
         </CommonEmptyState>
       </template>
 
@@ -293,7 +316,7 @@ const { user, isLoggedIn, fetchGuestProfile } = useUser()
 const { fetchUserLikedArticles } = useLike()
 const { fetchUserFollows } = useFollow()
 const { fetchGuestArticles } = useArticleManage()
-const { fetchGuestSubjects } = useSubject()
+const { fetchGuestSubjects, fetchSubscribedSubjects } = useSubject()
 const { fetchGuestCollections, fetchGuestSubscribed } = useCollect()
 
 // 签名：取用户资料，未设置时给占位文案
@@ -336,6 +359,10 @@ const initSpace = () => {
   keyword.value = ''
   likedList.reset()
   spaceProfile.value = {}
+  createdSubjectList.reset()
+  createdSubjectsLoaded.value = false
+  subscribedSubjectList.reset()
+  subscribedSubjectsLoaded.value = false
   createdList.reset()
   createdLoaded.value = false
   subscribedList.reset()
@@ -347,6 +374,8 @@ const initSpace = () => {
   loadMyArticles()
   if (activeTab.value === 'like') {
     loadLikedArticles()
+  } else if (activeTab.value === 'subject') {
+    loadSubjectBox()
   } else if (activeTab.value === 'collect') {
     loadCollectBox()
   } else if (activeTab.value === 'follow') {
@@ -516,20 +545,79 @@ const toggleTimeOrder = () => {
   }
 }
 
-// ---------- 专栏 tab：guest subject list 原生支持 userId 过滤，首次进入 tab 才拉取 ----------
-const subjectList = usePagedList<Subject>((params) => fetchGuestSubjects({ userId: userIdForList(), ...params }), {
-  pageSize: 50
-})
-const { list: subjects, loading: subjectsLoading } = subjectList
-const subjectsLoaded = ref(false)
+// ---------- 专栏 tab：我创建的/我订阅的子栏，guest 接口按 userId 过滤，均为一次性拉 50 条 ----------
+const SUBJECT_PAGE_SIZE = 50
+const subjectBox = ref<'created' | 'subscribed'>('created')
 
-// 无论成败都标记「已加载过」（切走再切回不重拉），与原实现一致
-const loadMySubjects = async () => {
+const createdSubjectList = usePagedList<Subject>((params) => fetchGuestSubjects({ userId: userIdForList(), ...params }), {
+  pageSize: SUBJECT_PAGE_SIZE
+})
+const { total: createdSubjectTotal, list: createdSubjects } = createdSubjectList
+const createdSubjectsLoaded = ref(false)
+
+const subscribedSubjectList = usePagedList<Subject>((params) => fetchSubscribedSubjects({ userId: userIdForList(), ...params }), {
+  pageSize: SUBJECT_PAGE_SIZE
+})
+const { total: subscribedSubjectTotal, list: subscribedSubjects } = subscribedSubjectList
+const subscribedSubjectsLoaded = ref(false)
+
+const currentSubjects = computed(() => (subjectBox.value === 'created' ? createdSubjects.value : subscribedSubjects.value))
+const subjectLoading = computed(() => createdSubjectList.loading.value || subscribedSubjectList.loading.value)
+
+// 无论成败都标记「已加载过」（切走再切回不重拉）
+const loadCreatedSubjects = () => {
   if (!targetUserId.value) {
     return
   }
-  await subjectList.load()
-  subjectsLoaded.value = true
+  return createdSubjectList.load().finally(() => {
+    createdSubjectsLoaded.value = true
+  })
+}
+
+const loadSubscribedSubjects = () => {
+  if (!targetUserId.value) {
+    return
+  }
+  return subscribedSubjectList.load().finally(() => {
+    subscribedSubjectsLoaded.value = true
+  })
+}
+
+// 按当前子栏拉取（tab 切换/空间切换共用入口）
+const loadSubjectBox = () => {
+  if (subjectBox.value === 'created') {
+    loadCreatedSubjects()
+  } else {
+    loadSubscribedSubjects()
+  }
+}
+
+const switchSubjectBox = (box: 'created' | 'subscribed') => {
+  if (subjectBox.value === box) {
+    return
+  }
+  subjectBox.value = box
+  // 各子栏首次进入才拉取；已加载过的结果保留
+  if (box === 'created' && !createdSubjectsLoaded.value) {
+    loadCreatedSubjects()
+  } else if (box === 'subscribed' && !subscribedSubjectsLoaded.value) {
+    loadSubscribedSubjects()
+  }
+}
+
+// 卡内订阅/退订后回写计数；在「我订阅的」子栏退订即移除该行
+const onSubjectChange = (payload: { subjectId?: number; subscribed: boolean; subscriberCount: number }) => {
+  const item = currentSubjects.value.find((subject) => subject.id === payload.subjectId)
+  if (item) {
+    item.isSubscribed = payload.subscribed
+    item.subscriberCount = payload.subscriberCount
+  }
+  if (subjectBox.value === 'subscribed' && !payload.subscribed) {
+    subscribedSubjectList.list.value = subscribedSubjects.value.filter((subject) => subject.id !== payload.subjectId)
+    if (subscribedSubjectList.total.value > 0) {
+      subscribedSubjectList.total.value -= 1
+    }
+  }
 }
 
 // ---------- 点赞 tab：空间主人点赞过的已发布文章（公开接口，guest/list 按 userId 查询） ----------
@@ -755,8 +843,8 @@ const switchTab = (key: string) => {
     loadLikedArticles()
   } else if (key === 'article') {
     loadMyArticles()
-  } else if (key === 'subject' && !subjectsLoaded.value) {
-    loadMySubjects()
+  } else if (key === 'subject' && !createdSubjectsLoaded.value && !subscribedSubjectsLoaded.value) {
+    loadSubjectBox()
   } else if (key === 'collect' && !createdLoaded.value && !subscribedLoaded.value) {
     loadCollectBox()
   } else if (key === 'follow' && !followLoaded.value) {

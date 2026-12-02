@@ -1,4 +1,4 @@
-import { IsString, IsNumber, IsOptional, IsEnum, IsBoolean } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsEnum, IsBoolean, IsArray, ArrayNotEmpty, IsInt, Min } from 'class-validator';
 import { ApiProperty, OmitType } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
 import { Transform } from 'class-transformer';
@@ -100,6 +100,24 @@ export class UpdatePostArticleDto extends CreatePostArticleDto {
   @IsOptional()
   @IsEnum(AuditStatusEnum)
   auditStatus?: string;
+}
+
+/**
+ * 批量设置文章专栏归属 DTO（专栏侧「管理文章」弹窗：勾选加入，取消勾选移出）
+ * subjectId=0 表示移出专栏；articleIds 只允许本人的未删除文章（服务端二次校验归属）
+ */
+export class UpdateArticleSubjectDto {
+  @ApiProperty({ required: true, description: '目标专栏ID（0 表示移出专栏）' })
+  @Transform(({ value }) => (value === '' || value === undefined || value === null ? undefined : parseInt(value, 10)))
+  @IsNumber()
+  @Min(0)
+  subjectId: number;
+
+  @ApiProperty({ required: true, type: [Number], description: '文章ID列表' })
+  @IsArray()
+  @ArrayNotEmpty({ message: '请选择文章' })
+  @IsInt({ each: true })
+  articleIds: number[];
 }
 
 /**

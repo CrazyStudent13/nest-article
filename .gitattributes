@@ -1,3 +1,4 @@
 # 自动导入声明由 unplugin 在 vite dev/build 时重写，入库只为 CI 干净 runner 的类型解析；按生成物折叠 diff
-apps/admin/auto-imports.d.ts linguist-generated=true
-apps/admin/components.d.ts linguist-generated=true
+# eol=lf：构建总以 LF 重写，固定 LF 避免 Windows autocrlf 反复把工作区标成 modified
+apps/admin/auto-imports.d.ts linguist-generated=true text eol=lf
+apps/admin/components.d.ts linguist-generated=true text eol=lf

@@ -3,12 +3,12 @@
 // 未登录不拉取且清零（退出后不残留计数）。已读打点在通知中心逐栏进入时按分类清。
 // 接口只要求 JWT，调用方须保证登录态（AppHeader 已登录区块 / 通知页 auth middleware）
 // system=系统通知（全员公告 + 定向通知如举报反馈）同样计红标，进「系统通知」栏清零
-import type { NotifyUnreadCount, PageResult, ReceivedCommentItem } from '@nest-acticle/shared'
+import type { NotifyUnreadCount, PageResult, ReceivedCommentItem, SubjectUpdateItem } from '@nest-acticle/shared'
 
-const EMPTY_UNREAD: NotifyUnreadCount = { comment: 0, like: 0, collect: 0, follow: 0, system: 0, total: 0 }
+const EMPTY_UNREAD: NotifyUnreadCount = { comment: 0, like: 0, collect: 0, follow: 0, subject: 0, system: 0, total: 0 }
 
-// 有未读计数的分类（与后端 NotifyCategory 对应）
-export type NotifyCategoryKey = 'comment' | 'like' | 'collect' | 'follow' | 'system'
+// 有未读计数的分类（与后端 NotifyCategory 对应；subject=订阅专栏更新）
+export type NotifyCategoryKey = 'comment' | 'like' | 'collect' | 'follow' | 'subject' | 'system'
 
 export const useNotify = () => {
   // 全局未读数：useState 跨组件共享，AppHeader 与通知中心页读写同一份
@@ -68,5 +68,13 @@ export const useNotify = () => {
     return res.data ?? { list: [], total: 0 }
   }
 
-  return { unread, refreshBadge, markRead, markNoticesRead, markAllNoticesRead, fetchReceivedComments }
+  // 专栏更新流（通知中心「专栏更新」栏）：我订阅的专栏在订阅之后发布的文章
+  const fetchSubjectUpdates = async (params: { pageNum?: number; pageSize?: number }): Promise<PageResult<SubjectUpdateItem>> => {
+    const res = await apiFetch<PageResult<SubjectUpdateItem>>('/api/post/notify/subject/list', {
+      query: { ...params }
+    })
+    return res.data ?? { list: [], total: 0 }
+  }
+
+  return { unread, refreshBadge, markRead, markNoticesRead, markAllNoticesRead, fetchReceivedComments, fetchSubjectUpdates }
 }
