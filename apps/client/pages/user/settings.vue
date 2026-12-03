@@ -161,7 +161,7 @@ definePageMeta({
 })
 
 const config = useRuntimeConfig()
-const { user, updateProfile, updateAvatar, updatePassword } = useUser()
+const { user, updateProfile, updateAvatar, updatePassword, logout } = useUser()
 const { mode, setMode } = useTheme()
 
 
@@ -322,7 +322,10 @@ const handleChangePwd = async () => {
     pwdForm.old = ''
     pwdForm.next = ''
     pwdForm.confirm = ''
-    showToast('密码已修改', 'success')
+    showToast('密码已修改，请重新登录', 'success')
+    await logout()
+    await navigateTo('/')
+    useAuthModal().openLogin()
   } catch (error: any) {
     showToast(error?.message || '修改失败，请稍后重试', 'error')
   } finally {
