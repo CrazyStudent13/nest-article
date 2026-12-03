@@ -36,8 +36,10 @@ const { user, isLoggedIn } = useUser()
 
 const innerState = ref<ViewerFollowState>('none')
 const loading = ref(false)
-// 是否已发起过状态查询（含失败）：登录态就绪只补查一次，失败不反复重试
+// 是否已对当前 targetUserId 发起过状态查询（含失败）：登录态就绪只补查一次，失败不反复重试
 let stateQueried = false
+// 请求序号守卫：跨文章/跨空间快速切换或退出换号时作废在飞响应，防止旧作者状态覆盖新作者
+let querySeq = 0
 
 // 列表行数据传入的状态同步进来（翻页/回关后行数据刷新）
 watch(
@@ -54,12 +56,20 @@ watch(
 // 游客保持 none 由点击引导登录。SSR 页水合时登录态往往尚未恢复完成，故除挂载外再 watch 一手：
 // 登录态就绪瞬间补查（幂等，stateQueried 防重复）
 const fetchStateIfNeeded = () => {
-  if (props.state !== null || stateQueried || !isLoggedIn.value) {
+  if (props.state !== null || stateQueried || !isLoggedIn.value || !props.targetUserId) {
+    return
+  }
+  if (user.value?.userId === props.targetUserId) {
     return
   }
   stateQueried = true
-  fetchFollowStatus(props.targetUserId)
+  const seq = ++querySeq
+  const targetId = props.targetUserId
+  fetchFollowStatus(targetId)
     .then((status) => {
+      if (seq !== querySeq || targetId !== props.targetUserId) {
+        return
+      }
       if (status) {
         applyStatus(status)
       }
@@ -70,11 +80,40 @@ const fetchStateIfNeeded = () => {
 }
 
 onMounted(fetchStateIfNeeded)
-watch(isLoggedIn, (loggedIn) => {
-  if (loggedIn) {
-    fetchStateIfNeeded()
+
+// 跨文章/跨空间 SPA 复用组件：targetUserId 变化时重置状态并重新查询，避免沿用上一作者的关注态
+watch(
+  () => props.targetUserId,
+  (newId, oldId) => {
+    if (newId === oldId) {
+      return
+    }
+    querySeq++
+    stateQueried = false
+    if (props.state === null) {
+      innerState.value = 'none'
+      fetchStateIfNeeded()
+    }
   }
-})
+)
+
+// 登录/退出/换号：退出时重置为 none 并允许下次登录重查；登录或换号时按新账号重查
+watch(
+  () => user.value?.userId ?? null,
+  (newUserId, oldUserId) => {
+    if (newUserId === oldUserId) {
+      return
+    }
+    querySeq++
+    stateQueried = false
+    if (props.state === null) {
+      innerState.value = 'none'
+      if (newUserId !== null) {
+        fetchStateIfNeeded()
+      }
+    }
+  }
+)
 
 const applyStatus = (status: { followed: boolean; mutual: boolean; fanNum: number }) => {
   innerState.value = status.followed ? (status.mutual ? 'mutual' : 'following') : 'none'
@@ -92,19 +131,21 @@ const onToggle = async () => {
     useAuthModal().openLogin()
     return
   }
-  if (user.value?.userId === props.targetUserId) {
+  const targetId = props.targetUserId
+  if (!targetId || user.value?.userId === targetId) {
     return
   }
+  const seq = ++querySeq
   loading.value = true
   try {
     // 先按当前状态发起动作，再回读权威状态（互关标记只有 status 接口能给出）
     if (innerState.value === 'none') {
-      await followUser(props.targetUserId)
+      await followUser(targetId)
     } else {
-      await unfollowUser(props.targetUserId)
+      await unfollowUser(targetId)
     }
-    const status = await fetchFollowStatus(props.targetUserId)
-    if (status) {
+    const status = await fetchFollowStatus(targetId)
+    if (seq === querySeq && targetId === props.targetUserId && status) {
       applyStatus(status)
     }
   } catch (error: any) {

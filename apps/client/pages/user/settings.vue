@@ -190,9 +190,13 @@ const activeMenu = ref('profile')
 const avatarUrl = computed(() => toCoverUrl(config.public.apiBase, user.value?.avatar))
 const avatarFallback = computed(() => (user.value?.nickName || user.value?.userName || '用户').slice(0, 1))
 
-const editingReady = ref(false)
+const loadedUserId = ref<number | null>(null)
 const saving = ref(false)
 const editForm = reactive({ nickName: '', email: '', sex: '', signature: '' })
+// 密码表单声明在 watch 之前，供退出/换号时同步重置
+const pwdOpen = ref(false)
+const pwdSaving = ref(false)
+const pwdForm = reactive({ old: '', next: '', confirm: '' })
 // 性别选项走数据字典 sys_user_sex（0男 1女 2未知）
 const sexOptions = useDict('sys_user_sex')
 const sexSelectOptions = computed(() =>
@@ -201,21 +205,41 @@ const sexSelectOptions = computed(() =>
 const fileInput = ref<HTMLInputElement | null>(null)
 const avatarUploading = ref(false)
 
-// 表单初值：进入页面与用户信息变化后都同步一次
+const resetForms = () => {
+  loadedUserId.value = null
+  editForm.nickName = ''
+  editForm.email = ''
+  editForm.sex = ''
+  editForm.signature = ''
+  pwdOpen.value = false
+  pwdForm.old = ''
+  pwdForm.next = ''
+  pwdForm.confirm = ''
+}
+
+// 表单初值：按 userId 跟踪已同步的账号——退出清空全部表单，换号重新回填，避免同账号更新头像/资料时冲掉编辑态
 // 注册约定 userName=邮箱且后端 email 列可能为空，回填时用邮箱格式的账号兜底
 watch(
   user,
   (val) => {
-    if (!val || editingReady.value) {
+    if (!val) {
+      resetForms()
+      return
+    }
+    if (loadedUserId.value === val.userId) {
       return
     }
     editForm.nickName = val.nickName || ''
     editForm.email = val.email || (EMAIL_RE.test(val.userName || '') ? val.userName : '')
     editForm.sex = val.sex || ''
     editForm.signature = val.signature || ''
-    editingReady.value = true
+    pwdOpen.value = false
+    pwdForm.old = ''
+    pwdForm.next = ''
+    pwdForm.confirm = ''
+    loadedUserId.value = val.userId
   },
-  { immediate: true, deep: true }
+  { immediate: true }
 )
 
 const handleSaveProfile = async () => {
@@ -273,10 +297,6 @@ const handleAvatarChange = async (event: Event) => {
 }
 
 // ---------- 账号设置 ----------
-const pwdOpen = ref(false)
-const pwdSaving = ref(false)
-const pwdForm = reactive({ old: '', next: '', confirm: '' })
-
 const handleChangePwd = async () => {
   if (!pwdForm.old) {
     return showToast('请输入旧密码', 'error')

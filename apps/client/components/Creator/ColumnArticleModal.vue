@@ -57,6 +57,7 @@
         <p v-if="tip" class="form-tip tip-error">{{ tip }}</p>
 
         <div class="modal-actions">
+          <span v-if="changeSummary" class="change-summary">{{ changeSummary }}</span>
           <button class="btn ghost" type="button" :disabled="busy" @click="emit('close')">取消</button>
           <button class="btn primary" type="button" :disabled="busy || loading" @click="confirmSubmit">
             {{ busy ? '保存中…' : '保存' }}
@@ -101,11 +102,29 @@ const finished = computed(() => rows.value.length >= total.value)
 const busy = ref(false)
 const tip = ref('')
 
-// 勾选态与初值：初值只记录加载到且已在本专栏的文章，保存时 diff 出加入/移出
+// 勾选态与初值：跨搜索/跨分页保留本打开周期内全部勾选意图；
+// seenIds 记录已采纳过服务端初值的文章 id，再次拉到时不覆盖用户的勾选/取消勾选操作
 const checkedIds = ref<Set<number>>(new Set())
 const initialIds = ref<Set<number>>(new Set())
+const seenIds = new Set<number>()
+// 请求序号守卫：搜索与分页加载并发时丢弃过期响应，避免写坏列表与 loading 态
+let loadSeq = 0
+
+const pendingAdd = computed(() => [...checkedIds.value].filter((id) => !initialIds.value.has(id)))
+const pendingRemove = computed(() => [...initialIds.value].filter((id) => !checkedIds.value.has(id)))
+const changeSummary = computed(() => {
+  const parts: string[] = []
+  if (pendingAdd.value.length) {
+    parts.push(`加入 ${pendingAdd.value.length} 篇`)
+  }
+  if (pendingRemove.value.length) {
+    parts.push(`移出 ${pendingRemove.value.length} 篇`)
+  }
+  return parts.length ? `待保存：${parts.join('，')}` : ''
+})
 
 const loadList = async (reset = true) => {
+  const seq = ++loadSeq
   loading.value = true
   if (reset) {
     loadError.value = ''
@@ -120,32 +139,39 @@ const loadList = async (reset = true) => {
       publishStatus: '2',
       ...(searchKeyword.value ? { title: searchKeyword.value } : {})
     })
-    const list = data.list || []
-    if (reset) {
-      rows.value = list
-      checkedIds.value = new Set()
-      initialIds.value = new Set()
-    } else {
-      rows.value = rows.value.concat(list)
+    if (seq !== loadSeq) {
+      return
     }
-    // 逐条合并初值：分页追加不会覆盖用户已做的勾选
+    const list = data.list || []
+    rows.value = reset ? list : rows.value.concat(list)
+    // 仅对首次加载到的文章写入服务端初值，搜索/翻页重遇已见过的项保留用户当前勾选态
+    let changed = false
     for (const item of list) {
-      if (item.id === undefined) {
+      if (item.id === undefined || seenIds.has(item.id)) {
         continue
       }
+      seenIds.add(item.id)
       if (item.subjectId === columnId.value) {
         initialIds.value.add(item.id)
         checkedIds.value.add(item.id)
+        changed = true
       }
     }
-    // 触发响应式更新（Set 原地修改不触发依赖）
-    checkedIds.value = new Set(checkedIds.value)
-    initialIds.value = new Set(initialIds.value)
+    if (changed) {
+      // 触发响应式更新（Set 原地修改不触发依赖）
+      checkedIds.value = new Set(checkedIds.value)
+      initialIds.value = new Set(initialIds.value)
+    }
     total.value = data.total ?? rows.value.length
   } catch (error: any) {
+    if (seq !== loadSeq) {
+      return
+    }
     loadError.value = error?.message || '加载失败，请稍后重试'
   } finally {
-    loading.value = false
+    if (seq === loadSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -154,7 +180,7 @@ const resetAndLoad = () => {
   return loadList(true)
 }
 
-// 标题搜索：400ms 防抖后重置列表与勾选
+// 标题搜索：400ms 防抖后仅刷新列表视图，保留已积累的跨搜索勾选态
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 watch(keyword, (value) => {
   if (searchTimer) {
@@ -167,6 +193,9 @@ watch(keyword, (value) => {
 watch(searchKeyword, resetAndLoad)
 
 const loadMore = () => {
+  if (loading.value || finished.value) {
+    return
+  }
   pageNum.value += 1
   return loadList(false)
 }
@@ -182,10 +211,16 @@ const toggleItem = (id: number) => {
 }
 
 onMounted(resetAndLoad)
+onBeforeUnmount(() => {
+  if (searchTimer) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+  }
+})
 
 const confirmSubmit = async () => {
-  const toAdd = [...checkedIds.value].filter((id) => !initialIds.value.has(id))
-  const toRemove = [...initialIds.value].filter((id) => !checkedIds.value.has(id))
+  const toAdd = pendingAdd.value
+  const toRemove = pendingRemove.value
   if (!toAdd.length && !toRemove.length) {
     emit('close')
     return
@@ -449,9 +484,16 @@ const confirmSubmit = async () => {
 
   .modal-actions {
     display: flex;
+    align-items: center;
     justify-content: flex-end;
     gap: 10px;
     margin-top: 18px;
+
+    .change-summary {
+      margin-right: auto;
+      font-size: 12px;
+      color: var(--color-text-3);
+    }
 
     .btn {
       padding: 7px 18px;

@@ -14,11 +14,16 @@ export const useNotify = () => {
   // 全局未读数：useState 跨组件共享，AppHeader 与通知中心页读写同一份
   const unread = useState<NotifyUnreadCount>('notify-unread', () => ({ ...EMPTY_UNREAD }))
 
+  // 本地清零未读计数（退出登录 / token 失效清态时调用，防止换号后角标短暂残留上一账号未读数）
+  const resetUnread = () => {
+    unread.value = { ...EMPTY_UNREAD }
+  }
+
   // 未读计数：仅登录后拉取；失败静默——角标缺失不打扰主流程，下次刷新/登录再取
   const refreshBadge = async () => {
     const { isLoggedIn } = useUser()
     if (!isLoggedIn.value) {
-      unread.value = { ...EMPTY_UNREAD }
+      resetUnread()
       return
     }
     try {
@@ -76,5 +81,5 @@ export const useNotify = () => {
     return res.data ?? { list: [], total: 0 }
   }
 
-  return { unread, refreshBadge, markRead, markNoticesRead, markAllNoticesRead, fetchReceivedComments, fetchSubjectUpdates }
+  return { unread, resetUnread, refreshBadge, markRead, markNoticesRead, markAllNoticesRead, fetchReceivedComments, fetchSubjectUpdates }
 }

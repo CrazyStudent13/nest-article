@@ -600,10 +600,38 @@ const reloadActiveTab = () => {
   }
 }
 
+// 清空所有分类栏列表并作废在飞请求（退出或换号时调用，防止旧账号通知残留串号）
+const resetAllLists = () => {
+  noticeList.reset()
+  receivedList.reset()
+  myCommentList.reset()
+  likeList.reset()
+  collectList.reset()
+  followNoticeList.reset()
+  subjectUpdateList.reset()
+  commentExpandedMap.value = {}
+  commentOverflowMap.value = {}
+}
+
 // 切分类栏：进入即清红标，并回到第一页重拉
 watch(activeTab, (tab) => {
+  if (currentUserId.value === null) {
+    return
+  }
   onTabEnter(tab)
   reloadActiveTab()
+})
+
+// 登录态 / 账号切换：退出清空各 tab 列表与加载状态，换号后重新拉取当前 tab
+watch(currentUserId, (newId, oldId) => {
+  if (newId === oldId) {
+    return
+  }
+  resetAllLists()
+  if (newId !== null) {
+    onTabEnter(activeTab.value)
+    reloadActiveTab()
+  }
 })
 
 const formatTime = (value?: string | null) => {
@@ -620,6 +648,9 @@ const badgeLabel = (noticeType: string) => (noticeType === '3' ? '举报反馈' 
 
 // ---------- 首屏加载：登录守卫已由 auth middleware 先行（未登录不会到达这里），避免发一轮必然 401 的请求 ----------
 onMounted(() => {
+  if (currentUserId.value === null) {
+    return
+  }
   // 直达分类栏（?tab=comment/like）时同样逐栏清红标
   onTabEnter(activeTab.value)
   reloadActiveTab()

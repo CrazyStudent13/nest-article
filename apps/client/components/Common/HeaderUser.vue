@@ -44,6 +44,7 @@
 
 <script setup lang="ts">
 const config = useRuntimeConfig()
+const route = useRoute()
 const { user, isLoggedIn, ensureUserRestored, logout } = useUser()
 
 // 通知入口：铃铛点击进通知中心，悬停出分类面板（与创作者中心面板同套交互；私信工作量大暂缓）
@@ -125,8 +126,27 @@ onMounted(() => {
   }
 })
 
+// 当前路由是否强依赖登录态（与 middleware/auth.ts 保护范围一致，公开页如首页/文章/专栏退出后留在原页）
+const isProtectedRoute = () => {
+  const path = route.path
+  if (
+    path === '/user/settings' ||
+    path === '/notification' ||
+    path === '/notice/detail' ||
+    path === '/editor/new' ||
+    path === '/creator' ||
+    path.startsWith('/creator/')
+  ) {
+    return true
+  }
+  return path === '/user/space' && !route.query.id
+}
+
 const handleLogout = async () => {
   await logout()
+  if (isProtectedRoute()) {
+    await navigateTo('/')
+  }
 }
 </script>
 

@@ -195,6 +195,15 @@ const switchTab = async (tab: 'new' | 'follow') => {
   maybeLoadMore()
 }
 
+// 关注 tab 下在顶栏发起搜索时自动切回最新 tab，使搜索结果与「清除搜索」入口立即可见
+watch(searchTitle, async (title) => {
+  if (title && feedTab.value !== 'new') {
+    feedTab.value = 'new'
+    await nextTick()
+    maybeLoadMore()
+  }
+})
+
 // 登录态切换：登录成功接住之前被拦下的关注意图；退出登录作废关注流数据（换账号也不能看到上一个人的列表）
 watch(isLoggedIn, (loggedIn) => {
   if (loggedIn) {
