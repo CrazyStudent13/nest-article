@@ -16,12 +16,7 @@
           </button>
         </div>
         <div class="tab-tools">
-          <div class="search-box">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-              <path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" />
-            </svg>
-            <input v-model="keyword" type="search" placeholder="请输入标题关键字" />
-          </div>
+          <CommonSearchBox v-model="keyword" size="lg" placeholder="请输入标题关键字" />
         </div>
       </div>
 
@@ -348,47 +343,3 @@ const removeRow = async (row: Article) => {
   }
 }
 </script>
-
-<style lang="less" scoped>
-// 标题搜索框：小圆边（space 页定稿审美），focus 变主题色
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 240px;
-  padding: 6px 10px;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg);
-  color: var(--color-text-3);
-  transition: border-color 0.2s ease;
-
-  &:focus-within {
-    border-color: var(--color-primary);
-  }
-
-  svg {
-    flex-shrink: 0;
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background-color: transparent;
-    font-size: 13px;
-    color: var(--color-text-1);
-
-    &::placeholder {
-      color: var(--color-text-3);
-    }
-  }
-}
-
-@media (max-width: 640px) {
-  .search-box {
-    width: 150px;
-  }
-}
-</style>

@@ -10,12 +10,7 @@
           <button class="modal-close" type="button" @click="emit('close')">×</button>
         </div>
 
-        <div class="search-box">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-            <path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" />
-          </svg>
-          <input v-model="keyword" type="search" placeholder="搜索我的文章标题" />
-        </div>
+        <CommonSearchBox v-model="keyword" size="full" placeholder="搜索我的文章标题" />
         <p class="modal-hint">仅展示已发布文章；一篇文章只能归属一个专栏，勾选其他专栏的文章会移入本专栏</p>
 
         <div class="article-list">
@@ -297,40 +292,6 @@ const confirmSubmit = async () => {
 
       &:hover {
         color: var(--color-text-1);
-      }
-    }
-  }
-
-  .search-box {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border: 1px solid var(--color-border-light);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-bg);
-    color: var(--color-text-3);
-    transition: border-color 0.2s ease;
-
-    &:focus-within {
-      border-color: var(--color-primary);
-    }
-
-    svg {
-      flex-shrink: 0;
-    }
-
-    input {
-      flex: 1;
-      min-width: 0;
-      border: 0;
-      outline: none;
-      background-color: transparent;
-      font-size: 13px;
-      color: var(--color-text-1);
-
-      &::placeholder {
-        color: var(--color-text-3);
       }
     }
   }

@@ -1,6 +1,13 @@
-<!-- 通用分页器：掘金式 ‹ 1 2 … n › 页码按钮组，页数 ≤1 时整体隐藏；配合管理列表页使用 -->
+<!-- 通用分页器：掘金式 ‹ 1 2 … n › 页码按钮组，页数 ≤1 时整体隐藏；配合管理列表页使用
+     align 控制整组对齐（左/中/右）；pin 需父容器为纵向 flex 且撑满高度，分页会吸在容器底部不随列表条数漂移；
+     样式全部收在本组件内，供各列表页按版式复用 -->
 <template>
-  <nav v-if="pageCount > 1" class="pager" aria-label="分页">
+  <nav
+    v-if="pageCount > 1"
+    class="pager"
+    :class="[`pager--${align}`, { 'pager--pin': pin }]"
+    aria-label="分页"
+  >
     <button class="pager-btn" type="button" :disabled="page <= 1" aria-label="上一页" @click="go(page - 1)">
       <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="15 18 9 12 15 6" />
@@ -23,11 +30,18 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{
-  page: number
-  total: number
-  pageSize?: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    page: number
+    total: number
+    pageSize?: number
+    /** 整组对齐方向，默认居中 */
+    align?: 'left' | 'center' | 'right'
+    /** 吸在父容器（纵向 flex）底部，列表条数变化时分页不上下移动 */
+    pin?: boolean
+  }>(),
+  { align: 'center', pin: false }
+)
 
 const emit = defineEmits<{
   (e: 'update:page', value: number): void
@@ -73,6 +87,19 @@ const go = (target: number) => {
   justify-content: center;
   gap: 8px;
   padding: 16px 20px;
+
+  &--left {
+    justify-content: flex-start;
+  }
+
+  &--right {
+    justify-content: flex-end;
+  }
+
+  // 吸底：父容器为纵向 flex 且高于内容时，把分页推到最底部
+  &--pin {
+    margin-top: auto;
+  }
 
   .pager-btn {
     min-width: 32px;

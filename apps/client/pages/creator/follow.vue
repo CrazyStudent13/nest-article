@@ -28,12 +28,10 @@
           >
             仅看互关
           </button>
-          <div class="search-box">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-              <path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" />
-            </svg>
-            <input v-model="keyword" type="search" :placeholder="section === 'fans' ? '搜索粉丝昵称' : '搜索关注的人'" />
-          </div>
+          <CommonSearchBox
+            v-model="keyword"
+            :placeholder="section === 'fans' ? '搜索粉丝昵称' : '搜索关注的人'"
+          />
         </div>
       </div>
 
@@ -271,37 +269,7 @@ watch(
   }
 }
 
-// 昵称搜索框（与专栏管理同规格）
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 220px;
-  padding: 6px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background-color: var(--color-bg);
-  color: var(--color-text-3);
-  transition: border-color 0.2s ease;
-
-  &:focus-within {
-    border-color: var(--color-primary);
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    font-size: 13px;
-    color: var(--color-text-1);
-
-    &::placeholder {
-      color: var(--color-text-3);
-    }
-  }
-}
+// 通用搜索框使用默认 220px 宽，无需覆盖样式
 
 .retry-btn {
   display: block;
