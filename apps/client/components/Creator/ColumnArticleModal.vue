@@ -123,7 +123,8 @@ const changeSummary = computed(() => {
   return parts.length ? `待保存：${parts.join('，')}` : ''
 })
 
-const loadList = async (reset = true) => {
+// 成功后再更新 pageNum，避免追加失败重试跳页
+const loadList = async (reset = true, targetPage = reset ? 1 : pageNum.value + 1) => {
   const seq = ++loadSeq
   loading.value = true
   if (reset) {
@@ -132,7 +133,7 @@ const loadList = async (reset = true) => {
   try {
     const data = await fetchArticles({
       userId: user.value?.userId ?? 0,
-      pageNum: pageNum.value,
+      pageNum: targetPage,
       pageSize: PAGE_SIZE,
       orderByColumn: 'createTime',
       isAsc: 'descending',
@@ -163,11 +164,16 @@ const loadList = async (reset = true) => {
       initialIds.value = new Set(initialIds.value)
     }
     total.value = data.total ?? rows.value.length
+    pageNum.value = targetPage
   } catch (error: any) {
     if (seq !== loadSeq) {
       return
     }
     loadError.value = error?.message || '加载失败，请稍后重试'
+    // 追加失败时列表非空、错误行不展示，用 toast 提示，重试仍拉同一页
+    if (!reset) {
+      showToast(loadError.value, 'error')
+    }
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -176,8 +182,7 @@ const loadList = async (reset = true) => {
 }
 
 const resetAndLoad = () => {
-  pageNum.value = 1
-  return loadList(true)
+  return loadList(true, 1)
 }
 
 // 标题搜索：400ms 防抖后仅刷新列表视图，保留已积累的跨搜索勾选态
@@ -196,8 +201,7 @@ const loadMore = () => {
   if (loading.value || finished.value) {
     return
   }
-  pageNum.value += 1
-  return loadList(false)
+  return loadList(false, pageNum.value + 1)
 }
 
 const toggleItem = (id: number) => {
