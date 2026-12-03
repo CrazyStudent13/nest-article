@@ -6,6 +6,8 @@
         <span class="status-badge" :class="badge.cls">{{ badge.label }}</span>
         <h3 class="title" :title="rowTitle">{{ article.title }}</h3>
       </div>
+      <!-- 审核拒绝原因内联展示：触屏设备无法 hover title，轻量小字保证桌面/移动端均可见 -->
+      <p v-if="rejectReason" class="reject-reason">拒绝原因：{{ rejectReason }}</p>
       <div class="meta">
         <span v-if="subjectName">专栏：{{ subjectName }}</span>
         <span>{{ timeLabel }} {{ timeText }}</span>
@@ -72,10 +74,15 @@ const badge = computed(() => {
 // 编辑入口：guest 详情只放行已发布文章，非已发布不给编辑；本地草稿直接回编辑器
 const canEdit = computed(() => props.local || status.value === '2')
 
+// 审核拒绝理由：供标题下方轻量内联展示（移动端可见）与悬停 tooltip 共用
+const rejectReason = computed(() =>
+  !props.local && props.article.auditStatus === '3' ? (props.article.auditRemark || '').trim() : ''
+)
+
 // 悬停标题可见完整标题；审核失败时同时展示拒绝理由
 const rowTitle = computed(() => {
-  if (props.article.auditStatus === '3' && props.article.auditRemark) {
-    return `${props.article.title}（${props.article.auditRemark}）`
+  if (rejectReason.value) {
+    return `${props.article.title}（${rejectReason.value}）`
   }
   return props.article.title
 })
@@ -155,6 +162,14 @@ const timeText = computed(() => {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  .reject-reason {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: #d1242f;
+    overflow-wrap: anywhere;
   }
 
   .meta {

@@ -16,8 +16,13 @@ export const useArticleFeed = (
   const appended = ref<Article[]>([])
   const lastPage = ref(1)
   const lastPageShort = ref(false)
+  // 追加区累计取到的原始条数（含被去重丢弃的），保证到底判定不因去重偏小
+  const appendedRaw = ref(0)
   const loading = ref(false)
   const loadError = ref('')
+
+  // 最新一发请求序号；reset 时递增作废在飞的 loadMore，避免筛选变化后旧响应串入新列表
+  let latestSeq = 0
 
   const articles = computed(() => {
     const first = initial.value?.data?.list || []
@@ -26,18 +31,45 @@ export const useArticleFeed = (
 
   const total = computed(() => initial.value?.data?.total || 0)
 
-  // 是否已到底：优先信后端 total，缺失时按「上一页不满一页」判定
+  // 是否已到底：短页即到底，否则按累计原始条数对比 total（避免去重丢弃后常驻加载更多）
   const finished = computed(() => {
-    if (total.value) {
-      return articles.value.length >= total.value
+    if (lastPageShort.value) {
+      return true
     }
-    return lastPageShort.value
+    if (total.value) {
+      const firstLen = initial.value?.data?.list?.length || 0
+      return firstLen + appendedRaw.value >= total.value
+    }
+    return false
   })
+
+  // 与首屏、已追加行按 id 去重，防止新文章插入顶部后翻页拉回重复行
+  const dropDuplicates = (list: Article[]) => {
+    const seen = new Set<unknown>()
+    const mark = (item: Article) => {
+      if (item.id != null) {
+        seen.add(item.id)
+      }
+    }
+    ;(initial.value?.data?.list || []).forEach(mark)
+    appended.value.forEach(mark)
+    return list.filter((item) => {
+      if (item.id == null) {
+        return true
+      }
+      if (seen.has(item.id)) {
+        return false
+      }
+      seen.add(item.id)
+      return true
+    })
+  }
 
   const loadMore = async () => {
     if (loading.value || finished.value) {
       return
     }
+    const seq = ++latestSeq
     loading.value = true
     loadError.value = ''
     try {
@@ -45,27 +77,39 @@ export const useArticleFeed = (
       const res = await apiFetch<PageResult<Article>>(endpoint, {
         query: { ...filters.value, pageNum: lastPage.value + 1, pageSize }
       })
+      if (seq !== latestSeq) {
+        return
+      }
       const list = res.data?.list || []
-      appended.value.push(...list)
+      appended.value.push(...dropDuplicates(list))
+      appendedRaw.value += list.length
       lastPage.value += 1
       if (list.length < pageSize) {
         lastPageShort.value = true
       }
     } catch (error: any) {
+      if (seq !== latestSeq) {
+        return
+      }
       loadError.value = error?.message || '加载失败'
     } finally {
-      loading.value = false
+      if (seq === latestSeq) {
+        loading.value = false
+      }
     }
   }
 
   // 点过「加载更多」才展示「到底了」提示，单页小列表不出现
   const loadedMore = computed(() => appended.value.length > 0)
 
-  // 清空追加区（首屏数据由调用方自行作废）：filters 变化、登录态切换时复用
+  // 清空追加区并作废在飞请求（首屏数据由调用方自行作废）：filters 变化、登录态切换时复用
   const reset = () => {
+    latestSeq++
     appended.value = []
+    appendedRaw.value = 0
     lastPage.value = 1
     lastPageShort.value = false
+    loading.value = false
     loadError.value = ''
   }
 

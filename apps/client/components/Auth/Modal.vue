@@ -90,8 +90,17 @@
                   :src="captchaSrc(captcha.img)"
                   alt="验证码"
                   title="看不清？点击刷新"
-                  @click="refreshCaptcha"
+                  @click="refreshCaptcha()"
                 />
+                <!-- 加载失败/加载中占位：与注册侧对齐，避免失败时整块消失无处重试 -->
+                <div
+                  v-else
+                  class="captcha-img captcha-retry"
+                  :title="captcha.loading ? '验证码加载中' : '验证码加载失败，点击重试'"
+                  @click="refreshCaptcha()"
+                >
+                  {{ captcha.loading ? '加载中…' : '加载失败，点击重试' }}
+                </div>
               </div>
               <p v-if="captcha.codeTouched && !captcha.code.trim()" class="field-tip">请输入验证码</p>
             </div>
@@ -200,7 +209,7 @@ import dayjs from 'dayjs'
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-acticle/shared'
 import { EMAIL_RE } from '@nest-acticle/utils'
 
-const { isOpen, mode, close } = useAuthModal()
+const { isOpen, mode, consumeRedirect, close } = useAuthModal()
 const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCode } = useUser()
 
 const title = computed(() => (mode.value === 'login' ? `登录${SITE_NAME}` : `注册${SITE_NAME}`))
@@ -331,7 +340,8 @@ const captcha = reactive({
   img: '',
   uuid: '',
   code: '',
-  codeTouched: false
+  codeTouched: false,
+  loading: false
 })
 
 const resetCaptcha = () => {
@@ -339,13 +349,28 @@ const resetCaptcha = () => {
   captcha.codeTouched = false
 }
 
-// 拉取验证码状态：正常账号返回 captchaEnabled=false，输错 3 次后才出图
-const refreshCaptcha = async () => {
-  const info = await fetchCaptcha(form.email.trim())
-  captcha.enabled = !!info.captchaEnabled
-  captcha.img = info.img || ''
-  captcha.uuid = info.uuid || ''
-  resetCaptcha()
+// 拉取验证码状态：正常账号返回 captchaEnabled=false，输错 3 次后才出图；
+// 若已开启验证码或强制保留（如登录接口明确报验证码错误）且本次拉取失败，保留区块并显示点击重试占位
+const refreshCaptcha = async (keepVisibleOnError = false) => {
+  captcha.loading = true
+  try {
+    const info = await fetchCaptcha(form.email.trim())
+    if (info.failed) {
+      if (keepVisibleOnError || captcha.enabled) {
+        captcha.enabled = true
+        captcha.img = ''
+        captcha.uuid = ''
+      }
+      resetCaptcha()
+      return
+    }
+    captcha.enabled = !!info.captchaEnabled
+    captcha.img = info.img || ''
+    captcha.uuid = info.uuid || ''
+    resetCaptcha()
+  } finally {
+    captcha.loading = false
+  }
 }
 
 // 验证码图片：后端返回裸 SVG 文本，转成 data URI 才能给 <img src> 使用
@@ -442,6 +467,10 @@ const resetForm = () => {
   touched.confirm = false
   touched.emailCode = false
   blocked.value = null
+  captcha.enabled = false
+  captcha.img = ''
+  captcha.uuid = ''
+  captcha.loading = false
   resetCaptcha()
   stopCooldown()
   registerCaptcha.img = ''
@@ -540,7 +569,11 @@ const handleSubmit = async () => {
       password: form.password,
       ...(captcha.enabled ? { code: captcha.code.trim(), uuid: captcha.uuid } : {})
     })
+    const target = consumeRedirect()
     close()
+    if (target) {
+      await navigateTo(target)
+    }
   } catch (error: any) {
     // 账号停用：弹窗内常驻展示处置说明与申诉指引（toast 一闪而过放不下），不重取验证码
     if (error?.code === ACCOUNT_DISABLED_CODE) {
@@ -551,9 +584,10 @@ const handleSubmit = async () => {
       }
       return
     }
-    showToast(error?.message || '登录失败，请稍后重试', 'error')
-    // 登录失败会累计错误次数，重取验证码状态（达到阈值后自动展示）
-    await refreshCaptcha()
+    const errMsg = error?.message || '登录失败，请稍后重试'
+    showToast(errMsg, 'error')
+    // 登录失败会累计错误次数，重取验证码状态（达到阈值后自动展示；若报错已提及验证码，加载失败也保留重试入口）
+    await refreshCaptcha(errMsg.includes('验证码'))
   } finally {
     submitting.value = false
   }

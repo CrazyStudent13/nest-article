@@ -14,6 +14,8 @@ export interface CaptchaInfo {
   captchaEnabled: boolean
   img: string
   uuid: string
+  /** 接口请求失败标记：区分「后端确认无需验证码」与「获取验证码异常」，供登录弹窗保留重试入口 */
+  failed?: boolean
 }
 
 export interface RegisterConfig {
@@ -86,6 +88,7 @@ export const useUser = () => {
     } catch (error) {
       clearToken()
       user.value = null
+      useNotify().resetUnread()
       throw error
     }
   }
@@ -107,6 +110,7 @@ export const useUser = () => {
   const clearLocalAuth = () => {
     clearToken()
     user.value = null
+    useNotify().resetUnread()
   }
 
   // 验证码：登录场景按账号失败次数动态判断（3 次后返回 captchaEnabled: true）；
@@ -118,12 +122,12 @@ export const useUser = () => {
       })
       return res.data ?? { captchaEnabled: false, img: '', uuid: '' }
     } catch {
-      // 验证码接口异常时按无验证码处理，由登录接口的报错兜底
-      return { captchaEnabled: false, img: '', uuid: '' }
+      // 显式透出 failed 标记，避免调用方将网络异常误判为「无需验证码」而隐藏重试占位
+      return { captchaEnabled: false, img: '', uuid: '', failed: true }
     }
   }
 
-  // 退出：无论接口结果如何都清空本地登录态
+  // 退出：无论接口结果如何都清空本地登录态与通知未读数
   const logout = async () => {
     try {
       await apiFetch('/api/logout', { method: 'POST' })
@@ -132,6 +136,7 @@ export const useUser = () => {
     }
     clearToken()
     user.value = null
+    useNotify().resetUnread()
   }
 
   // 修改个人资料：昵称/邮箱/性别/个性签名，成功后同步本地 state（头部昵称即时更新）

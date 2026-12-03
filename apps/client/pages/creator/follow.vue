@@ -40,7 +40,12 @@
       <div v-if="users.length" class="row-list">
         <FollowUserRow v-for="item in users" :key="item.userId" :user-info="item" @click="goSpace(item)" @change="onRowChange" />
       </div>
-      <CommonEmptyState v-else-if="!loading">{{ emptyText }}</CommonEmptyState>
+      <CommonEmptyState v-else-if="loading" text="加载中…" />
+      <CommonEmptyState v-else-if="error">
+        {{ error }}
+        <button class="retry-btn" type="button" @click="loadRelations(page)">重试</button>
+      </CommonEmptyState>
+      <CommonEmptyState v-else>{{ emptyText }}</CommonEmptyState>
 
       <CommonPagination :page="page" :total="total" :page-size="PAGE_SIZE" @update:page="loadRelations" />
     </div>
@@ -116,18 +121,32 @@ watch(keyword, (value) => {
 
 watch(searchKeyword, () => loadRelations(1))
 
-// 行内回关/取消关注后回写行数据，并增量修正互关统计（按钮回读 status 后才上报，此时互关态已权威）
+// 行内回关/取消关注后回写行数据，同步修正统计卡与「仅看互关」筛选列表
 const onRowChange = (payload: { userId: number; state: ViewerFollowState; fanNum: number }) => {
   const row = users.value.find((item) => item.userId === payload.userId)
   if (!row) {
     return
   }
   const wasMutual = row.followState === 'mutual'
+  const wasFollowing = row.followState === 'following' || wasMutual
   row.fanNum = payload.fanNum
   row.followState = payload.state
   const isMutual = payload.state === 'mutual'
+  const isFollowing = payload.state === 'following' || isMutual
   if (wasMutual !== isMutual) {
     mutualNum.value = Math.max(0, mutualNum.value + (isMutual ? 1 : -1))
+  }
+  // 关注 tab 下总数反映「我关注的人数」，取关/重新关注同步增减（粉丝 tab 总数为关注我的人数，不受本人回关影响）
+  if (section.value === 'following' && wasFollowing !== isFollowing) {
+    totalCount.value = Math.max(0, totalCount.value + (isFollowing ? 1 : -1))
+  }
+  // 开启「仅看互关」后取消关注变为非互关：立即移出当前列表并修正总数；页空且非首页时回退一页
+  if (mutualOnly.value && !isMutual) {
+    users.value = users.value.filter((item) => item.userId !== payload.userId)
+    total.value = Math.max(0, total.value - 1)
+    if (!users.value.length && page.value > 1) {
+      loadRelations(page.value - 1)
+    }
   }
 }
 
@@ -139,9 +158,6 @@ const goSpace = (item: { userId: number }) => {
 }
 
 const emptyText = computed(() => {
-  if (error.value) {
-    return error.value
-  }
   if (searchKeyword.value) {
     return `没有找到昵称包含「${searchKeyword.value}」的${section.value === 'fans' ? '粉丝' : '用户'}`
   }
@@ -284,6 +300,23 @@ watch(
     &::placeholder {
       color: var(--color-text-3);
     }
+  }
+}
+
+.retry-btn {
+  display: block;
+  margin: 12px auto 0;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary);
+  font-size: 13px;
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+
+  &:hover {
+    opacity: 0.9;
   }
 }
 </style>

@@ -103,9 +103,9 @@ const loadNotice = async () => {
   try {
     const data = await fetchNotices({ noticeId: noticeId.value, pageNum: 1, pageSize: 1, status: '0' })
     notice.value = data.list?.[0] || null
-    // 进详情即标该条已读（逐条已读模型），角标随之回落——从铃铛下拉直达详情也算看过
+    // 进详情即标该条已读（逐条已读模型），等待落库后再刷新角标，避免回读早于标已读导致红标残留
     if (notice.value) {
-      markNoticesRead([noticeId.value]).catch(() => {})
+      await markNoticesRead([noticeId.value]).catch(() => {})
       refreshBadge()
     }
   } catch (error: any) {

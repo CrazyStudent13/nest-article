@@ -70,7 +70,8 @@ const releases: Release[] = [
     anchor: 'v1-10-0',
     patches: [
       { version: 'v1.10.1', date: '2026-12-02', subject: '客户端体验：下拉交互统一、6px 圆角与阅读页目录优化', anchor: 'v1-10-1' },
-      { version: 'v1.10.2', date: '2026-12-02', subject: '新建专栏必填校验：红色星标与 toast 提示统一', anchor: 'v1-10-2' }
+      { version: 'v1.10.2', date: '2026-12-02', subject: '新建专栏必填校验：红色星标与 toast 提示统一', anchor: 'v1-10-2' },
+      { version: 'v1.10.3', date: '2026-12-03', subject: '客户端闭环复审修复：裁剪取消 P0、换号串数据隔离、移动端互动底栏化与边界清理', anchor: 'v1-10-3' }
     ]
   },
   {

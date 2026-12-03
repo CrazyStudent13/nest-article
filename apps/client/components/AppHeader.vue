@@ -37,10 +37,26 @@
           <input v-model="keyword" type="search" placeholder="搜索文章" />
         </form>
 
+        <!-- 窄屏搜索触发按钮：<=640px 显示，点击展开下拉搜索栏 -->
+        <button
+          class="mobile-search-btn"
+          type="button"
+          :aria-expanded="mobileSearchOpen"
+          aria-label="展开搜索"
+          @click="toggleMobileSearch"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path
+              d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"
+            />
+          </svg>
+        </button>
+
         <!-- 创作者中心入口：仿掘金——悬停展开面板，点击新窗口进创作者中心（保留主站浏览状态）；未登录不展示 -->
         <div v-if="isLoggedIn" class="creator-entry" @mouseenter="openPanel" @mouseleave="closePanelSoon">
           <NuxtLink to="/creator" class="creator-btn" target="_blank">
-            创作者中心
+            <span class="creator-label-full">创作者中心</span>
+            <span class="creator-label-short">创作</span>
             <svg class="arrow" :class="{ open: creatorOpen }" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 12 15 18 9" />
             </svg>
@@ -63,6 +79,25 @@
           <button class="auth-btn register" type="button" @click="openRegister()">注册</button>
         </template>
       </div>
+    </div>
+
+    <!-- 窄屏下拉搜索栏：<=640px 显示，提交搜索或点外/路由变化后收起 -->
+    <div v-if="mobileSearchOpen" class="mobile-search">
+      <form class="mobile-search-form" @submit.prevent="handleSearch">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+          <path
+            d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"
+          />
+        </svg>
+        <input ref="mobileSearchInput" v-model="keyword" type="search" placeholder="搜索文章" />
+        <button class="mobile-search-submit" type="submit">搜索</button>
+        <button class="mobile-search-close" type="button" aria-label="收起搜索" @click="closeMobileSearch">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </form>
     </div>
   </header>
 </template>
@@ -93,8 +128,26 @@ watch(
   }
 )
 
+const mobileSearchOpen = ref(false)
+const mobileSearchInput = ref<HTMLInputElement | null>(null)
+
+const toggleMobileSearch = () => {
+  mobileSearchOpen.value = !mobileSearchOpen.value
+  if (mobileSearchOpen.value) {
+    nextTick(() => mobileSearchInput.value?.focus())
+  }
+}
+
+const closeMobileSearch = () => {
+  mobileSearchOpen.value = false
+}
+
+// 路由切换时自动收起窄屏搜索栏
+watch(() => route.fullPath, closeMobileSearch)
+
 const handleSearch = () => {
   const title = keyword.value.trim()
+  mobileSearchOpen.value = false
   return navigateTo({ path: '/', query: title ? { title } : {} })
 }
 
@@ -446,12 +499,153 @@ const closePanelSoon = () => {
     }
   }
 
+  .mobile-search-btn {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-bg);
+    color: var(--color-text-2);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition:
+      color 0.2s ease,
+      background-color 0.2s ease;
+
+    &:hover {
+      color: var(--color-primary);
+      background-color: var(--color-primary-light);
+    }
+  }
+
+  .creator-label-short {
+    display: none;
+  }
+
+  .mobile-search {
+    display: none;
+    padding: 8px 12px 10px;
+    border-top: 1px solid var(--color-border-light);
+    background-color: var(--color-surface);
+
+    .mobile-search-form {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 8px 4px 12px;
+      border-radius: var(--radius-sm);
+      background-color: var(--color-bg);
+      color: var(--color-text-3);
+
+      &:focus-within {
+        background-color: var(--color-surface);
+        box-shadow: inset 0 0 0 1px var(--color-primary);
+        color: var(--color-primary);
+      }
+
+      input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: none;
+        background-color: transparent;
+        font-size: 13px;
+        line-height: 1.75;
+        color: var(--color-text-1);
+
+        &::placeholder {
+          color: var(--color-text-3);
+        }
+      }
+
+      .mobile-search-submit {
+        flex-shrink: 0;
+        padding: 4px 10px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background-color: var(--color-primary);
+        font-size: 12px;
+        color: #fff;
+        cursor: pointer;
+      }
+
+      .mobile-search-close {
+        flex-shrink: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        background-color: transparent;
+        color: var(--color-text-3);
+        cursor: pointer;
+      }
+    }
+  }
+
   // 通知/用户区（铃铛、头像昵称、退出）的样式在 CommonHeaderUser 内，主站与创作者中心共用
 }
 
 @media (max-width: 640px) {
-  .header .search {
-    display: none;
+  .header {
+    .inner {
+      padding: 0 10px;
+      gap: 8px;
+    }
+
+    .left {
+      gap: 8px;
+    }
+
+    .brand .brand-name {
+      display: none;
+    }
+
+    .nav-link {
+      padding: 5px 8px;
+      font-size: 13px;
+    }
+
+    .right {
+      gap: 6px;
+    }
+
+    .search {
+      display: none;
+    }
+
+    .mobile-search-btn {
+      display: flex;
+    }
+
+    .mobile-search {
+      display: block;
+    }
+
+    .creator-entry .creator-btn {
+      padding: 5px 8px;
+      gap: 4px;
+      font-size: 12px;
+    }
+
+    .creator-label-full {
+      display: none;
+    }
+
+    .creator-label-short {
+      display: inline;
+    }
+
+    .auth-btn {
+      padding: 4px 10px;
+      font-size: 12px;
+    }
   }
 }
 </style>

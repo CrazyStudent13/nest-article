@@ -605,6 +605,14 @@ const removeComment = async (item: CommentItem) => {
     }
   }
 
+  // 窄屏避让底部 ActionBar + 上移后的反馈圆钮（68px + 44px 圆钮高 + 12px 间距 = 124px），与 FeedbackWidget 配套不叠压
+  @media (max-width: 1200px) {
+    .comment-more-fab {
+      right: 16px;
+      bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+    }
+  }
+
   .comment-list {
     .comment-thread {
       padding: 16px 0;

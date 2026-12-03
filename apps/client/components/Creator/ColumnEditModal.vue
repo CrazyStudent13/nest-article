@@ -27,7 +27,7 @@
                 class="form-input form-textarea"
                 rows="4"
                 maxlength="250"
-                :placeholder="isEdit ? '介绍一下这个专栏的内容，留空则不修改' : '介绍一下这个专栏的内容（必填）'"
+                :placeholder="isEdit ? '介绍一下这个专栏的内容（选填）' : '介绍一下这个专栏的内容（必填）'"
               />
               <span class="char-count" :class="{ over: form.desc.length >= 250 }">{{ form.desc.length }}/250</span>
             </span>
@@ -164,12 +164,12 @@ const confirmSubmit = async () => {
   submitting.value = true
   try {
     if (props.column?.id) {
-      // 编辑为补丁式更新，不传 publishStatus（保持原状态）
+      // 编辑时传实际表单值（含空串）：允许用户移除封面或清空简介真实落库；不传 publishStatus（保持原状态）
       await updateSubject({
         id: props.column.id,
         title,
-        desc: desc || undefined,
-        cover: cover || undefined
+        desc,
+        cover
       })
     } else {
       // 新建必须显式发布（后端默认 publishStatus='0' 草稿，guest 列表只显示 '2'）

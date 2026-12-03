@@ -660,6 +660,8 @@ export class UserService {
 
     const password = await bcrypt.hash(updatePwdDto.newPassword, 10);
     await this.userRepo.update({ userId: user.user.userId }, { password: password });
+    // 密码变更后失效该用户全部旧登录会话（含当前端与其他端），强制使用新密码重新登录
+    await this.kickUserSessions([user.user.userId]);
     return ResultData.ok();
   }
 

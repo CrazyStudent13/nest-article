@@ -239,8 +239,41 @@ watch([title, content], () => {
   }
 })
 
+// ---------- 离开守卫：有未保存改动时拦截关闭页签与站内路由跳转 ----------
+let skipLeaveGuard = false
+
+const onBeforeUnload = (event: BeforeUnloadEvent) => {
+  if (skipLeaveGuard || !draft.hasUnsavedChanges) {
+    return
+  }
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+onBeforeRouteLeave(async () => {
+  if (skipLeaveGuard || !draft.hasUnsavedChanges) {
+    return true
+  }
+  return confirmAction({
+    title: '离开编辑页',
+    message: editId.value ? '当前修改尚未保存发布，确定要离开吗？' : '当前内容尚未保存，确定要离开吗？',
+    confirmText: '离开',
+    danger: true
+  })
+})
+
 // ---------- 发布弹窗（校验/专栏/封面/提交） ----------
-const publish = usePublish({ title, content, editId, setTopTip, clearCurrentDraft: draft.clearCurrentDraft })
+const publish = usePublish({
+  title,
+  content,
+  editId,
+  setTopTip,
+  clearCurrentDraft: draft.clearCurrentDraft,
+  onPublished: () => {
+    skipLeaveGuard = true
+    draft.cancelPendingSave()
+  }
+})
 
 // 顶栏文章类型下拉：选项走字典（拉取失败按空字典兜底，已选值仍原样提交）；
 // 登录后才拉取，避免未登录落地页的字典 401 再触发一次登录弹窗
@@ -317,6 +350,7 @@ onMounted(() => {
   }
   // 页面级快捷键：Ctrl/Cmd+S 手动存草稿（仅新建模式生效）；预览 ESC 关闭在遮罩组件内
   document.addEventListener('keydown', handlePageKeydown)
+  window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 const handlePageKeydown = (event: KeyboardEvent) => {
@@ -328,6 +362,7 @@ const handlePageKeydown = (event: KeyboardEvent) => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', handlePageKeydown)
+  window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
 // 弹窗登录成功 → user state 填充 → 触发初始化
@@ -348,6 +383,17 @@ const loadArticle = async (id: string) => {
     if (!model) {
       throw new Error(res.msg || '文章不存在或已下架')
     }
+    // 归属校验：非作者本人前端直接拦截，避免编辑完点保存才被后端 403 拒绝
+    const ownerId = model.userId ?? model.userInfo?.userId
+    if (ownerId && user.value?.userId !== ownerId) {
+      title.value = ''
+      content.value = ''
+      editId.value = ''
+      skipLeaveGuard = true
+      draft.cancelPendingSave()
+      showToast('无权编辑此文章', 'error')
+      return navigateTo({ path: '/article/detail', query: { id } })
+    }
     title.value = model.title || ''
     content.value = model.content || ''
     publish.publishForm.subjectId = model.subjectId ? String(model.subjectId) : ''
@@ -359,6 +405,7 @@ const loadArticle = async (id: string) => {
     restoreFingerprint.value = `${title.value}\u0000${content.value}`
     restorePending.value = !!draft.currentEditDraft
   } catch (error: any) {
+    skipLeaveGuard = true
     setTopTip(error?.message || '文章加载失败')
     return navigateTo('/')
   }

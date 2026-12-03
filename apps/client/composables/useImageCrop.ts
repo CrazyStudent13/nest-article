@@ -43,17 +43,21 @@ export const confirmCrop = (blob: Blob) => {
   const state = useImageCrop()
   const isWebp = blob.type === 'image/webp'
   const ext = isWebp ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png'
+  const resolve = pendingResolve
   state.value.open = false
-  // 包成 File 保留扩展名，上传点无需感知裁剪流程
-  pendingResolve?.(new File([blob], `cropped-${Date.now()}.${ext}`, { type: blob.type || 'image/png' }))
+  state.value.src = ''
   cleanup()
+  // 包成 File 保留扩展名，上传点无需感知裁剪流程
+  resolve?.(new File([blob], `cropped-${Date.now()}.${ext}`, { type: blob.type || 'image/png' }))
 }
 
 export const cancelCrop = () => {
   const state = useImageCrop()
+  const reject = pendingReject
   state.value.open = false
-  pendingReject?.(new Error('cancel'))
+  state.value.src = ''
   cleanup()
+  reject?.(new Error('cancel'))
 }
 
 const cleanup = () => {

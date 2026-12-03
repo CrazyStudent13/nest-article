@@ -31,7 +31,14 @@
       </CommonEmptyState>
     </template>
 
-    <CommonEmptyState v-else>暂无专栏，敬请期待</CommonEmptyState>
+    <template v-else>
+      <CommonEmptyState v-if="latestPageLoading">加载中…</CommonEmptyState>
+      <CommonEmptyState v-else-if="latestInitialError">
+        专栏列表加载失败
+        <button class="btn primary empty-action" type="button" @click="retryCurrent">重试</button>
+      </CommonEmptyState>
+      <CommonEmptyState v-else>暂无专栏，敬请期待</CommonEmptyState>
+    </template>
 
     <!-- 无限滚动：哨兵进入视口自动追加；出错时显示手动重试 -->
     <div v-show="currentSubjects.length" ref="sentinelRef" class="feed-sentinel" />
@@ -57,7 +64,12 @@ const config = useRuntimeConfig()
 
 // 最新：SSR 首屏 10 条（服务端默认按创建时间倒序），后续页由 useSubjectFeed 追加
 const latestFilters = computed(() => ({}))
-const { data: latestRes } = await useFetch<{ data?: { list?: Subject[]; total?: number } }>(
+const {
+  data: latestRes,
+  error: latestFetchError,
+  status: latestFetchStatus,
+  refresh: refreshLatest
+} = await useFetch<{ code?: number; data?: { list?: Subject[]; total?: number } }>(
   `${config.public.apiBase}/api/post/subject/guest/list`,
   {
     query: {
@@ -66,6 +78,15 @@ const { data: latestRes } = await useFetch<{ data?: { list?: Subject[]; total?: 
     },
     default: () => ({ data: { list: [], total: 0 } })
   }
+)
+const latestRetryLoading = ref(false)
+const latestRetryError = ref(false)
+const latestPageLoading = computed(() => latestFetchStatus.value === 'pending' || latestRetryLoading.value)
+const latestInitialError = computed(
+  () =>
+    latestRetryError.value ||
+    Boolean(latestFetchError.value) ||
+    (latestRes.value?.code != null && latestRes.value.code !== 200)
 )
 
 const {
@@ -211,10 +232,27 @@ watch(authModalOpen, (open) => {
   }
 })
 
-// 失败重试：订阅栏尚未拉过首屏时重拉第 1 页，其余情况重试当前栏的追加页
+// 失败重试：首屏加载失败重拉第 1 页，其余情况重试当前栏的追加页
 const retryCurrent = async () => {
   if (feedTab.value === 'subscribed' && !subscribedLoaded.value) {
     await loadSubscribedFirstPage()
+  } else if (feedTab.value === 'latest' && !latestSubjects.value.length && latestInitialError.value) {
+    latestRetryLoading.value = true
+    latestRetryError.value = false
+    try {
+      if (user.value) {
+        const page = await fetchGuestSubjects({ pageNum: 1, pageSize: 10 })
+        latestReset()
+        latestRes.value = { code: 200, data: { list: page.list, total: page.total } }
+        latestFetchError.value = undefined
+      } else {
+        await refreshLatest()
+      }
+    } catch {
+      latestRetryError.value = true
+    } finally {
+      latestRetryLoading.value = false
+    }
   } else {
     await (feedTab.value === 'latest' ? latestLoadMore() : subscribedLoadMore())
   }
@@ -235,19 +273,21 @@ onMounted(async () => {
     observer.observe(sentinelRef.value)
   }
 
-  // SSR 无 token：恢复登录态后带 token 重拉最新栏，回填 isSubscribed（失败保持公开数据）
+  // SSR 无 token：先恢复登录态并按需带 token 重拉最新栏回填 isSubscribed（再触发 maybeLoadMore，配合 useSubjectFeed seq 守卫彻底消除竞态）
   await ensureUserRestored()
+  if (user.value) {
+    try {
+      const page = await fetchGuestSubjects({ pageNum: 1, pageSize: 10 })
+      latestReset()
+      latestRes.value = { code: 200, data: { list: page.list, total: page.total } }
+      latestFetchError.value = undefined
+      latestRetryError.value = false
+    } catch {
+      /* 静默：订阅状态缺失不影响浏览 */
+    }
+  }
+  await nextTick()
   maybeLoadMore()
-  if (!user.value) {
-    return
-  }
-  try {
-    const page = await fetchGuestSubjects({ pageNum: 1, pageSize: 10 })
-    latestReset()
-    latestRes.value = { data: { list: page.list, total: page.total } }
-  } catch {
-    /* 静默：订阅状态缺失不影响浏览 */
-  }
 })
 
 onBeforeUnmount(() => {

@@ -131,11 +131,49 @@ export const useDraftBox = (options: { title: Ref<string>; content: Ref<string>;
 
   // 输入防抖自动保存
   let saveTimer: ReturnType<typeof setTimeout> | null = null
+  const pendingSave = ref(false)
+
+  const cancelPendingSave = () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    pendingSave.value = false
+  }
+
+  // 是否有未保存脏改动：
+  // - 编辑模式：与服务端载入基线不一致即视为有未提交修改
+  // - 新建模式：非空且有防抖待落盘输入，或内容与当前草稿记录不一致
+  const hasUnsavedChanges = computed(() => {
+    if (editId.value) {
+      if (!savedBaseline.value) {
+        return false
+      }
+      return title.value !== savedBaseline.value.title || content.value !== savedBaseline.value.content
+    }
+    if (!title.value.trim() && !content.value.trim()) {
+      return false
+    }
+    if (pendingSave.value) {
+      return true
+    }
+    const existing = currentDraftId.value ? drafts.value.find((d) => d.id === currentDraftId.value) : null
+    if (!existing) {
+      return true
+    }
+    return existing.title !== title.value || existing.content !== content.value
+  })
+
   watch([title, content], () => {
     if (saveTimer) {
       clearTimeout(saveTimer)
     }
-    saveTimer = setTimeout(saveCurrentDraft, 800)
+    pendingSave.value = true
+    saveTimer = setTimeout(() => {
+      saveTimer = null
+      pendingSave.value = false
+      saveCurrentDraft()
+    }, 800)
   })
 
   const loadDraft = (item: DraftItem) => {
@@ -172,6 +210,7 @@ export const useDraftBox = (options: { title: Ref<string>; content: Ref<string>;
     document.addEventListener('click', onDocClick)
   })
   onBeforeUnmount(() => {
+    cancelPendingSave()
     document.removeEventListener('click', onDocClick)
   })
   const onDocClick = (event: MouseEvent) => {
@@ -187,11 +226,13 @@ export const useDraftBox = (options: { title: Ref<string>; content: Ref<string>;
     currentDraftId,
     currentEditDraft,
     saveHint,
+    hasUnsavedChanges,
     loadDrafts,
     loadDraft,
     removeDraft,
     clearCurrentDraft,
     saveCurrentDraft,
+    cancelPendingSave,
     markSavedBaseline
   })
 }
