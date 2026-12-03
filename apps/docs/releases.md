@@ -18,7 +18,7 @@ aside: false
 <details class="release-group" open>
 <summary>
 
-### v1.11.0（2026-12-04）
+### v1.11.0
 
 </summary>
 
