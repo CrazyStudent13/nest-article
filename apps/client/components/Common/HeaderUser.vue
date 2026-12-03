@@ -1,4 +1,4 @@
-<!-- 顶栏右侧用户区（主站头部 / 创作者中心共用）：通知铃铛（点击进 /notification、悬停下拉五分类、未读红标在挂载/登录成功时刷新，不做轮询）+ 头像昵称 + 退出；未登录不渲染 -->
+<!-- 顶栏右侧用户区（主站头部 / 创作者中心共用）：通知铃铛（点击进 /notification、悬停下拉五分类、未读红标在挂载/登录成功/页面重新可见时刷新，不做定时轮询）+ 头像昵称 + 退出；未登录不渲染 -->
 <template>
   <div v-if="isLoggedIn" class="header-user">
     <!-- 通知入口：仿掘金——铃铛点击进通知中心，悬停展开分类面板 -->
@@ -13,16 +13,16 @@
       </button>
 
       <div class="notice-panel" :class="{ open: noticeOpen }">
-        <a
+        <NuxtLink
           v-for="cat in noticeCats"
           :key="cat.key"
           class="notice-cat"
-          :href="catRoute(cat)"
+          :to="catRoute(cat)"
           @click.stop="noticeOpen = false"
         >
           {{ cat.label }}
           <i v-if="catUnread(cat.key) > 0" class="notice-cat-count">{{ catUnread(cat.key) > 99 ? '99+' : catUnread(cat.key) }}</i>
-        </a>
+        </NuxtLink>
       </div>
     </div>
 
@@ -63,7 +63,7 @@ const goNotification = () => {
 }
 
 // ---------- 铃铛红标：未读计数全局共享（useNotify）。刷新时机刻意克制——
-// 组件挂载与登录成功各拉一次即可，不做轮询/路由监听（低频辅助信息不值得常驻开销） ----------
+// 组件挂载、登录成功、切回页面可见时各拉一次，不做定时轮询/路由监听 ----------
 const { unread, refreshBadge } = useNotify()
 
 const catUnread = (key: NoticeCat['key']) => {
@@ -117,12 +117,28 @@ const closeNoticePanelSoon = () => {
 const avatarUrl = computed(() => toCoverUrl(config.public.apiBase, user.value?.avatar))
 const avatarFallback = computed(() => (user.value?.nickName || user.value?.userName || '用户').slice(0, 1))
 
+// 切回标签页时低频刷新一次红标（不做定时轮询）
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && isLoggedIn.value) {
+    refreshBadge()
+  }
+}
+
 // 页面刷新后恢复登录态：有 token 但还没有用户信息时静默拉取（逻辑在 useUser.ensureUserRestored，与 auth middleware 共用）
 onMounted(() => {
   ensureUserRestored()
   // 已登录即拉取红标（token 存在但用户信息未恢复时，watch(isLoggedIn) 会在恢复完成后触发）
   if (isLoggedIn.value) {
     refreshBadge()
+  }
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  if (noticeCloseTimer) {
+    clearTimeout(noticeCloseTimer)
+    noticeCloseTimer = null
   }
 })
 

@@ -45,7 +45,8 @@ export default defineNuxtConfig({
     // 创作者中心：依赖客户端 token 与登录态，关闭 SSR
     '/creator': { ssr: false },
     '/creator/article': { ssr: false },
-    '/creator/column': { ssr: false }
+    '/creator/column': { ssr: false },
+    '/creator/follow': { ssr: false }
   },
   runtimeConfig: {
     // /api、/profile 代理路由（server/routes/api、profile）的转发目标：

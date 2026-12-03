@@ -1,6 +1,12 @@
 <!-- 个人空间页：带 ?id= 看他人空间（公开资料接口取昵称/头像+文章统计+点赞栏，零文章用户同样能解析出资料），否则自己的空间（完整账号信息+编辑资料入口）；文章 tab 标题搜索+时间正/倒序（400ms 防抖），专栏 tab 我创建的/我订阅的子栏复用 ColumnCard，点赞 tab 展示空间主人点赞过的文章（公开），关注/粉丝 tab 展示空间主人的关注与粉丝列表（公开，条目带访问者视角三态关注按钮） -->
 <template>
   <div class="space-page">
+    <!-- 无效 ?id= 或公开资料查无此人：游客与登录用户统一显示占位态，不静默回落自己空间也不展示「用户 null」 -->
+    <div v-if="userNotFound" class="feed-panel">
+      <CommonEmptyState text="用户不存在" />
+    </div>
+
+    <template v-else>
     <!-- 资料卡：自己的空间展示完整字段，他人空间只展示公开信息 -->
     <div class="feed-panel profile-panel">
       <div class="profile-head">
@@ -117,7 +123,7 @@
             type="button"
             @click="switchSubjectBox('created')"
           >
-            我创建的 {{ createdSubjectTotal }}
+            {{ isSelf ? '我创建的' : 'TA 创建的' }} {{ createdSubjectTotal }}
           </button>
           <button
             class="pill"
@@ -125,7 +131,7 @@
             type="button"
             @click="switchSubjectBox('subscribed')"
           >
-            我订阅的 {{ subscribedSubjectTotal }}
+            {{ isSelf ? '我订阅的' : 'TA 订阅的' }} {{ subscribedSubjectTotal }}
           </button>
         </div>
 
@@ -227,7 +233,7 @@
             type="button"
             @click="switchCollectBox('created')"
           >
-            我创建的 {{ createdTotal }}
+            {{ isSelf ? '我创建的' : 'TA 创建的' }} {{ createdTotal }}
           </button>
           <button
             class="pill"
@@ -235,7 +241,7 @@
             type="button"
             @click="switchCollectBox('subscribed')"
           >
-            我订阅的 {{ subscribedTotal }}
+            {{ isSelf ? '我订阅的' : 'TA 订阅的' }} {{ subscribedTotal }}
           </button>
         </div>
 
@@ -297,6 +303,7 @@
       @close="reportOpen = false"
       @done="onReportDone"
     />
+    </template>
   </div>
 </template>
 
@@ -322,43 +329,72 @@ const { fetchGuestCollections, fetchGuestSubscribed } = useCollect()
 // 签名：取用户资料，未设置时给占位文案
 const signature = computed(() => user.value?.signature?.trim() || '暂未设置签名')
 
-// ---------- 空间归属：带 ?id= 看他人空间（guest 公开数据），否则是自己的 ----------
+// ---------- 空间归属：带 ?id= 看指定用户空间（guest 公开数据），不带 ?id= 才是自己的空间 ----------
+const hasQueryId = computed(() => route.query.id !== undefined && route.query.id !== null && String(route.query.id).trim() !== '')
+const parsedQueryId = computed(() => {
+  if (!hasQueryId.value) {
+    return null
+  }
+  const raw = String(route.query.id).trim()
+  if (!/^\d+$/.test(raw)) {
+    return null
+  }
+  const num = Number(raw)
+  return Number.isSafeInteger(num) && num > 0 ? num : null
+})
+// 明确带了 ?id= 但不是正整数（如 ?id=abc、?id=0）：游客与登录用户一致判为无效，不静默回落自己空间
+const invalidQueryId = computed(() => hasQueryId.value && parsedQueryId.value === null)
 const targetUserId = computed(() => {
-  const raw = Number(route.query.id)
-  if (Number.isFinite(raw) && raw > 0) {
-    return raw
+  if (hasQueryId.value) {
+    return parsedQueryId.value
   }
   return user.value?.userId ?? null
 })
-const isSelf = computed(() => !!user.value?.userId && user.value.userId === targetUserId.value)
+const isSelf = computed(() => !invalidQueryId.value && !!user.value?.userId && user.value.userId === targetUserId.value)
 
 // 他人资料：公开资料接口取昵称头像（不依赖文章行捎带——零文章用户的空间此前
-// 只能显示占位名）；加载失败或用户不存在时保留空值走占位
+// 只能显示占位名）；接口返回空时标记 guestNotFound，渲染「用户不存在」占位态
 const spaceProfile = ref<{ nickName?: string; avatar?: string; status?: string }>({})
 const spaceStats = ref({ total: 0, reads: 0, likes: 0 })
+const guestNotFound = ref(false)
+const userNotFound = computed(() => invalidQueryId.value || (!isSelf.value && guestNotFound.value))
+let profileSeq = 0
 
 const loadGuestProfile = async (userId: number) => {
+  const seq = ++profileSeq
   try {
     const profile = await fetchGuestProfile(userId)
     // 请求期间切到别人的空间：上一位的资料不落地
-    if (userId !== targetUserId.value) {
+    if (seq !== profileSeq || userId !== targetUserId.value) {
       return
     }
     if (profile) {
+      guestNotFound.value = false
       spaceProfile.value = { nickName: profile.nickName, avatar: profile.avatar ?? undefined, status: profile.status }
+    } else {
+      guestNotFound.value = true
     }
   } catch {
-    /* 静默：保留占位名 */
+    /* 静默：网络波动不误判为用户不存在，保留占位名 */
   }
 }
 
 // ---------- 页面初始化：自己的空间要求登录，他人空间公开可看（两种情形都由 auth middleware 判定先行） ----------
 const initSpace = () => {
-  // 切换空间时清掉搜索词/点赞列表/收藏集/关注粉丝列表/上一位的资料，避免带到下一位
+  // 切换空间时清掉搜索词/排序/点赞列表/收藏集/关注粉丝列表/上一位的资料，避免带到下一位
   // （列表 reset 同时作废上一位空间在飞的请求，迟到的旧结果不会写回）
+  if (keywordTimer) {
+    clearTimeout(keywordTimer)
+    keywordTimer = null
+  }
   keyword.value = ''
-  likedList.reset()
+  timeOrder.value = 'desc'
+  profileSeq++
+  guestNotFound.value = false
   spaceProfile.value = {}
+  spaceStats.value = { total: 0, reads: 0, likes: 0 }
+  articleList.reset()
+  likedList.reset()
   createdSubjectList.reset()
   createdSubjectsLoaded.value = false
   subscribedSubjectList.reset()
@@ -371,6 +407,13 @@ const initSpace = () => {
   followLoaded.value = false
   fansList.reset()
   fansLoaded.value = false
+  const userId = targetUserId.value
+  if (invalidQueryId.value || !userId) {
+    return
+  }
+  if (!isSelf.value) {
+    loadGuestProfile(userId)
+  }
   loadMyArticles()
   if (activeTab.value === 'like') {
     loadLikedArticles()
@@ -391,9 +434,9 @@ onMounted(() => {
   syncUserReportStatus()
 })
 
-// SPA 内切换不同用户空间时重载
-watch(targetUserId, (val, old) => {
-  if (val !== old && val) {
+// SPA 内切换不同用户空间（含切往无效 ?id= 或从无效 ?id= 切回有效用户）时重载
+watch([targetUserId, invalidQueryId], ([val, inv], [oldVal, oldInv]) => {
+  if (val !== oldVal || inv !== oldInv) {
     initSpace()
     syncUserReportStatus()
   }
@@ -517,10 +560,6 @@ const loadMyArticles = async () => {
     return
   }
   const list = data.list || []
-  // 他人空间资料走公开资料接口（零文章用户也能取到昵称头像）
-  if (!isSelf.value) {
-    loadGuestProfile(userId)
-  }
   spaceStats.value = {
     total: data.total || 0,
     reads: list.reduce((sum, item) => sum + (item.readNum || 0), 0),

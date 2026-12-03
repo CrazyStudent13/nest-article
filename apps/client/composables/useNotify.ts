@@ -2,13 +2,13 @@
 // 刷新时机刻意克制（不轮询/不监路由）：头部挂载、登录成功两处各拉一次；
 // 未登录不拉取且清零（退出后不残留计数）。已读打点在通知中心逐栏进入时按分类清。
 // 接口只要求 JWT，调用方须保证登录态（AppHeader 已登录区块 / 通知页 auth middleware）
-// system=系统通知（全员公告 + 定向通知如举报反馈）同样计红标，进「系统通知」栏清零
+// system=系统通知（全员公告 + 定向通知如举报反馈/反馈回复）同样计红标，采用逐条已读接口（read-notices / read-all-notices），不走 markRead
 import type { NotifyUnreadCount, PageResult, ReceivedCommentItem, SubjectUpdateItem } from '@nest-acticle/shared'
 
 const EMPTY_UNREAD: NotifyUnreadCount = { comment: 0, like: 0, collect: 0, follow: 0, subject: 0, system: 0, total: 0 }
 
-// 有未读计数的分类（与后端 NotifyCategory 对应；subject=订阅专栏更新）
-export type NotifyCategoryKey = 'comment' | 'like' | 'collect' | 'follow' | 'subject' | 'system'
+// 可通过 /post/notify/read 水位打点清零的互动分类（与后端 MarkReadDto 白名单一致，不含 system）
+export type NotifyCategoryKey = 'comment' | 'like' | 'collect' | 'follow' | 'subject'
 
 export const useNotify = () => {
   // 全局未读数：useState 跨组件共享，AppHeader 与通知中心页读写同一份
@@ -45,7 +45,7 @@ export const useNotify = () => {
     })
     unread.value = category
       ? { ...unread.value, [category]: 0, total: Math.max(0, unread.value.total - unread.value[category]) }
-      : { ...EMPTY_UNREAD }
+      : { ...EMPTY_UNREAD, system: unread.value.system, total: unread.value.system }
   }
 
   // 系统通知逐条标已读（进详情页标单条）：

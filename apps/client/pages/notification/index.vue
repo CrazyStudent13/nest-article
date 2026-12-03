@@ -80,25 +80,35 @@
                     <template v-if="row.parentId && row.replyUserId === currentUserId">回复了你的评论</template>
                     <template v-else-if="row.parentId">
                       回复了
-                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }">
+                      <NuxtLink
+                        v-if="row.replyUserId"
+                        class="notify-user"
+                        :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
+                      >
                         @{{ row.replyNickName || '未知用户' }}
                       </NuxtLink>
+                      <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
                       的评论
                     </template>
                     <template v-else>评论了你的文章</template>
                   </p>
                   <p class="notify-content">{{ row.content }}</p>
-                  <NuxtLink class="notify-quote" :to="{ path: '/article/detail', query: { id: String(row.articleId) } }">
-                    《{{ row.articleTitle || '文章已删除' }}》
+                  <NuxtLink
+                    v-if="row.articleTitle && row.articleId"
+                    class="notify-quote"
+                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                  >
+                    《{{ row.articleTitle }}》
                   </NuxtLink>
+                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
                   <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
                 </div>
                 <NuxtLink
-                  v-if="row.articleCover"
+                  v-if="row.articleCover && row.articleTitle && row.articleId"
                   class="notify-thumb"
                   :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
                 >
-                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle || ''" loading="lazy" />
+                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
               <CommonPagination :page="receivedPage" :total="receivedTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedComments" />
@@ -118,13 +128,14 @@
                     {{ row.parentId ? '回复' : '评论' }}
                   </span>
                   <NuxtLink
+                    v-if="row.articleTitle && row.articleId"
                     class="comment-article"
-                    :class="{ 'is-deleted': !row.articleTitle }"
                     :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
                     target="_blank"
                   >
-                    {{ row.articleTitle || '文章已删除' }}
+                    {{ row.articleTitle }}
                   </NuxtLink>
+                  <span v-else class="comment-article is-deleted">文章已删除</span>
                   <time class="notice-time">{{ formatRelativeTime(row.createTime) }}</time>
                   <button class="comment-del" type="button" :disabled="deletingId === row.id" @click="removeMyComment(row)">
                     {{ deletingId === row.id ? '删除中…' : '删除' }}
@@ -178,17 +189,22 @@
                     </NuxtLink>
                     赞了你的文章
                   </p>
-                  <NuxtLink class="notify-quote" :to="{ path: '/article/detail', query: { id: String(row.articleId) } }">
-                    《{{ row.articleTitle || '文章已删除' }}》
+                  <NuxtLink
+                    v-if="row.articleTitle && row.articleId"
+                    class="notify-quote"
+                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                  >
+                    《{{ row.articleTitle }}》
                   </NuxtLink>
+                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
                   <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
                 </div>
                 <NuxtLink
-                  v-if="row.articleCover"
+                  v-if="row.articleCover && row.articleTitle && row.articleId"
                   class="notify-thumb"
                   :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
                 >
-                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle || ''" loading="lazy" />
+                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
               <CommonPagination :page="likePage" :total="likeTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedLikes" />
@@ -220,17 +236,22 @@
                       《{{ row.collectionName || '收藏集' }}》
                     </NuxtLink>
                   </p>
-                  <NuxtLink class="notify-quote" :to="{ path: '/article/detail', query: { id: String(row.articleId) } }">
-                    《{{ row.articleTitle || '文章已删除' }}》
+                  <NuxtLink
+                    v-if="row.articleTitle && row.articleId"
+                    class="notify-quote"
+                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                  >
+                    《{{ row.articleTitle }}》
                   </NuxtLink>
+                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
                   <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
                 </div>
                 <NuxtLink
-                  v-if="row.articleCover"
+                  v-if="row.articleCover && row.articleTitle && row.articleId"
                   class="notify-thumb"
                   :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
                 >
-                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle || ''" loading="lazy" />
+                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
               <CommonPagination :page="collectPage" :total="collectTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedCollects" />
@@ -266,6 +287,7 @@
             <CommonPagination :page="followPage" :total="followTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedFollows" />
           </template>
           <CommonEmptyState v-else-if="followLoading" text="加载中…" />
+          <CommonEmptyState v-else-if="followError">{{ followError }}</CommonEmptyState>
           <CommonEmptyState v-else>还没有粉丝，发布优质内容就会有人关注你</CommonEmptyState>
         </template>
 
@@ -281,17 +303,22 @@
                   </NuxtLink>
                   发布了新文章
                 </p>
-                <NuxtLink class="notify-quote" :to="{ path: '/article/detail', query: { id: String(row.articleId) } }">
-                  《{{ row.articleTitle || '文章已删除' }}》
+                <NuxtLink
+                  v-if="row.articleTitle && row.articleId"
+                  class="notify-quote"
+                  :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                >
+                  《{{ row.articleTitle }}》
                 </NuxtLink>
+                <span v-else class="notify-quote is-deleted">《文章已删除》</span>
                 <time class="notify-time">{{ formatRelativeTime(row.publishTime) }}</time>
               </div>
               <NuxtLink
-                v-if="row.articleCover"
+                v-if="row.articleCover && row.articleTitle && row.articleId"
                 class="notify-thumb"
                 :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
               >
-                <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle || ''" loading="lazy" />
+                <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
               </NuxtLink>
             </article>
             <CommonPagination :page="subjectPage" :total="subjectTotal" :page-size="PAGE_SIZE" @update:page="loadSubjectUpdates" />
@@ -868,9 +895,14 @@ onMounted(() => {
       color: var(--color-primary);
       transition: color 0.2s ease;
 
-      // 目标用户已删除时无链接可跳，降级灰字
+      // 目标用户已删除时无链接可跳，降级灰字且不展示悬浮下划线
       &.is-missing {
         color: var(--color-text-3);
+        cursor: default;
+
+        &:hover {
+          text-decoration: none;
+        }
       }
 
       &:hover {
@@ -889,7 +921,7 @@ onMounted(() => {
     overflow-wrap: anywhere;
   }
 
-  // 文章引用行：左竖线灰字（同掘金被回复对象引用），超长单行省略
+  // 文章引用行：左竖线灰字（同掘金被回复对象引用），超长单行省略；已删文章纯文本不可点
   .notify-quote {
     display: block;
     margin-top: 8px;
@@ -905,6 +937,14 @@ onMounted(() => {
 
     &:hover {
       color: var(--color-primary);
+    }
+
+    &.is-deleted {
+      cursor: default;
+
+      &:hover {
+        color: var(--color-text-3);
+      }
     }
   }
 

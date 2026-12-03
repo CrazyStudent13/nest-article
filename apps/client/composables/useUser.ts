@@ -14,6 +14,8 @@ export interface CaptchaInfo {
   captchaEnabled: boolean
   img: string
   uuid: string
+  /** 接口请求失败标记：区分「后端确认无需验证码」与「获取验证码异常」，供登录弹窗保留重试入口 */
+  failed?: boolean
 }
 
 export interface RegisterConfig {
@@ -120,8 +122,8 @@ export const useUser = () => {
       })
       return res.data ?? { captchaEnabled: false, img: '', uuid: '' }
     } catch {
-      // 验证码接口异常时按无验证码处理，由登录接口的报错兜底
-      return { captchaEnabled: false, img: '', uuid: '' }
+      // 显式透出 failed 标记，避免调用方将网络异常误判为「无需验证码」而隐藏重试占位
+      return { captchaEnabled: false, img: '', uuid: '', failed: true }
     }
   }
 

@@ -70,8 +70,8 @@ const loading = ref(false)
 const loadError = ref('')
 const finished = computed(() => rows.value.length >= total.value)
 
-// 拉取当前用户的专栏列表（/my/list 服务端强制只查自己）
-const loadList = async (reset = true) => {
+// 拉取当前用户的专栏列表（/my/list 服务端强制只查自己）；成功后再更新 pageNum，避免追加失败重试跳页
+const loadList = async (reset = true, targetPage = reset ? 1 : pageNum.value + 1) => {
   if (!user.value) {
     return
   }
@@ -81,7 +81,7 @@ const loadList = async (reset = true) => {
   }
   try {
     const data = await fetchSubjects({
-      pageNum: pageNum.value,
+      pageNum: targetPage,
       pageSize: PAGE_SIZE,
       orderByColumn: 'createTime',
       isAsc: 'descending',
@@ -90,6 +90,7 @@ const loadList = async (reset = true) => {
     const list = data.list || []
     rows.value = reset ? list : rows.value.concat(list)
     total.value = data.total ?? rows.value.length
+    pageNum.value = targetPage
   } catch (error: any) {
     loadError.value = error?.message || '加载失败，请稍后重试'
     if (!reset) {
@@ -112,13 +113,14 @@ watch(keyword, (value) => {
 })
 
 watch(searchKeyword, () => {
-  pageNum.value = 1
-  return loadList(true)
+  return loadList(true, 1)
 })
 
 const loadMore = () => {
-  pageNum.value += 1
-  return loadList(false)
+  if (loading.value || finished.value) {
+    return
+  }
+  return loadList(false, pageNum.value + 1)
 }
 
 // 登录态就绪后拉取（布局侧守卫登录后才渲染本页）
@@ -194,6 +196,12 @@ const removeRow = async (row: Subject) => {
     await deleteSubject(row.id!)
     rows.value = rows.value.filter((item) => item.id !== row.id)
     total.value = Math.max(0, total.value - 1)
+    // 当前页删空时：若处于后续页则回退一页重拉，若还有未加载数据则重拉第 1 页，避免停留空页误显「还没有专栏」
+    if (!rows.value.length && pageNum.value > 1) {
+      await loadList(true, pageNum.value - 1)
+    } else if (!rows.value.length && total.value > 0) {
+      await loadList(true, 1)
+    }
   } catch (error: any) {
     showToast(error?.message || '删除失败，请稍后重试', 'error')
   }

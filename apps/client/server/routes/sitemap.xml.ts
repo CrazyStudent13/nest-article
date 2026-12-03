@@ -5,10 +5,20 @@ interface SitemapUrl {
   lastmod?: string
 }
 
+const formatLastmod = (value?: string): string => {
+  if (!value) {
+    return ''
+  }
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : `<lastmod>${date.toISOString()}</lastmod>`
+}
+
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
   const host = getRequestHeader(event, 'host') || 'localhost'
-  const proto = getRequestHeader(event, 'x-forwarded-proto') || 'http'
+  // 多级反代可能返回逗号分隔的协议列表，仅取最外层首值
+  const rawProto = getRequestHeader(event, 'x-forwarded-proto') || 'http'
+  const proto = rawProto.split(',')[0]?.trim() || 'http'
   const origin = `${proto}://${host}`
 
   const urls: SitemapUrl[] = [
@@ -61,7 +71,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'Content-Type', 'application/xml; charset=utf-8')
   const body = urls
     .map((u) => {
-      const lastmod = u.lastmod ? `<lastmod>${new Date(u.lastmod).toISOString()}</lastmod>` : ''
+      const lastmod = formatLastmod(u.lastmod)
       return `  <url><loc>${u.loc}</loc>${lastmod}</url>`
     })
     .join('\n')

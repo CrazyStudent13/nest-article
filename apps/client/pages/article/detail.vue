@@ -15,8 +15,14 @@
       @collect="onCollect"
       @report="onReport"
     />
-    <!-- 收藏弹窗：勾选收藏集（含行内新建），确认后回抛高亮与计数变化 -->
-    <CollectModal v-if="collectOpen" :article-id="article.id || ''" @close="collectOpen = false" @done="onCollectDone" />
+    <!-- 收藏弹窗：勾选收藏集（含行内新建），确认后回抛高亮与计数变化；部分失败时同步已落地变更 -->
+    <CollectModal
+      v-if="collectOpen"
+      :article-id="article.id || ''"
+      @close="collectOpen = false"
+      @sync="onCollectSync"
+      @done="onCollectDone"
+    />
     <!-- 举报弹窗：文章/用户共用组件（post 口径），理由选项走字典；提交成功回写已举报置灰态 -->
     <ReportDialog
       v-if="reportOpen"
@@ -137,14 +143,28 @@ const article = computed(() => {
   }
 })
 
-// 专栏信息：文章带 subjectId 时取标题做入口徽标（拿不到标题则不展示）
-const { data: subjectRes } = await useFetch<{ data?: Subject | null }>(
+// 专栏信息：文章带有效 subjectId 时取标题做入口徽标；无归属专栏时不发请求（防 id= 触发后端 500）
+const subjectId = computed(() => {
+  const id = Number(article.value.subjectId)
+  return Number.isInteger(id) && id > 0 ? id : 0
+})
+const { data: subjectRes, refresh: refreshSubject } = await useFetch<{ data?: Subject | null }>(
   `${config.public.apiBase}/api/post/subject/guest/detail`,
   {
-    query: computed(() => ({ id: String(article.value.subjectId || '') })),
+    query: computed(() => ({ id: String(subjectId.value) })),
+    immediate: subjectId.value > 0,
+    watch: false,
     default: () => ({ data: null })
   }
 )
+// SPA 切文章时按新 subjectId 同步专栏信息：无专栏直接清空不发请求
+watch(subjectId, (id) => {
+  if (id > 0) {
+    refreshSubject()
+  } else {
+    subjectRes.value = { data: null }
+  }
+})
 const subject = computed(() => subjectRes.value?.data || {})
 
 const authorName = computed(() => article.value.userInfo?.nickName || article.value.author || '佚名')
@@ -327,12 +347,16 @@ const onCollect = () => {
   collectOpen.value = true
 }
 
-const onCollectDone = (value: boolean, delta: number) => {
-  collectOpen.value = false
+const onCollectSync = (value: boolean, delta: number) => {
   collected.value = value
   if (delta) {
     collectNumLocal.value = Math.max(0, collectCount.value + delta)
   }
+}
+
+const onCollectDone = (value: boolean, delta: number) => {
+  collectOpen.value = false
+  onCollectSync(value, delta)
 }
 
 // 收藏状态同样依赖 token 与文章 id，时机与点赞态补查一致

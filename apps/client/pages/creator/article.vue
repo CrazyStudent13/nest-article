@@ -164,6 +164,7 @@ const loadList = async () => {
     return
   }
   loading.value = true
+  loadError.value = ''
   try {
     if (activeTab.value === 'auditing') {
       const base = {
@@ -204,6 +205,7 @@ const switchTab = (key: TabKey) => {
   activeTab.value = key
   pageNum.value = 1
   rows.value = []
+  loadError.value = ''
   return loadList()
 }
 

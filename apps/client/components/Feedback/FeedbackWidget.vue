@@ -4,7 +4,14 @@
      未登录点击弹登录框并记住意图，登录成功自动打开反馈弹窗（关掉登录框未登录则放弃意图，同关注 feed 口径）；
      提交反馈是所有登录用户的基本能力，入口不做权限隐藏 -->
 <template>
-  <button class="feedback-fab" type="button" title="意见反馈" aria-label="意见反馈" @click="openFeedback">
+  <button
+    class="feedback-fab"
+    :class="{ 'above-bottom-bar': aboveBottomBar }"
+    type="button"
+    title="意见反馈"
+    aria-label="意见反馈"
+    @click="openFeedback"
+  >
     <AppIcon name="feedback" :size="20" />
   </button>
 
@@ -13,8 +20,12 @@
 </template>
 
 <script setup lang="ts">
+const route = useRoute()
 const { isLoggedIn, ensureUserRestored } = useUser()
 const { isOpen: authModalOpen, openLogin } = useAuthModal()
+
+// 文章详情页在 ≤1200px 会把 ActionBar 固定到底部（高约 53px + safe-area），此页反馈 FAB 上移避让
+const aboveBottomBar = computed(() => route.path === '/article/detail')
 
 const dialogOpen = ref(false)
 // 登录意图：未登录点击先弹登录框，登录成功接住这次意图自动打开反馈弹窗
@@ -78,6 +89,14 @@ watch(authModalOpen, (open) => {
     color: var(--color-primary);
     border-color: var(--color-primary);
     transform: translateY(-1px);
+  }
+}
+
+// 窄屏文章详情页避让底部 ActionBar（底栏约 53px + 15px 间距 = 68px），与 CommentSection .comment-more-fab 124px 配套
+@media (max-width: 1200px) {
+  .feedback-fab.above-bottom-bar {
+    right: 16px;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
   }
 }
 </style>

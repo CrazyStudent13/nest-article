@@ -86,6 +86,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
+  /** 部分提交成功但后续项失败时同步已落地变更（不关闭弹窗），确保弹窗内外状态与计数一致 */
+  (e: 'sync', collected: boolean, delta: number): void
   /** 确认后回调：collected 供 ActionBar 高亮，delta 为本次收藏/移出的净变化量（供文章收藏数校准） */
   (e: 'done', collected: boolean, delta: number): void
 }>()
@@ -178,9 +180,12 @@ const confirmSubmit = async () => {
 
   busy.value = true
   tip.value = ''
+  let succeededCollect = 0
+  let succeededUncollect = 0
   try {
     for (const id of toCollect) {
       await collectArticle(id, props.articleId)
+      succeededCollect += 1
       const item = items.value.find((row) => row.id === id)
       if (item) {
         item.collected = true
@@ -188,6 +193,7 @@ const confirmSubmit = async () => {
     }
     for (const id of toUncollect) {
       await uncollectArticle(id, props.articleId)
+      succeededUncollect += 1
       const item = items.value.find((row) => row.id === id)
       if (item) {
         item.collected = false
@@ -199,8 +205,14 @@ const confirmSubmit = async () => {
     } else {
       showToast('已取消收藏', 'success')
     }
-    emit('done', collected, toCollect.length - toUncollect.length)
+    emit('done', collected, succeededCollect - succeededUncollect)
   } catch (error: any) {
+    // 串行提交中途失败：把已落库的部分变更回写父页，避免关闭弹窗后星星高亮与计数滞后；
+    // 已成功项的 item.collected 已更新，用户再次点「完成」只重试剩余未提交项，不会重复计 delta
+    if (succeededCollect > 0 || succeededUncollect > 0) {
+      const collected = items.value.some((item) => item.collected)
+      emit('sync', collected, succeededCollect - succeededUncollect)
+    }
     tip.value = error?.message || '收藏操作失败，请稍后重试'
   } finally {
     busy.value = false

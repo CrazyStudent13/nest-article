@@ -1,67 +1,68 @@
 <!-- 专栏详情页：顶部专栏信息卡（封面/标题/简介/文章数）+专栏文章列表（首屏 10 条，"加载更多"手动翻页，到底提示"已经到底了"）；专栏下无文章时空态 -->
 <template>
   <div class="column">
-    <section class="column-header">
-      <div class="header-top">
-        <div class="cover">
-          <img v-if="coverUrl" :src="coverUrl" :alt="subject.title || ''" />
-          <div v-else class="cover-placeholder">
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true">
-              <path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z" />
-            </svg>
+    <template v-if="hasSubject">
+      <section class="column-header">
+        <div class="header-top">
+          <div class="cover">
+            <img v-if="coverUrl" :src="coverUrl" :alt="subject.title || ''" />
+            <div v-else class="cover-placeholder">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true">
+                <path d="M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z" />
+              </svg>
+            </div>
           </div>
-        </div>
-        <div class="info">
-          <h1 class="title">《{{ subject.title || '专栏详情' }}》</h1>
-          <p v-if="subject.desc" class="desc">{{ subject.desc }}</p>
-          <div class="meta">
-            <span v-if="authorName">
-              作者：
-              <NuxtLink v-if="authorHref" class="author-link" :to="authorHref">{{ authorName }}</NuxtLink>
-              <template v-else>{{ authorName }}</template>
-            </span>
-            <span v-if="articleTotal">共 {{ articleTotal }} 篇文章</span>
-            <span>{{ subject.subscriberCount || 0 }} 人订阅</span>
-            <span v-if="createTime">{{ createTime }}</span>
+          <div class="info">
+            <h1 class="title">《{{ subject.title || '专栏详情' }}》</h1>
+            <p v-if="subject.desc" class="desc">{{ subject.desc }}</p>
+            <div class="meta">
+              <span v-if="authorName">
+                作者：
+                <NuxtLink v-if="authorHref" class="author-link" :to="authorHref">{{ authorName }}</NuxtLink>
+                <template v-else>{{ authorName }}</template>
+              </span>
+              <span v-if="articleTotal">共 {{ articleTotal }} 篇文章</span>
+              <span>{{ subject.subscriberCount || 0 }} 人订阅</span>
+              <span v-if="createTime">{{ createTime }}</span>
+            </div>
           </div>
+          <!-- 非作者：订阅/已订阅（未登录点击弹登录框）；作者：管理本专栏文章 -->
+          <button
+            v-if="!isOwner"
+            class="subscribe-btn"
+            :class="{ subscribed: subject.isSubscribed }"
+            type="button"
+            :disabled="subscribeBusy"
+            @click="toggleSubscribe"
+          >
+            {{ subscribeBusy ? '处理中…' : subject.isSubscribed ? '已订阅' : '订阅' }}
+          </button>
+          <button v-else class="manage-btn" type="button" @click="manageOpen = true">管理文章</button>
         </div>
-        <!-- 非作者：订阅/已订阅（未登录点击弹登录框）；作者：管理本专栏文章 -->
-        <button
-          v-if="!isOwner"
-          class="subscribe-btn"
-          :class="{ subscribed: subject.isSubscribed }"
-          type="button"
-          :disabled="subscribeBusy"
-          @click="toggleSubscribe"
-        >
-          {{ subscribeBusy ? '处理中…' : subject.isSubscribed ? '已订阅' : '订阅' }}
-        </button>
-        <button v-else class="manage-btn" type="button" @click="manageOpen = true">管理文章</button>
-      </div>
-    </section>
+      </section>
 
-    <section class="feed-panel">
-      <div class="feed-header">
-        <h2 class="feed-title">专栏文章</h2>
-        <div class="feed-tools">
-          <div class="article-search">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <line x1="16.5" y1="16.5" x2="21" y2="21" />
-            </svg>
-            <input
-              v-model="keyword"
-              class="search-input"
-              type="search"
-              placeholder="搜索专栏文章"
-              maxlength="64"
-              @input="onKeywordInput"
-              @keyup.enter="applyKeyword"
-            />
+      <section class="feed-panel">
+        <div class="feed-header">
+          <h2 class="feed-title">专栏文章</h2>
+          <div class="feed-tools">
+            <div class="article-search">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="16.5" y1="16.5" x2="21" y2="21" />
+              </svg>
+              <input
+                v-model="keyword"
+                class="search-input"
+                type="search"
+                placeholder="搜索专栏文章"
+                maxlength="64"
+                @input="onKeywordInput"
+                @keyup.enter="applyKeyword"
+              />
+            </div>
+            <CommonSelect v-model="sortKey" class="sort-select" :options="sortOptions" aria-label="文章排序" />
           </div>
-          <CommonSelect v-model="sortKey" class="sort-select" :options="sortOptions" aria-label="文章排序" />
         </div>
-      </div>
 
         <template v-if="articles.length">
           <article-card
@@ -75,16 +76,27 @@
         <CommonEmptyState v-else-if="appliedKeyword">未找到与“{{ appliedKeyword }}”相关的文章</CommonEmptyState>
         <CommonEmptyState v-else>该专栏下还没有文章</CommonEmptyState>
 
-      <div v-if="articles.length && !finished" class="feed-loadmore">
-        <button class="loadmore-btn" type="button" :disabled="loading" @click="loadMore">
-          {{ loading ? '加载中…' : loadError ? '加载失败，点击重试' : '加载更多' }}
-        </button>
-      </div>
-      <p v-else-if="articles.length && finished && loadedMore" class="feed-end">已经到底了</p>
+        <div v-if="articles.length && !finished" class="feed-loadmore">
+          <button class="loadmore-btn" type="button" :disabled="loading" @click="loadMore">
+            {{ loading ? '加载中…' : loadError ? '加载失败，点击重试' : '加载更多' }}
+          </button>
+        </div>
+        <p v-else-if="articles.length && finished && loadedMore" class="feed-end">已经到底了</p>
+      </section>
+
+      <!-- 作者本人：管理本专栏文章（勾选加入/取消移出） -->
+      <CreatorColumnArticleModal v-if="manageOpen" :column="subject" @close="manageOpen = false" @saved="onArticlesSaved" />
+    </template>
+
+    <section v-else-if="subjectStatus === 'pending'" class="feed-panel">
+      <CommonEmptyState text="加载中…" />
     </section>
 
-    <!-- 作者本人：管理本专栏文章（勾选加入/取消移出） -->
-    <CreatorColumnArticleModal v-if="manageOpen" :column="subject" @close="manageOpen = false" @saved="onArticlesSaved" />
+    <section v-else class="feed-panel column-not-found">
+      <h1 class="not-found-title">专栏不存在</h1>
+      <p class="not-found-desc">该专栏不存在或已被删除</p>
+      <NuxtLink class="btn primary not-found-action" to="/column/list">返回专栏列表</NuxtLink>
+    </section>
   </div>
 </template>
 
@@ -94,19 +106,31 @@ import type { Article, Subject } from '@nest-acticle/shared'
 
 const route = useRoute()
 const config = useRuntimeConfig()
-const subjectId = computed(() => (route.query.id as string) || '')
+// 严格校验正整数 id：缺 id 或非数字时不发请求，防止空 subjectId 透传文章列表拉出全站文章流
+const validSubjectId = computed(() => {
+  const raw = String(route.query.id ?? '').trim()
+  if (!/^\d+$/.test(raw)) {
+    return 0
+  }
+  const num = Number(raw)
+  return Number.isSafeInteger(num) && num > 0 ? num : 0
+})
+const subjectId = computed(() => (validSubjectId.value ? String(validSubjectId.value) : ''))
 
-const { data: subjectRes, refresh: refreshSubject } = await useFetch<{ data?: Subject | null }>(
+const { data: subjectRes, refresh: refreshSubject, status: subjectStatus } = await useFetch<{ data?: Subject | null }>(
   `${config.public.apiBase}/api/post/subject/guest/detail`,
   {
-    query: {
-      id: subjectId
-    },
+    query: computed(() => ({
+      id: subjectId.value
+    })),
+    immediate: validSubjectId.value > 0,
+    watch: false,
     default: () => ({ data: null })
   }
 )
 
 const subject = computed(() => subjectRes.value?.data || {})
+const hasSubject = computed(() => validSubjectId.value > 0 && !!subjectRes.value?.data?.id)
 
 useSeoMeta({
   title: () => (subject.value.title ? `《${subject.value.title}》 - 专栏 - ${SITE_NAME}` : `专栏详情 - ${SITE_NAME}`),
@@ -176,6 +200,9 @@ const { data: articleRes, refresh: refreshArticles, status: articleStatus } = aw
     pageNum: 1,
     pageSize: 10
   })),
+  // 仅当专栏存在时才拉取文章列表，防止无效/不存在 id 落空透传拉出全站文章
+  immediate: hasSubject.value,
+  watch: false,
   default: () => ({ data: { list: [] } })
 })
 
@@ -184,6 +211,13 @@ const { articles, total, loading, loadError, finished, loadedMore, loadMore, res
   articleRes,
   feedFilters
 )
+
+// 搜索/排序变化时仅在有效专栏下重拉首屏文章
+watch([appliedKeyword, sortKey], () => {
+  if (hasSubject.value) {
+    refreshArticles()
+  }
+})
 
 // 头部统计用专栏总数，不随搜索/排序的筛选结果变化
 const articleTotal = computed(() => subject.value.articleCount ?? total.value)
@@ -197,7 +231,7 @@ const manageOpen = ref(false)
 // 登录态恢复后带 token 重拉详情，拿到 isSubscribed（SSR 直出恒 false）；失败保持公开数据
 const refreshSubjectAuth = async () => {
   const id = subjectId.value
-  if (!id || !user.value) {
+  if (!id || !user.value || !hasSubject.value) {
     return
   }
   try {
@@ -214,8 +248,30 @@ onMounted(async () => {
   await ensureUserRestored()
   refreshSubjectAuth()
 })
-watch(subjectId, () => {
-  refreshSubjectAuth()
+
+// SPA 切换专栏：先清空旧数据避免串专栏；无效 id 直接停在错误态不发请求，有效 id 先查专栏再拉文章
+let switchSeq = 0
+watch(validSubjectId, async (id) => {
+  const seq = ++switchSeq
+  if (keywordTimer) {
+    clearTimeout(keywordTimer)
+    keywordTimer = undefined
+  }
+  keyword.value = ''
+  appliedKeyword.value = ''
+  sortKey.value = 'latest'
+  manageOpen.value = false
+  reset()
+  subjectRes.value = { data: null }
+  articleRes.value = { data: { list: [] } }
+  if (!id) {
+    return
+  }
+  await refreshSubject()
+  if (seq !== switchSeq || !hasSubject.value) {
+    return
+  }
+  await Promise.all([refreshArticles(), refreshSubjectAuth()])
 })
 
 // 订阅/退订（未登录先弹登录框）
@@ -441,6 +497,39 @@ const handleRowClick = (item: Article) => {
   &.subscribed {
     background-color: var(--color-primary-light);
     color: var(--color-primary);
+  }
+}
+
+// 专栏不存在 / 无效 id 错误态
+.column-not-found {
+  padding: 64px 24px;
+  text-align: center;
+
+  .not-found-title {
+    margin: 0 0 8px;
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--color-text-1);
+  }
+
+  .not-found-desc {
+    margin: 0 0 20px;
+    font-size: 14px;
+    color: var(--color-text-3);
+  }
+
+  .not-found-action {
+    display: inline-block;
+    padding: 7px 18px;
+    border-radius: var(--radius-sm);
+    background-color: var(--color-primary);
+    font-size: 13px;
+    color: #fff;
+    transition: opacity 0.2s ease;
+
+    &:hover {
+      opacity: 0.9;
+    }
   }
 }
 </style>
