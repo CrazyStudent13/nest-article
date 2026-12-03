@@ -150,11 +150,13 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 10px;
   width: 100%;
-  padding: 8px 12px;
+  // 纵向内边距与行高对齐 CommonSearchBox 的输入框（13px 文本行盒 15px），并排时两者等高
+  padding: 6px 12px;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-sm);
   background-color: var(--color-bg);
   font-size: 13px;
+  line-height: 15px;
   color: var(--color-text-1);
   cursor: pointer;
   transition: border-color 0.2s ease, background-color 0.2s ease;
