@@ -40,13 +40,13 @@ export class PostSubjectController {
   }
 
   /**
-   * 指定用户订阅的专栏列表（公开：个人空间专栏栏本人/访客共用）
+   * 指定用户订阅的专栏列表（公开：个人空间专栏栏本人/访客共用；isSubscribed 按当前登录者计算）
    */
   @ApiOperation({ summary: '专栏-指定用户订阅的专栏列表' })
   @NotRequireAuth()
   @Get('/guest/subscribed')
-  findGuestSubscribed(@Query() query: ListPostSubjectDto) {
-    return this.postSubjectService.findGuestSubscribed(query);
+  findGuestSubscribed(@Query() query: ListPostSubjectDto, @User() user: UserDto) {
+    return this.postSubjectService.findGuestSubscribed(query, user);
   }
 
   /**

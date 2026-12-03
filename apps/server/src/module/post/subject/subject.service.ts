@@ -328,9 +328,10 @@ export class PostSubjectService {
 
   /**
    * 指定用户订阅的专栏列表（guest/subscribed：我订阅的/他人的订阅列表，本人/访客共用）
-   * 只回已发布专栏（下架/删除后自动从列表消失），按订阅时间倒序
+   * 只回已发布专栏（下架/删除后自动从列表消失），按订阅时间倒序；
+   * isSubscribed 按当前登录者计算（访客看他人订阅列表时不再误显示已订阅）
    */
-  async findGuestSubscribed(query: ListPostSubjectDto) {
+  async findGuestSubscribed(query: ListPostSubjectDto, user?: UserDto) {
     const userId = query.userId;
     if (!userId) {
       throw new BusinessException(400, '缺少用户ID');
@@ -372,8 +373,15 @@ export class PostSubjectService {
       subscriberCount: row.subject_subscriber_count,
       createTime: row.subject_create_time,
       updateTime: row.subject_update_time,
-      isSubscribed: true,
     }));
+
+    const subscribedIds = await this.subscribedIdSet(
+      user?.userId,
+      list.map((item) => item.id),
+    );
+    for (const item of list) {
+      item.isSubscribed = subscribedIds.has(item.id);
+    }
 
     const countMap = await this.countArticlesBySubjectMap(
       list.map((item) => item.id),

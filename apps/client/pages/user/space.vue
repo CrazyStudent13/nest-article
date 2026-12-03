@@ -224,7 +224,7 @@
         </CommonEmptyState>
       </template>
 
-      <!-- 收藏集 tab：我创建的/我订阅的子栏（guest 接口本人含私密集，他人仅公开），最近更新在前 -->
+      <!-- 收藏集 tab：我创建的/我订阅的子栏（我订阅的含订阅的专栏与收藏集），最近更新在前 -->
       <template v-else-if="activeTab === 'collect'">
         <div class="collect-bar">
           <button
@@ -241,7 +241,7 @@
             type="button"
             @click="switchCollectBox('subscribed')"
           >
-            {{ isSelf ? '我订阅的' : 'TA 订阅的' }} {{ subscribedTotal }}
+            {{ isSelf ? '我订阅的' : 'TA 订阅的' }} {{ subscribedTotal + subscribedSubjectTotal }}
           </button>
         </div>
 
@@ -270,6 +270,16 @@
         </template>
 
         <template v-else>
+          <!-- 订阅内容两段：订阅的专栏在前（复用专栏卡），订阅的收藏集在后 -->
+          <div v-if="subscribedSubjects.length" class="column-list">
+            <column-card
+              v-for="item in subscribedSubjects"
+              :key="item.id || item.title"
+              :column-info="item"
+              @click="goColumn(item)"
+              @change="onSubjectChange"
+            />
+          </div>
           <div v-if="subscribedCollections.length" class="collection-list">
             <collect-collection-row
               v-for="item in subscribedCollections"
@@ -278,9 +288,12 @@
               @click="goCollection(item)"
             />
           </div>
-          <CommonEmptyState v-else-if="collectLoading" text="加载中…" />
-          <CommonEmptyState v-else>
-            {{ isSelf ? '还没有订阅收藏集，去别人的收藏集页点订阅吧' : 'TA 还没有订阅收藏集' }}
+          <CommonEmptyState
+            v-if="!subscribedSubjects.length && !subscribedCollections.length && (collectLoading || subjectLoading)"
+            text="加载中…"
+          />
+          <CommonEmptyState v-else-if="!subscribedSubjects.length && !subscribedCollections.length">
+            {{ isSelf ? '还没有订阅内容，去专栏或收藏集页订阅吧' : 'TA 还没有订阅内容' }}
           </CommonEmptyState>
           <CommonPagination
             :page="subscribedPage"
@@ -419,8 +432,10 @@ const initSpace = () => {
     loadLikedArticles()
   } else if (activeTab.value === 'subject') {
     loadSubjectBox()
+    ensureSubscribedSubjects()
   } else if (activeTab.value === 'collect') {
     loadCollectBox()
+    ensureSubscribedSubjects()
   } else if (activeTab.value === 'follow') {
     loadFollowUsers()
   } else if (activeTab.value === 'fans') {
@@ -644,14 +659,23 @@ const switchSubjectBox = (box: 'created' | 'subscribed') => {
   }
 }
 
-// 卡内订阅/退订后回写计数；在「我订阅的」子栏退订即移除该行
-const onSubjectChange = (payload: { subjectId?: number; subscribed: boolean; subscriberCount: number }) => {
-  const item = currentSubjects.value.find((subject) => subject.id === payload.subjectId)
-  if (item) {
-    item.isSubscribed = payload.subscribed
-    item.subscriberCount = payload.subscriberCount
+// 收藏集 tab 的「我订阅的」也要展示订阅的专栏：进入该 tab 时确保订阅专栏已拉取（pill 计数含两者）
+const ensureSubscribedSubjects = () => {
+  if (!subscribedSubjectsLoaded.value) {
+    loadSubscribedSubjects()
   }
-  if (subjectBox.value === 'subscribed' && !payload.subscribed) {
+}
+
+// 卡内订阅/退订后回写计数；退订即从「我订阅的」列表移除（专栏 tab 与收藏集 tab 共用这份列表）
+const onSubjectChange = (payload: { subjectId?: number; subscribed: boolean; subscriberCount: number }) => {
+  for (const list of [createdSubjects.value, subscribedSubjects.value]) {
+    const item = list.find((subject) => subject.id === payload.subjectId)
+    if (item) {
+      item.isSubscribed = payload.subscribed
+      item.subscriberCount = payload.subscriberCount
+    }
+  }
+  if (!payload.subscribed) {
     subscribedSubjectList.list.value = subscribedSubjects.value.filter((subject) => subject.id !== payload.subjectId)
     if (subscribedSubjectList.total.value > 0) {
       subscribedSubjectList.total.value -= 1
@@ -882,10 +906,17 @@ const switchTab = (key: string) => {
     loadLikedArticles()
   } else if (key === 'article') {
     loadMyArticles()
-  } else if (key === 'subject' && !createdSubjectsLoaded.value && !subscribedSubjectsLoaded.value) {
-    loadSubjectBox()
-  } else if (key === 'collect' && !createdLoaded.value && !subscribedLoaded.value) {
-    loadCollectBox()
+  } else if (key === 'subject') {
+    // 两个子栏的 pill 计数都要准：订阅的专栏进入 tab 就拉，不等点开子栏
+    ensureSubscribedSubjects()
+    if (!createdSubjectsLoaded.value && !subscribedSubjectsLoaded.value) {
+      loadSubjectBox()
+    }
+  } else if (key === 'collect') {
+    ensureSubscribedSubjects()
+    if (!createdLoaded.value && !subscribedLoaded.value) {
+      loadCollectBox()
+    }
   } else if (key === 'follow' && !followLoaded.value) {
     loadFollowUsers()
   } else if (key === 'fans' && !fansLoaded.value) {
