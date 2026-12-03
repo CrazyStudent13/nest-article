@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/专栏更新/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位；专栏更新只计订阅后发布的文章），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -20,7 +20,7 @@
       </aside>
 
       <!-- 右侧内容区 -->
-      <section class="notice-main" :class="{ 'notice-main--system': activeTab === 'system' }">
+      <section class="notice-main" :class="{ 'notice-main--system': activeTab === 'system', 'notice-main--update': activeTab === 'update' }">
         <!-- 系统通知：真实列表 -->
         <template v-if="activeTab === 'system'">
           <template v-if="notices.length">
@@ -291,27 +291,51 @@
           <CommonEmptyState v-else>还没有粉丝，发布优质内容就会有人关注你</CommonEmptyState>
         </template>
 
-        <!-- 专栏更新：我订阅的专栏在订阅之后发布的文章（老文章归入专栏不算更新） -->
-        <template v-else-if="activeTab === 'subject'">
-          <template v-if="subjectUpdates.length">
-            <article v-for="row in subjectUpdates" :key="row.articleId" class="notice-item notify-item">
+        <!-- 更新通知：订阅的专栏 + 关注的作者在订阅/关注之后发布的新文章（老文章归入专栏不算更新） -->
+        <template v-else-if="activeTab === 'update'">
+          <!-- 搜索：文章标题 / 作者昵称，输入防抖后重拉第一页 -->
+          <div v-if="updates.length || updateKeyword" class="update-toolbar">
+            <CommonSearchBox v-model="updateKeyword" placeholder="搜索文章标题或作者昵称" />
+          </div>
+          <template v-if="updates.length">
+            <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item update-row">
               <div class="notify-main">
-                <p class="notify-head">
-                  订阅的专栏
-                  <NuxtLink class="notify-user" :to="{ path: '/column/detail', query: { id: String(row.subjectId) } }">
-                    《{{ row.subjectTitle }}》
+                <div class="update-head">
+                  <p class="notify-head">
+                    <!-- 两类来源同一列表：专栏订阅命中优先展示专栏入口，否则展示关注作者 -->
+                    <template v-if="row.viaSubject">
+                      订阅的专栏
+                      <NuxtLink class="notify-user" :to="{ path: '/column/detail', query: { id: String(row.subjectId) } }">
+                        《{{ row.subjectTitle }}》
+                      </NuxtLink>
+                      发布了新文章
+                    </template>
+                    <template v-else>
+                      <NuxtLink
+                        v-if="row.authorId"
+                        class="notify-user"
+                        :to="{ path: '/user/space', query: { id: String(row.authorId) } }"
+                      >
+                        {{ row.author || '关注的作者' }}
+                      </NuxtLink>
+                      <span v-else class="notify-user is-missing">{{ row.author || '关注的作者' }}</span>
+                      发布了新文章
+                    </template>
+                  </p>
+                  <!-- 文章标题靠右，与动作短句同一行；超长省略，已删文章不可点 -->
+                  <NuxtLink
+                    v-if="row.articleTitle && row.articleId"
+                    class="update-title"
+                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                  >
+                    《{{ row.articleTitle }}》
                   </NuxtLink>
-                  发布了新文章
-                </p>
-                <NuxtLink
-                  v-if="row.articleTitle && row.articleId"
-                  class="notify-quote"
-                  :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                >
-                  《{{ row.articleTitle }}》
-                </NuxtLink>
-                <span v-else class="notify-quote is-deleted">《文章已删除》</span>
-                <time class="notify-time">{{ formatRelativeTime(row.publishTime) }}</time>
+                  <span v-else class="update-title is-deleted">《文章已删除》</span>
+                  <!-- 时间压到首行行尾，省掉独立时间行，一页 10 条尽量不出现滚动 -->
+                  <time class="update-time">{{ formatRelativeTime(row.publishTime) }}</time>
+                </div>
+                <!-- 简介占原标题位置（左竖线引用块），口径同信息流卡片单行省略 -->
+                <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
               </div>
               <NuxtLink
                 v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -321,11 +345,13 @@
                 <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
               </NuxtLink>
             </article>
-            <CommonPagination :page="subjectPage" :total="subjectTotal" :page-size="PAGE_SIZE" @update:page="loadSubjectUpdates" />
+            <CommonPagination pin align="right" :page="updatePage" :total="updateTotal" :page-size="PAGE_SIZE" @update:page="loadUpdates" />
           </template>
-          <CommonEmptyState v-else-if="subjectLoading" text="加载中…" />
-          <CommonEmptyState v-else-if="subjectError">{{ subjectError }}</CommonEmptyState>
-          <CommonEmptyState v-else>还没有专栏更新，订阅喜欢的专栏后新文章会在这里提醒你</CommonEmptyState>
+          <CommonEmptyState v-else-if="updateLoading" text="加载中…" />
+          <CommonEmptyState v-else-if="updateError">{{ updateError }}</CommonEmptyState>
+          <CommonEmptyState v-else>
+            {{ updateSearchKeyword ? '没有匹配的更新，换个关键词试试' : '还没有更新，订阅专栏或关注作者后新文章会在这里提醒你' }}
+          </CommonEmptyState>
         </template>
       </section>
     </div>
@@ -335,7 +361,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import { formatRelativeTime } from '@nest-acticle/utils'
-import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedFollowItem, ReceivedLikeItem, SubjectUpdateItem, ViewerFollowState } from '@nest-acticle/shared'
+import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedFollowItem, ReceivedLikeItem, UpdateNoticeItem, ViewerFollowState } from '@nest-acticle/shared'
 import type { NoticeItem, NoticeTab } from '~/composables/useNotice'
 
 // 登录守卫走 auth middleware：未登录弹登录框并回首页，数据加载保持在组件内（守卫先行不发必 401 的请求）
@@ -378,7 +404,7 @@ const switchCat = (key: NoticeTab) => {
 // ---------- 系统通知列表：分页拉取，服务端按 status='0' 过滤已关闭公告；403 等业务错误降级为空态提示 ----------
 const { fetchNotices, fetchMyComments } = useNotice()
 // markNoticesRead 不在本页使用：系统通知严格逐条已读，仅详情页标单条（notice/detail.vue）；本页「全部已读」走 markAllNoticesRead
-const { unread, markRead, markAllNoticesRead, refreshBadge, fetchReceivedComments, fetchSubjectUpdates } = useNotify()
+const { unread, markRead, markAllNoticesRead, refreshBadge, fetchReceivedComments, fetchUpdates } = useNotify()
 const { user } = useUser()
 
 // 当前登录人 id：收到的评论行判定「回复了我的评论」用
@@ -395,8 +421,8 @@ const catUnread = (key: NoticeTab) => {
   if (key === 'follower') {
     return unread.value.follow
   }
-  if (key === 'subject') {
-    return unread.value.subject
+  if (key === 'update') {
+    return unread.value.update
   }
   if (key === 'system') {
     return unread.value.system
@@ -404,7 +430,7 @@ const catUnread = (key: NoticeTab) => {
   return 0
 }
 
-// 分类栏进入即清该栏红标（水位推至当前）：评论/赞和收藏/新增粉丝/专栏更新逐栏清；
+// 分类栏进入即清该栏红标（水位推至当前）：评论/赞和收藏/新增粉丝/更新通知逐栏清；
 // 系统通知是逐条已读模型——进栏不清，加载本页后按行标已读（见 loadSystemPage），角标随刷新回落
 // 赞和收藏栏同时推平 like 与 collect 两个水位（红标为两者合计，进入即全清）
 const onTabEnter = (tab: NoticeTab) => {
@@ -418,8 +444,8 @@ const onTabEnter = (tab: NoticeTab) => {
   if (tab === 'follower') {
     markRead('follow').catch(() => {})
   }
-  if (tab === 'subject') {
-    markRead('subject').catch(() => {})
+  if (tab === 'update') {
+    markRead('update').catch(() => {})
   }
 }
 
@@ -588,19 +614,42 @@ const onFollowRowChange = (row: ReceivedFollowItem, payload: { state: ViewerFoll
   row.followState = payload.state
 }
 
-// ---------- 专栏更新（专栏更新 tab）：我订阅的专栏在订阅后发布的文章，按发布时间倒序 ----------
-const subjectUpdateList = usePagedList<SubjectUpdateItem>((params) => fetchSubjectUpdates(params), {
-  pageSize: PAGE_SIZE,
-  errorMsg: '专栏更新加载失败'
+// ---------- 更新通知（更新通知 tab）：订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按发布时间倒序 ----------
+// 搜索按文章标题 / 作者昵称：输入防抖 400ms 后生效（与关注管理一致），生效即回第一页
+const updateKeyword = ref('')
+const updateSearchKeyword = ref('')
+let updateSearchTimer: ReturnType<typeof setTimeout> | null = null
+watch(updateKeyword, (value) => {
+  if (updateSearchTimer) {
+    clearTimeout(updateSearchTimer)
+  }
+  updateSearchTimer = setTimeout(() => {
+    updateSearchKeyword.value = value.trim()
+  }, 400)
 })
+
+const updateList = usePagedList<UpdateNoticeItem>(
+  (params) => fetchUpdates({ ...params, ...(updateSearchKeyword.value ? { keyword: updateSearchKeyword.value } : {}) }),
+  {
+    pageSize: PAGE_SIZE,
+    errorMsg: '更新通知加载失败'
+  }
+)
 const {
-  page: subjectPage,
-  total: subjectTotal,
-  list: subjectUpdates,
-  loading: subjectLoading,
-  error: subjectError
-} = subjectUpdateList
-const loadSubjectUpdates = subjectUpdateList.load
+  page: updatePage,
+  total: updateTotal,
+  list: updates,
+  loading: updateLoading,
+  error: updateError
+} = updateList
+const loadUpdates = updateList.load
+
+// 关键词生效（防抖落定）后回第一页重拉；退出/换号后不重拉，避免冒 401
+watch(updateSearchKeyword, () => {
+  if (currentUserId.value !== null) {
+    updateList.reload()
+  }
+})
 
 // 加载当前分类栏（按子栏）：首屏（登录守卫之后）与切分类共用，每次只发当前栏的那一发
 const reloadActiveTab = () => {
@@ -622,8 +671,8 @@ const reloadActiveTab = () => {
     }
   } else if (activeTab.value === 'follower') {
     followNoticeList.reload()
-  } else if (activeTab.value === 'subject') {
-    subjectUpdateList.reload()
+  } else if (activeTab.value === 'update') {
+    updateList.reload()
   }
 }
 
@@ -635,7 +684,13 @@ const resetAllLists = () => {
   likeList.reset()
   collectList.reset()
   followNoticeList.reset()
-  subjectUpdateList.reset()
+  updateList.reset()
+  if (updateSearchTimer) {
+    clearTimeout(updateSearchTimer)
+    updateSearchTimer = null
+  }
+  updateKeyword.value = ''
+  updateSearchKeyword.value = ''
   commentExpandedMap.value = {}
   commentOverflowMap.value = {}
 }
@@ -780,6 +835,12 @@ onMounted(() => {
   // 系统通知首行与左菜单首项文字顶边对齐（左：菜单 12 + 条目 10，右：此处 14 + 条目 8）
   &--system {
     padding-top: 14px;
+  }
+
+  // 更新通知：卡片内纵向布局，分页用 pin 吸在卡片右下角（见 Common/Pagination）
+  &--update {
+    display: flex;
+    flex-direction: column;
   }
 }
 
@@ -945,6 +1006,74 @@ onMounted(() => {
       &:hover {
         color: var(--color-text-3);
       }
+    }
+  }
+
+  // 文章简介：占原标题位置（左竖线引用块），口径同信息流卡片单行省略
+  .notify-desc {
+    margin: 6px 0 0;
+    padding-left: 10px;
+    border-left: 2px solid var(--color-border);
+    font-size: 13px;
+    line-height: 22px;
+    color: var(--color-text-2);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+  }
+
+  // 更新通知首行：动作短句后紧跟文章标题（同一行左对齐，超长省略），时间压到行尾
+  .update-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+
+    .notify-head {
+      flex-shrink: 0;
+    }
+
+    .update-title {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      line-height: 22px;
+      color: var(--color-text-1);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: color 0.2s ease;
+
+      &:hover {
+        color: var(--color-primary);
+      }
+
+      &.is-deleted {
+        color: var(--color-text-3);
+        cursor: default;
+
+        &:hover {
+          color: var(--color-text-3);
+        }
+      }
+    }
+
+    .update-time {
+      flex-shrink: 0;
+      margin-left: auto;
+      font-size: 12px;
+      color: var(--color-text-3);
+    }
+  }
+
+  // 更新通知行整体压缩：上下留白 10px + 缩略图 52px（单行约 72px），兼顾行距与一页 10 条
+  &.update-row {
+    padding: 10px 20px;
+
+    .notify-thumb {
+      width: 52px;
+      height: 52px;
+      align-self: center;
     }
   }
 
@@ -1199,9 +1328,17 @@ onMounted(() => {
   }
 }
 
-// 分页器与最后一条目之间的间距（条目自带 border-top 充当分隔线）
+// 更新通知栏顶部的搜索工具条（搜索框外观在 Common/SearchBox）；
+// 左右留白与列表条目（12px 20px）对齐，不贴卡片边缘
+.update-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 20px 0;
+}
+
+// 分页器与最后一条目之间的间距（条目自带 border-top 充当分隔线）；左右与条目留白一致
 .notice-main :deep(.pager) {
-  padding: 14px 0 16px;
+  padding: 14px 20px 16px;
 }
 
 // 窄屏：左菜单变横向滚动条

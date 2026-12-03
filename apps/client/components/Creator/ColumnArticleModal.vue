@@ -10,12 +10,7 @@
           <button class="modal-close" type="button" @click="emit('close')">×</button>
         </div>
 
-        <div class="search-box">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
-            <path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z" />
-          </svg>
-          <input v-model="keyword" type="search" placeholder="搜索我的文章标题" />
-        </div>
+        <CommonSearchBox v-model="keyword" size="full" placeholder="搜索我的文章标题" />
         <p class="modal-hint">仅展示已发布文章；一篇文章只能归属一个专栏，勾选其他专栏的文章会移入本专栏</p>
 
         <div class="article-list">
@@ -123,7 +118,8 @@ const changeSummary = computed(() => {
   return parts.length ? `待保存：${parts.join('，')}` : ''
 })
 
-const loadList = async (reset = true) => {
+// 成功后再更新 pageNum，避免追加失败重试跳页
+const loadList = async (reset = true, targetPage = reset ? 1 : pageNum.value + 1) => {
   const seq = ++loadSeq
   loading.value = true
   if (reset) {
@@ -132,7 +128,7 @@ const loadList = async (reset = true) => {
   try {
     const data = await fetchArticles({
       userId: user.value?.userId ?? 0,
-      pageNum: pageNum.value,
+      pageNum: targetPage,
       pageSize: PAGE_SIZE,
       orderByColumn: 'createTime',
       isAsc: 'descending',
@@ -163,11 +159,16 @@ const loadList = async (reset = true) => {
       initialIds.value = new Set(initialIds.value)
     }
     total.value = data.total ?? rows.value.length
+    pageNum.value = targetPage
   } catch (error: any) {
     if (seq !== loadSeq) {
       return
     }
     loadError.value = error?.message || '加载失败，请稍后重试'
+    // 追加失败时列表非空、错误行不展示，用 toast 提示，重试仍拉同一页
+    if (!reset) {
+      showToast(loadError.value, 'error')
+    }
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -176,8 +177,7 @@ const loadList = async (reset = true) => {
 }
 
 const resetAndLoad = () => {
-  pageNum.value = 1
-  return loadList(true)
+  return loadList(true, 1)
 }
 
 // 标题搜索：400ms 防抖后仅刷新列表视图，保留已积累的跨搜索勾选态
@@ -196,8 +196,7 @@ const loadMore = () => {
   if (loading.value || finished.value) {
     return
   }
-  pageNum.value += 1
-  return loadList(false)
+  return loadList(false, pageNum.value + 1)
 }
 
 const toggleItem = (id: number) => {
@@ -231,6 +230,8 @@ const confirmSubmit = async () => {
   try {
     if (toAdd.length) {
       await updateArticleSubjectBatch({ subjectId: columnId.value, articleIds: toAdd })
+      // 已成功加入的项立即并入初值：后续移出批次失败重试时，摘要与提交都不再重复包含它们
+      initialIds.value = new Set([...initialIds.value, ...toAdd])
     }
     if (toRemove.length) {
       await updateArticleSubjectBatch({ subjectId: 0, articleIds: toRemove })
@@ -291,40 +292,6 @@ const confirmSubmit = async () => {
 
       &:hover {
         color: var(--color-text-1);
-      }
-    }
-  }
-
-  .search-box {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
-    border: 1px solid var(--color-border-light);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-bg);
-    color: var(--color-text-3);
-    transition: border-color 0.2s ease;
-
-    &:focus-within {
-      border-color: var(--color-primary);
-    }
-
-    svg {
-      flex-shrink: 0;
-    }
-
-    input {
-      flex: 1;
-      min-width: 0;
-      border: 0;
-      outline: none;
-      background-color: transparent;
-      font-size: 13px;
-      color: var(--color-text-1);
-
-      &::placeholder {
-        color: var(--color-text-3);
       }
     }
   }

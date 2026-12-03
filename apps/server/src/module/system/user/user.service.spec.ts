@@ -13,11 +13,13 @@ describe('UserService.updatePwd', () => {
       mget: jest.fn().mockResolvedValue([]),
       del: jest.fn().mockResolvedValue(1),
     };
+    const logger = { warn: jest.fn() };
     const service = Object.assign(Object.create(UserService.prototype), {
       userRepo,
       redisService,
+      logger,
     }) as UserService;
-    return { service, userRepo, redisService };
+    return { service, userRepo, redisService, logger };
   };
 
   it('修改密码成功后更新密码并清理该用户全部旧登录会话（不影响其他用户）', async () => {
@@ -65,6 +67,21 @@ describe('UserService.updatePwd', () => {
     expect(userRepo.update).not.toHaveBeenCalled();
     expect(redisService.keys).not.toHaveBeenCalled();
     expect(redisService.del).not.toHaveBeenCalled();
+  });
+
+  it('踢会话失败时仍返回成功（密码已更新，不能误报失败）', async () => {
+    const { service, userRepo, redisService, logger } = createService();
+    const oldHash = await bcrypt.hash('oldPass123', 4);
+    redisService.keys.mockRejectedValue(new Error('redis down'));
+
+    const res = await service.updatePwd(
+      { user: { userId: 42, password: oldHash } } as any,
+      { oldPassword: 'oldPass123', newPassword: 'newPass456' },
+    );
+
+    expect(res.code).toBe(200);
+    expect(userRepo.update).toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalled();
   });
 
   it('新旧密码相同时抛出异常且不清理会话', async () => {

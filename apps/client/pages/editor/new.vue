@@ -246,6 +246,8 @@ const onBeforeUnload = (event: BeforeUnloadEvent) => {
   if (skipLeaveGuard || !draft.hasUnsavedChanges) {
     return
   }
+  // 同步补存一次，避免关闭/刷新时卸载取消防抖、丢掉最后一段输入
+  draft.saveCurrentDraft()
   event.preventDefault()
   event.returnValue = ''
 }
@@ -254,12 +256,17 @@ onBeforeRouteLeave(async () => {
   if (skipLeaveGuard || !draft.hasUnsavedChanges) {
     return true
   }
-  return confirmAction({
+  const leave = await confirmAction({
     title: '离开编辑页',
     message: editId.value ? '当前修改尚未保存发布，确定要离开吗？' : '当前内容尚未保存，确定要离开吗？',
     confirmText: '离开',
     danger: true
   })
+  // 确认离开后补存草稿：卸载时会取消防抖计时器，不补存会丢掉最后 ≤800ms 的输入
+  if (leave) {
+    draft.saveCurrentDraft()
+  }
+  return leave
 })
 
 // ---------- 发布弹窗（校验/专栏/封面/提交） ----------

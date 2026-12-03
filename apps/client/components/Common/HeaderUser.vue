@@ -77,8 +77,8 @@ const catUnread = (key: NoticeCat['key']) => {
   if (key === 'follower') {
     return unread.value.follow
   }
-  if (key === 'subject') {
-    return unread.value.subject
+  if (key === 'update') {
+    return unread.value.update
   }
   if (key === 'system') {
     return unread.value.system

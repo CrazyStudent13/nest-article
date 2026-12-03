@@ -1,6 +1,7 @@
-import { IsIn, IsOptional, IsArray, IsInt, ArrayMaxSize, Min } from 'class-validator';
+import { IsIn, IsOptional, IsArray, IsInt, IsString, ArrayMaxSize, Length, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { PagingDto } from 'src/common/dto/index';
 
 /**
  * 标记已读 DTO（互动分类水位打点）
@@ -8,10 +9,22 @@ import { Type } from 'class-transformer';
  * 系统通知不走水位（逐条已读见 MarkNoticesDto）
  */
 export class MarkReadDto {
-  @ApiProperty({ required: false, enum: ['comment', 'like', 'collect', 'follow', 'subject'], description: '通知分类（缺省标记全部互动分类）' })
+  @ApiProperty({ required: false, enum: ['comment', 'like', 'collect', 'follow', 'update'], description: '通知分类（缺省标记全部互动分类）' })
   @IsOptional()
-  @IsIn(['comment', 'like', 'collect', 'follow', 'subject'], { message: '通知分类仅支持 comment/like/collect/follow/subject' })
+  @IsIn(['comment', 'like', 'collect', 'follow', 'update'], { message: '通知分类仅支持 comment/like/collect/follow/update' })
   category?: string;
+}
+
+/**
+ * 更新通知列表查询 DTO（分页 + 关键字）
+ * keyword 同时匹配文章标题、作者当前昵称与发布时冗余的作者名
+ */
+export class UpdateListDto extends PagingDto {
+  @ApiProperty({ required: false, description: '文章标题或作者昵称（模糊搜索）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  keyword?: string;
 }
 
 /**

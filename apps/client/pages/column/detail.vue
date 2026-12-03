@@ -45,21 +45,13 @@
         <div class="feed-header">
           <h2 class="feed-title">专栏文章</h2>
           <div class="feed-tools">
-            <div class="article-search">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <line x1="16.5" y1="16.5" x2="21" y2="21" />
-              </svg>
-              <input
-                v-model="keyword"
-                class="search-input"
-                type="search"
-                placeholder="搜索专栏文章"
-                maxlength="64"
-                @input="onKeywordInput"
-                @keyup.enter="applyKeyword"
-              />
-            </div>
+            <CommonSearchBox
+              v-model="keyword"
+              placeholder="搜索专栏文章"
+              :maxlength="64"
+              @input="onKeywordInput"
+              @keyup.enter="applyKeyword"
+            />
             <CommonSelect v-model="sortKey" class="sort-select" :options="sortOptions" aria-label="文章排序" />
           </div>
         </div>
@@ -426,38 +418,6 @@ const handleRowClick = (item: Article) => {
   }
 }
 
-.article-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 200px;
-  padding: 0 10px;
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-sm);
-  background-color: var(--color-bg);
-  color: var(--color-text-3);
-  transition: border-color 0.2s ease;
-
-  &:focus-within {
-    border-color: var(--color-primary);
-  }
-
-  .search-input {
-    flex: 1;
-    min-width: 0;
-    padding: 6px 0;
-    border: 0;
-    background-color: transparent;
-    font-size: 13px;
-    color: var(--color-text-1);
-    outline: none;
-
-    &::placeholder {
-      color: var(--color-text-3);
-    }
-  }
-}
-
 .sort-select {
   min-width: 108px;
 }
@@ -465,11 +425,6 @@ const handleRowClick = (item: Article) => {
 @media (max-width: 640px) {
   .feed-header .feed-tools {
     width: 100%;
-  }
-
-  .article-search {
-    flex: 1;
-    width: auto;
   }
 }
 

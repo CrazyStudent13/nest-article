@@ -1,5 +1,5 @@
 import { Repository, In, Not, DataSource } from 'typeorm';
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { UploadService } from 'src/module/upload/upload.service';
@@ -25,6 +25,8 @@ import { Cacheable, CacheEvict } from 'src/common/decorators/redis.decorator';
 
 @Injectable()
 export class UserService {
+  private readonly logger = new Logger(UserService.name);
+
   constructor(
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
@@ -660,8 +662,14 @@ export class UserService {
 
     const password = await bcrypt.hash(updatePwdDto.newPassword, 10);
     await this.userRepo.update({ userId: user.user.userId }, { password: password });
-    // 密码变更后失效该用户全部旧登录会话（含当前端与其他端），强制使用新密码重新登录
-    await this.kickUserSessions([user.user.userId]);
+    // 密码变更后失效该用户全部旧登录会话（含当前端与其他端），强制使用新密码重新登录；
+    // 此时密码已落库，踢会话失败若直接报错，用户会误判旧密码仍有效（重试只会得到「旧密码错误」），
+    // 故失败仅记日志、接口仍返回成功（Redis 故障时后续鉴权本身也不可用，遗留会话窗口可忽略）
+    try {
+      await this.kickUserSessions([user.user.userId]);
+    } catch (error: any) {
+      this.logger.warn(`改密后失效旧会话失败（userId=${user.user.userId}）：${error?.message}`);
+    }
     return ResultData.ok();
   }
 

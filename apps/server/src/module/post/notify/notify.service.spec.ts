@@ -3,17 +3,17 @@ import { PostNotifyService } from './notify.service';
 /**
  * 通知已读水位（铃铛角标）：
  * - markRead 把互动分类水位推至当前（原子 upsert），缺省推平全部互动分类、带 category 只推该分类
- * - unreadCount：互动四分类按 create_time > 水位严格比较；system（sys_notice）走**逐条已读**——
+ * - unreadCount：互动五分类（comment/like/collect/follow/update）按 create_time 严格比较；system（sys_notice）走**逐条已读**——
  *   NOT EXISTS post_notify_read(category='n:<noticeId>') 标记，无水位比较（见 notify.service 注释）
  * - 水位与互动列均为 datetime(3) 毫秒粒度，服务层只需保证毫秒精度的 Date 原样透传（不截断到秒）
  */
 describe('PostNotifyService（已读水位）', () => {
   const WATERMARK = new Date('2026-11-24T10:00:00.123+08:00');
 
-  // 每个仓库独立的链式 qb：where/andWhere/innerJoin 自返回，末端 getCount
+  // 每个仓库独立的链式 qb：where/andWhere/innerJoin/leftJoin 自返回，末端 getCount
   const makeChain = () => {
     const chain: Record<string, jest.Mock> = {};
-    for (const step of ['where', 'andWhere', 'innerJoin', 'addSelect', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+    for (const step of ['where', 'andWhere', 'innerJoin', 'leftJoin', 'select', 'addSelect', 'orderBy', 'addOrderBy', 'skip', 'take']) {
       chain[step] = jest.fn().mockReturnValue(chain);
     }
     chain.getCount = jest.fn().mockResolvedValue(0);
@@ -24,7 +24,7 @@ describe('PostNotifyService（已读水位）', () => {
   const likeChain = makeChain();
   const collectChain = makeChain();
   const followChain = makeChain();
-  const subjectChain = makeChain();
+  const updateChain = makeChain();
   const systemChain = makeChain();
 
   const readRepo = {
@@ -36,10 +36,8 @@ describe('PostNotifyService（已读水位）', () => {
     likeRepo: { createQueryBuilder: jest.fn().mockReturnValue(likeChain) },
     collectRepo: { createQueryBuilder: jest.fn().mockReturnValue(collectChain) },
     collectionRepo: {},
-    articleRepo: {},
+    articleRepo: { createQueryBuilder: jest.fn().mockReturnValue(updateChain) },
     followRepo: { createQueryBuilder: jest.fn().mockReturnValue(followChain) },
-    subjectRepo: {},
-    subjectSubRepo: { createQueryBuilder: jest.fn().mockReturnValue(subjectChain) },
     noticeRepo: { createQueryBuilder: jest.fn().mockReturnValue(systemChain) },
   };
   let service: PostNotifyService;
@@ -50,29 +48,30 @@ describe('PostNotifyService（已读水位）', () => {
     repos.commentRepo.createQueryBuilder.mockReturnValue(commentChain);
     repos.likeRepo.createQueryBuilder.mockReturnValue(likeChain);
     repos.collectRepo.createQueryBuilder.mockReturnValue(collectChain);
+    repos.articleRepo.createQueryBuilder.mockReturnValue(updateChain);
     repos.followRepo.createQueryBuilder.mockReturnValue(followChain);
-    repos.subjectSubRepo.createQueryBuilder.mockReturnValue(subjectChain);
     repos.noticeRepo.createQueryBuilder.mockReturnValue(systemChain);
-    for (const chain of [commentChain, likeChain, collectChain, followChain, subjectChain, systemChain]) {
-      for (const step of ['where', 'andWhere', 'innerJoin', 'addSelect', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+    for (const chain of [commentChain, likeChain, collectChain, followChain, updateChain, systemChain]) {
+      for (const step of ['where', 'andWhere', 'innerJoin', 'leftJoin', 'select', 'addSelect', 'orderBy', 'addOrderBy', 'skip', 'take']) {
         chain[step].mockReturnValue(chain);
       }
       chain.getCount.mockResolvedValue(0);
+      chain.getRawAndEntities.mockResolvedValue({ raw: [], entities: [] });
     }
     // transaction 直接以 mock manager 执行回调
     readRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb({ query: jest.fn() }));
-    service = new PostNotifyService(readRepo as any, repos.commentRepo as any, repos.likeRepo as any, repos.collectRepo as any, repos.collectionRepo as any, repos.articleRepo as any, repos.followRepo as any, repos.subjectRepo as any, repos.subjectSubRepo as any, repos.noticeRepo as any);
+    service = new PostNotifyService(readRepo as any, repos.commentRepo as any, repos.likeRepo as any, repos.collectRepo as any, repos.collectionRepo as any, repos.articleRepo as any, repos.followRepo as any, repos.noticeRepo as any);
   });
 
   describe('markRead', () => {
-    it('缺省推平全部互动分类：comment/like/collect/follow/subject 各 upsert 一条水位（system 走逐条已读不占水位）', async () => {
+    it('缺省推平全部互动分类：comment/like/collect/follow/update 各 upsert 一条水位（system 走逐条已读不占水位）', async () => {
       const manager = { query: jest.fn() };
       readRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
 
       await service.markRead(7);
 
       const categories = manager.query.mock.calls.map((call) => call[1][1]);
-      expect(categories).toEqual(['comment', 'like', 'collect', 'follow', 'subject']);
+      expect(categories).toEqual(['comment', 'like', 'collect', 'follow', 'update']);
       // 水位值原样透传（同一 Date 实例写满 INSERT/UPDATE 槽位），不截断不换算
       for (const call of manager.query.mock.calls) {
         expect(call[1][0]).toBe(7);
@@ -132,7 +131,7 @@ describe('PostNotifyService（已读水位）', () => {
       likeChain.getCount.mockResolvedValue(2);
       commentChain.getCount.mockResolvedValue(3);
       followChain.getCount.mockResolvedValue(1);
-      subjectChain.getCount.mockResolvedValue(5);
+      updateChain.getCount.mockResolvedValue(5);
       systemChain.getCount.mockResolvedValue(4);
 
       const res = await service.unreadCount(7);
@@ -146,59 +145,114 @@ describe('PostNotifyService（已读水位）', () => {
       expect(createTimeFilters(systemChain)).toHaveLength(0);
       const notExistsFilters = systemChain.andWhere.mock.calls.filter((call) => String(call[0]).includes('NOT EXISTS'));
       expect(notExistsFilters).toHaveLength(1);
-      expect(res.data).toEqual({ comment: 3, like: 2, collect: 0, follow: 1, subject: 5, system: 4, total: 15 });
+      expect(res.data).toEqual({ comment: 3, like: 2, collect: 0, follow: 1, update: 5, system: 4, total: 15 });
     });
 
-    it('subject：有水位时按 publish_time 秒级截断比较，并保留订阅时间基线', async () => {
-      readRepo.find.mockResolvedValue([{ category: 'subject', readTime: WATERMARK }]);
+    it('update：有水位时按 publish_time 秒级截断比较，并保留订阅/关注时间基线', async () => {
+      readRepo.find.mockResolvedValue([{ category: 'update', readTime: WATERMARK }]);
 
       await service.unreadCount(7);
 
-      const publishTimeFilter = subjectChain.andWhere.mock.calls.find((call) => String(call[0]).includes('DATE_FORMAT(:subjectRead'));
+      const publishTimeFilter = updateChain.andWhere.mock.calls.find((call) => String(call[0]).includes('DATE_FORMAT(:updateRead'));
       expect(publishTimeFilter).toBeTruthy();
       expect(String(publishTimeFilter![0])).toContain('article.publishTime >');
-      expect(publishTimeFilter![1]).toEqual({ subjectRead: WATERMARK });
-      // 订阅前的老文章不计入更新：基线条件始终存在
-      const baselineFilter = subjectChain.andWhere.mock.calls.find((call) => String(call[0]).includes('article.publishTime > sub.createTime'));
+      expect(publishTimeFilter![1]).toEqual({ updateRead: WATERMARK });
+      // 订阅/关注前的老文章不计入更新：两类来源的基线条件始终存在
+      const baselineFilter = updateChain.andWhere.mock.calls.find(
+        (call) => String(call[0]).includes('sub.create_time') && String(call[0]).includes('f.create_time'),
+      );
       expect(baselineFilter).toBeTruthy();
+      expect(String(baselineFilter![0])).toContain('post_subject_sub');
+      expect(String(baselineFilter![0])).toContain('post_follow');
     });
   });
 
-  describe('findSubjectUpdates', () => {
-    it('按订阅时间基线取更新文章，分页并按发布时间倒序', async () => {
-      subjectChain.getRawAndEntities.mockResolvedValue({
+  describe('findUpdates', () => {
+    it('两类来源按文章合并，回传来源标记，分页并按发布时间倒序', async () => {
+      updateChain.getRawAndEntities.mockResolvedValue({
         raw: [
           {
             article_id: 12,
             article_title: '新攻略',
             article_desc: '简介',
             article_cover: '/upload/a.png',
-            article_author: '达尼亚',
+            article_author: '旧昵称',
+            article_user_id: 5,
+            article_subject_id: 3,
             article_publish_time: '2026-12-02 10:00:00',
-            subject_id: 3,
+            via_subject: 1,
+            via_follow: 0,
             subject_title: '游戏攻略整理',
+            author_nick_name: '达尼亚',
+          },
+          {
+            article_id: 13,
+            article_title: '关注作者的新文',
+            article_desc: null,
+            article_cover: null,
+            article_author: null,
+            article_user_id: 8,
+            article_subject_id: 0,
+            article_publish_time: '2026-12-02 09:00:00',
+            via_subject: 0,
+            via_follow: 1,
+            subject_title: null,
+            author_nick_name: '某某',
           },
         ],
         entities: [],
       });
-      subjectChain.getCount.mockResolvedValue(1);
+      updateChain.getCount.mockResolvedValue(2);
 
-      const res = await service.findSubjectUpdates(7, { pageNum: 1, pageSize: 10 } as any);
+      const res = await service.findUpdates(7, { pageNum: 1, pageSize: 10 } as any);
 
-      expect(subjectChain.orderBy).toHaveBeenCalledWith('article.publishTime', 'DESC');
-      expect(subjectChain.skip).toHaveBeenCalledWith(0);
-      expect(subjectChain.take).toHaveBeenCalledWith(10);
-      expect(res.data.total).toBe(1);
+      expect(updateChain.orderBy).toHaveBeenCalledWith('article.publishTime', 'DESC');
+      expect(updateChain.addOrderBy).toHaveBeenCalledWith('article.id', 'DESC');
+      expect(updateChain.skip).toHaveBeenCalledWith(0);
+      expect(updateChain.take).toHaveBeenCalledWith(10);
+      expect(res.data.total).toBe(2);
       expect(res.data.list[0]).toEqual({
         articleId: 12,
         articleTitle: '新攻略',
         articleDesc: '简介',
         articleCover: '/upload/a.png',
         author: '达尼亚',
+        authorId: 5,
         publishTime: '2026-12-02 10:00:00',
         subjectId: 3,
         subjectTitle: '游戏攻略整理',
+        viaSubject: true,
+        viaFollow: false,
       });
+      expect(res.data.list[1]).toEqual({
+        articleId: 13,
+        articleTitle: '关注作者的新文',
+        articleDesc: null,
+        articleCover: null,
+        author: '某某',
+        authorId: 8,
+        publishTime: '2026-12-02 09:00:00',
+        subjectId: 0,
+        subjectTitle: null,
+        viaSubject: false,
+        viaFollow: true,
+      });
+    });
+
+    it('带 keyword 时按标题/作者昵称/冗余作者名模糊筛选，trim 后绑定 %kw%', async () => {
+      await service.findUpdates(7, { pageNum: 1, pageSize: 10, keyword: '  攻略 ' } as any);
+
+      expect(updateChain.andWhere).toHaveBeenCalledWith(
+        '(article.title LIKE :kw OR authorUser.nickName LIKE :kw OR article.author LIKE :kw)',
+        { kw: '%攻略%' },
+      );
+    });
+
+    it('keyword 为空白时不追加筛选条件', async () => {
+      await service.findUpdates(7, { pageNum: 1, pageSize: 10, keyword: '   ' } as any);
+
+      const likeOrCall = updateChain.andWhere.mock.calls.find((call) => String(call[0]).includes('LIKE :kw'));
+      expect(likeOrCall).toBeUndefined();
     });
   });
 });

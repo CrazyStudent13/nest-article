@@ -11,10 +11,10 @@ import { PostCollectionEntity } from '../collection/entities/collection.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
-import { PostSubjectSubEntity } from '../subject/entities/subject-sub.entity';
+import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
-import { PagingDto } from 'src/common/dto/index';
 import { paginate } from 'src/common/query';
+import { UpdateListDto } from './dto/index';
 
 /**
  * 互动通知分类（与 post_notify_read.category 对应；
@@ -29,7 +29,7 @@ export const NotifyCategory = {
   LIKE: 'like',
   COLLECT: 'collect',
   FOLLOW: 'follow',
-  SUBJECT: 'subject',
+  UPDATE: 'update',
 } as const;
 
 /**
@@ -57,10 +57,6 @@ export class PostNotifyService {
     private readonly articleRepo: Repository<PostArticleEntity>,
     @InjectRepository(PostFollowEntity)
     private readonly followRepo: Repository<PostFollowEntity>,
-    @InjectRepository(PostSubjectEntity)
-    private readonly subjectRepo: Repository<PostSubjectEntity>,
-    @InjectRepository(PostSubjectSubEntity)
-    private readonly subjectSubRepo: Repository<PostSubjectSubEntity>,
     @InjectRepository(SysNoticeEntity)
     private readonly noticeRepo: Repository<SysNoticeEntity>,
   ) {}
@@ -122,24 +118,51 @@ export class PostNotifyService {
   }
 
   /**
-   * 订阅专栏更新未读条件：我订阅的专栏里、订阅之后发布的文章（不含自己写的），
-   * 专栏与文章均须处于已发布可见状态。按文章 publish_time 与订阅时间比较——
-   * 「把既有老文章归入专栏」不算更新（publish_time 早于订阅时间）。
+   * 更新通知的「专栏订阅」来源条件：我订阅的专栏里、订阅之后发布的文章。
+   * 专栏须处于正常且已发布状态；「把既有老文章归入专栏」不算更新（publish_time 早于订阅时间）
+   */
+  private subscribedUpdateExpr() {
+    return `EXISTS (
+      SELECT 1 FROM post_subject_sub sub
+      INNER JOIN post_subject s ON s.id = sub.subject_id
+      WHERE sub.subject_id = article.subject_id
+        AND sub.user_id = :userId
+        AND article.publish_time > sub.create_time
+        AND s.del_flag = '0'
+        AND s.status = '0'
+        AND s.publish_status = :subjectPublished
+    )`;
+  }
+
+  /**
+   * 更新通知的「关注作者」来源条件：我关注的作者在关注之后发布的文章。
+   * 与专栏来源同为 publish_time 基线，关注前的老文章不算更新
+   */
+  private followedUpdateExpr() {
+    return `EXISTS (
+      SELECT 1 FROM post_follow f
+      WHERE f.following_id = article.user_id
+        AND f.follower_id = :userId
+        AND article.publish_time > f.create_time
+    )`;
+  }
+
+  /**
+   * 更新通知未读/列表条件（通知中心「更新通知」栏）：我订阅的专栏与我关注的作者
+   * 在订阅、关注之后发布的新文章（不含自己写的），两类来源按文章去重。
+   * 文章须已发布可见；专栏来源额外要求专栏正常且已发布，关注来源只看文章本身。
    * 更新时间用 publish_time（秒级 datetime），未读水位比较时由 SQL 截断到秒（见 unreadCount）
    */
-  private receivedSubjectQb(userId: number) {
-    return this.subjectSubRepo
-      .createQueryBuilder('sub')
-      .innerJoin(PostArticleEntity, 'article', 'article.subjectId = sub.subjectId')
-      .innerJoin(PostSubjectEntity, 'subject', 'subject.id = sub.subjectId')
-      .where('sub.userId = :userId', { userId })
-      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+  private receivedUpdateQb(userId: number) {
+    return this.articleRepo
+      .createQueryBuilder('article')
+      .where('article.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
       .andWhere('article.userId <> :userId', { userId })
-      .andWhere('article.publishTime > sub.createTime')
-      .andWhere('subject.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere('subject.status = :status', { status: '0' })
-      .andWhere('subject.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED });
+      .andWhere(`(${this.subscribedUpdateExpr()} OR ${this.followedUpdateExpr()})`, {
+        userId,
+        subjectPublished: PublishStatusEnum.PUBLISHED,
+      });
   }
 
   /**
@@ -195,38 +218,55 @@ export class PostNotifyService {
     }
     const follow = await followQb.getCount();
 
-    const subjectQb = this.receivedSubjectQb(userId);
-    const subjectRead = readMap.get(NotifyCategory.SUBJECT);
-    if (subjectRead) {
+    const updateQb = this.receivedUpdateQb(userId);
+    const updateRead = readMap.get(NotifyCategory.UPDATE);
+    if (updateRead) {
       // publish_time 为秒级 datetime：把毫秒水位截断到秒再严格比较，
       // 同秒内新发布的文章按已读处理（窗口 ≤1s，避免毫秒水位把同秒文章永久排除）
-      subjectQb.andWhere("article.publishTime > DATE_FORMAT(:subjectRead, '%Y-%m-%d %H:%i:%s')", { subjectRead });
+      updateQb.andWhere("article.publishTime > DATE_FORMAT(:updateRead, '%Y-%m-%d %H:%i:%s')", { updateRead });
     }
-    const subject = await subjectQb.getCount();
+    const update = await updateQb.getCount();
 
     const system = await this.receivedSystemQb(userId).getCount();
 
-    return ResultData.ok({ comment, like, collect, follow, subject, system, total: comment + like + collect + follow + subject + system });
+    return ResultData.ok({ comment, like, collect, follow, update, system, total: comment + like + collect + follow + update + system });
   }
 
   /**
-   * 专栏更新列表（通知中心「专栏更新」栏）：我订阅的专栏在订阅之后发布的文章，最新在前
-   * 与未读计数同口径（含订阅时间基线），进入该栏推平 subject 水位
+   * 更新通知列表（通知中心「更新通知」栏）：我订阅的专栏与我关注的作者在订阅、关注之后
+   * 发布的新文章，按文章去重、最新在前；与未读计数同口径，进入该栏推平 update 水位。
+   * keyword 在来源口径内模糊筛选：文章标题 / 作者当前昵称 / 发布时冗余的作者名
+   * （作者已删或改名时昵称联查为空，回退冗余列仍可命中）
    */
-  async findSubjectUpdates(userId: number, query: PagingDto) {
-    const entity = this.receivedSubjectQb(userId)
-      .addSelect([
+  async findUpdates(userId: number, query: UpdateListDto) {
+    const entity = this.receivedUpdateQb(userId)
+      .select([
         'article.id',
         'article.title',
         'article.desc',
         'article.cover',
         'article.author',
+        'article.userId',
+        'article.subjectId',
         'article.publishTime',
-        'subject.id',
-        'subject.title',
       ])
+      .leftJoin(PostSubjectEntity, 'subject', 'subject.id = article.subjectId')
+      // 关注来源行展示作者当前昵称（article.author 为发布时冗余列，可能为空或已改名）
+      .leftJoin(UserEntity, 'authorUser', 'authorUser.userId = article.userId')
+      .addSelect(`(${this.subscribedUpdateExpr()})`, 'via_subject')
+      .addSelect(`(${this.followedUpdateExpr()})`, 'via_follow')
+      .addSelect('subject.title', 'subject_title')
+      .addSelect('authorUser.nickName', 'author_nick_name')
       .orderBy('article.publishTime', 'DESC')
       .addOrderBy('article.id', 'DESC');
+
+    const keyword = query.keyword?.trim();
+    if (keyword) {
+      // OR 组必须整体加括号，否则与来源/可见性条件按 AND 优先级组合后只约束最后一支
+      entity.andWhere('(article.title LIKE :kw OR authorUser.nickName LIKE :kw OR article.author LIKE :kw)', {
+        kw: `%${keyword}%`,
+      });
+    }
 
     paginate(entity, query);
 
@@ -238,10 +278,13 @@ export class PostNotifyService {
       articleTitle: row.article_title,
       articleDesc: row.article_desc,
       articleCover: row.article_cover,
-      author: row.article_author,
+      author: row.author_nick_name || row.article_author || null,
+      authorId: row.article_user_id,
       publishTime: row.article_publish_time,
-      subjectId: row.subject_id,
-      subjectTitle: row.subject_title,
+      subjectId: row.article_subject_id,
+      subjectTitle: row.subject_title ?? null,
+      viaSubject: Number(row.via_subject) === 1,
+      viaFollow: Number(row.via_follow) === 1,
     }));
 
     return ResultData.ok({ list, total });
@@ -289,7 +332,7 @@ export class PostNotifyService {
 
   /**
    * 标记已读（互动分类）：把分类的水位推至当前，角标随即清零
-   * 带 category 只推该分类（通知中心逐栏进入逐栏清），缺省推平全部互动分类（含专栏更新）；
+   * 带 category 只推该分类（通知中心逐栏进入逐栏清），缺省推平全部互动分类（含更新通知）；
    * 系统通知不走此端点（逐条已读见 readNotices）
    * 水位为 datetime(3) 毫秒粒度，与互动 create_time 同粒度比较（类注释附粒度论证）
    */
