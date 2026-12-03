@@ -77,10 +77,16 @@ const getScrollRoot = (): HTMLElement | null =>
 const collect = () => {
   const body = document.querySelector(props.containerSelector);
   if (!body) {
+    headingEls = [];
+    items.value = extractMarkdownHeadings(props.content);
+    activeIndex.value = 0;
     return;
   }
   const els = Array.from(body.querySelectorAll('h1, h2, h3, h4, h5, h6')) as HTMLElement[];
   if (!els.length) {
+    headingEls = [];
+    items.value = [];
+    activeIndex.value = 0;
     return;
   }
   headingEls = els;
@@ -88,9 +94,9 @@ const collect = () => {
     level: Number(el.tagName.slice(1)),
     text: (el.textContent || '').trim()
   }));
-  const mdItems = extractMarkdownHeadings(props.content);
+  const current = items.value;
   const mismatch =
-    domItems.length !== mdItems.length || domItems.some((d, i) => d.level !== mdItems[i]?.level || d.text !== mdItems[i]?.text);
+    domItems.length !== current.length || domItems.some((d, i) => d.level !== current[i]?.level || d.text !== current[i]?.text);
   if (mismatch) {
     items.value = domItems;
   }
