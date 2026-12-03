@@ -235,6 +235,8 @@ const confirmSubmit = async () => {
   try {
     if (toAdd.length) {
       await updateArticleSubjectBatch({ subjectId: columnId.value, articleIds: toAdd })
+      // 已成功加入的项立即并入初值：后续移出批次失败重试时，摘要与提交都不再重复包含它们
+      initialIds.value = new Set([...initialIds.value, ...toAdd])
     }
     if (toRemove.length) {
       await updateArticleSubjectBatch({ subjectId: 0, articleIds: toRemove })
