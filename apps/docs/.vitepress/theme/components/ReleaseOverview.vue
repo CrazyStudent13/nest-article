@@ -68,7 +68,9 @@ const releases: Release[] = [
     date: '2026-12-04',
     subject: '更新通知合并订阅与关注：按文章去重、标题/作者搜索、行内简介与吸底分页',
     anchor: 'v1-11-0',
-    patches: []
+    patches: [
+      { version: 'v1.11.1', date: '2026-12-04', subject: '订阅回显修复：空间页我订阅的合并展示订阅专栏、订阅态按登录者计算、下拉与搜索框等高', anchor: 'v1-11-1' }
+    ]
   },
   {
     version: 'v1.10.0',
