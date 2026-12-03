@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.11.0',
+    date: '2026-12-04',
+    subject: '更新通知合并订阅与关注：按文章去重、标题/作者搜索、行内简介与吸底分页',
+    anchor: 'v1-11-0',
+    patches: []
+  },
+  {
     version: 'v1.10.0',
     date: '2026-12-02',
     subject: '专栏订阅与浏览优化：订阅/更新通知、管理文章、文章搜索排序与最新/订阅双 tab',
