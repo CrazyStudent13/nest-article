@@ -26,10 +26,11 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   if (!getToken()) {
-    openLogin()
     if (to.meta.authNoToken !== 'stay') {
+      openLogin({ redirectTo: to.fullPath })
       return navigateTo('/')
     }
+    openLogin()
     return
   }
 

@@ -16,10 +16,12 @@ interface PublishOptions {
   setTopTip: (message: string) => void
   // 发布成功后清除当前本地草稿（来自 useDraftBox）
   clearCurrentDraft: () => void
+  // 发布成功后通知页面放行路由离开守卫
+  onPublished?: () => void
 }
 
 export const usePublish = (options: PublishOptions) => {
-  const { title, content, editId, setTopTip, clearCurrentDraft } = options
+  const { title, content, editId, setTopTip, clearCurrentDraft, onPublished } = options
   const config = useRuntimeConfig()
   const { uploadImage } = useUpload()
 
@@ -28,6 +30,7 @@ export const usePublish = (options: PublishOptions) => {
   const publishTip = ref('')
   const subjects = ref<Subject[]>([])
   const subjectsLoading = ref(false)
+  const subjectsError = ref(false)
   const publishForm = reactive({ subjectId: '', cover: '', desc: '', source: '0' })
   const coverUploading = ref(false)
 
@@ -47,15 +50,17 @@ export const usePublish = (options: PublishOptions) => {
 
   const fetchSubjects = async () => {
     subjectsLoading.value = true
+    subjectsError.value = false
     try {
       // /my/list 只回自己的专栏（含未发布）：guest 全站列表会把他人专栏混进下拉，选了会被服务端归属校验拒掉
       const { fetchSubjects: fetchMySubjects } = useSubject()
       const data = await fetchMySubjects({ pageNum: 1, pageSize: 50 })
       subjects.value = data.list || []
     } catch {
-      // 拉取失败按无专栏处理：行隐藏、允许继续发布，仅提示可稍后归类
+      // 拉取失败记录错误态，弹窗内提供重试入口，也允许继续发布（暂不归入专栏）
       subjects.value = []
-      showToast('专栏列表加载失败，文章将暂不归入专栏', 'warning')
+      subjectsError.value = true
+      showToast('专栏列表加载失败，可重试或暂不归入专栏', 'warning')
     } finally {
       subjectsLoading.value = false
     }
@@ -120,6 +125,10 @@ export const usePublish = (options: PublishOptions) => {
   }
 
   const confirmPublish = async () => {
+    // 专栏列表仍在加载时禁止提交，防止绕过必填专栏校验以未归类落库
+    if (subjectsLoading.value) {
+      return
+    }
     // 有可选专栏时必须选择；列表为空时跳过后端会存为 0（未归类）
     if (subjects.value.length && !publishForm.subjectId) {
       publishTip.value = '请选择专栏'
@@ -152,8 +161,9 @@ export const usePublish = (options: PublishOptions) => {
         body
       })
       const newId = editId.value ? editId.value : res.data?.id
-      // 发布成功后清掉对应本地草稿
+      // 发布成功后清掉对应本地草稿并放行离开守卫
       clearCurrentDraft()
+      onPublished?.()
       open.value = false
       showToast(editId.value ? '保存成功' : '发布成功', 'success')
       return navigateTo({ path: '/article/detail', query: { id: String(newId) } })
@@ -170,9 +180,11 @@ export const usePublish = (options: PublishOptions) => {
     publishTip,
     subjects,
     subjectsLoading,
+    subjectsError,
     publishForm,
     coverUploading,
     coverPreview,
+    fetchSubjects,
     openPublish,
     removeCover,
     handleCoverChange,

@@ -232,13 +232,24 @@ const handleSubscribe = async () => {
 
 @media (max-width: 640px) {
   .column-card {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 10px 12px;
+    padding: 14px 16px;
+
     .cover {
-      width: 120px;
-      height: 76px;
+      width: 96px;
+      height: 64px;
+    }
+
+    .body {
+      min-width: calc(100% - 108px);
     }
 
     .subscribe-btn {
-      display: none;
+      margin-left: auto;
+      padding: 5px 12px;
+      font-size: 12px;
     }
   }
 }

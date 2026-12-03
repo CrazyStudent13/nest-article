@@ -39,8 +39,8 @@
         <!-- 上传前提示限制，超限时顶部 toast 提醒 -->
         <p class="upload-hint">封面支持 JPG、PNG，不超过 5M</p>
 
-        <!-- 没有任何已发布专栏时整行隐藏，发布不再强制选专栏 -->
-        <label v-if="publish.subjectsLoading || publish.subjects.length" class="modal-row">
+        <!-- 没有任何已发布专栏时整行隐藏，发布不再强制选专栏；加载失败出「重新加载」供原地重试 -->
+        <div v-if="publish.subjectsLoading || publish.subjects.length || publish.subjectsError" class="modal-row">
           <span class="row-label">专栏</span>
           <span class="row-field">
             <CommonSelect
@@ -48,10 +48,11 @@
               class="subject-select"
               :options="subjectSelectOptions"
               :placeholder="publish.subjectsLoading ? '专栏加载中…' : '请选择专栏'"
-              :disabled="publish.subjectsLoading || !subjectSelectOptions.length"
+              :disabled="publish.subjectsLoading || publish.subjectsError || !subjectSelectOptions.length"
             />
+            <button v-if="publish.subjectsError" class="subject-retry" type="button" @click="publish.fetchSubjects">重新加载</button>
           </span>
-        </label>
+        </div>
 
         <label class="modal-row">
           <span class="row-label">简介</span>
@@ -70,7 +71,12 @@
 
         <div class="modal-actions">
           <button class="btn ghost" type="button" @click="open = false">取消</button>
-          <button class="btn primary" type="button" :disabled="publish.publishing" @click="publish.confirmPublish">
+          <button
+            class="btn primary"
+            type="button"
+            :disabled="publish.publishing || publish.subjectsLoading || publish.coverUploading"
+            @click="publish.confirmPublish"
+          >
             {{ publish.publishing ? (editId ? '保存中…' : '发布中…') : editId ? '保存修改' : '确认发布' }}
           </button>
         </div>
@@ -174,6 +180,23 @@ const coverInput = ref<HTMLInputElement | null>(null)
         .subject-select {
           flex: 1;
           min-width: 0;
+        }
+
+        .subject-retry {
+          flex-shrink: 0;
+          padding: 6px 10px;
+          border: 1px solid var(--color-primary);
+          border-radius: var(--radius-sm);
+          background-color: transparent;
+          font-size: 12px;
+          color: var(--color-primary);
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background-color 0.2s ease;
+
+          &:hover {
+            background-color: var(--color-primary-light);
+          }
         }
       }
     }

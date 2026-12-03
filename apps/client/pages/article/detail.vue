@@ -618,6 +618,13 @@ useHead(() => {
   margin-bottom: 24px;
 }
 
+@media (max-width: 1200px) {
+  // 为底部固定互动栏预留安全边距，避免遮挡评论输入框或页底内容
+  .detail {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
 @media (max-width: 640px) {
   .title {
     font-size: 22px;

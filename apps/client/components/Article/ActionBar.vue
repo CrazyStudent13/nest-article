@@ -241,7 +241,58 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1200px) {
   .action-bar {
-    display: none;
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    transform: none;
+    z-index: 30;
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 8px;
+    padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+    background-color: var(--color-surface);
+    border-top: 1px solid var(--color-border-light);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.06);
+
+    .action-btn {
+      width: auto;
+      min-width: 44px;
+      height: 36px;
+      padding: 0 10px;
+      gap: 4px;
+      background-color: transparent;
+      box-shadow: none;
+
+      &:hover,
+      &.liked,
+      &.collected,
+      &.is-reported,
+      &.is-reported:hover {
+        box-shadow: none;
+      }
+
+      .action-badge {
+        position: static;
+        top: auto;
+        right: auto;
+        min-width: auto;
+        height: auto;
+        padding: 0;
+        border: 0;
+        background-color: transparent;
+        font-size: 13px;
+        color: inherit;
+      }
+    }
+
+    .top-btn {
+      margin-top: 0;
+    }
+
+    .action-tip {
+      bottom: calc(100% + 10px);
+    }
   }
 }
 </style>

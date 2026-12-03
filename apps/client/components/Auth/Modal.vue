@@ -200,7 +200,7 @@ import dayjs from 'dayjs'
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-acticle/shared'
 import { EMAIL_RE } from '@nest-acticle/utils'
 
-const { isOpen, mode, close } = useAuthModal()
+const { isOpen, mode, consumeRedirect, close } = useAuthModal()
 const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCode } = useUser()
 
 const title = computed(() => (mode.value === 'login' ? `登录${SITE_NAME}` : `注册${SITE_NAME}`))
@@ -540,7 +540,11 @@ const handleSubmit = async () => {
       password: form.password,
       ...(captcha.enabled ? { code: captcha.code.trim(), uuid: captcha.uuid } : {})
     })
+    const target = consumeRedirect()
     close()
+    if (target) {
+      await navigateTo(target)
+    }
   } catch (error: any) {
     // 账号停用：弹窗内常驻展示处置说明与申诉指引（toast 一闪而过放不下），不重取验证码
     if (error?.code === ACCOUNT_DISABLED_CODE) {
