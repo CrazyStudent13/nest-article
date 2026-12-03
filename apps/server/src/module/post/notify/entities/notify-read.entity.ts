@@ -23,8 +23,8 @@ export class PostNotifyReadEntity {
   @PrimaryColumn({ type: 'int', name: 'user_id', comment: '用户 id' })
   public userId: number;
 
-  @ApiProperty({ type: String, description: '通知分类（comment 评论 / like 点赞）' })
-  @PrimaryColumn({ type: 'varchar', name: 'category', length: 16, comment: '通知分类（comment 评论 / like 点赞）' })
+  @ApiProperty({ type: String, description: '通知分类（comment 评论 / like 点赞 / collect 收藏 / follow 关注 / update 更新通知）' })
+  @PrimaryColumn({ type: 'varchar', name: 'category', length: 16, comment: '通知分类（comment 评论 / like 点赞 / collect 收藏 / follow 关注 / update 更新通知）' })
   public category: string;
 
   @ApiProperty({ type: Date, description: '最后已读时间' })

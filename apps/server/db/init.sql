@@ -5919,7 +5919,7 @@ drop table if exists post_notify_read;
 create table
   post_notify_read (
     user_id int not null comment '用户 id',
-    category varchar(16) not null comment '通知分类（comment 评论 / like 点赞 / collect 收藏）',
+    category varchar(16) not null comment '通知分类（comment 评论 / like 点赞 / collect 收藏 / follow 关注 / update 更新通知）',
     -- datetime(3)：水位必须与互动 create_time 同粒度，markRead 即时推至当前毫秒；秒级粒度下同秒互动会被严格 > 永久排除
     read_time datetime(3) default current_timestamp(3) comment '最后已读时间（毫秒粒度，作互动未读水位）',
     primary key (user_id, category)

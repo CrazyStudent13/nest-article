@@ -1,8 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PostNotifyService } from './notify.service';
-import { MarkNoticesDto, MarkReadDto } from './dto/index';
-import { PagingDto } from 'src/common/dto/index';
+import { MarkNoticesDto, MarkReadDto, UpdateListDto } from './dto/index';
 import { User, UserDto } from 'src/module/system/user/user.decorator';
 
 /**
@@ -25,12 +24,13 @@ export class PostNotifyController {
   }
 
   /**
-   * 专栏更新列表（通知中心「专栏更新」栏）：我订阅的专栏在订阅之后发布的文章
+   * 更新通知列表（通知中心「更新通知」栏）：我订阅的专栏与我关注的作者在订阅、关注之后发布的新文章；
+   * keyword 按文章标题 / 作者昵称模糊筛选（在来源口径内搜索）
    */
-  @ApiOperation({ summary: '通知-专栏更新列表' })
-  @Get('/subject/list')
-  subjectUpdates(@User() user: UserDto, @Query() query: PagingDto) {
-    return this.notifyService.findSubjectUpdates(user.userId, query);
+  @ApiOperation({ summary: '通知-更新通知列表' })
+  @Get('/update/list')
+  updates(@User() user: UserDto, @Query() query: UpdateListDto) {
+    return this.notifyService.findUpdates(user.userId, query);
   }
 
   /**

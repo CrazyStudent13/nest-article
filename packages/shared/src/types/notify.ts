@@ -10,7 +10,7 @@
 /**
  * 未读计数（头部铃铛红标）
  * comment=收到的评论 like=收到的赞 collect=收到的收藏 follow=收到的关注
- * subject=订阅专栏更新（订阅之后专栏里新发布的文章，非作者本人）
+ * update=更新通知（我订阅的专栏 / 我关注的作者在订阅、关注之后发布的新文章，非作者本人）
  * system=系统通知（sys_notice 生效中的全员公告 + 发给我的定向通知，如举报反馈）
  * total=以上六类合计
  */
@@ -19,16 +19,17 @@ export interface NotifyUnreadCount {
   like: number;
   collect: number;
   follow: number;
-  subject: number;
+  update: number;
   system: number;
   total: number;
 }
 
 /**
- * 「专栏更新」列表行（通知中心订阅更新栏）：
- * 我订阅的专栏在订阅之后发布的文章（不含自己写的），最新发布在前
+ * 「更新通知」列表行（通知中心更新通知栏）：
+ * 我订阅的专栏 / 我关注的作者在订阅、关注之后发布的新文章（不含自己写的），
+ * 两类来源按文章去重合并，最新发布在前
  */
-export interface SubjectUpdateItem {
+export interface UpdateNoticeItem {
   /** 文章 ID（列表 key） */
   articleId: number;
   articleTitle: string | null;
@@ -36,10 +37,17 @@ export interface SubjectUpdateItem {
   articleCover?: string | null;
   /** 文章作者昵称（冗余列） */
   author?: string | null;
+  /** 文章作者用户 ID（关注来源行跳个人空间） */
+  authorId: number;
   publishTime?: string | null;
-  /** 所属专栏 */
+  /** 所属专栏（未归类为 0） */
   subjectId: number;
-  subjectTitle: string;
+  /** 所属专栏标题（专栏已删/未发布时为 null） */
+  subjectTitle: string | null;
+  /** 是否因「订阅了该文章所属专栏且在订阅后发布」命中 */
+  viaSubject: boolean;
+  /** 是否因「关注了该文章作者且在关注后发布」命中（两类都命中时优先展示专栏文案） */
+  viaFollow: boolean;
 }
 
 /**
