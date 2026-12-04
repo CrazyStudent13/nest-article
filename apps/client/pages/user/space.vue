@@ -434,8 +434,7 @@ const initSpace = () => {
     loadSubjectBox()
     ensureSubscribedSubjects()
   } else if (activeTab.value === 'collect') {
-    loadCollectBox()
-    ensureSubscribedSubjects()
+    enterCollectTab()
   } else if (activeTab.value === 'follow') {
     loadFollowUsers()
   } else if (activeTab.value === 'fans') {
@@ -666,7 +665,10 @@ const ensureSubscribedSubjects = () => {
   }
 }
 
-// 卡内订阅/退订后回写计数；退订即从「我订阅的」列表移除（专栏 tab 与收藏集 tab 共用这份列表）
+// 卡内订阅/退订后回写（专栏 tab 与收藏集 tab 的合并展示共用这份订阅列表）。
+// 订阅态（访问者视角）与订阅人数是卡面数据，两份列表里命中的行都回写；
+// 行移除与计数扣减只属于本人的订阅列表——订阅按钮是访问者视角，访客在他人空间退订的是自己的订阅关系，
+// 空间主人的「TA 订阅的」列表与计数不该动；且该行须确实在订阅列表里，移除一行才扣一次计数
 const onSubjectChange = (payload: { subjectId?: number; subscribed: boolean; subscriberCount: number }) => {
   for (const list of [createdSubjects.value, subscribedSubjects.value]) {
     const item = list.find((subject) => subject.id === payload.subjectId)
@@ -675,7 +677,8 @@ const onSubjectChange = (payload: { subjectId?: number; subscribed: boolean; sub
       item.subscriberCount = payload.subscriberCount
     }
   }
-  if (!payload.subscribed) {
+  const inSubscribedList = subscribedSubjects.value.some((subject) => subject.id === payload.subjectId)
+  if (!payload.subscribed && isSelf.value && inSubscribedList) {
     subscribedSubjectList.list.value = subscribedSubjects.value.filter((subject) => subject.id !== payload.subjectId)
     if (subscribedSubjectList.total.value > 0) {
       subscribedSubjectList.total.value -= 1
@@ -781,7 +784,7 @@ const onProfileFollowChange = () => {
   }
 }
 
-// ---------- 收藏集 tab：我创建的/我订阅的子栏，各自独立分页，首次进入才拉取 ----------
+// ---------- 收藏集 tab：我创建的/我订阅的子栏，各自独立分页；订阅侧进入 tab 即拉（pill 计数含两者），我创建的首次进入才拉取 ----------
 const COLLECT_PAGE_SIZE = 10
 const collectBox = ref<'created' | 'subscribed'>('created')
 
@@ -819,12 +822,20 @@ const loadSubscribedCollections = (page = 1) => {
   })
 }
 
-// 按当前子栏拉取（tab 切换/空间切换共用入口）
-const loadCollectBox = () => {
-  if (collectBox.value === 'created') {
-    loadCreatedCollections()
-  } else {
+// 收藏集 tab 的「我订阅的」pill 计数含订阅的收藏集：进入该 tab 时确保订阅收藏集已拉取（计数随首页一起到位）
+const ensureSubscribedCollections = () => {
+  if (!subscribedLoaded.value) {
     loadSubscribedCollections()
+  }
+}
+
+// 进入收藏集 tab（tab 切换/空间切换共用入口）：「我订阅的」= 订阅的收藏集 + 订阅的专栏，两侧进入 tab 即确保已拉，
+// pill 首屏就是最终值（不等点开子栏才跳数）；「我创建的」首次进入才拉
+const enterCollectTab = () => {
+  ensureSubscribedCollections()
+  ensureSubscribedSubjects()
+  if (!createdLoaded.value) {
+    loadCreatedCollections()
   }
 }
 
@@ -913,10 +924,7 @@ const switchTab = (key: string) => {
       loadSubjectBox()
     }
   } else if (key === 'collect') {
-    ensureSubscribedSubjects()
-    if (!createdLoaded.value && !subscribedLoaded.value) {
-      loadCollectBox()
-    }
+    enterCollectTab()
   } else if (key === 'follow' && !followLoaded.value) {
     loadFollowUsers()
   } else if (key === 'fans' && !fansLoaded.value) {
