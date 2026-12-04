@@ -82,12 +82,22 @@ const loginRules = computed(() => ({
 // 登录成功后的跳转地址
 const redirect = computed(() => (route.query.redirect as string) || '/');
 
-// 登录处理（防抖防止连点，loading 防止请求期间回车重复提交）
-const handleLogin = useDebounce(() => {
+// 登录处理：点击即锁定按钮（loading），直到登录请求与其后的跳转结束才释放，期间连点与回车直接忽略
+// （不加防抖：尾沿防抖会让请求晚 500ms 才发出，这期间按钮没有任何反馈）
+const handleLogin = () => {
   if (loginLoading.value) return;
-  loginRef.value?.validate((valid) => {
-    if (valid) {
-      loginLoading.value = true;
+  const formEl = loginRef.value;
+  if (!formEl) return;
+
+  // 同步上锁再校验：锁不落在异步回调之后，同一时刻只可能有一个登录流程在跑，
+  // 并发的第二个请求被防重复提交拦截后不会把进行中的 loading 清掉
+  loginLoading.value = true;
+  // 校验未通过（或回调未被调用）由末尾 finally 解锁；校验通过则交给登录请求链在跳转结束后解锁
+  let submitted = false;
+  formEl
+    .validate((valid) => {
+      if (!valid) return;
+      submitted = true;
       loginForm.model.uuid = authCodeInfo.uuid;
       // 勾选记住用户名时写入 Cookie，否则移除
       setUserCookie(loginForm.model);
@@ -106,9 +116,11 @@ const handleLogin = useDebounce(() => {
         .finally(() => {
           loginLoading.value = false;
         });
-    }
-  });
-}, 500);
+    })
+    .finally(() => {
+      if (!submitted) loginLoading.value = false;
+    });
+};
 
 // 刷新验证码（防抖）
 const handleRefreshCaptcha = useDebounce(() => {
