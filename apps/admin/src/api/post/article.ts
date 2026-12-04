@@ -54,7 +54,7 @@ export function delArticle(id: number | string | (number | string)[]) {
 // 提交审核
 export function submitAudit(id: number | string) {
   return requestEnvelope({
-    url: `/post/article/submitAudit/${id}`,
+    url: `/post/article/submit-audit/${id}`,
     method: 'post'
   });
 }
