@@ -1,4 +1,4 @@
-<!-- 专栏详情页：顶部专栏信息卡（封面/标题/简介/文章数）+专栏文章列表（首屏 10 条，"加载更多"手动翻页，到底提示"已经到底了"）；专栏下无文章时空态 -->
+<!-- 专栏详情页：顶部专栏信息卡（封面/标题/简介/文章数；作者本人看时作者名后带「本人」标）+专栏文章列表（首屏 10 条，"加载更多"手动翻页，到底提示"已经到底了"）；专栏下无文章时空态 -->
 <template>
   <div class="column">
     <template v-if="hasSubject">
@@ -16,10 +16,12 @@
             <h1 class="title">《{{ subject.title || '专栏详情' }}》</h1>
             <p v-if="subject.desc" class="desc">{{ subject.desc }}</p>
             <div class="meta">
+              <!-- 「本人」标：当前登录者就是作者时跟在作者名后（与专栏卡同一规则） -->
               <span v-if="authorName">
                 作者：
                 <NuxtLink v-if="authorHref" class="author-link" :to="authorHref">{{ authorName }}</NuxtLink>
                 <template v-else>{{ authorName }}</template>
+                <CommonTag v-if="isOwner" class="mine-tag">本人</CommonTag>
               </span>
               <span v-if="articleTotal">共 {{ articleTotal }} 篇文章</span>
               <span>{{ subject.subscriberCount || 0 }} 人订阅</span>
@@ -375,6 +377,12 @@ const handleRowClick = (item: Article) => {
       gap: 4px 20px;
       font-size: 12px;
       color: var(--color-text-3);
+
+      // 「本人」标：外观走公共 CommonTag，这里只定与作者名的间距；基线取默认值（标签文字与作者名同一条基线，
+      // 中文名/邮箱名下的视觉中心偏差都在 1px 内，刻意上提会让邮箱名显得标签偏高）
+      .mine-tag {
+        margin-left: 6px;
+      }
     }
   }
 }
