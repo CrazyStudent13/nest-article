@@ -212,12 +212,18 @@ service.interceptors.response.use(
 );
 
 /**
+ * 信封请求的入参类型：axios 配置 + 拦截器识别的自定义字段
+ * （isToken / repeatSubmit / showMsg 写在配置顶层，拦截器按顶层读取）
+ */
+export type EnvelopeRequestConfig = AxiosRequestConfig & Pick<RequestConfig, 'isToken' | 'repeatSubmit' | 'showMsg'>;
+
+/**
  * 信封请求：响应拦截器对 JSON 响应统一返回 res.data（{ code, msg, data } 信封），
  * axios 声明的 AxiosResponse 与运行时返回不符，api 层经此封装按信封契约收敛类型
  * （契约类型来自 @nest-acticle/shared 的 ApiResponse，与 client apiFetch 同源）。
  * 仅用于 JSON 信封端点；二进制下载走 download()。
  */
-export function requestEnvelope<T = unknown>(config: AxiosRequestConfig): Promise<ApiResponse<T>> {
+export function requestEnvelope<T = unknown>(config: EnvelopeRequestConfig): Promise<ApiResponse<T>> {
   return service(config) as unknown as Promise<ApiResponse<T>>;
 }
 

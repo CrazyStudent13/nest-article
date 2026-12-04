@@ -41,6 +41,9 @@ export function login(username: string, password: string, code?: string, uuid?: 
     headers: {
       isToken: false
     },
+    // 不参与防重复提交拦截：重复提交由登录按钮的 loading 锁挡住，失败后 1 秒内重试是正常操作，
+    // 被拦截时请求发不出去、按钮只闪一下，提示的「数据正在处理」也与事实不符
+    repeatSubmit: false,
     method: 'post',
     data: { username, password, code, uuid }
   });

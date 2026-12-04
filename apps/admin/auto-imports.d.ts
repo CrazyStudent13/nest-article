@@ -133,6 +133,9 @@ declare global {
   export type { UploadCommonImageOptions } from './src/composables/useImageUpload'
   import('./src/composables/useImageUpload')
   // @ts-ignore
+  export type { EnvelopeRequestConfig } from './src/composables/useRequest'
+  import('./src/composables/useRequest')
+  // @ts-ignore
   export type { RouteSearchItem, FuseResult, SearchConfig } from './src/composables/useRouteSearch'
   import('./src/composables/useRouteSearch')
 }
