@@ -40,8 +40,8 @@
 
         <!-- 元信息行：作者 时间 阅读 专栏，编辑入口靠右（仅作者本人可见），掘金式单行 -->
         <div class="meta-line">
-          <!-- 文章类型标：原创/转载/翻译/整理，与列表卡片同源文案 -->
-          <span v-if="sourceLabel" class="meta-source" :class="`source-${article.source}`">{{ sourceLabel }}</span>
+          <!-- 文章类型标：原创/转载/翻译/整理，与列表卡片同源文案、同款公共标签 -->
+          <CommonTag v-if="sourceLabel" size="md" :tone="getArticleSourceTone(article.source)">{{ sourceLabel }}</CommonTag>
           <!-- 作者名即空间入口：悬浮出作者卡，点击卡片新窗口进空间；无 userId 时退回纯文本 -->
           <ArticleAuthorHoverCard
             v-if="article.userInfo?.userId"
@@ -107,7 +107,7 @@ import { ArticleToc } from '@nest-acticle/editor'
 import { extractMarkdownHeadings } from '@nest-acticle/markdown'
 import { formatDateTime } from '@nest-acticle/utils'
 import type { Article, Subject } from '@nest-acticle/shared'
-import { getArticleSourceLabel } from '~/utils/articleSource'
+import { getArticleSourceLabel, getArticleSourceTone } from '~/utils/articleSource'
 import '@nest-acticle/editor/style.css'
 
 // 阅读页不渲染窄屏站点信息页脚（与文章/通知详情同口径）：正文卡按「视口-站头」撑满，default 布局按此 meta 排除
@@ -546,34 +546,6 @@ useHead(() => {
   .meta-author {
     font-weight: 600;
     color: var(--color-text-1);
-  }
-
-  // 文章类型标：按来源区分配色（原创蓝/转载橙/翻译绿/整理紫），与列表卡片一致
-  .meta-source {
-    padding: 1px 8px;
-    border-radius: var(--radius-sm);
-    font-size: 12px;
-    line-height: 18px;
-
-    &.source-0 {
-      color: var(--color-primary);
-      background-color: var(--color-primary-light);
-    }
-
-    &.source-1 {
-      color: #e6832d;
-      background-color: rgba(230, 131, 45, 0.12);
-    }
-
-    &.source-2 {
-      color: #3fb060;
-      background-color: rgba(63, 176, 96, 0.12);
-    }
-
-    &.source-3 {
-      color: #7c5cff;
-      background-color: rgba(124, 92, 255, 0.12);
-    }
   }
 
   .meta-item {

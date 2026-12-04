@@ -3,9 +3,9 @@
   <article class="article-item" :title="title">
     <div class="body">
       <h3 class="title">
-        <span v-if="sourceLabel" class="source-tag" :class="`source-${cardInfo.source}`">{{ sourceLabel }}</span>{{ title }}
+        <CommonTag v-if="sourceLabel" class="source-tag" :tone="getArticleSourceTone(cardInfo.source)">{{ sourceLabel }}</CommonTag>{{ title }}
         <!-- 已下架标：仅本人视角的空间文章列表会出现（服务端对访客不下发下架行），信息流场景恒不渲染 -->
-        <span v-if="offline" class="offline-tag">已下架</span>
+        <CommonTag v-if="offline" class="offline-tag" tone="danger">已下架</CommonTag>
       </h3>
       <p v-if="remark" class="remark">{{ remark }}</p>
       <div class="meta">
@@ -56,7 +56,7 @@
 <script setup lang="ts">
 import { formatDateTime, formatRelativeTime } from '@nest-acticle/utils'
 import type { Article } from '@nest-acticle/shared'
-import { getArticleSourceLabel } from '~/utils/articleSource'
+import { getArticleSourceLabel, getArticleSourceTone } from '~/utils/articleSource'
 
 const props = withDefaults(
   defineProps<{
@@ -179,49 +179,14 @@ const relativeTime = computed(() => formatRelativeTime(rawTime.value))
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 2;
 
-      // 文章类型标：按来源区分配色（原创蓝/转载橙/翻译绿/整理紫），与详情页一致
+      // 文章类型标（按来源配色）/ 已下架行标：外观走公共 CommonTag，这里只定与标题的间距和基线（相对 16px 标题上提 2px）
       .source-tag {
-        display: inline-block;
         margin-right: 6px;
-        padding: 0 6px;
-        border-radius: var(--radius-sm);
-        font-size: 11px;
-        font-weight: 400;
-        line-height: 18px;
         vertical-align: 2px;
-
-        &.source-0 {
-          color: var(--color-primary);
-          background-color: var(--color-primary-light);
-        }
-
-        &.source-1 {
-          color: #e6832d;
-          background-color: rgba(230, 131, 45, 0.12);
-        }
-
-        &.source-2 {
-          color: #3fb060;
-          background-color: rgba(63, 176, 96, 0.12);
-        }
-
-        &.source-3 {
-          color: #7c5cff;
-          background-color: rgba(124, 92, 255, 0.12);
-        }
       }
 
-      // 已下架行标：红字小标（仅本人空间列表出现）
       .offline-tag {
-        display: inline-block;
         margin-left: 6px;
-        padding: 0 6px;
-        border-radius: var(--radius-sm);
-        background-color: rgba(240, 65, 66, 0.08);
-        font-size: 11px;
-        font-weight: 400;
-        line-height: 18px;
-        color: #d1242f;
         vertical-align: 2px;
       }
     }

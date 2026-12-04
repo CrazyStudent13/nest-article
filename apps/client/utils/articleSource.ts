@@ -8,3 +8,15 @@ export { ARTICLE_SOURCE_LABELS }
 export const getArticleSourceLabel = (source?: string | null) => {
   return source ? ARTICLE_SOURCE_LABELS[source as ArticleSourceEnum] || '' : ''
 }
+
+// 来源 → 公共标签（CommonTag）配色：原创蓝/转载橙/翻译绿/整理紫，与文案映射同源维护
+const ARTICLE_SOURCE_TONES: Record<ArticleSourceEnum, 'primary' | 'warning' | 'success' | 'purple'> = {
+  [ArticleSourceEnum.ORIGINAL]: 'primary',
+  [ArticleSourceEnum.REPRINT]: 'warning',
+  [ArticleSourceEnum.TRANSLATION]: 'success',
+  [ArticleSourceEnum.COMPILATION]: 'purple'
+}
+
+export const getArticleSourceTone = (source?: string | null) => {
+  return ARTICLE_SOURCE_TONES[source as ArticleSourceEnum] || 'primary'
+}

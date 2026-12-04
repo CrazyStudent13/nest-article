@@ -1,5 +1,5 @@
 <!-- 专栏横向行卡（专栏列表/个人空间共用）：封面左+标题/简介/文章数右，跳详情由外层点击绑定；
-     订阅按钮为真实订阅/退订（作者本人不显示；未登录点击弹登录框），状态变化向外 emit change 供父级刷新列表 -->
+     订阅按钮为真实订阅/退订（作者本人不显示；未登录点击弹登录框），当前登录者就是作者时作者名后带「本人」标（公共 CommonTag，专栏详情页头部同一规则），状态变化向外 emit change 供父级刷新列表 -->
 <template>
   <article class="column-card">
     <div class="cover">
@@ -15,7 +15,9 @@
       <h3 class="title">{{ title }}</h3>
       <p v-if="desc" class="desc">{{ desc }}</p>
       <div class="meta">
-        <span v-if="authorName">作者：{{ authorName }}</span>
+        <!-- 「本人」标：当前登录者就是作者，跟在作者名后（在他人空间「TA 订阅的」里一眼认出自己的专栏）；作者名缺失时单独成项 -->
+        <span v-if="authorName">作者：{{ authorName }}<CommonTag v-if="isOwner" class="mine-tag">本人</CommonTag></span>
+        <span v-else-if="isOwner"><CommonTag class="mine-tag">本人</CommonTag></span>
         <span v-if="createTime">{{ createTime }}</span>
         <span v-if="articleNum">文章数 {{ articleNum }}</span>
         <span>{{ count }} 人订阅</span>
@@ -198,6 +200,12 @@ const handleSubscribe = async () => {
       gap: 4px 12px;
       font-size: 13px;
       color: var(--color-text-3);
+
+      // 「本人」标（当前登录者就是作者）：同款复用文章来源标的公共 CommonTag，这里只定与作者名的间距；基线取默认值
+      // （标签文字与作者名同一条基线，中文名/邮箱名下的视觉中心偏差都在 1px 内，刻意上提会让邮箱名显得标签偏高）
+      .mine-tag {
+        margin-left: 6px;
+      }
     }
   }
 
