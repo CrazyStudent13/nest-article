@@ -1,4 +1,4 @@
-<!-- 登录/注册共用弹窗（useAuthModal 控制开合，挂 app.vue）：输入实时过滤+失焦校验，注册带密码强度条、成功后放礼花并切回登录带上邮箱；验证码仅在账号连续登录失败达阈值（3 次）后出现，登录失败自动重取状态 -->
+<!-- 登录/注册共用弹窗（useAuthModal 控制开合，挂 app.vue）：输入实时过滤+失焦校验，注册带密码强度条、成功后放礼花并切回登录带上邮箱；验证码仅在账号连续登录失败达阈值（3 次）后出现，登录失败自动重取状态；提交进行中按钮显示「登录中…/注册中…」并禁用 -->
 <template>
   <Teleport to="body">
     <!-- 显式时长：不依赖 transitionend 事件，避免过渡卡在中间态（透明遮罩挡住全页） -->
@@ -182,8 +182,9 @@
               <p v-if="fieldError('emailCode')" class="field-tip">{{ errors.emailCode }}</p>
             </div>
 
+            <!-- 提交进行中显示「…中」并禁用（与站内其余弹窗的提交按钮同一口径），请求及其后的跳转结束后才恢复 -->
             <button class="submit-btn" type="submit" :disabled="submitting">
-              {{ mode === 'login' ? '登录' : '注册' }}
+              {{ submitting ? (mode === 'login' ? '登录中…' : '注册中…') : mode === 'login' ? '登录' : '注册' }}
             </button>
           </form>
 
@@ -499,7 +500,20 @@ const handleMaskClick = () => {
   }
 }
 
+// 提交入口：点击即锁住按钮（「…中」+ 禁用），直到本次提交——校验、请求及其后的跳转——全部结束才解锁
 const handleSubmit = async () => {
+  // 进行中直接忽略：按钮已禁用，这里兜住输入框内回车触发的重复提交
+  if (submitting.value) return
+
+  submitting.value = true
+  try {
+    await doSubmit()
+  } finally {
+    submitting.value = false
+  }
+}
+
+const doSubmit = async () => {
   // 注册配置未返回时先取回，确保邮箱验证码字段参与校验
   if (mode.value !== 'login' && !registerConfig.ready) {
     await refreshRegisterConfig()
@@ -524,7 +538,6 @@ const handleSubmit = async () => {
       showToast('请输入验证码', 'error')
       return
     }
-    submitting.value = true
     try {
       const username = form.email.trim()
       if (registerConfig.emailRegisterEnabled) {
@@ -550,8 +563,6 @@ const handleSubmit = async () => {
       if (!registerConfig.emailRegisterEnabled) {
         await refreshRegisterCaptcha()
       }
-    } finally {
-      submitting.value = false
     }
     return
   }
@@ -562,7 +573,6 @@ const handleSubmit = async () => {
     return
   }
 
-  submitting.value = true
   try {
     await login({
       username: form.email.trim(),
@@ -588,8 +598,6 @@ const handleSubmit = async () => {
     showToast(errMsg, 'error')
     // 登录失败会累计错误次数，重取验证码状态（达到阈值后自动展示；若报错已提及验证码，加载失败也保留重试入口）
     await refreshCaptcha(errMsg.includes('验证码'))
-  } finally {
-    submitting.value = false
   }
 }
 
