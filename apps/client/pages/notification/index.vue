@@ -314,7 +314,7 @@
           <CommonSearchBox v-model="updateKeyword" placeholder="搜索文章标题或作者昵称" />
         </template>
         <template v-if="updates.length">
-              <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item update-row">
+              <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item">
               <div class="notify-main">
                 <div class="notify-head-row">
                   <p class="notify-head">
@@ -938,7 +938,8 @@ onMounted(() => {
 }
 
 .notice-item {
-  padding: 12px 20px;
+  // 上下 10px：更新/评论/赞和收藏行骨架统一后的公共压缩规格（单行约 72px，一页 10 条尽量少滚动）
+  padding: 10px 20px;
 
   & + .notice-item {
     border-top: 1px solid var(--color-border-light);
@@ -1105,17 +1106,6 @@ onMounted(() => {
     }
   }
 
-  // 更新通知行整体压缩：上下留白 10px + 缩略图 52px（单行约 72px），兼顾行距与一页 10 条
-  &.update-row {
-    padding: 10px 20px;
-
-    .notify-thumb {
-      width: 52px;
-      height: 52px;
-      align-self: center;
-    }
-  }
-
   // 动作短句内嵌的收藏集入口（「收进了《xx》」）：链接统一常蓝 + hover 下划线（同文章引用行）
   .notify-quote-inline {
     color: var(--color-primary);
@@ -1142,12 +1132,12 @@ onMounted(() => {
     align-self: center;
   }
 
-  // 右侧文章封面缩略图：64px 圆角小图，垂直居中，链接到文章详情
+  // 右侧文章封面缩略图：52px 圆角小图（与更新通知行统一），垂直居中，链接到文章详情
   .notify-thumb {
     flex-shrink: 0;
     align-self: center;
-    width: 64px;
-    height: 64px;
+    width: 52px;
+    height: 52px;
     border-radius: var(--radius-sm);
     overflow: hidden;
 
