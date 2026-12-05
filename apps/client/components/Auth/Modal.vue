@@ -208,6 +208,7 @@
 // 登录/注册弹窗：登录与注册共用一个弹窗，通过 mode 切换
 import dayjs from 'dayjs'
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-acticle/shared'
+import { useSubmitLock } from '@nest-acticle/ui'
 import { EMAIL_RE } from '@nest-acticle/utils'
 
 const { isOpen, mode, consumeRedirect, close } = useAuthModal()
@@ -333,7 +334,8 @@ const strength = computed(() => passwordStrength(form.password))
 const strengthLabel = computed(() => ['太短了', '弱', '中', '强'][strength.value] ?? '')
 const strengthBarClass = (n: number) => ({ on: strength.value >= n, [`lv-${strength.value}`]: strength.value >= n })
 
-const submitting = ref(false)
+// 提交锁：submitting 即提交按钮的禁用与「…中」状态（点击即上锁，本次提交结束才解锁）
+const { busy: submitting, run: runSubmit } = useSubmitLock()
 
 // 验证码状态：后端仅在账号连续登录失败达到阈值（3 次）时要求
 const captcha = reactive({
@@ -500,18 +502,9 @@ const handleMaskClick = () => {
   }
 }
 
-// 提交入口：点击即锁住按钮（「…中」+ 禁用），直到本次提交——校验、请求及其后的跳转——全部结束才解锁
-const handleSubmit = async () => {
-  // 进行中直接忽略：按钮已禁用，这里兜住输入框内回车触发的重复提交
-  if (submitting.value) return
-
-  submitting.value = true
-  try {
-    await doSubmit()
-  } finally {
-    submitting.value = false
-  }
-}
+// 提交入口：锁在点击的同一时刻锁住按钮（「…中」+ 禁用），直到本次提交——校验、请求及其后的跳转——全部结束才解锁；
+// 进行中的重复提交（输入框回车等）由锁直接忽略。提交过程见 doSubmit
+const handleSubmit = () => runSubmit(doSubmit)
 
 const doSubmit = async () => {
   // 注册配置未返回时先取回，确保邮箱验证码字段参与校验
