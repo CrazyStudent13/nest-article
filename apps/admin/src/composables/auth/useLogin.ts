@@ -1,6 +1,7 @@
+import { useSubmitLock } from '@nest-acticle/ui';
 import Cookies from 'js-cookie';
 import { isEmpty } from 'radash';
-import { reactive, ref } from 'vue';
+import { reactive } from 'vue';
 
 import { getCodeImg } from '@/api/login';
 
@@ -8,6 +9,7 @@ import { getCodeImg } from '@/api/login';
  * 登录表单相关逻辑
  * - 验证码：按账号获取验证码状态/图片，管理刷新状态
  * - 记住用户名：登录账号的 Cookie 存取
+ * - 登录提交锁：登录按钮的 loading 状态与同步上锁
  */
 
 // ==================== 类型定义 ====================
@@ -35,8 +37,11 @@ export interface AuthCodeInfo {
 
 // ==================== 登录状态 ====================
 
-/** 登录按钮加载状态 */
-export const loginLoading = ref(false);
+/**
+ * 登录提交锁：busy 即登录按钮的 loading（点击即上锁，登录请求与其后的跳转结束后解锁）；
+ * run 由登录页的 handleLogin 调用，任务里是「校验 → 登录请求 → 跳转」，进行中的重复提交由锁直接忽略
+ */
+export const { busy: loginLoading, run: runLogin } = useSubmitLock();
 
 // ==================== 验证码 ====================
 

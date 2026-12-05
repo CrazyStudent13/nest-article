@@ -1,4 +1,4 @@
-<!-- 登录/注册共用弹窗（useAuthModal 控制开合，挂 app.vue）：输入实时过滤+失焦校验，注册带密码强度条、成功后放礼花并切回登录带上邮箱；验证码仅在账号连续登录失败达阈值（3 次）后出现，登录失败自动重取状态 -->
+<!-- 登录/注册共用弹窗（useAuthModal 控制开合，挂 app.vue）：输入实时过滤+失焦校验，注册带密码强度条、成功后放礼花并切回登录带上邮箱；验证码仅在账号连续登录失败达阈值（3 次）后出现，登录失败自动重取状态；提交进行中按钮显示「登录中…/注册中…」并禁用 -->
 <template>
   <Teleport to="body">
     <!-- 显式时长：不依赖 transitionend 事件，避免过渡卡在中间态（透明遮罩挡住全页） -->
@@ -182,8 +182,9 @@
               <p v-if="fieldError('emailCode')" class="field-tip">{{ errors.emailCode }}</p>
             </div>
 
+            <!-- 提交进行中显示「…中」并禁用（与站内其余弹窗的提交按钮同一口径），请求及其后的跳转结束后才恢复 -->
             <button class="submit-btn" type="submit" :disabled="submitting">
-              {{ mode === 'login' ? '登录' : '注册' }}
+              {{ submitting ? (mode === 'login' ? '登录中…' : '注册中…') : mode === 'login' ? '登录' : '注册' }}
             </button>
           </form>
 
@@ -207,6 +208,7 @@
 // 登录/注册弹窗：登录与注册共用一个弹窗，通过 mode 切换
 import dayjs from 'dayjs'
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-acticle/shared'
+import { useSubmitLock } from '@nest-acticle/ui'
 import { EMAIL_RE } from '@nest-acticle/utils'
 
 const { isOpen, mode, consumeRedirect, close } = useAuthModal()
@@ -332,7 +334,8 @@ const strength = computed(() => passwordStrength(form.password))
 const strengthLabel = computed(() => ['太短了', '弱', '中', '强'][strength.value] ?? '')
 const strengthBarClass = (n: number) => ({ on: strength.value >= n, [`lv-${strength.value}`]: strength.value >= n })
 
-const submitting = ref(false)
+// 提交锁：submitting 即提交按钮的禁用与「…中」状态（点击即上锁，本次提交结束才解锁）
+const { busy: submitting, run: runSubmit } = useSubmitLock()
 
 // 验证码状态：后端仅在账号连续登录失败达到阈值（3 次）时要求
 const captcha = reactive({
@@ -499,7 +502,11 @@ const handleMaskClick = () => {
   }
 }
 
-const handleSubmit = async () => {
+// 提交入口：锁在点击的同一时刻锁住按钮（「…中」+ 禁用），直到本次提交——校验、请求及其后的跳转——全部结束才解锁；
+// 进行中的重复提交（输入框回车等）由锁直接忽略。提交过程见 doSubmit
+const handleSubmit = () => runSubmit(doSubmit)
+
+const doSubmit = async () => {
   // 注册配置未返回时先取回，确保邮箱验证码字段参与校验
   if (mode.value !== 'login' && !registerConfig.ready) {
     await refreshRegisterConfig()
@@ -524,7 +531,6 @@ const handleSubmit = async () => {
       showToast('请输入验证码', 'error')
       return
     }
-    submitting.value = true
     try {
       const username = form.email.trim()
       if (registerConfig.emailRegisterEnabled) {
@@ -550,8 +556,6 @@ const handleSubmit = async () => {
       if (!registerConfig.emailRegisterEnabled) {
         await refreshRegisterCaptcha()
       }
-    } finally {
-      submitting.value = false
     }
     return
   }
@@ -562,7 +566,6 @@ const handleSubmit = async () => {
     return
   }
 
-  submitting.value = true
   try {
     await login({
       username: form.email.trim(),
@@ -588,8 +591,6 @@ const handleSubmit = async () => {
     showToast(errMsg, 'error')
     // 登录失败会累计错误次数，重取验证码状态（达到阈值后自动展示；若报错已提及验证码，加载失败也保留重试入口）
     await refreshCaptcha(errMsg.includes('验证码'))
-  } finally {
-    submitting.value = false
   }
 }
 

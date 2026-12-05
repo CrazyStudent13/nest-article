@@ -38,9 +38,11 @@ export interface UserInfoResponse {
 export function login(username: string, password: string, code?: string, uuid?: string): Promise<ApiResponse<LoginResult>> {
   return requestEnvelope<LoginResult>({
     url: '/login',
-    headers: {
-      isToken: false
-    },
+    // 不携带 token：isToken 写在配置顶层（拦截器按顶层读取，放进 headers 不生效）
+    isToken: false,
+    // 不参与防重复提交拦截：重复提交由登录按钮的 loading 锁挡住，失败后 1 秒内重试是正常操作，
+    // 被拦截时请求发不出去、按钮只闪一下，提示的「数据正在处理」也与事实不符
+    repeatSubmit: false,
     method: 'post',
     data: { username, password, code, uuid }
   });
@@ -62,13 +64,11 @@ export function logout(): Promise<ApiResponse<null>> {
   });
 }
 
-// 获取验证码
+// 获取验证码（免登录接口，不携带 token）
 export function getCodeImg(username: string, type: string): Promise<ApiResponse<CaptchaData>> {
   return requestEnvelope<CaptchaData>({
     url: '/captchaImage',
-    headers: {
-      isToken: false
-    },
+    isToken: false,
     method: 'get',
     params: { username, type },
     timeout: 20000
