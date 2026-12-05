@@ -208,10 +208,20 @@ const removeRow = async (row: Subject) => {
   display: flex;
   align-items: center;
   gap: 12px;
+
+  // 与同行按钮统一 30px 定高：搜索框原本靠 input 内容撑高（≈28.7px），与按钮各撑各的会差 2~3px
+  :deep(.search-box) {
+    height: 30px;
+  }
 }
 
+// 30px 定高 + flex 居中：button 不继承全局 line-height，Chromium 还会给按钮内容上下各加
+// 2px 内在空间，靠 padding 撑高（6px 16px ≈ 31.3px）总是略高于搜索框，不再用 padding 定高
 .new-btn {
-  padding: 6px 16px;
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 16px;
   border: 0;
   border-radius: var(--radius-sm);
   background-color: var(--color-primary);
