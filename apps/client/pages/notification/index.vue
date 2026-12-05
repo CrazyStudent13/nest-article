@@ -1120,12 +1120,14 @@ onMounted(() => {
     .notify-desc {
       flex: 1;
       min-width: 0;
-      // 内容可点：跳转文章评论区并定位本条评论，悬浮给链接反馈
+      // 内容可点：跳转文章评论区并定位本条评论，悬浮反馈与文章标题链接同款（变蓝 + 下划线）
       cursor: pointer;
       transition: color 0.2s ease;
 
       &:hover {
         color: var(--color-primary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
       }
     }
 
