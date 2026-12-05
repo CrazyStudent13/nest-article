@@ -63,6 +63,39 @@
   }
 }
 
+// ---- 表格 ----
+// github-markdown 的表格按内容收缩（display:block + width:max-content），短表格只占正文一小块。
+// 改为：列宽由内容决定、不压缩换行，表格至少撑满正文宽度（放得下时多出的宽度按各列内容比例分给列）；
+// 列宽加起来超出正文时保持原列宽，整体横向滚动。
+// 表格改为 display:table 后自身不能滚动：渲染器给每个表格包了一层 .table-scroll 作为滚动容器
+.markdown-body .table-scroll {
+  margin-bottom: var(--base-size-16);
+  overflow-x: auto;
+}
+
+.markdown-body table {
+  display: table;
+  // max-content = 各列不换行时的自然宽度；min-width 兜住撑满，放不下时不受 100% 限制（可超出容器由外层滚动）
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  margin: 0;
+  overflow: visible;
+}
+
+// 表头默认与同列内容左对齐：浏览器默认把 th 居中，列撑宽后表头会飘在列中间、与左对齐的内容错开；
+// markdown 的 :--: / --: 对齐标记落在行内样式上，不受影响
+.markdown-body table th {
+  text-align: start;
+}
+
+// 列宽不再压缩后，单元格里的图片会按原始宽度计入列宽，大截图会把表格撑得很宽；
+// 封顶到约一个桌面端正文列宽（820 卡片去掉内边距），单图表格放得下时与压缩时的观感一致。
+// 不写成 min(100%, 700px)：max-width 带百分比时 Chromium 计算表格自然宽度会忽略整个上限、仍按原图宽计列宽
+.markdown-body table img {
+  max-width: 700px;
+}
+
 // ---- 代码块与复制按钮 ----
 // 命名空间：一律收在 .markdown-body 之下，避免 .hljs/.copy-btn 等裸类名泄漏污染宿主应用；
 // 颜色走宿主 CSS 变量并提供默认值（client 由 tokens.less 定义、深浅色随主题切换，admin/独立场景用回退值），两端均可在更高层级覆盖变量
