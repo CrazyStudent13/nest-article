@@ -249,7 +249,9 @@ export class PostCommentService {
     entity
       .leftJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
       .leftJoin(UserEntity, 'replyUser', 'replyUser.userId = comment.replyUserId')
-      .addSelect(['article.title', 'replyUser.nickName'])
+      // 被回复的父评论内容：回复行展示「回复 @xx「原评论」：我的内容」（根评论行 parentId 为 null 不联）
+      .leftJoin(PostCommentEntity, 'parent', 'parent.id = comment.parentId')
+      .addSelect(['article.title', 'replyUser.nickName', 'parent.content'])
       .where('comment.userId = :userId', { userId });
 
     applyLike(entity, 'article.title', query.title);
@@ -271,6 +273,7 @@ export class PostCommentService {
       parentId: row.comment_parent_id,
       replyUserId: row.comment_reply_user_id,
       replyNickName: row.replyUser_nick_name || null,
+      parentContent: row.parent_content || null,
     }));
 
     return ResultData.ok({ list, total });

@@ -171,6 +171,8 @@
                     {{ deletingId === row.id ? '删除中…' : '删除' }}
                   </button>
                 </div>
+                <!-- 被回复的原评论摘要（回复行）：muted 单行省略 + tooltip 全文，对齐收到的评论行的「」形态 -->
+                <p v-if="row.parentId && row.parentContent" class="parent-quote" :title="row.parentContent">「{{ row.parentContent }}」</p>
                 <p class="comment-content" :class="{ collapsed: !commentExpandedMap[row.id] }" :data-cid="row.id">
                   <span v-if="row.parentId" class="reply-mark">
                     回复
@@ -1382,6 +1384,17 @@ onMounted(() => {
 }
 
 // 评论内容：普通文本即可（评论本身不支持 Markdown），回复行带内联标记
+// 我发表的回复行：被回复的原评论摘要（「」muted 单行省略，悬浮 title 看全文），对齐收到的评论行形态
+.parent-quote {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .comment-content {
   margin: 10px 0 0;
   font-size: 14px;
