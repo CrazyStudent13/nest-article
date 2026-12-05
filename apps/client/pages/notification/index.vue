@@ -1040,7 +1040,9 @@ onMounted(() => {
     overflow-wrap: anywhere;
   }
 
-  // 文章引用行：左竖线灰字（同掘金被回复对象引用），超长单行省略；已删文章纯文本不可点
+  // 文章引用行：左竖线引用块，超长单行省略；已删文章纯文本不可点。
+  // 标题常蓝（2026-12-06 拍板）：与更新通知文章标题统一链接形态（常蓝 + hover 下划线），
+  // 评论/赞和收藏行的文章入口可点性一眼可辨
   .notify-quote {
     display: block;
     margin-top: 8px;
@@ -1048,21 +1050,24 @@ onMounted(() => {
     border-left: 2px solid var(--color-border);
     font-size: 13px;
     line-height: 20px;
-    color: var(--color-text-3);
+    color: var(--color-primary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     transition: color 0.2s ease;
 
     &:hover {
-      color: var(--color-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
 
     &.is-deleted {
+      color: var(--color-text-3);
       cursor: default;
 
       &:hover {
         color: var(--color-text-3);
+        text-decoration: none;
       }
     }
   }
@@ -1139,15 +1144,16 @@ onMounted(() => {
     }
   }
 
-  // 动作短句内嵌的收藏集入口（「收进了《xx》」），主题色弱化字重
+  // 动作短句内嵌的收藏集入口（「收进了《xx》」）：链接统一常蓝 + hover 下划线（同文章引用行）
   .notify-quote-inline {
-    color: var(--color-text-2);
+    color: var(--color-primary);
     font-weight: 500;
     white-space: nowrap;
     transition: color 0.2s ease;
 
     &:hover {
-      color: var(--color-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
   }
 
