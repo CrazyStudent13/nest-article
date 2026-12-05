@@ -51,11 +51,13 @@
                 </svg>
               </div>
             </NuxtLink>
-            <CommonPagination :page="page" :total="total" :page-size="PAGE_SIZE" @update:page="loadNotices" />
           </template>
           <CommonEmptyState v-else-if="loading" text="加载中…" />
           <CommonEmptyState v-else-if="errorMsg">{{ errorMsg }}</CommonEmptyState>
           <CommonEmptyState v-else>{{ noticeSearchKeyword ? '没有匹配的通知，换个关键词试试' : '暂无系统通知' }}</CommonEmptyState>
+        <template #foot>
+          <CommonPagination :page="page" :total="total" :page-size="PAGE_SIZE" @update:page="loadNotices" />
+        </template>
       </CommonPanelCard>
 
       <!-- 评论：子栏切换（收到的评论默认 / 我发表的），铃铛红标数由「收到的评论」承接 -->
@@ -113,7 +115,6 @@
                   <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
-              <CommonPagination :page="receivedPage" :total="receivedTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedComments" />
             </template>
             <CommonEmptyState v-else-if="receivedLoading" text="加载中…" />
             <CommonEmptyState v-else-if="receivedError">{{ receivedError }}</CommonEmptyState>
@@ -161,12 +162,16 @@
                   </svg>
                 </button>
               </article>
-              <CommonPagination :page="commentPage" :total="commentTotal" :page-size="PAGE_SIZE" @update:page="loadMyComments" />
             </template>
             <CommonEmptyState v-else-if="commentLoading" text="加载中…" />
             <CommonEmptyState v-else-if="commentError">{{ commentError }}</CommonEmptyState>
             <CommonEmptyState v-else>暂无评论或回复，去文章页说两句吧</CommonEmptyState>
           </template>
+        <!-- 双子栏分页互斥：foot 统一收口，随子栏切换各显各的 -->
+        <template #foot>
+          <CommonPagination v-if="commentBox === 'received'" :page="receivedPage" :total="receivedTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedComments" />
+          <CommonPagination v-else :page="commentPage" :total="commentTotal" :page-size="PAGE_SIZE" @update:page="loadMyComments" />
+        </template>
       </CommonPanelCard>
 
       <!-- 赞和收藏：双子栏（收到的赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
@@ -209,7 +214,6 @@
                   <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
-              <CommonPagination :page="likePage" :total="likeTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedLikes" />
             </template>
             <CommonEmptyState v-else-if="likeLoading" text="加载中…" />
             <CommonEmptyState v-else-if="likeError">{{ likeError }}</CommonEmptyState>
@@ -256,12 +260,16 @@
                   <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
-              <CommonPagination :page="collectPage" :total="collectTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedCollects" />
             </template>
             <CommonEmptyState v-else-if="collectLoading" text="加载中…" />
             <CommonEmptyState v-else-if="collectError">{{ collectError }}</CommonEmptyState>
             <CommonEmptyState v-else>还没有收到收藏，发布优质内容等着被收进别人的收藏集吧</CommonEmptyState>
           </template>
+        <!-- 双子栏分页互斥：foot 统一收口，随子栏切换各显各的 -->
+        <template #foot>
+          <CommonPagination v-if="likeBox === 'like'" :page="likePage" :total="likeTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedLikes" />
+          <CommonPagination v-else :page="collectPage" :total="collectTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedCollects" />
+        </template>
       </CommonPanelCard>
 
       <!-- 新增粉丝：谁关注了我（掘金式接收流），未回关的条目行尾即「回关」按钮 -->
@@ -288,11 +296,13 @@
                 <FollowButton :target-user-id="row.userId" :state="row.followState" size="small" @change="(payload) => onFollowRowChange(row, payload)" />
               </div>
             </article>
-            <CommonPagination :page="followPage" :total="followTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedFollows" />
           </template>
           <CommonEmptyState v-else-if="followLoading" text="加载中…" />
           <CommonEmptyState v-else-if="followError">{{ followError }}</CommonEmptyState>
           <CommonEmptyState v-else>还没有粉丝，发布优质内容就会有人关注你</CommonEmptyState>
+        <template #foot>
+          <CommonPagination :page="followPage" :total="followTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedFollows" />
+        </template>
       </CommonPanelCard>
 
       <!-- 更新通知：订阅的专栏 + 关注的作者在订阅/关注之后发布的新文章（老文章归入专栏不算更新） -->
@@ -348,13 +358,16 @@
                 <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
               </NuxtLink>
             </article>
-            <CommonPagination pin align="right" :page="updatePage" :total="updateTotal" :page-size="PAGE_SIZE" @update:page="loadUpdates" />
           </template>
           <CommonEmptyState v-else-if="updateLoading" text="加载中…" />
           <CommonEmptyState v-else-if="updateError">{{ updateError }}</CommonEmptyState>
           <CommonEmptyState v-else>
             {{ updateSearchKeyword ? '没有匹配的更新，换个关键词试试' : '还没有更新，订阅专栏或关注作者后新文章会在这里提醒你' }}
           </CommonEmptyState>
+        <!-- pin：foot 区自身 margin-top:auto 吸底（卡片纵向 flex），短列表时分页不漂移 -->
+        <template #foot>
+          <CommonPagination pin align="right" :page="updatePage" :total="updateTotal" :page-size="PAGE_SIZE" @update:page="loadUpdates" />
+        </template>
       </CommonPanelCard>
     </div>
   </div>
@@ -1343,11 +1356,6 @@ onMounted(() => {
       transform: rotate(180deg);
     }
   }
-}
-
-// 分页器与最后一条目之间的间距（条目自带 border-top 充当分隔线）；左右与条目留白一致
-.notice-panel-card :deep(.pager) {
-  padding: 14px 20px 16px;
 }
 
 // 窄屏：左菜单变横向滚动条
