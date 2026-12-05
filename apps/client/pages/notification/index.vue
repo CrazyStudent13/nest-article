@@ -1096,14 +1096,17 @@ onMounted(() => {
       min-width: 0;
       font-size: 14px;
       line-height: 22px;
-      color: var(--color-text-1);
+      // 常蓝（2026-12-06 拍板）：标题是本行进文章详情的主入口，与作者名同为链接色；
+      // 下划线 hover 才出（同 notify-user 款式）——全站无常驻下划线先例，14px 长标题常驻线噪音偏大
+      color: var(--color-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       transition: color 0.2s ease;
 
       &:hover {
-        color: var(--color-primary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
       }
 
       &.is-deleted {
@@ -1112,6 +1115,7 @@ onMounted(() => {
 
         &:hover {
           color: var(--color-text-3);
+          text-decoration: none;
         }
       }
     }
