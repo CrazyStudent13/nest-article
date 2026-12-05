@@ -60,5 +60,16 @@ git checkout dev
 ## 6. 收尾
 
 - 本地栈库如有种子增量（如 sys_role_menu 授权），幂等补齐本地 MySQL（127.0.0.1 root/root123/nest-db，容器 blog-mysql；会话变量比较先 `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci` 防 ERROR 1267）。
-- 报告：release/merge/tag 三 hash、推送结果、升级提示要点、遗留（如 CI 镜像构建走 release 分支由用户驱动）。
+- **重建本地栈中本次发版改动到的端**（2026-12-06 用户要求；本地用 docker 跑，产物烤进镜像，不重建 8888/8081/手册页看不到）：
+  - 对应关系：`apps/client` 或共享包（shared/utils/markdown/editor/ui）→ `client`；`apps/admin` 或共享包 → `admin`；`apps/server` 或 shared/utils → `server`；`apps/docs` → `docs`。按本次发版的实际内容（升级提示里列的端）判断，版本号 bump（9 个 package.json）与 CHANGELOG 本身不算依据，不为版本串整栈重建。
+  - **docs 每次发版都要重建**：发版流程必然更新发布记录页，且 docs 产物烤进镜像（宿主机 `pnpm --filter docs build` 只影响 preview）。重建后必须核对 `curl -s http://localhost:8888/manual/releases.html | grep -c "vX.Y.Z"` 非 0 再报告——用户明确要求发版后能看到文档站上的新版本。
+  - 命令（先 build 后 up，两步分开：build 失败不动正在跑的容器；mysql/redis/nginx 不在重建范围）：
+
+    ```bash
+    docker compose build <svc...>
+    docker compose up -d --no-deps --force-recreate <svc...>
+    ```
+
+    `--force-recreate` 必带：compose 偶发不识别镜像变化而不重建容器（v1.11.5 的 admin 实例），这几个容器无状态，重建即重启无副作用。
+- 报告：release/merge/tag 三 hash、推送结果、升级提示要点、重建了哪些端与可访问性核对结果、遗留（如 CI 镜像构建走 release 分支由用户驱动）。
 - 全程只在本地与用户已授权的远端仓库操作；不碰 docker.yml 的 release 分支构建流程（那是用户部署侧）。
