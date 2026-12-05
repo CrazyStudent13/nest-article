@@ -104,9 +104,8 @@
                     <span v-else class="row-title is-deleted">《文章已删除》</span>
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
-                  <p class="notify-content">{{ row.content }}</p>
-                  <!-- 文章简介：与更新通知行同款（单行省略），文章存活才展示 -->
-                  <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
+                  <!-- 评论内容占引用行槽位（单行省略）：与更新通知行「简介」同款，行骨架三列表完全一致（2026-12-06 拍板：不再拉文章简介） -->
+                  <p class="notify-desc">{{ row.content }}</p>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -1037,16 +1036,8 @@ onMounted(() => {
     }
   }
 
-  .notify-content {
-    margin: 4px 0 0;
-    font-size: 14px;
-    line-height: 22px;
-    color: var(--color-text-1);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  // 文章简介：占原标题位置（左竖线引用块），口径同信息流卡片单行省略
+  // 行首行下的引用行摘要（左竖线引用块）：更新行放文章简介、收到的评论行放评论内容（2026-12-06 拍板
+  // 用评论替换简介，不另拉文章简介——标题链接已指明文章），口径同信息流卡片单行省略
   .notify-desc {
     margin: 6px 0 0;
     padding-left: 10px;
