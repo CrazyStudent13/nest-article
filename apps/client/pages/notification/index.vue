@@ -154,22 +154,25 @@
               <article v-for="row in myComments" :key="row.id" class="notice-item notify-item">
                 <div class="notify-main">
                   <div class="notify-head-row">
-                    <!-- 回复行：动作句后接被回复的原评论（整句随行宽单行省略，悬浮 title 看全文） -->
-                    <p v-if="row.parentId" class="notify-head notify-head--fluid">
-                      回复了
-                      <NuxtLink
-                        v-if="row.replyUserId"
-                        class="notify-user"
-                        :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
-                      >
-                        @{{ row.replyNickName || '未知用户' }}
-                      </NuxtLink>
-                      <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
-                      「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
-                    </p>
-                    <!-- 直接评论行：动作句后紧跟文章标题（蓝色链接，超长省略，已删文章不可点） -->
+                    <!-- 动作词用 CommonTag 标签强调（纯文字不起眼，2026-12-06 拍板）：评论=蓝 / 回复=橙 -->
+                    <!-- 回复行：被回复的原评论随句内嵌（整句随行宽单行省略，悬浮 title 看全文） -->
+                    <template v-if="row.parentId">
+                      <CommonTag tone="warning" class="row-tag">回复</CommonTag>
+                      <p class="notify-head notify-head--fluid">
+                        <NuxtLink
+                          v-if="row.replyUserId"
+                          class="notify-user"
+                          :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
+                        >
+                          @{{ row.replyNickName || '未知用户' }}
+                        </NuxtLink>
+                        <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
+                        「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
+                      </p>
+                    </template>
+                    <!-- 直接评论行：文章标题蓝色链接同行（超长省略，已删文章不可点） -->
                     <template v-else>
-                      <p class="notify-head">评论了</p>
+                      <CommonTag tone="primary" class="row-tag">评论</CommonTag>
                       <NuxtLink
                         v-if="row.articleTitle && row.articleId"
                         class="row-title"
@@ -1137,6 +1140,11 @@ onMounted(() => {
   // 回复行首行内嵌的被回复评论摘要：随句内嵌弱化色，全文走 title tooltip
   .head-quote {
     color: var(--color-text-2);
+  }
+
+  // 我发表行首行的动作类型标签（Common/Tag）：不随行宽压缩
+  .row-tag {
+    flex-shrink: 0;
   }
 
   // 通知行统一首行骨架（2026-12-06 拍板，更新/评论/赞和收藏三列表同款）：
