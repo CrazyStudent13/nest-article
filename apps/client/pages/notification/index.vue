@@ -112,9 +112,15 @@
                     </template>
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
-                  <!-- 评论内容：引用行槽位单行省略，溢出才出右侧「展开」按钮（展开后多行全文） -->
+                  <!-- 评论内容：引用行槽位单行省略，溢出才出右侧「展开」按钮（展开后多行全文）；点击跳转文章评论区并定位到本条评论 -->
                   <div class="quote-line">
-                    <p class="notify-desc" :class="{ 'is-expanded': receivedExpandMap[row.id] }" :data-rid="row.id">{{ row.content }}</p>
+                    <NuxtLink
+                      class="notify-desc"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.id) } }"
+                      :class="{ 'is-expanded': receivedExpandMap[row.id] }"
+                      :data-rid="row.id"
+                      >{{ row.content }}</NuxtLink
+                    >
                     <button
                       v-if="receivedOverflowMap[row.id]"
                       class="notice-toggle"
@@ -1114,6 +1120,13 @@ onMounted(() => {
     .notify-desc {
       flex: 1;
       min-width: 0;
+      // 内容可点：跳转文章评论区并定位本条评论，悬浮给链接反馈
+      cursor: pointer;
+      transition: color 0.2s ease;
+
+      &:hover {
+        color: var(--color-primary);
+      }
     }
 
     .notice-toggle {

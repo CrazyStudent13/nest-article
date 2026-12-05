@@ -37,6 +37,13 @@ export class ListCommentGuestDto extends PagingDto {
   @IsInt()
   @Min(1)
   articleId: number;
+
+  @ApiProperty({ required: false, description: '定位评论 id（通知中心跳转：返回该评论所在线程页，响应带解析后的 pageNum）' })
+  @Transform(({ value }) => (value ? parseInt(value, 10) : undefined))
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  locateCommentId?: number;
 }
 
 /**

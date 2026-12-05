@@ -109,13 +109,35 @@ export class PostCommentService {
     }
 
     const comments = await this.commentRepo.find({ where: { articleId: query.articleId } });
-    const pageNum = Math.max(query.pageNum ?? 1, 1);
     // 公开接口给单页线程数封顶，避免一次拉走整篇文章的评论树
     const pageSize = Math.min(Math.max(query.pageSize ?? 10, 1), 100);
 
     const roots = comments
       .filter((item) => !item.parentId)
       .sort((a, b) => b.createTime.getTime() - a.createTime.getTime());
+
+    // 定位评论（通知中心跳转）：在内存里沿 parentId 爬到根线程，按根线程在新序中的位置算页码，
+    // 覆盖请求页码——调用方不传页码也能直达目标评论所在页；评论不存在时保持原页码（默认第 1 页）
+    let pageNum = Math.max(query.pageNum ?? 1, 1);
+    const locateTarget = query.locateCommentId
+      ? comments.find((item) => item.id === query.locateCommentId)
+      : undefined;
+    if (locateTarget) {
+      const byId = new Map(comments.map((item) => [item.id, item]));
+      let top = locateTarget;
+      for (let depth = 0; depth < 64 && top.parentId; depth += 1) {
+        const parent = byId.get(top.parentId);
+        if (!parent) {
+          break;
+        }
+        top = parent;
+      }
+      const rootIndex = roots.findIndex((item) => item.id === top.id);
+      if (rootIndex >= 0) {
+        pageNum = Math.floor(rootIndex / pageSize) + 1;
+      }
+    }
+
     const pageRoots = roots.slice((pageNum - 1) * pageSize, (pageNum - 1) * pageSize + pageSize);
 
     // 回复可指向回复，沿 childrenOf 逐层收集当前页各线程的全部后代
@@ -168,7 +190,8 @@ export class PostCommentService {
       replyNickName: row.replyUser_nick_name || null,
     }));
 
-    return ResultData.ok({ list, total: comments.length, rootTotal: roots.length });
+    // pageNum 回传解析后的实际页码：带 locateCommentId 的跳转请求按响应页码校准分页器
+    return ResultData.ok({ list, total: comments.length, rootTotal: roots.length, pageNum });
   }
 
   /**
