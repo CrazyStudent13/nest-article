@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -76,36 +76,39 @@
                   <span v-else class="avatar-fallback">{{ (row.nickName || '评').slice(0, 1) }}</span>
                 </NuxtLink>
                 <div class="notify-main">
-                  <p class="notify-head">
-                    <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                      {{ row.nickName || '用户' }}
-                    </NuxtLink>
-                    <!-- 三种动作文案：回复我的评论 / 回复他人评论 / 直接评论我的文章，文章由引用行承载 -->
-                    <template v-if="row.parentId && row.replyUserId === currentUserId">回复了你的评论</template>
-                    <template v-else-if="row.parentId">
-                      回复了
-                      <NuxtLink
-                        v-if="row.replyUserId"
-                        class="notify-user"
-                        :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
-                      >
-                        @{{ row.replyNickName || '未知用户' }}
+                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾 -->
+                  <div class="notify-head-row">
+                    <p class="notify-head">
+                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                        {{ row.nickName || '用户' }}
                       </NuxtLink>
-                      <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
-                      的评论
-                    </template>
-                    <template v-else>评论了你的文章</template>
-                  </p>
+                      <!-- 三种动作文案：回复我的评论 / 回复他人评论 / 直接评论我的文章 -->
+                      <template v-if="row.parentId && row.replyUserId === currentUserId">回复了你的评论</template>
+                      <template v-else-if="row.parentId">
+                        回复了
+                        <NuxtLink
+                          v-if="row.replyUserId"
+                          class="notify-user"
+                          :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
+                        >
+                          @{{ row.replyNickName || '未知用户' }}
+                        </NuxtLink>
+                        <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
+                        的评论
+                      </template>
+                      <template v-else>评论了你的文章</template>
+                    </p>
+                    <NuxtLink
+                      v-if="row.articleTitle && row.articleId"
+                      class="row-title"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                    >
+                      《{{ row.articleTitle }}》
+                    </NuxtLink>
+                    <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  </div>
                   <p class="notify-content">{{ row.content }}</p>
-                  <NuxtLink
-                    v-if="row.articleTitle && row.articleId"
-                    class="notify-quote"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                  >
-                    《{{ row.articleTitle }}》
-                  </NuxtLink>
-                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
-                  <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -190,21 +193,24 @@
                   <span v-else class="avatar-fallback">{{ (row.nickName || '用').slice(0, 1) }}</span>
                 </NuxtLink>
                 <div class="notify-main">
-                  <p class="notify-head">
-                    <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                      {{ row.nickName || '用户' }}
+                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾 -->
+                  <div class="notify-head-row">
+                    <p class="notify-head">
+                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                        {{ row.nickName || '用户' }}
+                      </NuxtLink>
+                      赞了你的文章
+                    </p>
+                    <NuxtLink
+                      v-if="row.articleTitle && row.articleId"
+                      class="row-title"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                    >
+                      《{{ row.articleTitle }}》
                     </NuxtLink>
-                    赞了你的文章
-                  </p>
-                  <NuxtLink
-                    v-if="row.articleTitle && row.articleId"
-                    class="notify-quote"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                  >
-                    《{{ row.articleTitle }}》
-                  </NuxtLink>
-                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
-                  <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
+                    <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  </div>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -229,28 +235,31 @@
                   <span v-else class="avatar-fallback">{{ (row.nickName || '用').slice(0, 1) }}</span>
                 </NuxtLink>
                 <div class="notify-main">
-                  <p class="notify-head">
-                    <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                      {{ row.nickName || '用户' }}
-                    </NuxtLink>
-                    将你的文章收进了
+                  <!-- 行骨架与更新通知统一：收藏集入口随动作句，文章标题蓝色链接同行，时间压行尾 -->
+                  <div class="notify-head-row">
+                    <p class="notify-head">
+                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                        {{ row.nickName || '用户' }}
+                      </NuxtLink>
+                      将你的文章收进了
+                      <NuxtLink
+                        v-if="row.collectionId"
+                        class="notify-quote-inline"
+                        :to="{ path: '/collect/detail', query: { id: String(row.collectionId) } }"
+                      >
+                        《{{ row.collectionName || '收藏集' }}》
+                      </NuxtLink>
+                    </p>
                     <NuxtLink
-                      v-if="row.collectionId"
-                      class="notify-quote-inline"
-                      :to="{ path: '/collect/detail', query: { id: String(row.collectionId) } }"
+                      v-if="row.articleTitle && row.articleId"
+                      class="row-title"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
                     >
-                      《{{ row.collectionName || '收藏集' }}》
+                      《{{ row.articleTitle }}》
                     </NuxtLink>
-                  </p>
-                  <NuxtLink
-                    v-if="row.articleTitle && row.articleId"
-                    class="notify-quote"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                  >
-                    《{{ row.articleTitle }}》
-                  </NuxtLink>
-                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
-                  <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
+                    <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  </div>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -311,9 +320,9 @@
           <CommonSearchBox v-model="updateKeyword" placeholder="搜索文章标题或作者昵称" />
         </template>
         <template v-if="updates.length">
-            <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item update-row">
+              <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item update-row">
               <div class="notify-main">
-                <div class="update-head">
+                <div class="notify-head-row">
                   <p class="notify-head">
                     <!-- 两类来源同一列表：专栏订阅命中优先展示专栏入口，否则展示关注作者 -->
                     <template v-if="row.viaSubject">
@@ -335,17 +344,17 @@
                       发布了新文章
                     </template>
                   </p>
-                  <!-- 文章标题靠右，与动作短句同一行；超长省略，已删文章不可点 -->
+                  <!-- 文章标题与动作短句同一行；超长省略，已删文章不可点 -->
                   <NuxtLink
                     v-if="row.articleTitle && row.articleId"
-                    class="update-title"
+                    class="row-title"
                     :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
                   >
                     《{{ row.articleTitle }}》
                   </NuxtLink>
-                  <span v-else class="update-title is-deleted">《文章已删除》</span>
+                  <span v-else class="row-title is-deleted">《文章已删除》</span>
                   <!-- 时间压到首行行尾，省掉独立时间行，一页 10 条尽量不出现滚动 -->
-                  <time class="update-time">{{ formatRelativeTime(row.publishTime) }}</time>
+                  <time class="row-time">{{ formatRelativeTime(row.publishTime) }}</time>
                 </div>
                 <!-- 简介占原标题位置（左竖线引用块），口径同信息流卡片单行省略 -->
                 <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
@@ -1040,38 +1049,6 @@ onMounted(() => {
     overflow-wrap: anywhere;
   }
 
-  // 文章引用行：左竖线引用块，超长单行省略；已删文章纯文本不可点。
-  // 标题常蓝（2026-12-06 拍板）：与更新通知文章标题统一链接形态（常蓝 + hover 下划线），
-  // 评论/赞和收藏行的文章入口可点性一眼可辨
-  .notify-quote {
-    display: block;
-    margin-top: 8px;
-    padding-left: 8px;
-    border-left: 2px solid var(--color-border);
-    font-size: 13px;
-    line-height: 20px;
-    color: var(--color-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    transition: color 0.2s ease;
-
-    &:hover {
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-
-    &.is-deleted {
-      color: var(--color-text-3);
-      cursor: default;
-
-      &:hover {
-        color: var(--color-text-3);
-        text-decoration: none;
-      }
-    }
-  }
-
   // 文章简介：占原标题位置（左竖线引用块），口径同信息流卡片单行省略
   .notify-desc {
     margin: 6px 0 0;
@@ -1086,8 +1063,9 @@ onMounted(() => {
     -webkit-line-clamp: 1;
   }
 
-  // 更新通知首行：动作短句后紧跟文章标题（同一行左对齐，超长省略），时间压到行尾
-  .update-head {
+  // 通知行统一首行骨架（2026-12-06 拍板，更新/评论/赞和收藏三列表同款）：
+  // 动作短句后紧跟文章标题（同一行，超长省略），时间压到行尾
+  .notify-head-row {
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -1096,7 +1074,7 @@ onMounted(() => {
       flex-shrink: 0;
     }
 
-    .update-title {
+    .row-title {
       flex: 1;
       min-width: 0;
       font-size: 14px;
@@ -1125,7 +1103,7 @@ onMounted(() => {
       }
     }
 
-    .update-time {
+    .row-time {
       flex-shrink: 0;
       margin-left: auto;
       font-size: 12px;
