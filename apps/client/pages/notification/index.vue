@@ -158,17 +158,17 @@
                     <!-- 回复行：被回复的原评论随句内嵌（整句随行宽单行省略，悬浮 title 看全文） -->
                     <template v-if="row.parentId">
                       <CommonTag tone="warning" class="row-tag">回复</CommonTag>
-                      <p class="notify-head notify-head--fluid">
-                        <NuxtLink
-                          v-if="row.replyUserId"
-                          class="notify-user"
-                          :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
-                        >
-                          @{{ row.replyNickName || '未知用户' }}
-                        </NuxtLink>
-                        <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
-                        「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
-                      </p>
+                    <p class="notify-head notify-head--fluid">
+                      <NuxtLink
+                        v-if="row.replyUserId"
+                        class="notify-user"
+                        :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
+                      >
+                        @{{ row.replyNickName || '未知用户' }}
+                      </NuxtLink>
+                      <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
+                      的评论「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
+                    </p>
                     </template>
                     <!-- 直接评论行：文章标题蓝色链接同行（超长省略，已删文章不可点） -->
                     <template v-else>
