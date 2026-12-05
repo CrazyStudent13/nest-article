@@ -25,7 +25,7 @@
         <span class="rt-version"><a :href="'#' + r.anchor" @click.stop>{{ r.version }}</a></span>
         <span class="rt-date">{{ r.date }}</span>
         <span class="rt-subject">{{ r.subject }}</span>
-        <span class="rt-tags"><template v-for="(t, i) in seriesTags(r)" :key="t"><i v-if="i > 0" class="rt-tilde">~</i><code>{{ t }}</code></template></span>
+        <span class="rt-tags"><code>{{ latestTag(r) }}</code></span>
       </div>
 
       <!-- 展开面板：小版本行 -->
@@ -167,8 +167,9 @@ const toggle = (r: Release) => {
   }
 }
 
-// Git 标签格：系列内首个 tag 起、patch 末个 tag 止（vX.Y.0 ~ vX.Y.n）；无 patch 单个
-const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version)]
+// Git 标签格：只显示系列内最新一个 tag（有 patch 取末个 patch 的 tag，无 patch 即 minor 自身）——
+// 发版是严格流程，看最新 tag 即知系列改到哪，也不占列宽；不再铺 vX.Y.0~vX.Y.n 区间（2026-12-06 用户要求）
+const latestTag = (r: Release) => (r.patches.length > 0 ? r.patches[r.patches.length - 1].version : r.version)
 </script>
 
 <style lang="scss" scoped>
@@ -183,8 +184,8 @@ const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version
 .rt-head,
 .rt-row {
   display: grid;
-  /* 标签列 minmax(148px, auto)：随内容伸缩——宽屏多标签单行，窄屏折行 */
-  grid-template-columns: 32px 84px 104px minmax(0, 1fr) minmax(148px, auto);
+  /* 标签列 minmax(96px, auto)：只显系列最新一个 tag（2026-12-06 起），窄屏也不折行 */
+  grid-template-columns: 32px 84px 104px minmax(0, 1fr) minmax(96px, auto);
   align-items: center;
   gap: 8px;
   padding: 10px 16px 10px 6px;
@@ -264,7 +265,6 @@ const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
 
   code {
     font-size: 12px;
@@ -274,11 +274,6 @@ const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version
     border: 1px solid var(--vp-c-divider);
     color: var(--vp-c-text-2);
   }
-}
-
-.rt-tilde {
-  font-style: normal;
-  color: var(--vp-c-text-3);
 }
 
 /* 展开面板：浅底缩进，小版本行复用同款网格对齐列 */
