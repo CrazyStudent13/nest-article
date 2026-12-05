@@ -172,6 +172,11 @@ export function createMarkdownRenderer(options: MarkdownRendererOptions = {}): M
     return defaultImage ? defaultImage(tokens, idx, mdOptions, env, self) : self.renderToken(tokens, idx, mdOptions)
   }
 
+  // 表格外包一层横向滚动容器：表格列宽由内容决定、加起来超出正文宽度时整体横向滚动（见 styles/markdown.less），
+  // display:table 的表格自身不能滚动，由这层容器承担滚动，不撑破正文卡片
+  md.renderer.rules.table_open = () => '<div class="table-scroll"><table>\n'
+  md.renderer.rules.table_close = () => '</table></div>\n'
+
   return {
     render(source: string) {
       // 静态博客导出的 YAML front matter 属于元数据，不作为正文渲染

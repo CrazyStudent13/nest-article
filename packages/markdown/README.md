@@ -36,3 +36,5 @@ const html = renderer.render(source) // 兼容引号包裹内容与字面 \n
 ## 样式
 
 `dist/style.css` = highlight.js github-dark 主题 + github-markdown 基础样式 + 站点补丁/代码块增强 + katex 公式样式（字体随包 `dist/fonts/`，打包器按 url() 引用自动发射），层叠顺序与原 client 壳一致。所有自定义规则收在 `.markdown-body` 命名空间下；颜色走宿主 CSS 变量（`--color-text-1` / `--color-surface` / `--color-primary`）并提供回退默认值，宿主可在更高层级覆盖。源码 less 在 `src/styles/`，由 `scripts/build-styles.mjs` 编译。
+
+表格列宽由内容决定、不压缩换行，表格至少撑满正文宽度（放得下时多出的宽度按各列内容比例分给列，表头默认与同列内容左对齐）；渲染器给每个表格包一层 `.table-scroll` 横向滚动容器，列宽加起来超出正文时保持原列宽，在容器内整体横向滚动。单元格里的图片最宽 700px（约一个桌面端正文列宽），避免大截图把表格撑得过宽。
