@@ -331,6 +331,86 @@ describe('PostArticleService subjectId 归属校验', () => {
 
     expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 88 }));
   });
+
+  it('update：编辑（内容管理角色）同样可将他人文章调整到他人名下存在的专栏', async () => {
+    const editor = { userId: 3, user: { userId: 3 }, roles: ['editor'], permissions: ['post:article:edit'] };
+    articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7, publishStatus: '2', auditStatus: '0' });
+    subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
+
+    await service.update({ id: 10, title: '改标题', subjectId: 88 } as any, editor as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 88 }));
+  });
+});
+
+/**
+ * 编辑角色的归属口径（init.sql role 3：article list/query/add/edit/audit/publish，不含 remove）：
+ * - 修改、上下架、发布他人文章走 assertContentOwnership（超管/编辑放行）
+ * - 删除他人文章仍走 assertOwnership（仅超管放行）——删除须管理员拍板
+ * - 放行归属不等于放行状态变更：发布状态仍受 post:article:publish 权限串约束
+ */
+describe('PostArticleService.update / publish / remove（编辑角色归属）', () => {
+  const articleRepo = { findOne: jest.fn(), find: jest.fn(), update: jest.fn() };
+  let service: PostArticleService;
+
+  const editor = { userId: 3, user: { userId: 3 }, roles: ['editor'], permissions: ['post:article:edit', 'post:article:audit', 'post:article:publish'] };
+  const member = { userId: 7, user: { userId: 7 }, roles: ['member'], permissions: ['post:article:edit'] };
+  const others = { id: 10, userId: 99, title: '他人文章', publishStatus: '2', auditStatus: '0' };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.update.mockResolvedValue({ affected: 1 });
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, {} as any);
+  });
+
+  it('编辑可下架他人文章：走管理分支（通用更新，不带旧状态条件）', async () => {
+    articleRepo.findOne.mockResolvedValue(others);
+
+    await service.update({ id: 10, publishStatus: '3' } as any, editor as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ publishStatus: '3' }));
+  });
+
+  it('编辑可修改他人文章正文并改审核状态', async () => {
+    articleRepo.findOne.mockResolvedValue(others);
+
+    await service.update({ id: 10, title: '修订标题', auditStatus: '3' } as any, editor as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ title: '修订标题', auditStatus: '3' }));
+  });
+
+  it('编辑缺少 publish 权限串时不能变更他人文章的发布状态', async () => {
+    const editorWithoutPublish = { ...editor, permissions: ['post:article:edit'] };
+    articleRepo.findOne.mockResolvedValue(others);
+
+    await expect(service.update({ id: 10, publishStatus: '3' } as any, editorWithoutPublish as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '无权变更发布状态',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('编辑可经 publish 端点发布他人文章', async () => {
+    articleRepo.findOne.mockResolvedValue(others);
+
+    await service.publish(10, editor as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ publishStatus: '2' }));
+  });
+
+  it('编辑不能删除他人文章：删除仍仅超管放行', async () => {
+    articleRepo.find.mockResolvedValue([others]);
+
+    await expect(service.remove([10], editor as any)).rejects.toMatchObject({ code: 403, msg: '无权删除部分文章' });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('普通用户（即使持 post:article:edit）仍不能修改他人文章', async () => {
+    articleRepo.findOne.mockResolvedValue(others);
+
+    await expect(service.update({ id: 10, title: '越权' } as any, member as any)).rejects.toMatchObject({ code: 403, msg: '无权修改此文章' });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
 });
 
 /**

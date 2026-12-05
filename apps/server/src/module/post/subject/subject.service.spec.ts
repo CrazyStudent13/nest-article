@@ -26,6 +26,7 @@ describe('PostSubjectService', () => {
     create: jest.fn(),
     save: jest.fn(),
     findOne: jest.fn(),
+    find: jest.fn(),
     update: jest.fn(),
     metadata: { columns: [{ propertyName: 'createTime' }, { propertyName: 'sort' }] },
   };
@@ -188,6 +189,50 @@ describe('PostSubjectService', () => {
       await service.update({ id: 5, title: '新名', auditStatus: '2' } as any, admin);
 
       expect(subjectRepo.update).toHaveBeenCalledWith({ id: 5 }, expect.objectContaining({ title: '新名', auditStatus: '2' }));
+    });
+  });
+
+  /**
+   * 编辑角色的归属口径（init.sql role 3：subject list/query/add/edit，不含 remove）：
+   * 修改他人专栏放行，删除他人专栏仍仅超管放行——删除须管理员拍板
+   */
+  describe('update / remove（编辑角色归属）', () => {
+    const editor = {
+      userId: 3,
+      username: 'audit-bot',
+      user: { userId: 3, userName: 'audit-bot', nickName: '审核机器人' },
+      roles: ['editor'],
+      permissions: ['post:subject:list', 'post:subject:query', 'post:subject:edit'],
+    } as any;
+    const member = {
+      userId: 7,
+      username: 'alice',
+      user: { userId: 7, userName: 'alice', nickName: '爱丽丝' },
+      roles: ['member'],
+      permissions: ['post:subject:edit'],
+    } as any;
+
+    it('update：编辑可修改他人专栏', async () => {
+      subjectRepo.findOne.mockResolvedValue({ id: 5, userId: 99, title: '旧名' });
+      subjectRepo.update.mockResolvedValue({ affected: 1 });
+
+      await service.update({ id: 5, title: '新名', publishStatus: '3' } as any, editor);
+
+      expect(subjectRepo.update).toHaveBeenCalledWith({ id: 5 }, expect.objectContaining({ title: '新名', publishStatus: '3' }));
+    });
+
+    it('update：普通用户（即使持 post:subject:edit）不能修改他人专栏', async () => {
+      subjectRepo.findOne.mockResolvedValue({ id: 5, userId: 99, title: '旧名' });
+
+      await expect(service.update({ id: 5, title: '越权' } as any, member)).rejects.toMatchObject({ code: 403, msg: '无权修改此专栏' });
+      expect(subjectRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('remove：编辑不能删除他人专栏（删除仍仅超管放行）', async () => {
+      subjectRepo.find.mockResolvedValue([{ id: 5, userId: 99 }]);
+
+      await expect(service.remove([5], editor)).rejects.toMatchObject({ code: 403, msg: '无权删除部分专栏' });
+      expect(subjectRepo.update).not.toHaveBeenCalled();
     });
   });
 

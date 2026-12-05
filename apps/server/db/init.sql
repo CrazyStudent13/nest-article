@@ -82,6 +82,9 @@ values
     '管理员'
   );
 
+-- 审核机器人账号（编辑角色 role_key=editor）：供自动化审核脚本登录管理端替管理员做内容审核——
+-- 可修改、上下架他人的文章与专栏，不可删除内容、不处理举报（权限清单见下方「编辑角色菜单权限」）。
+-- 原模板测试账号 ry 已由本账号取代。按自定义用户（user_type=10）建，管理员可对其停用、重置密码、删除
 insert into
   sys_user (
     user_id,
@@ -107,12 +110,12 @@ insert into
 values
   (
     2,
-    'ry',
-    'nest-admin',
-    '00',
-    'ry@qq.com',
-    '15666666666',
-    '1',
+    'audit-bot',
+    '审核机器人',
+    '10',
+    '',
+    '',
+    '2',
     '',
     '',
     '$2b$10$d4Z9Iq.v9J4pjX55I9mzRuPHsOMKLupOqxlb/UfbD9oYsYxd5ezeS',
@@ -124,7 +127,7 @@ values
     sysdate(),
     '',
     null,
-    '测试员'
+    '审核机器人（编辑角色），供自动化审核脚本登录管理端使用；上线前务必修改默认密码'
   );
 
 -- ----------------------------
@@ -211,7 +214,7 @@ values
     sysdate(),
     '',
     null,
-    '负责文章审核和公告发布'
+    '内容管理角色：可查看、修改、上下架他人的文章与专栏，管理通知公告，查看评论，处理用户反馈，只读查看在线用户/定时任务/服务监控；不可删除内容，不处理举报，不涉及用户/角色/系统配置'
   );
 
 insert into
@@ -2808,10 +2811,11 @@ insert into
 values
   ('1', '1');
 
+-- 审核机器人账号绑定编辑角色（原测试账号 ry 绑定的「普通角色」role 2 仍保留在 sys_role，暂无账号使用）
 insert into
   sys_user_role
 values
-  ('2', '2');
+  ('2', '3');
 
 -- ----------------------------
 -- 7、角色和菜单关联表  角色1-N菜单
@@ -3267,7 +3271,10 @@ insert into
 values
   ('2', '1061');
 
--- 编辑角色菜单权限(只包含文章审核和通知公告相关权限)
+-- 编辑角色菜单权限（内容管理角色，默认绑定审核机器人账号 audit-bot）：
+-- 可查看、修改、上下架他人的文章与专栏，管理通知公告，查看评论，处理用户反馈，只读查看系统监控；
+-- 不含任何删除权限，也不含举报处理（删除与举报处置须管理员拍板），不涉及用户/角色/系统配置
+-- 系统管理目录 + 通知公告：查看、新增、修改（不含公告删除）
 insert into
   sys_role_menu
 values
@@ -3277,21 +3284,6 @@ insert into
   sys_role_menu
 values
   ('3', '107');
-
-insert into
-  sys_role_menu
-values
-  ('3', '5');
-
-insert into
-  sys_role_menu
-values
-  ('3', '200');
-
-insert into
-  sys_role_menu
-values
-  ('3', '201');
 
 insert into
   sys_role_menu
@@ -3308,10 +3300,16 @@ insert into
 values
   ('3', '1037');
 
+-- 内容管理目录 + 文章管理：列表、详情、新增（含存草稿，存草稿门控在发布权限）、修改、审核、发布/上下架（不含删除）
 insert into
   sys_role_menu
 values
-  ('3', '1038');
+  ('3', '5');
+
+insert into
+  sys_role_menu
+values
+  ('3', '200');
 
 insert into
   sys_role_menu
@@ -3321,12 +3319,98 @@ values
 insert into
   sys_role_menu
 values
+  ('3', '2001');
+
+insert into
+  sys_role_menu
+values
+  ('3', '2002');
+
+insert into
+  sys_role_menu
+values
   ('3', '2005');
 
 insert into
   sys_role_menu
 values
+  ('3', '2006');
+
+-- 专栏管理：列表、详情、新增、修改（不含删除）
+insert into
+  sys_role_menu
+values
+  ('3', '201');
+
+insert into
+  sys_role_menu
+values
   ('3', '2010');
+
+insert into
+  sys_role_menu
+values
+  ('3', '2011');
+
+insert into
+  sys_role_menu
+values
+  ('3', '2012');
+
+-- 交互管理目录 + 评论管理：仅列表查看（评论删除留给管理员）
+insert into
+  sys_role_menu
+values
+  ('3', '6');
+
+insert into
+  sys_role_menu
+values
+  ('3', '206');
+
+-- 反馈管理：列表、处理（回复/关闭），不含反馈记录删除；举报管理整体不授予
+insert into
+  sys_role_menu
+values
+  ('3', '215');
+
+insert into
+  sys_role_menu
+values
+  ('3', '216');
+
+-- 系统监控目录 + 在线用户/定时任务/服务监控：只取页面级权限（查看），强退、任务增删改、暂停/执行、导出等按钮权限均不授予；
+-- 缓存监控/缓存列表（113/114）不授予——其查看与清理共用 monitor:cache:list，且可按任意键名读缓存值（含登录会话快照）
+insert into
+  sys_role_menu
+values
+  ('3', '2');
+
+insert into
+  sys_role_menu
+values
+  ('3', '109');
+
+insert into
+  sys_role_menu
+values
+  ('3', '110');
+
+insert into
+  sys_role_menu
+values
+  ('3', '112');
+
+-- 个人中心自助权限（导航栏「个人中心」入口依赖）
+insert into
+  sys_role_menu
+values
+  ('3', '1060');
+
+insert into
+  sys_role_menu
+values
+  ('3', '1061');
 
 -- 注册用户菜单权限（个人中心自助 + 通知中心列表读取）
 insert into

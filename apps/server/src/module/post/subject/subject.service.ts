@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { applyLike, assertOwnership, hasPermission, paginate } from 'src/common/query';
+import { applyLike, assertContentOwnership, assertOwnership, hasPermission, paginate } from 'src/common/query';
 import { PostSubjectEntity } from './entities/subject.entity';
 import { PostSubjectSubEntity } from './entities/subject-sub.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
@@ -402,8 +402,8 @@ export class PostSubjectService {
       throw new BusinessException(500, '专栏不存在');
     }
 
-    // 权限验证：只能更新自己的专栏（管理员除外）
-    if (!assertOwnership(user, subject)) {
+    // 权限验证：只能更新自己的专栏（超管与编辑除外——编辑可修改他人专栏，删除仍走 assertOwnership）
+    if (!assertContentOwnership(user, subject)) {
       throw new BusinessException(403, '无权修改此专栏');
     }
 

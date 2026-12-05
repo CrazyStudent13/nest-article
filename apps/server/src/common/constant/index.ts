@@ -42,6 +42,13 @@ export const EMAIL_SEND_IP_EXPIRESIN = 1000 * 60 * 60;
 export const REGISTER_DEFAULT_ROLE_KEY = 'member';
 
 /**
+ * 编辑角色 key（init.sql sys_role role_id=3）
+ * 可修改、上下架他人的文章与专栏（归属校验按本角色放行，见 common/query 的 assertContentOwnership）；
+ * 不含删除与举报处理，这两类仍由超管把关
+ */
+export const EDITOR_ROLE_KEY = 'editor';
+
+/**
  * 个人中心自助权限（只操作当前登录用户，与管理端用户管理权限隔离）
  */
 export const PERM_PROFILE_VIEW = 'system:user:profile:view';
