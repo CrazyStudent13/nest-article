@@ -42,7 +42,7 @@ description: nest-acticle 项目发版流程——版本号决策与全仓对齐
 
 - 版本号性质决定动作：中版本（minor）「三处各加一条」，小版本（patch）「并入所属中版本」——一览表不单独成行、详情不单独成节、侧栏不单独成条。详细动作清单见 `apps/docs/development-tips/release-notes.md`「新增一条发布记录」第 2/3 条，要点：
   - minor：`apps/docs/releases.md` 版本一览组件 `ReleaseOverview.vue` 的 `releases` 数组顶部加一条（version/date/subject/anchor/patches），「版本详情」顶部插入完整段——`<details class="release-group" open><summary>` 夹空行包住 `### vX.Y.Z`（发布日期、tag、按 安全/新增/修复/种子/工程化 分节），并摘掉上一组 `<details>` 的 `open`（默认展开最新版）；`config.mts` 侧栏顶部加 `{ text: 'vX.Y.Z · 日期', link: '/releases#vX-Y-Z' }`。
-  - patch：版本一览组件所属 minor 条目的 `patches` 数组加一条（version/date/subject/anchor——表格自动出展开行、Git 标签区间自动生成，不再并入 minor 主题格）；「版本详情」minor 节包进 `### vX.Y.x（日期起 → 止）` 分组并降为 `####`（小节顺延 `#####`），patch 以 `#### vX.Y.Z` 子节追加到同一 `<details>` 分组末尾（系列内按发布先后）；侧栏 patch 子条目挂进 minor 条目的 `items`（minor 条目设 `collapsed: true`）。
+  - patch：版本一览组件所属 minor 条目的 `patches` 数组加一条（version/date/subject/anchor——表格自动出展开行、Git 标签格自动改显系列最新 tag `vX.Y.n`，不再并入 minor 主题格）；「版本详情」minor 节包进 `### vX.Y.x（日期起 → 止）` 分组并降为 `####`（小节顺延 `#####`），patch 以 `#### vX.Y.Z` 子节追加到同一 `<details>` 分组末尾（系列内按发布先后）；侧栏 patch 子条目挂进 minor 条目的 `items`（minor 条目设 `collapsed: true`）。
 - `pnpm --filter docs build` 必须 exit 0（防死链接；localhost 裸链接会被 VitePress 死链检查拦截，写进反引号）。注意死链检查不覆盖 `#hash` 锚点——侧栏锚点需对着标题人工核一遍（`.` → `-`）。
 
 ## 5. 合并、打 tag、推送
@@ -60,5 +60,16 @@ git checkout dev
 ## 6. 收尾
 
 - 本地栈库如有种子增量（如 sys_role_menu 授权），幂等补齐本地 MySQL（127.0.0.1 root/root123/nest-db，容器 blog-mysql；会话变量比较先 `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci` 防 ERROR 1267）。
-- 报告：release/merge/tag 三 hash、推送结果、升级提示要点、遗留（如 CI 镜像构建走 release 分支由用户驱动）。
+- **重建本地栈中本次发版改动到的端**（2026-12-06 用户要求；本地用 docker 跑，产物烤进镜像，不重建 8888/8081/手册页看不到）：
+  - 对应关系：`apps/client` 或共享包（shared/utils/markdown/editor/ui）→ `client`；`apps/admin` 或共享包 → `admin`；`apps/server` 或 shared/utils → `server`；`apps/docs` → `docs`。按本次发版的实际内容（升级提示里列的端）判断，版本号 bump（9 个 package.json）与 CHANGELOG 本身不算依据，不为版本串整栈重建。
+  - **docs 每次发版都要重建**：发版流程必然更新发布记录页，且 docs 产物烤进镜像（宿主机 `pnpm --filter docs build` 只影响 preview）。重建后必须核对 `curl -s http://localhost:8888/manual/releases.html | grep -c "vX.Y.Z"` 非 0 再报告——用户明确要求发版后能看到文档站上的新版本。
+  - 命令（先 build 后 up，两步分开：build 失败不动正在跑的容器；mysql/redis/nginx 不在重建范围）：
+
+    ```bash
+    docker compose build <svc...>
+    docker compose up -d --no-deps --force-recreate <svc...>
+    ```
+
+    `--force-recreate` 必带：compose 偶发不识别镜像变化而不重建容器（v1.11.5 的 admin 实例），这几个容器无状态，重建即重启无副作用。
+- 报告：release/merge/tag 三 hash、推送结果、升级提示要点、重建了哪些端与可访问性核对结果、遗留（如 CI 镜像构建走 release 分支由用户驱动）。
 - 全程只在本地与用户已授权的远端仓库操作；不碰 docker.yml 的 release 分支构建流程（那是用户部署侧）。

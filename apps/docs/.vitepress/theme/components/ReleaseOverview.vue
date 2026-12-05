@@ -25,7 +25,7 @@
         <span class="rt-version"><a :href="'#' + r.anchor" @click.stop>{{ r.version }}</a></span>
         <span class="rt-date">{{ r.date }}</span>
         <span class="rt-subject">{{ r.subject }}</span>
-        <span class="rt-tags"><template v-for="(t, i) in seriesTags(r)" :key="t"><i v-if="i > 0" class="rt-tilde">~</i><code>{{ t }}</code></template></span>
+        <span class="rt-tags"><code>{{ latestTag(r) }}</code></span>
       </div>
 
       <!-- 展开面板：小版本行 -->
@@ -73,7 +73,8 @@ const releases: Release[] = [
       { version: 'v1.11.2', date: '2026-12-05', subject: '订阅列表修复与专栏「本人」标：访客退订不再误改主人列表、收藏集/专栏 tab 计数与加载、小标签收口通用组件', anchor: 'v1-11-2' },
       { version: 'v1.11.3', date: '2026-12-05', subject: '登录提交反馈：后台登录点击即 loading 并保持到跳转结束、前台提交显示「登录中…/注册中…」、失败后可立即重试、提交锁收口共享 composable', anchor: 'v1-11-3' },
       { version: 'v1.11.4', date: '2026-12-06', subject: '编辑角色与监控越权修复：audit-bot 审核机器人账号顶替 ry、编辑可改/上下架他人内容（删除与举报仍仅管理员）、监控模块 11 个接口补权限校验', anchor: 'v1-11-4' },
-      { version: 'v1.11.5', date: '2026-12-06', subject: '正文表格自适应：列宽由内容决定不压缩换行、放得下撑满正文、放不下容器内横向滚动，表头与内容左对齐', anchor: 'v1-11-5' }
+      { version: 'v1.11.5', date: '2026-12-06', subject: '正文表格自适应：列宽由内容决定不压缩换行、放得下撑满正文、放不下容器内横向滚动，表头与内容左对齐', anchor: 'v1-11-5' },
+      { version: 'v1.11.6', date: '2026-12-06', subject: '文档站打磨：版本一览标签列只显系列最新 tag、版本详情列表符号与标题左边线对齐', anchor: 'v1-11-6' }
     ]
   },
   {
@@ -167,8 +168,9 @@ const toggle = (r: Release) => {
   }
 }
 
-// Git 标签格：系列内首个 tag 起、patch 末个 tag 止（vX.Y.0 ~ vX.Y.n）；无 patch 单个
-const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version)]
+// Git 标签格：只显示系列内最新一个 tag（有 patch 取末个 patch 的 tag，无 patch 即 minor 自身）——
+// 发版是严格流程，看最新 tag 即知系列改到哪，也不占列宽；不再铺 vX.Y.0~vX.Y.n 区间（2026-12-06 用户要求）
+const latestTag = (r: Release) => (r.patches.length > 0 ? r.patches[r.patches.length - 1].version : r.version)
 </script>
 
 <style lang="scss" scoped>
@@ -183,8 +185,8 @@ const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version
 .rt-head,
 .rt-row {
   display: grid;
-  /* 标签列 minmax(148px, auto)：随内容伸缩——宽屏多标签单行，窄屏折行 */
-  grid-template-columns: 32px 84px 104px minmax(0, 1fr) minmax(148px, auto);
+  /* 标签列 minmax(96px, auto)：只显系列最新一个 tag（2026-12-06 起），窄屏也不折行 */
+  grid-template-columns: 32px 84px 104px minmax(0, 1fr) minmax(96px, auto);
   align-items: center;
   gap: 8px;
   padding: 10px 16px 10px 6px;
@@ -264,7 +266,6 @@ const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
 
   code {
     font-size: 12px;
@@ -274,11 +275,6 @@ const seriesTags = (r: Release) => [r.version, ...r.patches.map((p) => p.version
     border: 1px solid var(--vp-c-divider);
     color: var(--vp-c-text-2);
   }
-}
-
-.rt-tilde {
-  font-style: normal;
-  color: var(--vp-c-text-3);
 }
 
 /* 展开面板：浅底缩进，小版本行复用同款网格对齐列 */
