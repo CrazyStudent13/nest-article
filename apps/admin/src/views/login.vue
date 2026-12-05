@@ -51,7 +51,7 @@
 <script setup lang="ts">
 import { Lock, User } from '@element-plus/icons-vue';
 
-import { authCodeInfo, getValidateCode, getUserCookie, setUserCookie, loginLoading } from '@/composables/auth/useLogin';
+import { authCodeInfo, getValidateCode, getUserCookie, setUserCookie, loginLoading, runLogin } from '@/composables/auth/useLogin';
 import useUserStore from '@/store/modules/user';
 
 import type { LoginForm } from '@/composables/auth/useLogin';
@@ -82,45 +82,28 @@ const loginRules = computed(() => ({
 // 登录成功后的跳转地址
 const redirect = computed(() => (route.query.redirect as string) || '/');
 
-// 登录处理：点击即锁定按钮（loading），直到登录请求与其后的跳转结束才释放，期间连点与回车直接忽略
-// （不加防抖：尾沿防抖会让请求晚 500ms 才发出，这期间按钮没有任何反馈）
-const handleLogin = () => {
-  if (loginLoading.value) return;
-  const formEl = loginRef.value;
-  if (!formEl) return;
+// 登录处理：提交锁在点击的同一时刻锁住按钮（loading），直到登录请求与其后的跳转结束才释放，
+// 期间连点与回车直接由锁忽略（不加防抖：尾沿防抖会让请求晚 500ms 才发出，这期间按钮没有任何反馈）
+const handleLogin = () =>
+  runLogin(async () => {
+    const formEl = loginRef.value;
+    // 校验不通过时 validate 会 reject，这里转成 false 结束本次提交：锁随任务结束释放，上锁与解锁落在同一个任务内，按钮不闪
+    const valid = formEl ? await formEl.validate().catch(() => false) : false;
+    if (!valid) return;
 
-  // 同步上锁再校验：锁不落在异步回调之后，同一时刻只可能有一个登录流程在跑，
-  // 并发的第二个请求被防重复提交拦截后不会把进行中的 loading 清掉
-  loginLoading.value = true;
-  // 校验未通过（或回调未被调用）由末尾 finally 解锁；校验通过则交给登录请求链在跳转结束后解锁
-  let submitted = false;
-  formEl
-    .validate((valid) => {
-      if (!valid) return;
-      submitted = true;
-      loginForm.model.uuid = authCodeInfo.uuid;
-      // 勾选记住用户名时写入 Cookie，否则移除
-      setUserCookie(loginForm.model);
+    loginForm.model.uuid = authCodeInfo.uuid;
+    // 勾选记住用户名时写入 Cookie，否则移除
+    setUserCookie(loginForm.model);
 
-      // 调用 action 的登录方法
-      userStore
-        .login(loginForm.model)
-        .then(() => {
-          // 等路由守卫完成（getInfo、字典、getRouters）再结束 loading，避免跳转期间按钮可再次点击
-          return router.push({ path: redirect.value });
-        })
-        .catch(() => {
-          // 登录失败后重新判断：连续失败达到阈值时会开始显示验证码
-          getValidateCode(loginForm.model);
-        })
-        .finally(() => {
-          loginLoading.value = false;
-        });
-    })
-    .finally(() => {
-      if (!submitted) loginLoading.value = false;
-    });
-};
+    try {
+      await userStore.login(loginForm.model);
+      // 等路由守卫完成（getInfo、字典、getRouters）再结束 loading，避免跳转期间按钮可再次点击
+      await router.push({ path: redirect.value });
+    } catch {
+      // 登录失败后重新判断：连续失败达到阈值时会开始显示验证码
+      getValidateCode(loginForm.model);
+    }
+  });
 
 // 刷新验证码（防抖）
 const handleRefreshCaptcha = useDebounce(() => {
