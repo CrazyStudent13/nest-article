@@ -71,12 +71,8 @@
           <template v-if="commentBox === 'received'">
             <template v-if="receivedComments.length">
               <article v-for="row in receivedComments" :key="row.id" class="notice-item notify-item">
-                <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                  <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
-                  <span v-else class="avatar-fallback">{{ (row.nickName || '评').slice(0, 1) }}</span>
-                </NuxtLink>
                 <div class="notify-main">
-                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾 -->
+                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾；无头像（同更新行） -->
                   <div class="notify-head-row">
                     <p class="notify-head">
                       <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
@@ -109,6 +105,8 @@
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
                   <p class="notify-content">{{ row.content }}</p>
+                  <!-- 文章简介：与更新通知行同款（单行省略），文章存活才展示 -->
+                  <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -188,12 +186,8 @@
           <template v-if="likeBox === 'like'">
             <template v-if="receivedLikes.length">
               <article v-for="row in receivedLikes" :key="row.id" class="notice-item notify-item">
-                <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                  <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
-                  <span v-else class="avatar-fallback">{{ (row.nickName || '用').slice(0, 1) }}</span>
-                </NuxtLink>
                 <div class="notify-main">
-                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾 -->
+                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾；无头像（同更新行） -->
                   <div class="notify-head-row">
                     <p class="notify-head">
                       <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
@@ -211,6 +205,8 @@
                     <span v-else class="row-title is-deleted">《文章已删除》</span>
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
+                  <!-- 文章简介：与更新通知行同款（单行省略），文章存活才展示 -->
+                  <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -230,12 +226,8 @@
           <template v-else>
             <template v-if="receivedCollects.length">
               <article v-for="row in receivedCollects" :key="row.id" class="notice-item notify-item">
-                <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                  <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
-                  <span v-else class="avatar-fallback">{{ (row.nickName || '用').slice(0, 1) }}</span>
-                </NuxtLink>
                 <div class="notify-main">
-                  <!-- 行骨架与更新通知统一：收藏集入口随动作句，文章标题蓝色链接同行，时间压行尾 -->
+                  <!-- 行骨架与更新通知统一：收藏集入口随动作句，文章标题蓝色链接同行，时间压行尾；无头像（同更新行） -->
                   <div class="notify-head-row">
                     <p class="notify-head">
                       <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
@@ -260,6 +252,8 @@
                     <span v-else class="row-title is-deleted">《文章已删除》</span>
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
+                  <!-- 文章简介：与更新通知行同款（单行省略），文章存活才展示 -->
+                  <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"

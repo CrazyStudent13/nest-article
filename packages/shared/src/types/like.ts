@@ -42,6 +42,8 @@ export interface ReceivedLikeItem {
   /** 被点赞的文章 */
   articleId: number;
   articleTitle: string | null;
+  /** 文章简介（通知中心行展示用，文章表联查） */
+  articleDesc?: string | null;
   articleCover?: string | null;
   /** 点赞时间 */
   createTime: string;

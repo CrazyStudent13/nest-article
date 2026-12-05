@@ -264,7 +264,7 @@ export class PostCommentService {
       .innerJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
       .leftJoin(UserEntity, 'commenter', 'commenter.userId = comment.userId')
       .leftJoin(UserEntity, 'replyUser', 'replyUser.userId = comment.replyUserId')
-      .addSelect(['article.title', 'article.cover', 'commenter.nickName', 'commenter.avatar', 'replyUser.nickName'])
+      .addSelect(['article.title', 'article.desc', 'article.cover', 'commenter.nickName', 'commenter.avatar', 'replyUser.nickName'])
       // OR 整体必须再套一层外括号：TypeORM 不自动加，否则后续 andWhere（已发布/未删）
       // 因 AND 优先级更高只约束右支，左支完全绕过过滤
       .where(
@@ -289,6 +289,7 @@ export class PostCommentService {
       avatar: row.commenter_avatar || null,
       articleId: row.comment_article_id,
       articleTitle: row.article_title || null,
+      articleDesc: row.article_desc || null,
       articleCover: row.article_cover || null,
       content: row.comment_content,
       createTime: row.comment_create_time,
