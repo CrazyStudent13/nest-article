@@ -1,5 +1,6 @@
 import { In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
+import { EDITOR_ROLE_KEY } from 'src/common/constant';
 
 /**
  * 公共查询层工具
@@ -101,6 +102,30 @@ export function assertOwnership(
   entity: { userId?: number },
 ): boolean {
   if (user?.roles?.includes('admin')) {
+    return true;
+  }
+  return entity.userId === user?.user?.userId;
+}
+
+/**
+ * 是否内容管理角色：超管或编辑
+ */
+export function isContentManager(user: { roles?: string[] }): boolean {
+  return !!user?.roles?.some((role) => role === 'admin' || role === EDITOR_ROLE_KEY);
+}
+
+/**
+ * 内容管理归属校验：超管/编辑放行，否则仅资源本人放行
+ * 供文章、专栏的修改与上下架使用；删除类动作与收藏集等个人数据仍走 assertOwnership（仅超管放行）——
+ * 删除须管理员拍板，编辑不因内容管理身份获得删除他人内容或改动他人收藏集的能力
+ * @param user 当前登录用户（UserDto 结构）
+ * @param entity 携带创建者 userId 的资源行
+ */
+export function assertContentOwnership(
+  user: { user?: { userId?: number }; roles?: string[] },
+  entity: { userId?: number },
+): boolean {
+  if (isContentManager(user)) {
     return true;
   }
   return entity.userId === user?.user?.userId;

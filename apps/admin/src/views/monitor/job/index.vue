@@ -50,7 +50,7 @@
         <el-table-column align="center" label="cron执行表达式" prop="cronExpression" :show-overflow-tooltip="true" />
         <el-table-column align="center" label="状态">
           <template #default="scope">
-            <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'" style="cursor: pointer" @click="handleStatusClick(scope.row)">
+            <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'" :style="{ cursor: canChangeStatus ? 'pointer' : 'default' }" @click="handleStatusClick(scope.row)">
               {{ scope.row.status === '0' ? '正常' : '暂停' }}
             </el-tag>
           </template>
@@ -226,9 +226,14 @@ import { listJob, getJob, delJob, addJob, updateJob, runJob, changeJobStatus } f
 import Crontab from '@/components/Crontab';
 import { useCrud } from '@/composables/useCrud';
 const router = useRouter();
+import { useAuth } from '@/composables/useAuth';
 import { useDict } from '@/composables/useDict';
 
 const { sys_job_group, sys_job_status } = useDict('sys_job_group', 'sys_job_status');
+
+// 状态标签点击即切换启停：无 monitor:job:changeStatus 的只读角色（如编辑）不可点，避免弹出确认框后 403
+const { hasPermi } = useAuth();
+const canChangeStatus = hasPermi('monitor:job:changeStatus');
 
 // 表单 ref 与页面弹窗状态
 const jobRef = ref();
@@ -257,8 +262,9 @@ const job = useCrud({
   formRef: jobRef
 });
 
-// 点击状态标签切换状态
+// 点击状态标签切换状态（无权限时不可点）
 const handleStatusClick = (row) => {
+  if (!canChangeStatus) return;
   const currentStatus = row.status;
   const newStatus = currentStatus === '0' ? '1' : '0';
   const text = newStatus === '0' ? '启用' : '停用';

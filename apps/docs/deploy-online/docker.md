@@ -78,7 +78,7 @@ docker login ghcr.io -u <GitHub用户名>   # 密码填 PAT
 docker compose up -d --no-build
 ```
 
-首次启动 MySQL 会自动导入 `init.sql`（26 张表 + 种子数据，默认账号 admin / 123456）。上传文件持久化在宿主 `apps/server/upload`（v1.8.3 起为 bind mount，容器与宿主共用同一份），`docker compose down` 不丢数据；**旧版本（命名卷 `server_upload`）升级**需先把旧卷数据迁到该目录，命令见根 CHANGELOG v1.8.3，全新部署无需处理。
+首次启动 MySQL 会自动导入 `init.sql`（27 张表 + 种子数据，默认账号 admin / 123456、audit-bot / 123456）。上传文件持久化在宿主 `apps/server/upload`（v1.8.3 起为 bind mount，容器与宿主共用同一份），`docker compose down` 不丢数据；**旧版本（命名卷 `server_upload`）升级**需先把旧卷数据迁到该目录，命令见根 CHANGELOG v1.8.3，全新部署无需处理。
 
 ### 4. 验证
 

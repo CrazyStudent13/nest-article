@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { applyLike, assertOwnership, attachUserInfo, hasPermission, paginate } from 'src/common/query';
+import { applyLike, assertContentOwnership, assertOwnership, attachUserInfo, hasPermission, isContentManager, paginate } from 'src/common/query';
 import { ReportStatusEnum } from '@nest-acticle/shared';
 import { StatusEnum } from 'src/common/enum/index';
 import { PostArticleEntity } from './entities/article.entity';
@@ -53,7 +53,7 @@ export class PostArticleService {
   /**
    * 校验文章关联专栏的存在性与归属：
    * subjectId 非空且非 0 时要求专栏存在且未软删（delFlag='0'），且 subject.userId === 文章作者 userId；
-   * 仅管理员放行（沿用 assertOwnership 管理员口径 + *:*:* 通配感知；不以 post:subject:edit 放行，
+   * 仅内容管理角色放行（超管/编辑，isContentManager；不以 post:subject:edit 放行，
    * 因普通 member 角色同样持有 post:subject:edit 用于编辑自己的专栏）
    */
   private async assertValidSubject(subjectId: number | null | undefined, authorUserId: number, operator: UserDto) {
@@ -69,8 +69,7 @@ export class PostArticleService {
       throw new BusinessException(400, '专栏不存在');
     }
 
-    const isAdmin = operator?.roles?.includes('admin') || hasPermission(operator, '*:*:*');
-    if (!isAdmin && subject.userId !== authorUserId) {
+    if (!isContentManager(operator) && subject.userId !== authorUserId) {
       throw new BusinessException(403, '无权将文章关联到他人专栏');
     }
   }
@@ -513,8 +512,8 @@ export class PostArticleService {
       throw new BusinessException(500, '文章不存在');
     }
 
-    // 权限验证：只能更新自己的文章（管理员除外）
-    if (!assertOwnership(user, article)) {
+    // 权限验证：只能更新自己的文章（超管与编辑除外——编辑可修改、上下架他人文章，删除仍走 assertOwnership）
+    if (!assertContentOwnership(user, article)) {
       throw new BusinessException(403, '无权修改此文章');
     }
 
@@ -736,8 +735,8 @@ export class PostArticleService {
       throw new BusinessException(500, '文章不存在');
     }
 
-    // 权限验证：只能发布自己的文章（管理员除外）
-    if (!assertOwnership(user, article)) {
+    // 权限验证：只能发布自己的文章（超管与编辑除外）
+    if (!assertContentOwnership(user, article)) {
       throw new BusinessException(403, '无权发布此文章');
     }
 
