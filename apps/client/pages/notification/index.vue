@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（行骨架与收到的评论行统一：回复行动作句后带被回复原评论摘要、内容单行省略可展开、点击带 commentId 直达评论区定位，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -117,18 +117,18 @@
                     <NuxtLink
                       class="notify-desc"
                       :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.id) } }"
-                      :class="{ 'is-expanded': receivedExpandMap[row.id] }"
+                      :class="{ 'is-expanded': rowExpandMap[row.id] }"
                       :data-rid="row.id"
                       >{{ row.content }}</NuxtLink
                     >
                     <button
-                      v-if="receivedOverflowMap[row.id]"
+                      v-if="rowOverflowMap[row.id]"
                       class="notice-toggle"
                       type="button"
-                      @click="toggleReceivedExpand(row.id)"
+                      @click="toggleRowExpand(row.id)"
                     >
-                      {{ receivedExpandMap[row.id] ? '收起' : '展开' }}
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: receivedExpandMap[row.id] }" aria-hidden="true">
+                      {{ rowExpandMap[row.id] ? '收起' : '展开' }}
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: rowExpandMap[row.id] }" aria-hidden="true">
                         <polyline points="6 9 12 15 18 9" />
                       </svg>
                     </button>
@@ -148,57 +148,65 @@
             <CommonEmptyState v-else>还没有收到评论，文章写得越多人气越旺</CommonEmptyState>
           </template>
 
-          <!-- 我发表的评论与回复（原管理流，服务端按当前登录人过滤） -->
+          <!-- 我发表的评论与回复（服务端按当前登录人过滤）：行骨架与收到的评论行完全统一 -->
           <template v-else>
             <template v-if="myComments.length">
-              <article v-for="row in myComments" :key="row.id" class="notice-item">
-                <div class="notice-head">
-                  <!-- 徽标复用系统通知的配色：蓝=对文章的评论,橙=对他人评论的回复 -->
-                  <span class="notice-badge" :class="row.parentId ? 'is-announce' : 'is-info'">
-                    {{ row.parentId ? '回复' : '评论' }}
-                  </span>
-                  <!-- 回复行：头部用被回复的原评论替换文章名（弱化引用形态，悬浮 tooltip 全文，
-                       点击带父评论 id 直达文章评论区并定位到「被引用的那条原评论」）；无原评论时回退文章标题 -->
-                  <NuxtLink
-                    v-if="row.parentId && row.parentContent"
-                    class="comment-article is-parent-quote"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.parentId) } }"
-                    target="_blank"
-                    :title="row.parentContent"
-                  >
-                    「{{ row.parentContent }}」
-                  </NuxtLink>
-                  <NuxtLink
-                    v-else-if="row.articleTitle && row.articleId"
-                    class="comment-article"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                    target="_blank"
-                  >
-                    {{ row.articleTitle }}
-                  </NuxtLink>
-                  <span v-else class="comment-article is-deleted">文章已删除</span>
-                  <time class="notice-time">{{ formatRelativeTime(row.createTime) }}</time>
-                  <button class="comment-del" type="button" :disabled="deletingId === row.id" @click="removeMyComment(row)">
-                    {{ deletingId === row.id ? '删除中…' : '删除' }}
-                  </button>
+              <article v-for="row in myComments" :key="row.id" class="notice-item notify-item">
+                <div class="notify-main">
+                  <div class="notify-head-row">
+                    <!-- 回复行：动作句后接被回复的原评论（整句随行宽单行省略，悬浮 title 看全文） -->
+                    <p v-if="row.parentId" class="notify-head notify-head--fluid">
+                      回复了
+                      <NuxtLink
+                        v-if="row.replyUserId"
+                        class="notify-user"
+                        :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
+                      >
+                        @{{ row.replyNickName || '未知用户' }}
+                      </NuxtLink>
+                      <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
+                      「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
+                    </p>
+                    <!-- 直接评论行：动作句后紧跟文章标题（蓝色链接，超长省略，已删文章不可点） -->
+                    <template v-else>
+                      <p class="notify-head">评论了</p>
+                      <NuxtLink
+                        v-if="row.articleTitle && row.articleId"
+                        class="row-title"
+                        :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                        target="_blank"
+                      >
+                        《{{ row.articleTitle }}》
+                      </NuxtLink>
+                      <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    </template>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                    <button class="comment-del" type="button" :disabled="deletingId === row.id" @click="removeMyComment(row)">
+                      {{ deletingId === row.id ? '删除中…' : '删除' }}
+                    </button>
+                  </div>
+                  <!-- 评论内容：引用行槽位单行省略 + 溢出展开；点击带 commentId 跳转评论区定位本条 -->
+                  <div class="quote-line">
+                    <NuxtLink
+                      class="notify-desc"
+                      :class="{ 'is-expanded': rowExpandMap[row.id] }"
+                      :data-rid="row.id"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.id) } }"
+                      >{{ row.content }}</NuxtLink
+                    >
+                    <button
+                      v-if="rowOverflowMap[row.id]"
+                      class="notice-toggle"
+                      type="button"
+                      @click="toggleRowExpand(row.id)"
+                    >
+                      {{ rowExpandMap[row.id] ? '收起' : '展开' }}
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: rowExpandMap[row.id] }" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
-                <p class="comment-content" :class="{ collapsed: !commentExpandedMap[row.id] }" :data-cid="row.id">
-                  <span v-if="row.parentId" class="reply-mark">
-                    回复
-                    <!-- 被回复人昵称可跳其个人空间（与文章详情评论区一致） -->
-                    <NuxtLink v-if="row.replyUserId" class="reply-user" :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }">
-                      @{{ row.replyNickName || '未知用户' }}：
-                    </NuxtLink>
-                    <template v-else>@{{ row.replyNickName || '未知用户' }}：</template>
-                  </span>{{ row.content }}
-                </p>
-                <!-- 超长内容默认单行省略,溢出才出展开按钮 -->
-                <button v-if="commentOverflowMap[row.id]" class="notice-toggle" type="button" @click="toggleCommentExpand(row.id)">
-                  {{ commentExpandedMap[row.id] ? '收起' : '展开' }}
-                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: commentExpandedMap[row.id] }" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
               </article>
             </template>
             <CommonEmptyState v-else-if="commentLoading" text="加载中…" />
@@ -600,37 +608,17 @@ const { page: commentPage, total: commentTotal, list: myComments, loading: comme
 const deletingId = ref<number | null>(null)
 
 // 传页码即翻到该页；不传为重拉当前页，传 1 为回第一页（切子栏/切分类）
-// 加载后要等渲染完成再量文本溢出（决定是否出「展开」按钮）
+// 内容溢出量测由下方列表引用 watch 统一驱动（翻页/重拉/切子栏回切/删除后重拉都覆盖）
 const loadMyComments = async (target?: number) => {
   await myCommentList.load(target)
-  await nextTick()
-  measureCommentOverflow()
 }
 
-// ---------- 内容展开/收起：默认单行省略,渲染后量 scrollWidth 决定是否出「展开」按钮 ----------
-const commentExpandedMap = ref<Record<number, boolean>>({})
-const commentOverflowMap = ref<Record<number, boolean>>({})
+// ---------- 通知行内容展开/收起（收到的评论行与我发表行共用）：默认单行省略，渲染后量
+// scrollWidth，「展开」按钮只在内容单行放不下时出现；展开状态按行 id 保留（两子栏 id 同源不冲突）
+const rowExpandMap = ref<Record<number, boolean>>({})
+const rowOverflowMap = ref<Record<number, boolean>>({})
 
-const measureCommentOverflow = () => {
-  const map: Record<number, boolean> = {}
-  document.querySelectorAll<HTMLElement>('.comment-content[data-cid]').forEach((el) => {
-    const cid = Number(el.dataset.cid)
-    if (Number.isFinite(cid)) {
-      map[cid] = el.scrollWidth > el.clientWidth + 1
-    }
-  })
-  commentOverflowMap.value = map
-}
-
-const toggleCommentExpand = (id: number) => {
-  commentExpandedMap.value = { ...commentExpandedMap.value, [id]: !commentExpandedMap.value[id] }
-}
-
-// ---------- 收到的评论行：同款量测，「展开」按钮只在内容单行放不下时出现；展开状态按行 id 保留 ----------
-const receivedExpandMap = ref<Record<number, boolean>>({})
-const receivedOverflowMap = ref<Record<number, boolean>>({})
-
-const measureReceivedOverflow = () => {
+const measureRowOverflow = () => {
   const map: Record<number, boolean> = {}
   document.querySelectorAll<HTMLElement>('.notify-desc[data-rid]').forEach((el) => {
     const rid = Number(el.dataset.rid)
@@ -638,16 +626,16 @@ const measureReceivedOverflow = () => {
       map[rid] = el.scrollWidth > el.clientWidth + 1
     }
   })
-  receivedOverflowMap.value = map
+  rowOverflowMap.value = map
 }
 
-const toggleReceivedExpand = (id: number) => {
-  receivedExpandMap.value = { ...receivedExpandMap.value, [id]: !receivedExpandMap.value[id] }
+const toggleRowExpand = (id: number) => {
+  rowExpandMap.value = { ...rowExpandMap.value, [id]: !rowExpandMap.value[id] }
 }
 
-// 列表引用变化（翻页/重拉/切子栏回切）后等渲染完成再量
-watch(receivedComments, () => {
-  nextTick().then(measureReceivedOverflow)
+// 列表引用变化（翻页/重拉/切子栏回切/删除后重拉）后等渲染完成再量
+watch([receivedComments, myComments], () => {
+  nextTick().then(measureRowOverflow)
 })
 
 const removeMyComment = async (row: MyCommentItem) => {
@@ -807,10 +795,8 @@ const resetAllLists = () => {
   }
   noticeKeyword.value = ''
   noticeSearchKeyword.value = ''
-  commentExpandedMap.value = {}
-  commentOverflowMap.value = {}
-  receivedExpandMap.value = {}
-  receivedOverflowMap.value = {}
+  rowExpandMap.value = {}
+  rowOverflowMap.value = {}
 }
 
 // 切分类栏：进入即清红标，并回到第一页重拉
@@ -1341,44 +1327,6 @@ onMounted(() => {
   }
 }
 
-// 评论栏：文章标题链接（复用通知标题的排版），文章已删时降级灰字且不可点
-.comment-article {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--color-text-1);
-  transition: color 0.2s ease;
-
-  // 回复行变体：头部用被回复的原评论替换文章名，弱化为引用形态（悬浮 tooltip 全文，点击带 commentId 跳转）
-  &.is-parent-quote {
-    font-weight: 400;
-    font-size: 13px;
-    color: var(--color-text-3);
-  }
-
-  // 链接悬浮统一：主题色 + 下划线（与文章详情评论区一致）
-  &:hover {
-    color: var(--color-primary);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  &.is-deleted {
-    color: var(--color-text-3);
-    font-weight: 400;
-    cursor: default;
-
-    &:hover {
-      color: var(--color-text-3);
-      text-decoration: none;
-    }
-  }
-}
-
 .comment-del {
   flex-shrink: 0;
   padding: 0;
@@ -1396,38 +1344,6 @@ onMounted(() => {
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-}
-
-// 评论内容：普通文本即可（评论本身不支持 Markdown），回复行带内联标记
-.comment-content {
-  margin: 10px 0 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--color-text-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-
-  // 收起态：单行省略（掘金消息中心口径），展开后还原多行
-  &.collapsed {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .reply-mark {
-    color: var(--color-primary);
-
-    .reply-user {
-      color: inherit;
-      transition: color 0.2s ease;
-
-      // 链接悬浮统一：下划线（偏移 2px）
-      &:hover {
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-    }
   }
 }
 
