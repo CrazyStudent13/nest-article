@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -23,13 +23,15 @@
       <section class="notice-main" :class="{ 'notice-main--system': activeTab === 'system', 'notice-main--update': activeTab === 'update' }">
         <!-- 系统通知：真实列表 -->
         <template v-if="activeTab === 'system'">
+          <!-- 搜索（按标题）+ 全部已读：筛选在左/操作在右（与创作者中心 header-tools 同款惯例），更新通知栏的搜索框也在左上，两 tab 搜索位置一致；有数据或有词时显示，纯空态不占位 -->
+          <div v-if="notices.length || noticeKeyword" class="system-bar">
+            <CommonSearchBox v-model="noticeKeyword" placeholder="搜索通知标题" :maxlength="50" />
+            <!-- 全部已读：严格逐条模型的补充动作，一键清掉所有可见通知的未读（含搜索未命中的，计数为全局未读数） -->
+            <button class="read-all-btn" type="button" :disabled="markingAll || !unread.system" @click="markAllRead">
+              {{ markingAll ? '标记中…' : unread.system > 0 ? `全部已读（${unread.system}）` : '全部已读' }}
+            </button>
+          </div>
           <template v-if="notices.length">
-            <div class="system-bar">
-              <!-- 全部已读：严格逐条模型的补充动作，一键清掉所有可见通知的未读 -->
-              <button class="read-all-btn" type="button" :disabled="markingAll || !unread.system" @click="markAllRead">
-                {{ markingAll ? '标记中…' : unread.system > 0 ? `全部已读（${unread.system}）` : '全部已读' }}
-              </button>
-            </div>
             <NuxtLink
               v-for="item in notices"
               :key="item.noticeId"
@@ -53,7 +55,7 @@
           </template>
           <CommonEmptyState v-else-if="loading" text="加载中…" />
           <CommonEmptyState v-else-if="errorMsg">{{ errorMsg }}</CommonEmptyState>
-          <CommonEmptyState v-else>暂无系统通知</CommonEmptyState>
+          <CommonEmptyState v-else>{{ noticeSearchKeyword ? '没有匹配的通知，换个关键词试试' : '暂无系统通知' }}</CommonEmptyState>
         </template>
 
         <!-- 评论：子栏切换（收到的评论默认 / 我发表的），铃铛红标数由「收到的评论」承接 -->
@@ -457,9 +459,38 @@ const PAGE_SIZE = 10
 
 // 系统通知列表：服务端按 status='0' 过滤已关闭公告 + scope=mine 逐条回传 unread；403 等业务错误降级为空态提示。
 // 严格逐条已读：进列表页不标已读，只有点进详情页才标那一条（见 notice/detail.vue）
-const noticeList = usePagedList<NoticeItem>((params) => fetchNotices({ ...params, status: '0' }), { pageSize: PAGE_SIZE, errorMsg: '通知加载失败' })
+// 搜索按通知标题：输入防抖 400ms 后生效（与更新通知一致），生效即回第一页；服务端 list 接口已有 noticeTitle
+// 模糊过滤（管理端在用），前台叠加 scope=mine 直接传参，服务端零改动；DTO 限 50 字符，输入框同限防 400
+const noticeKeyword = ref('')
+const noticeSearchKeyword = ref('')
+let noticeSearchTimer: ReturnType<typeof setTimeout> | null = null
+watch(noticeKeyword, (value) => {
+  if (noticeSearchTimer) {
+    clearTimeout(noticeSearchTimer)
+  }
+  noticeSearchTimer = setTimeout(() => {
+    noticeSearchKeyword.value = value.trim()
+  }, 400)
+})
+
+const noticeList = usePagedList<NoticeItem>(
+  (params) =>
+    fetchNotices({
+      ...params,
+      status: '0',
+      ...(noticeSearchKeyword.value ? { noticeTitle: noticeSearchKeyword.value } : {})
+    }),
+  { pageSize: PAGE_SIZE, errorMsg: '通知加载失败' }
+)
 const { page, total, list: notices, loading, error: errorMsg } = noticeList
 const loadNotices = noticeList.load
+
+// 关键词生效（防抖落定）后回第一页重拉；退出/换号后不重拉，避免冒 401（与更新通知搜索同款）
+watch(noticeSearchKeyword, () => {
+  if (currentUserId.value !== null) {
+    noticeList.reload()
+  }
+})
 
 // 一键全部已读：清掉所有可见通知（全员公告 + 发给我的定向通知）的未读，成功后刷新角标并重拉列表
 const markingAll = ref(false)
@@ -691,6 +722,12 @@ const resetAllLists = () => {
   }
   updateKeyword.value = ''
   updateSearchKeyword.value = ''
+  if (noticeSearchTimer) {
+    clearTimeout(noticeSearchTimer)
+    noticeSearchTimer = null
+  }
+  noticeKeyword.value = ''
+  noticeSearchKeyword.value = ''
   commentExpandedMap.value = {}
   commentOverflowMap.value = {}
 }
@@ -1123,7 +1160,8 @@ onMounted(() => {
 // 系统通知栏头：右侧「全部已读」文字钮（严格逐条模型的补充动作）
 .system-bar {
   display: flex;
-  justify-content: flex-end;
+  // 搜索框在左、全部已读锚在右上角（列表级操作的惯例位，筛选在左/操作在右）
+  justify-content: space-between;
   align-items: center;
   padding: 10px 20px;
   border-bottom: 1px solid var(--color-border-light);
@@ -1332,7 +1370,8 @@ onMounted(() => {
 // 左右留白与列表条目（12px 20px）对齐，不贴卡片边缘
 .update-toolbar {
   display: flex;
-  justify-content: flex-end;
+  // 搜索框靠左：与系统通知栏的搜索框同位（两 tab 搜索都在左上，切换不跳边）
+  justify-content: flex-start;
   padding: 12px 20px 0;
 }
 
