@@ -142,6 +142,30 @@
   padding-right: 16px;
 }
 
+/* 组内列表：标记手绘在公共左边线上（与标题/段落的文字起点同一条线），条目文字悬挂 1em。
+   背景：上面的 16px 公共内边距按权重盖掉 vp-doc 列表默认的 1.25rem 悬挂后，标记空间不够，
+   Chromium 会把标记挤到盒子外面、凸在公共左边线左侧；悬挂标记的落点又不受精确控制，
+   所以改为 list-style:none + li::before 绝对定位（left:-1em 恰好抵消悬挂量） */
+.release-group > summary ~ ul {
+  padding-left: calc(16px + 1em);
+  list-style: none;
+}
+
+.release-group > summary ~ ul > li {
+  position: relative;
+}
+
+.release-group > summary ~ ul > li::before {
+  content: '•';
+  position: absolute;
+  left: -1em;
+}
+
+/* 有序列表同规格悬挂（页面暂未用到，留作兜底：数字标记交回浏览器常规摆放） */
+.release-group > summary ~ ol {
+  padding-left: calc(16px + 1.25rem);
+}
+
 /* 发布记录侧边栏时间线 */
 .VPSidebar .VPSidebarItem.level-0:has(a.link[href*='/releases']) > .items {
   position: relative;
