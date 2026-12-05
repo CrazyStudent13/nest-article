@@ -227,13 +227,23 @@
             <template v-if="receivedCollects.length">
               <article v-for="row in receivedCollects" :key="row.id" class="notice-item notify-item">
                 <div class="notify-main">
-                  <!-- 行骨架与更新通知统一：收藏集入口随动作句，文章标题蓝色链接同行，时间压行尾；无头像（同更新行） -->
+                  <!-- 行骨架与更新通知统一；句子形态（2026-12-06 拍板）：将《文章标题》收进了《收藏集》——
+                       标题替换「你的文章」字样融入动作句，蓝链接随句内嵌；无头像（同更新行） -->
                   <div class="notify-head-row">
-                    <p class="notify-head">
+                    <p class="notify-head notify-head--fluid">
                       <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
                         {{ row.nickName || '用户' }}
                       </NuxtLink>
-                      将你的文章收进了
+                      将
+                      <NuxtLink
+                        v-if="row.articleTitle && row.articleId"
+                        class="notify-quote-inline"
+                        :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                      >
+                        《{{ row.articleTitle }}》
+                      </NuxtLink>
+                      <span v-else class="notify-quote-inline is-deleted">《文章已删除》</span>
+                      收进了
                       <NuxtLink
                         v-if="row.collectionId"
                         class="notify-quote-inline"
@@ -242,14 +252,6 @@
                         《{{ row.collectionName || '收藏集' }}》
                       </NuxtLink>
                     </p>
-                    <NuxtLink
-                      v-if="row.articleTitle && row.articleId"
-                      class="row-title"
-                      :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                    >
-                      《{{ row.articleTitle }}》
-                    </NuxtLink>
-                    <span v-else class="row-title is-deleted">《文章已删除》</span>
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
                   <!-- 文章简介：与更新通知行同款（单行省略），文章存活才展示 -->
@@ -1069,6 +1071,15 @@ onMounted(() => {
       flex-shrink: 0;
     }
 
+    // 收藏行变体：动作句含标题/收藏集多个内嵌链接，句子整体 flex:1 随行宽单行省略（不再用独立 row-title 撑满）
+    .notify-head--fluid {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     .row-title {
       flex: 1;
       min-width: 0;
@@ -1106,7 +1117,7 @@ onMounted(() => {
     }
   }
 
-  // 动作短句内嵌的收藏集入口（「收进了《xx》」）：链接统一常蓝 + hover 下划线（同文章引用行）
+  // 动作短句内嵌链接（收藏集入口「收进了《xx》」/ 收藏行的《文章标题》）：统一常蓝 + hover 下划线
   .notify-quote-inline {
     color: var(--color-primary);
     font-weight: 500;
@@ -1116,6 +1127,17 @@ onMounted(() => {
     &:hover {
       text-decoration: underline;
       text-underline-offset: 2px;
+    }
+
+    // 已删除文章：纯文本灰字不可点，hover 不出线
+    &.is-deleted {
+      color: var(--color-text-3);
+      cursor: default;
+
+      &:hover {
+        color: var(--color-text-3);
+        text-decoration: none;
+      }
     }
   }
 
