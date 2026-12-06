@@ -4,7 +4,7 @@
 // （信封 code 为业务码，多数与 HTTP 状态一致，专属业务码可与之不同，如 602 账号已存在归 HTTP 500，前端以信封 code 为准）
 // 信封契约类型与统一错误类来自 @nest-article/shared（server ResultData 的镜像）；
 // ApiError 本体在 shared（双端唯一权威定义），此处 re-export 保持既有 import 路径不变
-import { ApiError, type ApiResponse } from '@nest-article/shared'
+import { ApiError, classifyHttpError, DEFAULT_TIMEOUT_MS, type ApiResponse } from '@nest-article/shared'
 
 export { ApiError }
 
@@ -23,9 +23,6 @@ const handleUnauthorized = (url: string) => {
   }
 }
 
-// HTTP 层错误（非 2xx）的业务码：响应体仍是信封时取 body.code，否则退回 HTTP 状态，都没有按 500
-const httpErrorCode = (error: any): number => Number(error?.data?.code ?? error?.status ?? error?.statusCode) || 500
-
 export const apiFetch = async <T = any>(url: string, opts: Record<string, any> = {}): Promise<ApiResponse<T>> => {
   const config = useRuntimeConfig()
   // silent401：静默恢复登录态等后台调用用——401 只抛错不弹登录框不清态，
@@ -35,21 +32,25 @@ export const apiFetch = async <T = any>(url: string, opts: Record<string, any> =
   try {
     body = await $fetch<ApiResponse<T>>(`${config.public.apiBase}${url}`, {
       ...fetchOpts,
+      // 双端契约（shared types/http.ts 规则表）：retry:0 禁用 ofetch 默认失败重试
+      // （登录/评论/点赞均为非幂等 POST，静默重发有重复副作用风险，对齐 admin）；
+      // 默认超时堵住无限等待（ofetch 默认不限时），上传等长任务由调用方显式放宽
+      retry: 0,
+      timeout: (fetchOpts.timeout as number | undefined) ?? DEFAULT_TIMEOUT_MS,
       headers: {
         Authorization: `Bearer ${getToken() || ''}`,
         ...(fetchOpts.headers || {})
       }
     })
   } catch (error: any) {
-    // ofetch 的 HTTP 层错误（非 2xx）带 data.msg，统一转成带 msg 的 ApiError 供调用方提示；
-    // 业务异常走真实 HTTP 状态码（如撞号 602 → HTTP 500），信封业务码从响应体取回
-    // HTTP 层 401（信封约定之外的形态）同样走统一出口
-    if (error?.status === 401 || error?.data?.code === 401) {
-      if (!silent401) {
-        handleUnauthorized(url)
-      }
+    // 分类口径在 shared classifyHttpError（非 2xx 信封 / 网络失败 / 超时 / 主动取消）；
+    // 业务异常走真实 HTTP 状态码（如撞号 602 → HTTP 500），信封业务码从响应体取回；
+    // 归一后的 code===401 同时覆盖 HTTP 401 与信封 401 两种形态，统一走 401 出口
+    const { code, msg, data } = classifyHttpError(error)
+    if (code === 401 && !silent401) {
+      handleUnauthorized(url)
     }
-    throw new ApiError(httpErrorCode(error), error?.data?.msg || error?.message || '请求失败', error?.data?.data ?? null)
+    throw new ApiError(code, msg, data)
   }
   // HTTP 200 但信封 code 非 200：业务码原样透出
   if (body.code !== 200) {

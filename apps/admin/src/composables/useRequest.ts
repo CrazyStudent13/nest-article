@@ -1,4 +1,4 @@
-import { ApiError, type ApiResponse } from '@nest-article/shared';
+import { ApiError, classifyHttpError, DEFAULT_TIMEOUT_MS, type ApiResponse } from '@nest-article/shared';
 import { isValidBlob, serializeQuery } from '@nest-article/utils';
 import { saveAs } from 'file-saver';
 import { ofetch, type FetchError, type FetchOptions } from 'ofetch';
@@ -22,8 +22,10 @@ export interface EnvelopeRequestConfig {
   /** 请求体：普通对象走 JSON（ofetch 自动 stringify），FormData 原样透传由浏览器带 boundary */
   data?: any;
   headers?: Record<string, string>;
-  /** 超时 ms，默认 10000（大文件上传等场景单独放宽） */
+  /** 超时 ms，默认 DEFAULT_TIMEOUT_MS=10000（大文件上传等场景单独放宽） */
   timeout?: number;
+  /** 取消信号（AbortController.signal）：abort 后请求静默失败，不弹提示（双端契约） */
+  signal?: AbortSignal;
   responseType?: 'blob' | 'arraybuffer';
   /** 是否不携带 token（默认携带） */
   isToken?: boolean;
@@ -180,7 +182,8 @@ async function request<T = any>(config: RequestConfig): Promise<T> {
     method,
     body,
     headers,
-    timeout: config.timeout ?? 10000,
+    signal: config.signal,
+    timeout: config.timeout ?? DEFAULT_TIMEOUT_MS,
     retry: 0,
     responseType: config.responseType === 'arraybuffer' ? 'arrayBuffer' : config.responseType
   };
@@ -205,30 +208,29 @@ async function request<T = any>(config: RequestConfig): Promise<T> {
     (error: FetchError<any>) => {
       console.error('Request error:', error);
 
-      // 后端返回真实 HTTP 状态码（4xx/5xx）时响应体仍是统一信封，按信封 code 走统一错误处理
-      if (error?.response) {
+      // 分类口径在 shared classifyHttpError（双端契约，见 types/http.ts 规则表）
+      const classified = classifyHttpError(error);
+
+      if (classified.kind === 'http') {
+        // 后端返回真实 HTTP 状态码（4xx/5xx）时响应体仍是统一信封，按信封 code 走统一错误处理；
         // 二进制响应（文件下载）的错误由 download() 自行解析信封提示，避免双重提示
         if (isBinary(config)) {
           throw error;
         }
-
-        const status = Number(error.status || error.statusCode) || 0;
-        const data = error.data || {};
-        const code = data.code || status;
-        const msg = errorCode[code as keyof typeof errorCode] || data.msg || `系统接口${status}异常`;
-        return processBizError(code, msg, showMessage);
+        // 文案链保持 admin 既有行为：errorCode 映射 → 信封 msg → 默认
+        const errMsg =
+          errorCode[classified.code as keyof typeof errorCode] || (error.data && error.data.msg) || `系统接口${classified.code}异常`;
+        return processBizError(classified.code, errMsg, showMessage);
       }
 
-      // 网络层错误（无响应）：超时（AbortSignal）与连接失败分开提示
-      const cause = (error as any)?.cause;
-      const isTimeout =
-        (error as any)?.name === 'AbortError' ||
-        cause?.name === 'TimeoutError' ||
-        /timeout|abort/i.test(error?.message || '');
-      const message = isTimeout ? '系统接口请求超时' : '后端接口连接异常';
+      if (classified.kind === 'aborted') {
+        // 主动取消（signal）：静默失败不提示（双端契约）
+        throw error;
+      }
 
-      ElMessage({ message, type: 'error', duration: 5000 });
-      throw error;
+      // 网络层失败 / 超时：统一文案出自 shared（NETWORK_ERROR_MSG / TIMEOUT_ERROR_MSG）
+      ElMessage({ message: classified.msg, type: 'error', duration: 5000 });
+      throw new ApiError(classified.code, classified.msg);
     }
   ) as Promise<T>;
 }
