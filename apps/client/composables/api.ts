@@ -2,23 +2,11 @@
 // 页面级数据请求仍走 useFetch（可 SSR），此处供事件触发的交互型请求（登录等）使用
 // 后端约定：错误协议已迁移——业务异常抛真实 HTTP 状态码，由 AllExceptionsFilter 统一出 { code, msg, data } 信封
 // （信封 code 为业务码，多数与 HTTP 状态一致，专属业务码可与之不同，如 602 账号已存在归 HTTP 500，前端以信封 code 为准）
-// 信封契约类型来自 @nest-article/shared（server ResultData 的镜像）
-import type { ApiResponse } from '@nest-article/shared'
+// 信封契约类型与统一错误类来自 @nest-article/shared（server ResultData 的镜像）；
+// ApiError 本体在 shared（双端唯一权威定义），此处 re-export 保持既有 import 路径不变
+import { ApiError, classifyHttpError, DEFAULT_TIMEOUT_MS, type ApiResponse } from '@nest-article/shared'
 
-// 请求失败统一抛 ApiError：message 为可直接提示的 msg，code 为信封业务码，data 为信封附带数据
-// （如账号停用 603 携带 { stopTime, stopReason } 供登录弹窗渲染），调用方按 error.code 读取即可，不必 instanceof
-export class ApiError extends Error {
-  readonly code: number
-
-  readonly data: any
-
-  constructor(code: number, message: string, data: any = null) {
-    super(message)
-    this.name = 'ApiError'
-    this.code = code
-    this.data = data
-  }
-}
+export { ApiError }
 
 // 401 统一出口：token 缺失/失效时清空本地登录态并弹登录框（原先 401 只抛错，各页 catch 行为不一）
 // 克制原则（防循环/防重复弹）：
@@ -35,33 +23,37 @@ const handleUnauthorized = (url: string) => {
   }
 }
 
-// HTTP 层错误（非 2xx）的业务码：响应体仍是信封时取 body.code，否则退回 HTTP 状态，都没有按 500
-const httpErrorCode = (error: any): number => Number(error?.data?.code ?? error?.status ?? error?.statusCode) || 500
-
 export const apiFetch = async <T = any>(url: string, opts: Record<string, any> = {}): Promise<ApiResponse<T>> => {
   const config = useRuntimeConfig()
   // silent401：静默恢复登录态等后台调用用——401 只抛错不弹登录框不清态，
   // 由调用方兜底（公开页保持游客态继续渲染，需要登录的页面由 auth middleware 拦）
-  const { silent401, ...fetchOpts } = opts
+  // anonymous：以游客身份发请求（不带 Authorization）——guest/list 类端点对「本人」会放宽
+  // 可见性（额外返回已下架文章），「模拟读者所见」的调用（如发文预览作者卡）必须匿名，
+  // 才能与匿名渲染的基准（详情页 AuthorCard 的 useFetch）口径一致
+  const { silent401, anonymous, ...fetchOpts } = opts
   let body: ApiResponse<T>
   try {
     body = await $fetch<ApiResponse<T>>(`${config.public.apiBase}${url}`, {
       ...fetchOpts,
+      // 双端契约（shared types/http.ts 规则表）：retry:0 禁用 ofetch 默认失败重试
+      // （登录/评论/点赞均为非幂等 POST，静默重发有重复副作用风险，对齐 admin）；
+      // 默认超时堵住无限等待（ofetch 默认不限时），上传等长任务由调用方显式放宽
+      retry: 0,
+      timeout: (fetchOpts.timeout as number | undefined) ?? DEFAULT_TIMEOUT_MS,
       headers: {
-        Authorization: `Bearer ${getToken() || ''}`,
+        ...(anonymous ? {} : { Authorization: `Bearer ${getToken() || ''}` }),
         ...(fetchOpts.headers || {})
       }
     })
   } catch (error: any) {
-    // ofetch 的 HTTP 层错误（非 2xx）带 data.msg，统一转成带 msg 的 ApiError 供调用方提示；
-    // 业务异常走真实 HTTP 状态码（如撞号 602 → HTTP 500），信封业务码从响应体取回
-    // HTTP 层 401（信封约定之外的形态）同样走统一出口
-    if (error?.status === 401 || error?.data?.code === 401) {
-      if (!silent401) {
-        handleUnauthorized(url)
-      }
+    // 分类口径在 shared classifyHttpError（非 2xx 信封 / 网络失败 / 超时 / 主动取消）；
+    // 业务异常走真实 HTTP 状态码（如撞号 602 → HTTP 500），信封业务码从响应体取回；
+    // 归一后的 code===401 同时覆盖 HTTP 401 与信封 401 两种形态，统一走 401 出口
+    const { code, msg, data } = classifyHttpError(error)
+    if (code === 401 && !silent401) {
+      handleUnauthorized(url)
     }
-    throw new ApiError(httpErrorCode(error), error?.data?.msg || error?.message || '请求失败', error?.data?.data ?? null)
+    throw new ApiError(code, msg, data)
   }
   // HTTP 200 但信封 code 非 200：业务码原样透出
   if (body.code !== 200) {

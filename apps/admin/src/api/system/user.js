@@ -1,3 +1,5 @@
+import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
+
 import { parseStrEmpty } from '@/composables/useCommon';
 import request from '@/composables/useRequest';
 
@@ -101,12 +103,13 @@ export function updateUserPwd(oldPassword, newPassword) {
   });
 }
 
-// 用户头像上传
+// 用户头像上传（FormData 直传，大图/慢网走 60s 上传超时口径，与 useImageUpload 一致）
 export function uploadAvatar(data) {
   return request({
     url: '/system/user/profile/avatar',
     method: 'post',
-    data: data
+    data: data,
+    timeout: UPLOAD_TIMEOUT_MS
   });
 }
 
@@ -127,13 +130,14 @@ export function updateAuthRole(data) {
   });
 }
 
-// 用户导入
+// 用户导入（FormData 直传，导入属长任务走 60s 上传超时口径，与 uploadAvatar / useImageUpload 一致）
 export function importData(data, config) {
   return request({
     url: '/system/user/importData',
     method: 'post',
     data: data,
     params: config?.params, // 支持 URL 查询参数
+    timeout: UPLOAD_TIMEOUT_MS,
     showMsg: false // 不自动显示错误消息，由组件自行处理
   });
 }

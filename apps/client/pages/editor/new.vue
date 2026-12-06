@@ -314,13 +314,16 @@ const openPreview = async () => {
     return
   }
   try {
-    const res = await $fetch<{ data?: { list?: Array<{ readNum?: number; likeNum?: number }>; total?: number } | null }>(
-      `${config.public.apiBase}/api/post/article/guest/list`,
-      { query: { userId, pageNum: 1, pageSize: 100 } }
-    )
-    const list = res?.data?.list || []
+    // 走统一契约 apiFetch（默认超时/不重试/ApiError）：原先裸 $fetch 无超时保护；
+    // anonymous 保持匿名公开口径（见上方「与详情页作者卡同口径」注释）——带 token 会触发
+    // 服务端「本人视角」把已下架文章计入统计，预览就不再等于读者所见
+    const res = await apiFetch<{ list?: Array<{ readNum?: number; likeNum?: number }>; total?: number }>('/api/post/article/guest/list', {
+      query: { userId, pageNum: 1, pageSize: 100 },
+      anonymous: true
+    })
+    const list = res.data?.list || []
     previewStats.value = {
-      total: res?.data?.total || 0,
+      total: res.data?.total || 0,
       reads: list.reduce((sum, item) => sum + (item.readNum || 0), 0),
       likes: list.reduce((sum, item) => sum + (item.likeNum || 0), 0)
     }

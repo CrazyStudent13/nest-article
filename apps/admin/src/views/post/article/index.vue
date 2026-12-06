@@ -222,12 +222,15 @@ const previewSubjectTitle = computed(() => {
 });
 
 // 与前台作者卡同口径：guest 文章列表按 userId 过滤，total 即文章数，readNum/likeNum 求和
+// isToken: false 保持匿名公开口径——带 token 会触发服务端「本人视角」把已下架文章计入统计，
+// 预览就不再等于读者所见（前台 editor/new.vue 用 apiFetch 的 anonymous 选项处理同一问题）
 const loadPreviewStats = async (userId) => {
   try {
     const res = await request({
       url: '/post/article/guest/list',
       method: 'get',
-      params: { userId, pageNum: 1, pageSize: 100 }
+      params: { userId, pageNum: 1, pageSize: 100 },
+      isToken: false
     });
     const list = res?.data?.list || [];
     previewStats.value = {

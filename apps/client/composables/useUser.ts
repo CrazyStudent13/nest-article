@@ -1,4 +1,6 @@
 // 用户登录态：token 存 cookie，用户信息存全局 state（刷新页面后靠 getInfo 恢复）
+import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared'
+
 export interface AuthUser {
   userId: number
   userName: string
@@ -153,7 +155,8 @@ export const useUser = () => {
     form.append('avatarfile', file)
     const res = await apiFetch<{ imgUrl: string }>('/api/system/user/profile/avatar', {
       method: 'POST',
-      body: form
+      body: form,
+      timeout: UPLOAD_TIMEOUT_MS
     })
     const imgUrl = res.data?.imgUrl || ''
     if (user.value && imgUrl) {

@@ -59,7 +59,8 @@ router.beforeEach(async (to: RouteLocationNormalized, from: RouteLocationNormali
           next({ ...to, replace: true }); // hack方法 确保addRoutes已完成
         } catch (err: any) {
           await useUserStore().logOut();
-          ElMessage.error(err);
+          // request 层 reject 的是 ApiError（Error 子类），直接喂 ElMessage 渲染不出文案
+          ElMessage.error(err?.message || String(err));
           next({ path: '/' });
           setRouteLoading(false);
         }
