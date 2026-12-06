@@ -107,12 +107,12 @@
 
 <script setup name="Notice">
 import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue';
-import { MarkdownEditor } from '@nest-acticle/editor';
+import { MarkdownEditor } from '@nest-article/editor';
 
 import { listNotice, getNotice, delNotice, addNotice, updateNotice } from '@/api/system/notice';
-import '@nest-acticle/editor/style.css';
+import '@nest-article/editor/style.css';
 // 预览区 markdown-body 样式与前台文章页同源（组件包不重复打包渲染样式，由宿主引入）
-import '@nest-acticle/markdown/style.css';
+import '@nest-article/markdown/style.css';
 
 import { useCrud } from '@/composables/useCrud';
 import { useDict } from '@/composables/useDict';

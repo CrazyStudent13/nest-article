@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { randomInt } from 'crypto';
 import * as bcrypt from 'bcryptjs';
-import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-acticle/shared';
+import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-article/shared';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { GetNowDate, GenerateUUID } from 'src/common/utils/index';
 import { CacheEnum, DelFlagEnum, StatusEnum } from 'src/common/enum/index';

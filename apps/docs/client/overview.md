@@ -5,7 +5,7 @@ Nuxt 4 + Vue 3 内容展示前台（文章/专栏/收藏集，SSR 渲染），mo
 ## 技术栈
 
 - Nuxt 4 + Vue 3 + Less（设计变量 `assets/style/tokens.less`）
-- Markdown 渲染与编辑器为共享包：`@nest-acticle/markdown`（渲染，MdViewer 只是薄壳）与 `@nest-acticle/editor`（写作页编辑器），三个应用同源同效果
+- Markdown 渲染与编辑器为共享包：`@nest-article/markdown`（渲染，MdViewer 只是薄壳）与 `@nest-article/editor`（写作页编辑器），三个应用同源同效果
 - pnpm + Volta（Node 22.22.2 / pnpm 10.33.0，`engine-strict` 安装期拦截）
 
 ## 本地开发

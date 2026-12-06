@@ -2,6 +2,25 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.12.1（2026-12-06）
+
+拼写对齐版本（patch 版）：早期拼写错误 `nest-acticle`（少个 h）全仓更名 `nest-article`，与仓库名对齐；无功能变化、无接口契约变化、无库表变更。
+
+### 工程化
+
+- **全仓拼写修正 `nest-acticle` → `nest-article`**（145 个文件）：npm scope（`@nest-article/shared|utils|markdown|editor|ui|eslint-config`，import/package.json/vite/nuxt/eslint 配置/Dockerfile/CI filter 全同步）、根包名、Docker 镜像前缀（`ghcr.io/crazystudent13/nest-article-*`，CI 推送与本机 `.env`/`.env.example`/compose 默认值一致）、compose 项目名（`name: nest-article`）、README 与文档站（站名/描述/侧栏 GitHub 链接——旧链接指向不存在的 `nest-acticle` 仓库，现为真实仓库地址）；`pnpm-lock.yaml` 随 install 重算。无运行时代码变化、无接口契约变化、无库表变更。
+
+> 升级提示：**部署命名不兼容，存量部署升级前必须先迁数据卷**——compose 项目名变更使命名卷前缀从 `nest-acticle_*` 变为 `nest-article_*`，直接更新镜像会挂到空卷。停栈后复制两个卷再起（旧卷保留可作回滚，确认无误后自行删除）：
+>
+> ```bash
+> docker compose -p nest-acticle down
+> docker run --rm -v nest-acticle_mysql_data:/from -v nest-article_mysql_data:/to alpine sh -c 'cp -an /from/. /to/'
+> docker run --rm -v nest-acticle_redis_data:/from -v nest-article_redis_data:/to alpine sh -c 'cp -an /from/. /to/'
+> docker compose pull && docker compose up -d
+> ```
+>
+> 另需：服务器 `.env` 若显式设过 `IMAGE_PREFIX`（旧前缀）改为 `ghcr.io/crazystudent13/nest-article` 或删除该行走默认；本变更起 CI 只推送新前缀四镜像，旧 `nest-acticle-*` ghcr 包停止更新（可留可删），**四个新包首次推送后需重新设为 public**（见上线清单 B 节），否则服务器免登录拉取失败。本地栈同理：`docker compose -p nest-acticle down` 后按上面复制卷，再 `docker compose up -d --build`。
+
 ## v1.12.0（2026-12-06）
 
 通知模块整体打磨（中版本）：通知中心三列表行骨架统一与信息密度重构、系统通知按标题搜索、评论点击直达评论区定位、公共卡片容器组件、若干全局体验修复。
@@ -32,7 +51,7 @@
 
 ## v1.11.5（2026-12-06）
 
-正文表格自适应宽度：前台文章页、公告页、编辑器实时预览、发布前整页预览与后台公告/文章预览共用的 Markdown 渲染栈（`@nest-acticle/markdown`）调整表格版式——此前沿用 GitHub 基础样式的「按内容收缩」（`display:block + width:max-content`），内容少的表格只占正文一小块；现改为列宽由内容决定、不再压缩换行，放得下时表格撑满正文（多出宽度按各列内容比例分配），列宽合计超出正文时保持原列宽、在渲染器新增的 `.table-scroll` 容器内整体横向滚动。表头默认与同列内容左对齐（浏览器默认把 th 居中，列撑宽后表头会飘在列中间；`:---:`/`---:` 对齐标记落在行内样式，不受影响）；单元格内图片最宽 700px，避免大截图把表格撑得过宽。渲染产物 HTML 结构变化（每个表格外包一层滚动容器），前台与后台同构生效；无接口契约变化、无库表变更。
+正文表格自适应宽度：前台文章页、公告页、编辑器实时预览、发布前整页预览与后台公告/文章预览共用的 Markdown 渲染栈（`@nest-article/markdown`）调整表格版式——此前沿用 GitHub 基础样式的「按内容收缩」（`display:block + width:max-content`），内容少的表格只占正文一小块；现改为列宽由内容决定、不再压缩换行，放得下时表格撑满正文（多出宽度按各列内容比例分配），列宽合计超出正文时保持原列宽、在渲染器新增的 `.table-scroll` 容器内整体横向滚动。表头默认与同列内容左对齐（浏览器默认把 th 居中，列撑宽后表头会飘在列中间；`:---:`/`---:` 对齐标记落在行内样式，不受影响）；单元格内图片最宽 700px，避免大截图把表格撑得过宽。渲染产物 HTML 结构变化（每个表格外包一层滚动容器），前台与后台同构生效；无接口契约变化、无库表变更。
 
 > 升级提示：纯前端渲染样式调整，无数据库/种子变更——全新导入与存量库均无需任何 SQL，更新镜像即生效。
 
@@ -99,7 +118,7 @@
 
 ### 工程化
 
-- **登录提交锁收口为共享 composable（ui/admin/client）**：`@nest-acticle/ui` 新增 `useSubmitLock`（`busy` 绑到按钮的 loading / disabled，`run` 在调用的同一时刻同步上锁、任务成功或抛错都解锁、进行中再次调用直接忽略），admin 登录（`useLogin` 的 `loginLoading` 改为锁的 `busy`，登录处理改为 `runLogin(async 任务)`，顺序写「校验 → 登录请求 → 跳转」，不再需要回调式校验的标记交接）与 client 登录/注册弹窗（`handleSubmit = () => runSubmit(doSubmit)`）接入，两端行为不变；其余手写的提交锁未迁移——「先弹确认框、确认后才上锁」的删除类操作本就不该在确认期间锁住
+- **登录提交锁收口为共享 composable（ui/admin/client）**：`@nest-article/ui` 新增 `useSubmitLock`（`busy` 绑到按钮的 loading / disabled，`run` 在调用的同一时刻同步上锁、任务成功或抛错都解锁、进行中再次调用直接忽略），admin 登录（`useLogin` 的 `loginLoading` 改为锁的 `busy`，登录处理改为 `runLogin(async 任务)`，顺序写「校验 → 登录请求 → 跳转」，不再需要回调式校验的标记交接）与 client 登录/注册弹窗（`handleSubmit = () => runSubmit(doSubmit)`）接入，两端行为不变；其余手写的提交锁未迁移——「先弹确认框、确认后才上锁」的删除类操作本就不该在确认期间锁住
 - **登录与验证码请求不携带 token（admin）**：`isToken` 由写在 `headers` 下改为配置顶层（拦截器按顶层读取，此前写法不生效、有 token 时这两个请求仍会带 `Authorization`；服务端对免登录接口自带的 token 校验失败也放行，未造成故障）；`requestEnvelope` 入参类型补上拦截器识别的自定义字段（`EnvelopeRequestConfig`）
 
 ## v1.11.2（2026-12-05）
@@ -249,7 +268,7 @@
 
 ### 工程化
 
-- **server 上传目录改 bind mount（compose/部署）**：`server_upload` 命名卷改为直挂 `./apps/server/upload`，本地原生 server 与容器共用同一份上传文件（此前两边各存一份，原生端上传的文件在容器里 404）。**存量部署切换前必须把旧卷数据迁到宿主目录**，否则已有图片全部 404（迁移放在切新 compose 之前或之后均可，`blog-server` 容器存在期间执行）：`docker run --rm -v nest-acticle_server_upload:/from -v "$PWD/apps/server/upload":/to alpine sh -c 'cp -an /from/. /to/'`——卷名以 `docker volume ls` 实际为准（随 compose 项目名前缀），旧卷确认迁完后再自行删除
+- **server 上传目录改 bind mount（compose/部署）**：`server_upload` 命名卷改为直挂 `./apps/server/upload`，本地原生 server 与容器共用同一份上传文件（此前两边各存一份，原生端上传的文件在容器里 404）。**存量部署切换前必须把旧卷数据迁到宿主目录**，否则已有图片全部 404（迁移放在切新 compose 之前或之后均可，`blog-server` 容器存在期间执行）：`docker run --rm -v nest-article_server_upload:/from -v "$PWD/apps/server/upload":/to alpine sh -c 'cp -an /from/. /to/'`——卷名以 `docker volume ls` 实际为准（随 compose 项目名前缀），旧卷确认迁完后再自行删除
 
 ## v1.8.2（2026-11-30）
 
@@ -259,7 +278,7 @@
 
 ### 工程化
 
-- **admin 自动导入声明文件入库（admin/CI）**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件（unplugin `dts: true` 仅 dev/build 时生成），干净 runner 上 vue-tsc 缺自动导入声明，满屏 `TS2304 Cannot find name 'computed'/'ref'/'watch'`——quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红并触发 GitHub 失败通知邮件（v1.8.1 补 `@nest-acticle/ui` 构建后仍失败即此因）；现将两个声明随源码入库，自动导入/组件变化时由本地构建重新生成并提交
+- **admin 自动导入声明文件入库（admin/CI）**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件（unplugin `dts: true` 仅 dev/build 时生成），干净 runner 上 vue-tsc 缺自动导入声明，满屏 `TS2304 Cannot find name 'computed'/'ref'/'watch'`——quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红并触发 GitHub 失败通知邮件（v1.8.1 补 `@nest-article/ui` 构建后仍失败即此因）；现将两个声明随源码入库，自动导入/组件变化时由本地构建重新生成并提交
 - **自动导入声明漂移守卫（CI）**：`quality.yml` 与 `docker.yml` 的 admin `build:prod` 之后增加 `git diff --exit-code -- apps/admin/auto-imports.d.ts apps/admin/components.d.ts`——构建会按当前源码重写两个声明，diff 非空即说明改了组件/自动导入配置却漏提交生成文件；根目录新增 `.gitattributes` 将两者标记 `linguist-generated=true`，GitHub 上按生成物折叠 diff
 - **admin 鉴权链路 api TS 化（admin）**：`login.js` / `menu.js` 转 TS 并显式标注返回契约——`/login`、`/captchaImage`、`/getRouters` 走 `requestEnvelope<T>`，`/getInfo`（RuoYi 扁平结构，`user`/`roles`/`permissions` 与 `code`/`msg` 同级）单独标注 `UserInfoResponse`；`user`/`permission` store 与 `useLogin` 的验证码解包去掉手写 cast，补上鉴权链路最后的隐式 any 断点。system/monitor 其余 14 个 api 与 18 个 JS 视图维持现状（`allowJs: false` 刻意排除，随页面重写再 TS 化）
 
@@ -287,14 +306,14 @@
 - **专栏越权读的前台配套（client）**：`useSubject.fetchSubjects` 改走 `/post/subject/my/list`（服务端强制只查本人），创作者中心专栏页与文章页去掉自传的 `userId`；发布弹窗专栏下拉从「不传参拉全站」改为只拉自己的专栏（此前混入他人专栏，选中会被归属校验拒绝）
 - **窄屏站点信息入口回归（client）**：v1.7.1 移除全站页脚后，关于/用户协议/隐私政策/举报邮箱只剩首页右侧栏承载，≤1000px 下右栏被隐藏，手机与窄窗口访客在站内找不到协议与隐私政策。新增 `Common/SiteFooterLinks`（四个站点链接 + 版权行，`--color-*` 语义 token 随暗色模式）挂在 default 布局底部，组件内 media query 控制仅 ≤1000px 显示，桌面端维持 v1.7.1 的去页脚决策；文章与通知详情页经 `definePageMeta({ hideSiteFooter: true })` 页面级声明排除（取代旧的路径字符串开关），正文卡保持撑满视口
 - **sitemap 专栏改循环分页（client）**：此前专栏只请求一次 `pageSize=100`，超过 100 条静默漏掉；改为与文章同款的全量分页，后端不可达仍走 catch 兜底只出静态路由
-- **`vue-cropper` 不再打进 `@nest-acticle/ui` 产物（ui）**：`ImageCropDialog` 直引的是子路径 `vue-cropper/dist/...`，vite 的 external 精确字符串匹配不上，cropper 本体被内联进产物；external 改前缀正则后 `index.mjs` 55KB→7.7KB、`style.css` 5.9KB→2.8KB，由宿主经 pnpm 解析
+- **`vue-cropper` 不再打进 `@nest-article/ui` 产物（ui）**：`ImageCropDialog` 直引的是子路径 `vue-cropper/dist/...`，vite 的 external 精确字符串匹配不上，cropper 本体被内联进产物；external 改前缀正则后 `index.mjs` 55KB→7.7KB、`style.css` 5.9KB→2.8KB，由宿主经 pnpm 解析
 - **字典 `fresh=true` 接入 60 秒限频机制（server）**：`GET /system/dict/data/type/:id?fresh=true` 与 `/data/all?fresh=true` 复用既有 `rebuildIfStale`（60 秒限频 + 单飞兜底），窗口内重复 `fresh` 回落读 Redis 缓存、缓存缺失仍直接重建；游客分支维持完全忽略 `fresh`
 - **反馈与举报 24h 频控改为 Redis 原子计数（server）**：`feedback.service` 与 `report.service` 放弃 `count-then-insert` 非原子频控，改用 `redisService.incr(key, 24h)` 先占额后写库，阻断并发提交突破 10 条/24h 上限
 - **工作台已读与反馈/举报细节收口（server）**：`PostWorkbenchReadEntity` 补齐 `uk_user_source_record` 唯一索引装饰器；反馈通知标题摘要清洗换行与控制符并按 `Array.from` Unicode 码点截断防劈断 emoji；反馈处理事务内 `resolveTypeLabel` 异常捕获并回退「反馈」；反馈与举报物理删除同事务清理 `post_workbench_read` 孤儿已读行；修正 `PostFeedbackEntity` 频控索引注释
 
 ### 工程化
 
-- **CI 质量门禁补建 `@nest-acticle/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它（无 prepare 钩子），admin 与 client 都依赖它，干净 runner 上 typecheck 与 admin build 会解析失败；两处逐字同步追加 `--filter @nest-acticle/ui`
+- **CI 质量门禁补建 `@nest-article/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它（无 prepare 钩子），admin 与 client 都依赖它，干净 runner 上 typecheck 与 admin build 会解析失败；两处逐字同步追加 `--filter @nest-article/ui`
 
 ## v1.8.0（2026-11-30）
 
@@ -347,7 +366,7 @@
 
 ### 工程化
 
-- **admin 全量类型清欠 + vue-tsc/typecheck 挂 CI（admin/shared）**：管理端 `api/post/*` 10 个接口（article/subject/comment/like/follow/collection/report/feedback/file/workbench）契约类型化，沿用 `import type ... from '@nest-acticle/shared'` 复用 server DTO 线格式镜像（与 client 同源，缺失的管理行/处理载荷契约按需补进 shared）；引入 `vue-tsc` devDep 与 `typecheck` 脚本后清掉全量类型错误——SFC 相对导入补 `.vue` 后缀修 TS2307 13 处、TagsView/Sidebar/权限路由链路对齐 `AppRouteRecordRaw`/`TagView` 契约、Crontab `dayRuleSup` 三态收敛、零散组件 props（App 字号/DictTag/分页/右工具栏）类型化；根 `typecheck` 合并为 `client && admin`，`quality.yml` 与 `docker.yml` 门禁步骤同步改为「typecheck（client nuxt / admin vue-tsc）」，完成“暂不挂 CI”的收尾；api/types 层零 `@ts-ignore`/`any` 压制
+- **admin 全量类型清欠 + vue-tsc/typecheck 挂 CI（admin/shared）**：管理端 `api/post/*` 10 个接口（article/subject/comment/like/follow/collection/report/feedback/file/workbench）契约类型化，沿用 `import type ... from '@nest-article/shared'` 复用 server DTO 线格式镜像（与 client 同源，缺失的管理行/处理载荷契约按需补进 shared）；引入 `vue-tsc` devDep 与 `typecheck` 脚本后清掉全量类型错误——SFC 相对导入补 `.vue` 后缀修 TS2307 13 处、TagsView/Sidebar/权限路由链路对齐 `AppRouteRecordRaw`/`TagView` 契约、Crontab `dayRuleSup` 三态收敛、零散组件 props（App 字号/DictTag/分页/右工具栏）类型化；根 `typecheck` 合并为 `client && admin`，`quality.yml` 与 `docker.yml` 门禁步骤同步改为「typecheck（client nuxt / admin vue-tsc）」，完成“暂不挂 CI”的收尾；api/types 层零 `@ts-ignore`/`any` 压制
 
 ## v1.7.3（2026-11-29）
 
@@ -357,18 +376,18 @@
 
 ### 变更
 
-- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-acticle/utils/src/validate.ts`，与 isString/isArray 类型守卫同类；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除——`isExternal/isHttp` 由 composables 目录 auto-import 注入的路径随目录扫描自动收敛、6 个显式导入消费方（permission/SearchModal/TopNav/useRouteSearch/Sidebar Link+Item）与 useRequest 全部改直连共享包
+- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-article/utils/src/validate.ts`，与 isString/isArray 类型守卫同类；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除——`isExternal/isHttp` 由 composables 目录 auto-import 注入的路径随目录扫描自动收敛、6 个显式导入消费方（permission/SearchModal/TopNav/useRouteSearch/Sidebar Link+Item）与 useRequest 全部改直连共享包
 - **utils/image.ts 死代码清理（admin）**：移除零消费的 `getImageUrlList`/`parseImageUrlList`/`stringifyImageUrlList`（RuoYi 上游遗留，本仓对应场景走别的实现）；`isLocalImagePath`/`isExternalUrl` 收回为文件内私有（仅 getImageUrl 内部使用），122→82 行
 
 ## v1.7.2（2026-11-29）
 
-图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-acticle/ui`、压缩编码下沉 `@nest-acticle/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
+图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-article/ui`、压缩编码下沉 `@nest-article/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
 
 > 升级提示：无种子变更——全新导入跑 init.sql 无需处理；存量库无需任何 SQL 或清理动作。
 
 ### 变更
 
-- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）与 client 裁剪弹窗收敛为共享 UI 包 `@nest-acticle/ui`（vite lib mode 构建对齐 editor 先例）——`ImageCropDialog` 组件 UI/交互与 client `Common/ImageCropModal` 逐一对齐（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，类名结构一致便于对照维护，VueCropper 全站唯一挂载点），纯 emit 契约不含宿主 UI 反馈（error 事件透出裁剪失败、confirm 携 fallback 标记编码回落，无 element-plus 依赖不污染 client），样式跟随宿主 `--color-*` 语义 token（client 暗色模式自动跟随、admin 落内置浅色兜底）；压缩编码先期已下沉 `@nest-acticle/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸）；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + 环境声明接管），两端 `ImageCropModal`/`ImageCropDialog` 各留薄壳（admin 显式导入 + style.css，client 只做 useImageCrop 状态接线与错误提示）；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
+- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）与 client 裁剪弹窗收敛为共享 UI 包 `@nest-article/ui`（vite lib mode 构建对齐 editor 先例）——`ImageCropDialog` 组件 UI/交互与 client `Common/ImageCropModal` 逐一对齐（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，类名结构一致便于对照维护，VueCropper 全站唯一挂载点），纯 emit 契约不含宿主 UI 反馈（error 事件透出裁剪失败、confirm 携 fallback 标记编码回落，无 element-plus 依赖不污染 client），样式跟随宿主 `--color-*` 语义 token（client 暗色模式自动跟随、admin 落内置浅色兜底）；压缩编码先期已下沉 `@nest-article/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸）；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + 环境声明接管），两端 `ImageCropModal`/`ImageCropDialog` 各留薄壳（admin 显式导入 + style.css，client 只做 useImageCrop 状态接线与错误提示）；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
 - **admin 头像流程与 client 同序 + 两处裁剪器空白根因修复**：头像流程改「点头像 → 选文件 → 裁剪选中的图」（原为弹窗先开、以当前头像为裁剪源，弹窗内重选按钮系绕行方案）；修复无头像账号裁剪器空白——`defAva` 构建资产 URL（/static/webp/...）被 `userAvatar` 再包一层 `getImageUrl` 错拼成 `/api/static/...` 指向后端 404（存量 bug），`isLocalImagePath` 纳入 /static/ 使 `getImageUrl` 幂等；修复被 404 掩盖的误诊——el-dialog 首次打开不触发 `opened` 事件（内容随首次渲染出现、Vue Transition 无 appear 不跑入场过渡），已回退据此加的 @opened 挂载门控改回 `v-if` 直接挂载
 
 ## v1.7.1（2026-11-29）
@@ -444,7 +463,7 @@ create table if not exists post_workbench_read (
 
 用户反馈模块 v1 全链路（新功能 minor 版）：登录用户右下角悬浮入口提交类型化反馈（支持截图附件），管理端查看/处理合一详情抽屉，处理结果走 sys_notice 定向通知闭环。
 
-> 升级提示：**含数据库与种子变更**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 执行（执行后删除 Redis `sys_dict:all`——DictService 全量字典缓存不感知 SQL 直改）。**发版前部署需重build server/client/admin 镜像**（本次含新模块与新页面；server 镜像构建已修复缺 @nest-acticle/utils 的问题）。
+> 升级提示：**含数据库与种子变更**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 执行（执行后删除 Redis `sys_dict:all`——DictService 全量字典缓存不感知 SQL 直改）。**发版前部署需重build server/client/admin 镜像**（本次含新模块与新页面；server 镜像构建已修复缺 @nest-article/utils 的问题）。
 
 **存量库增量 SQL**（按 init.sql 空闲段取 id；若占用请顺延）：
 
@@ -506,7 +525,7 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 
 ### 工程化
 
-- **server Dockerfile 补 `@nest-acticle/utils`**：server 依赖 utils 后镜像构建仍只拷 shared——`pnpm -r build` 报 TS2307（部署阻塞），builder/runner 两阶段补齐；本地重建三镜像实测通过
+- **server Dockerfile 补 `@nest-article/utils`**：server 依赖 utils 后镜像构建仍只拷 shared——`pnpm -r build` 报 TS2307（部署阻塞），builder/runner 两阶段补齐；本地重建三镜像实测通过
 
 ## v1.4.3（2026-11-28）
 
@@ -547,7 +566,7 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 
 - **openapi 契约收口**：补齐 fdf6f6f 以来的系统性滞后（MarkReadDto follow 枚举、/post/article/follow/list 与 /post/article/my/list、字典 isPublic/dictModule 等）；`gen:api` 前置新鲜度检查（openApi.json dump 早于 dist 构建即拒绝，根治"重生成跑在陈旧 dump 上"）
 - **E2E 冒烟固化入仓**：`scripts/e2e-smoke.mjs` 零依赖贯通注册→登录→getInfo→游客列表→清理（注册验证码从栈内 Redis 取明文；含 collation 对齐与 cmd.exe 引号坑注释）
-- **校验口径收口**：EMAIL_RE 与密码复杂度/强度纯函数迁入 `@nest-acticle/utils`，server 装饰器壳与 client 表单同源消费，消灭三端靠注释同步的双份实现
+- **校验口径收口**：EMAIL_RE 与密码复杂度/强度纯函数迁入 `@nest-article/utils`，server 装饰器壳与 client 表单同源消费，消灭三端靠注释同步的双份实现
 
 ## v1.4.1（2026-11-28）
 
@@ -581,8 +600,8 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 ### 新增
 
 - **关注 feed**：首页「关注」tab 接入我关注作者的已发布文章（publishTime DESC + id 倒序兜底，规避前端 orderByColumn 不生效）；未登录点击弹登录框、登录成功自动切入并加载；关注流缓存随登录态切换失效（退出/401 清空并回最新，换账号不残留）；服务端 `buildListQuery` 新增 followedBy 视角（innerJoin post_follow，唯一键不重复）与作者信息批查，补 3 条单测
-- **文章预览共享化**：`@nest-acticle/editor` 新增 `ArticlePreview`（内置作者卡/目录），client 写作预览与文章详情页改用共享组件，admin 列表行/修改抽屉/编辑器顶栏三处接入预览
-- **Markdown 拖入导入**：共享 `MarkdownEditor` 识别 .md/.markdown 拖入，剥离 YAML front matter 后按光标插入正文（前后补空行，单文件 1MB 上限），抛出 `markdown-import` 供宿主回填空标题（已有标题不覆盖）；`@nest-acticle/markdown` 新增 `parseMarkdownFrontMatter` / `stripMarkdownFrontMatter`（兼容 BOM/CRLF，纯 --- 分割线不误吞），预览渲染与目录提取统一忽略 front matter
+- **文章预览共享化**：`@nest-article/editor` 新增 `ArticlePreview`（内置作者卡/目录），client 写作预览与文章详情页改用共享组件，admin 列表行/修改抽屉/编辑器顶栏三处接入预览
+- **Markdown 拖入导入**：共享 `MarkdownEditor` 识别 .md/.markdown 拖入，剥离 YAML front matter 后按光标插入正文（前后补空行，单文件 1MB 上限），抛出 `markdown-import` 供宿主回填空标题（已有标题不覆盖）；`@nest-article/markdown` 新增 `parseMarkdownFrontMatter` / `stripMarkdownFrontMatter`（兼容 BOM/CRLF，纯 --- 分割线不误吞），预览渲染与目录提取统一忽略 front matter
 - **文章类型自选与展示**：`ArticleSourceEnum` 对齐字典 `post_article_source`（0 原创 / 1 转载 / 2 翻译 / 3 整理，服务端实体注释同步）；client 写作页与 admin 编辑器顶栏新增文章类型下拉（编辑按原值回填，随保存/发布提交），客户端信息流卡片标题前与详情页元信息行首展示类型标
 - **字典公开属性**：`sys_dict_type` 增 `is_public`，按类型查询接口改可选登录（`@NotRequireAuth`）——登录用户不限字典，游客仅可读公开字典、非公开返回 403（内部调用如举报理由不受影响）；公开类型白名单单独走 Redis 缓存并随字典缓存失效
 - **字典所属模块**：`sys_dict_type` 增 `dict_module`（仅管理端树分组展示，不参与任何接口读取；DTO 可选限长 50，导出列同步），现有字典按 系统管理/内容管理/社区互动 回填；新增 `sys_dict_public` 字典（公开/不公开，色调走 listClass），「是否公开」由 `sys_yes_no` 改用字典渲染
@@ -750,7 +769,7 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 
 ### 新增
 
-- **共享包四件套**：`@nest-acticle/shared`（契约）/ `utils`（纯函数）/ `markdown`（渲染器 + KaTeX + mermaid）/ `editor`（Markdown 编辑器组件，vite lib mode + vue-tsc dts）
+- **共享包四件套**：`@nest-article/shared`（契约）/ `utils`（纯函数）/ `markdown`（渲染器 + KaTeX + mermaid）/ `editor`（Markdown 编辑器组件，vite lib mode + vue-tsc dts）
 - **编辑器统一**：client/admin 共用同一 MarkdownEditor——工具栏/快捷键（Ctrl+B·I / Tab 缩进 / Ctrl+S）/撤销栈保栈/链接插入弹窗/粘贴+拖拽上传/滚动同步/字数·阅读时长；md-editor-v3 全仓移除
 - **展示增强**：KaTeX 数学公式、mermaid 图表懒加载（无图表零加载成本）、lightbox 图片放大（三消费方同源）、外链新窗口、图片懒加载
 - **client**：发布前全屏预览遮罩（目录/作者卡/与详情页同构）、编辑模式本地草稿快照与恢复横幅、Ctrl+S 存草稿、通知中心"收到的赞"

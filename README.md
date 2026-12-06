@@ -1,4 +1,4 @@
-# nest-acticle · 博客平台 monorepo
+# nest-article · 博客平台 monorepo
 
 > 版本记录见 [CHANGELOG.md](./CHANGELOG.md)（含各版本升级提示）；部署与开发文档见文档站（`pnpm dev:docs` 或 docker 部署后的 `/manual/`）。
 > 历史审查与整合记录已归档至 [apps/docs/archive/](./apps/docs/archive/)。
@@ -16,12 +16,12 @@
 
 | 包 | 目录 | 内容 |
 |---|---|---|
-| `@nest-acticle/shared` | `packages/shared` | 契约层：响应信封/分页/状态枚举/文章·专栏类型/业务码/权限字面量，零运行时依赖 |
-| `@nest-acticle/utils` | `packages/utils` | 纯函数：validation/tree/date/query-string/url/image（仅 dayjs 依赖） |
-| `@nest-acticle/markdown` | `packages/markdown` | Markdown 渲染器（client/admin 同源）：代码块复制/highlight.js/KaTeX/mermaid 懒加载/lightbox |
-| `@nest-acticle/editor` | `packages/editor` | 共享 Markdown 编辑器组件（工具栏/快捷键/预览/粘贴与拖拽上传，上传经回调注入） |
-| `@nest-acticle/ui` | `packages/ui` | 共享 UI 组件：ImageCropDialog 图片裁剪对话框（主题跟随宿主 `--color-*` token） |
-| `@nest-acticle/eslint-config` | `packages/eslint-config` | ESLint flat config 预设：`tsPreset`（server）/`vuePreset`（admin） |
+| `@nest-article/shared` | `packages/shared` | 契约层：响应信封/分页/状态枚举/文章·专栏类型/业务码/权限字面量，零运行时依赖 |
+| `@nest-article/utils` | `packages/utils` | 纯函数：validation/tree/date/query-string/url/image（仅 dayjs 依赖） |
+| `@nest-article/markdown` | `packages/markdown` | Markdown 渲染器（client/admin 同源）：代码块复制/highlight.js/KaTeX/mermaid 懒加载/lightbox |
+| `@nest-article/editor` | `packages/editor` | 共享 Markdown 编辑器组件（工具栏/快捷键/预览/粘贴与拖拽上传，上传经回调注入） |
+| `@nest-article/ui` | `packages/ui` | 共享 UI 组件：ImageCropDialog 图片裁剪对话框（主题跟随宿主 `--color-*` token） |
+| `@nest-article/eslint-config` | `packages/eslint-config` | ESLint flat config 预设：`tsPreset`（server）/`vuePreset`（admin） |
 
 > 上游来源：`nest-admin`（v1.2.0）与 `nuxt3-article`（2026-11-17 快照），自 2026-11-17 起不再与上游同步。
 

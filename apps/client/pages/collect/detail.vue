@@ -100,8 +100,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate } from '@nest-acticle/utils'
-import type { Article, Collection } from '@nest-acticle/shared'
+import { formatDate } from '@nest-article/utils'
+import type { Article, Collection } from '@nest-article/shared'
 
 const route = useRoute()
 const config = useRuntimeConfig()

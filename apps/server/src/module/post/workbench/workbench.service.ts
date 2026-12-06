@@ -5,7 +5,7 @@ import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { hasPermission } from 'src/common/query';
 import { UserDto } from 'src/module/system/user/user.decorator';
-import { ReportStatusEnum, FeedbackStatusEnum } from '@nest-acticle/shared';
+import { ReportStatusEnum, FeedbackStatusEnum } from '@nest-article/shared';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { ListTodoDto, MarkTodoReadDto, WorkbenchTodoTabEnum } from './dto/index';
 import { attachWorkbenchReadState, PostWorkbenchReadEntity } from './entities/workbench-read.entity';

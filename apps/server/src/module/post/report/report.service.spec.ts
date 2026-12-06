@@ -1,5 +1,5 @@
 import { In } from 'typeorm';
-import { PublishStatusEnum } from '@nest-acticle/shared';
+import { PublishStatusEnum } from '@nest-article/shared';
 import { PostReportService, AUTO_OFFLINE_REPORTERS } from './report.service';
 import { PostReportEntity } from './entities/report.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';

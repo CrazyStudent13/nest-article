@@ -19,13 +19,13 @@ COPY packages/shared/package.json ./packages/shared/
 COPY packages/utils/package.json ./packages/utils/
 
 # 过滤安装需同时选中 workspace 依赖包：--filter 只装被选项目的 devDeps，workspace 依赖包也不例外
-RUN pnpm install --frozen-lockfile --filter server --filter @nest-acticle/shared --filter @nest-acticle/utils --registry=$NPM_REGISTRY
+RUN pnpm install --frozen-lockfile --filter server --filter @nest-article/shared --filter @nest-article/utils --registry=$NPM_REGISTRY
 
 COPY apps/server ./apps/server
 COPY packages/shared ./packages/shared
 COPY packages/utils ./packages/utils
 
-# pnpm -r 按拓扑序构建：先 workspace 依赖 @nest-acticle/shared 与 @nest-acticle/utils
+# pnpm -r 按拓扑序构建：先 workspace 依赖 @nest-article/shared 与 @nest-article/utils
 # （供 nest build 解析类型与运行时 require，password.ts 等引用 utils），再 server 本体
 WORKDIR /app
 RUN pnpm -r build
@@ -49,7 +49,7 @@ RUN npm install -g pnpm@10.33.0 --registry=$NPM_REGISTRY \
     && npm uninstall -g pnpm \
     && npm cache clean --force
 
-# server 运行时 require @nest-acticle/shared 与 @nest-acticle/utils：
+# server 运行时 require @nest-article/shared 与 @nest-article/utils：
 # node_modules 符号链接指向 packages/*，需带上各自的构建产物
 COPY --from=builder /app/packages/shared/package.json ./packages/shared/package.json
 COPY --from=builder /app/packages/shared/dist ./packages/shared/dist

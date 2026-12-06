@@ -1,4 +1,4 @@
-import { isHttp } from '@nest-acticle/utils';
+import { isHttp } from '@nest-article/utils';
 import 'nprogress/nprogress.css';
 import NProgress from 'nprogress';
 

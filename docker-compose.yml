@@ -1,4 +1,4 @@
-name: nest-acticle
+name: nest-article
 
 services:
   mysql:
@@ -38,7 +38,7 @@ services:
     build:
       context: .
       dockerfile: apps/server/Dockerfile
-    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-acticle}-server:latest
+    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-article}-server:latest
     container_name: blog-server
     restart: unless-stopped
     mem_limit: 500m
@@ -76,7 +76,7 @@ services:
     build:
       context: .
       dockerfile: apps/client/Dockerfile
-    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-acticle}-client:latest
+    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-article}-client:latest
     container_name: blog-client
     restart: unless-stopped
     mem_limit: 350m
@@ -109,7 +109,7 @@ services:
     build:
       context: .
       dockerfile: apps/admin/Dockerfile
-    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-acticle}-admin:latest
+    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-article}-admin:latest
     container_name: blog-admin
     restart: unless-stopped
     mem_limit: 64m
@@ -127,7 +127,7 @@ services:
     build:
       context: .
       dockerfile: apps/docs/Dockerfile
-    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-acticle}-docs:latest
+    image: ${IMAGE_PREFIX:-ghcr.io/crazystudent13/nest-article}-docs:latest
     container_name: blog-docs
     restart: unless-stopped
     mem_limit: 32m

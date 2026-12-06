@@ -1,4 +1,4 @@
-# @nest-acticle/eslint-config
+# @nest-article/eslint-config
 
 monorepo 共享 ESLint flat config 预设（eslint ≥9）。
 
@@ -11,7 +11,7 @@ monorepo 共享 ESLint flat config 预设（eslint ≥9）。
 
 ```js
 // eslint.config.mjs
-import { tsPreset } from '@nest-acticle/eslint-config';
+import { tsPreset } from '@nest-article/eslint-config';
 
 export default [
   { files: ['src/**/*.ts'] },

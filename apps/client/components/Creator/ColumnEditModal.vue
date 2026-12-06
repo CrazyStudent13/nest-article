@@ -67,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Subject } from '@nest-acticle/shared'
+import type { Subject } from '@nest-article/shared'
 
 const props = defineProps<{
   // 编辑时传入的行数据（预填表单），新建时为 null

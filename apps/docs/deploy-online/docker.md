@@ -18,7 +18,7 @@ outline: deep
         ▼
 push release 分支 → docker.yml（先过质量门禁）
         │
-        ├─ 构建 server / client / admin / docs 四个镜像 → ghcr.io/<owner>/nest-acticle-<app>:latest
+        ├─ 构建 server / client / admin / docs 四个镜像 → ghcr.io/<owner>/nest-article-<app>:latest
         ▼
 Actions SSH 触发服务器：git pull --ff-only && bash deploy/update.sh（pull 镜像 → 重建容器 → 清理旧镜像）
 ```
@@ -61,12 +61,12 @@ cp .env.example .env
 | `JWT_SECRETKEY` | 生产必填，joi 非空校验，缺失拒绝启动；换成复杂随机值 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代的特殊部署才填 `http://<服务器IP或域名>:8888` |
-| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-acticle`（与 CI 推送前缀一致）；注意项目拼写是 nest-acticle，不是仓库名 nest-article |
+| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-article`（与 CI 推送前缀一致） |
 | `SWAGGER_ENABLE` | 公网部署保持 `false`；内网调试可临时开 |
 
 ### 3. 镜像包设为 public 并启动
 
-ghcr 的包默认私有。首次镜像构建完成后，在 GitHub 网页把四个包（`nest-acticle-server` / `-client` / `-admin` / `-docs`）逐个设为 public：包页面 → Package settings → Danger Zone → Change visibility → Public，之后服务器免登录拉取（公开包也不占私有免费额度，见「常见问题」）。
+ghcr 的包默认私有。首次镜像构建完成后，在 GitHub 网页把四个包（`nest-article-server` / `-client` / `-admin` / `-docs`）逐个设为 public：包页面 → Package settings → Danger Zone → Change visibility → Public，之后服务器免登录拉取（公开包也不占私有免费额度，见「常见问题」）。
 
 若坚持私有，则用 classic PAT（只勾 `read:packages`）登录：
 

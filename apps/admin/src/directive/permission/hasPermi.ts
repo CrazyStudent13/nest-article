@@ -4,7 +4,7 @@
  */
 
 import useUserStore from '@/store/modules/user';
-import { ALL_PERMISSION } from '@nest-acticle/shared';
+import { ALL_PERMISSION } from '@nest-article/shared';
 
 import type { Directive, DirectiveBinding } from 'vue';
 

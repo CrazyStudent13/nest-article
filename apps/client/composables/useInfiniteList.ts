@@ -4,7 +4,7 @@
 // - 到底判定：拿到短页（不满一页/空页）即到底；否则按累计取到的原始条数（含被去重丢弃的）
 //   对比 total——去重不会让计数对不上而「加载更多」常驻
 // - 请求序号：setFirst/reset/clear 都会作废在飞的加载更多，切收藏集时旧集的后续页不会追加进新集
-import type { PageResult } from '@nest-acticle/shared'
+import type { PageResult } from '@nest-article/shared'
 
 interface InfiniteListOptions<T> {
   /** 取某一页；页码从 2 起（首页由页面直出） */

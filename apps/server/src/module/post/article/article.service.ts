@@ -4,7 +4,7 @@ import { Repository, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, assertContentOwnership, assertOwnership, attachUserInfo, hasPermission, isContentManager, paginate } from 'src/common/query';
-import { ReportStatusEnum } from '@nest-acticle/shared';
+import { ReportStatusEnum } from '@nest-article/shared';
 import { StatusEnum } from 'src/common/enum/index';
 import { PostArticleEntity } from './entities/article.entity';
 import {

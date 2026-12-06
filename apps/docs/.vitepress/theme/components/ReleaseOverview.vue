@@ -68,7 +68,9 @@ const releases: Release[] = [
     date: '2026-12-06',
     subject: '通知模块整体打磨：三列表行骨架统一、系统通知标题搜索、评论点击直达评论区定位、CommonPanelCard 公共卡片、滚动条槽位常驻',
     anchor: 'v1-12-0',
-    patches: []
+    patches: [
+      { version: 'v1.12.1', date: '2026-12-06', subject: '拼写对齐：nest-acticle → nest-article 全仓更名（包名/镜像前缀/compose 项目名/文档），存量部署需迁移数据卷', anchor: 'v1-12-1' }
+    ]
   },
   {
     version: 'v1.11.0',

@@ -4,7 +4,7 @@
  * 这个文件展示了如何将原有的文章编辑器页面重构为使用 useArticle 组合函数
  */
 
-import { PublishStatusEnum } from '@nest-acticle/shared';
+import { PublishStatusEnum } from '@nest-article/shared';
 import { debounce } from 'radash';
 
 import { useArticle } from '@/composables/post/useArticle';

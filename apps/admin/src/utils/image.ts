@@ -1,4 +1,4 @@
-import { isExternalUrl } from '@nest-acticle/utils';
+import { isExternalUrl } from '@nest-article/utils';
 
 import defAva from '@/assets/images/avatar.webp';
 

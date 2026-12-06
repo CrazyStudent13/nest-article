@@ -1,8 +1,8 @@
-# 整合方案:nest-acticle 单仓三应用(后端 + 管理端 + 博客)
+# 整合方案:nest-article 单仓三应用(后端 + 管理端 + 博客)
 
 > 版本:v2(2026-11-17 调整)。v1 基于 2026-11-14 的代码快照;上游随后发布了 v1.1.0(注册体系/邮件)、v1.2.0(文件管理、上传与安全加固),本版已按 2026-11-17 快照(nest-admin @ `09e7fa9`,nuxt3-article @ `9a3c635`)更新,变更点见文末「v1 → v2 变更记录」。
 >
-> 范围(用户已确认):**纯整合 + 全套 docker-compose 部署**;不做评论/点赞新功能、不抽共享包。**原两个项目目录(nest-admin、nuxt3-article)不做任何改动**,所有工作只发生在 `F:\githubPro\nest-acticle`。
+> 范围(用户已确认):**纯整合 + 全套 docker-compose 部署**;不做评论/点赞新功能、不抽共享包。**原两个项目目录(nest-admin、nuxt3-article)不做任何改动**,所有工作只发生在 `F:\githubPro\nest-article`。
 
 ## 一、背景
 
@@ -14,7 +14,7 @@
 ## 二、目标结构
 
 ```
-F:\githubPro\nest-acticle\
+F:\githubPro\nest-article\
 ├── package.json            # 根:packageManager pnpm@9.15.9、volta node 22.22.2、workspaces 脚本、concurrently
 ├── pnpm-workspace.yaml     # packages: [apps/*]
 ├── pnpm-lock.yaml          # 根级唯一锁文件(替代三个应用各自的 lockfile)
@@ -122,14 +122,14 @@ F:\githubPro\nest-acticle\
 1. **配置切换**:dev.yml 套用旧项目真实凭据(远程 MySQL/Redis/RustFS/SMTP,邮箱注册已启用)并移出 git 跟踪;曾因拆分提交误将真实 dev.yml 入史,已用 filter-branch 重写本地历史清除(未推送前发现,远端无痕);入库模板 dev.example.yml 同步更新为集成版。
 2. **目录改名**:`apps/admin-web → apps/admin`、`apps/web → apps/client`(git mv 保历史),包名/脚本/compose/Dockerfile/workflow/README 全同步;后续修复了两处改名遗漏(Dockerfile COPY 目标路径、blog.conf 上游名 web→client)。
 3. **功能裁剪**:移除 admin 端注册模块(5 文件 + 路由/白名单/API);移除部门(dept)与岗位(post 岗位)模块——server 删 2 模块 + user/role/auth 手术 + init.sql 删 4 表/菜单 103/104/按钮/授权(5241→4504 行),admin 删页面 + 用户/角色/个人中心/在线用户的部门岗位 UI;数据权限机制整体下线;真实库(4 用户/3 角色)实测登录、用户列表、角色接口、getInfo 全正常。
-4. **推送**:远端 `github.com/CrazyStudent13/nest-acticle`;分支模型 master(汇总)/dev(开发)/release(发布,未推送);CI(workflow docker.yml)已改为仅 release + 手动触发。推送前全量凭据/IP 扫描通过。
+4. **推送**:远端 `github.com/CrazyStudent13/nest-article`;分支模型 master(汇总)/dev(开发)/release(发布,未推送);CI(workflow docker.yml)已改为仅 release + 手动触发。推送前全量凭据/IP 扫描通过。
 5. **资源审计(千问方案 + 实测)**:方向靠谱(Actions 构建、服务器只拉镜像、MySQL 关 performance-schema、镜像瘦身);修正 CI 触发分支;compose 补每容器 mem_limit(合计 ~1.75G);**实测空闲全栈内存 ~290MB**(mysql 128M/server 100M/client 29M/admin 16M/nginx 15M/redis 4M),2核/2G+2G swap 充裕;镜像 admin 105M/client 250M/server 1.09G(未压缩),ghcr 私有 500MB 配额偏紧→建议包设 public;server 镜像 590MB node_modules 中混有 dev 依赖(typescript/faker 等,--prod 过滤不彻底),可后续用 `pnpm deploy` 瘦身(不影响内存,仅影响镜像体积/拉取时间)。
 
 ## 十、v2.3 实施记录(2026-11-19:packages/shared 契约包,阶段一)
 
 第六节遗留的「packages/shared 共享包」正式落地第一阶段(UI 聚合不可行——admin 绑 Element Plus、client 是 Nuxt、Vue 版本分叉,契约层先行,服务简版论坛方向:评论/点赞模块落地时前后端从第一天共享契约)。
 
-1. **新建 `packages/shared`(包名 `@nest-acticle/shared`)**:响应信封 `ApiResponse`/`PageResult`/`PageQuery`/`PagingParams`;状态枚举 `PublishStatusEnum`/`AuditStatusEnum`/`ArticleSourceEnum`/`SortRuleEnum`(普通 TS string enum,兼容 server `@IsEnum`/`@ApiProperty`);业务码常量(200/401/403/404/500/601);权限字面量 `ALL_PERMISSION`(`*:*:*`)/`SUPER_ADMIN_ROLE`(`admin`);`DICT_TYPE` 字典类型字符串;`Article`/`ArticleUserInfo`/`ArticleQueryParams`/`ArticleAuditParams`/`Subject` 线格式类型。tsup 双格式(ESM+CJS)+dts,**零运行时依赖**(server 生产镜像只需 dist);字段全部可选以兼容表单模型,状态字段用 string 承载(枚举仅作取值常量,与 server DTO 的 string 类型声明一致);每个文件头部标注契约来源(server 实体/DTO 路径),server 改字段必须同步。
+1. **新建 `packages/shared`(包名 `@nest-article/shared`)**:响应信封 `ApiResponse`/`PageResult`/`PageQuery`/`PagingParams`;状态枚举 `PublishStatusEnum`/`AuditStatusEnum`/`ArticleSourceEnum`/`SortRuleEnum`(普通 TS string enum,兼容 server `@IsEnum`/`@ApiProperty`);业务码常量(200/401/403/404/500/601);权限字面量 `ALL_PERMISSION`(`*:*:*`)/`SUPER_ADMIN_ROLE`(`admin`);`DICT_TYPE` 字典类型字符串;`Article`/`ArticleUserInfo`/`ArticleQueryParams`/`ArticleAuditParams`/`Subject` 线格式类型。tsup 双格式(ESM+CJS)+dts,**零运行时依赖**(server 生产镜像只需 dist);字段全部可选以兼容表单模型,状态字段用 string 承载(枚举仅作取值常量,与 server DTO 的 string 类型声明一致);每个文件头部标注契约来源(server 实体/DTO 路径),server 改字段必须同步。
 2. **三端接入**:server——article/subject 两个 dto 各自重复声明的枚举改为 `import + export`(原 `from './dto/index'` 引用零改动),`result.ts` 的 SUCCESS_CODE 改从 shared 导入(保持导出名);admin——`types/api.d.ts` 改为 `export * from shared` + admin 专属类型(UserAuthInfo 等,既有 `@/types/api` 导入零改动),修正 Article 漂移(删幻影 `articleId`、`userInfo` 改为 `{userId,nickName,avatar}`、状态注释从错误的 2 态换成 4 态枚举事实),`*:*:*`/`admin` 字面量 4 处(utils/permission.ts、useAuth.ts、hasPermi/hasRole 指令)收敛为 shared 常量;client——信封(api.ts ApiEnvelope)、分页(useArticleFeed)、Article/Subject 手抄类型(首页/文章详情/专栏列表/专栏详情/创作者中心文章页与专栏页/ArticleRow/ColumnRow/ColumnEditModal/ColumnCard/ArticleCard/用户空间页)全部收敛到 shared,防御性联合类型清理(`articleNum`→`articleCount`、`read`/`readNum` 二选一、`name`/`content` 死分支删除),顺带删除死码 `utils/jsencrypt.ts`(内嵌 RSA 私钥、零引用、缺依赖且阻塞 typecheck)。
 3. **基础设施适配**:pnpm-workspace.yaml 加 `packages/*`;三个 Dockerfile 补 `COPY packages/shared/package.json`(frozen-lockfile 解析新 importer 必需)+源码拷贝,构建统一改为仓库根 `pnpm -r build`(pnpm 递归脚本天然拓扑序,shared 先建);server 生产镜像补 `COPY --from=builder packages/shared/{package.json,dist}`(node_modules 符号链接指向 packages/shared);CI `docker.yml` paths 过滤器加 `packages/**`;根 `pnpm dev` 前置 shared 构建 + concurrently 增加 shared 的 `tsup --watch`。
 4. **顺带修复 v2.2 改名遗漏**:admin/client Dockerfile 残留的 `WORKDIR /app/apps/admin-web`、`/app/apps/web` 错误路径(此前靠 pnpm 向上回溯根 package.json 侥幸可用),统一改为根目录显式构建。
@@ -138,11 +138,11 @@ F:\githubPro\nest-acticle\
 
 ## 十一、v2.4 实施记录(2026-11-19 第二轮:阶段二 utils 包 + 阶段三工程配置统一)
 
-### 阶段二:packages/utils(@nest-acticle/utils)
+### 阶段二:packages/utils(@nest-article/utils)
 
 1. **新建纯函数包**(tsup 双格式,唯一运行时依赖 dayjs):`validate.ts`(16 个纯正则校验,来自 client validate.ts 全量迁入 + admin useValidator 正则等价部分)、`tree.ts`(`buildTree`,来自 admin handleTree)、`date.ts`(`formatDateTime/formatDate/nowDateTime/formatObjectDate`,Invalid Date 回退空串,收敛 client 6 处重复模式)、`query-string.ts`(`serializeQuery`,来自 admin paramsToQueryString)、`url.ts`(`isExternalUrl/joinFileUrl`,admin image.ts + client cover.ts 核心)。每个文件标注来源与"明确不迁"清单。
 2. **admin 接入**:useValidator 瘦身为 re-export(isExternal/isHttp)+ isValidBlob 留本地——原 zod 校验器(urlSchema/validURL/validEmail 等)经排查**零消费者,连 zod 依赖一并移除**;useCommon.handleTree 改为 buildTree 包装;useRequest.paramsToQueryString 改导 serializeQuery;image.ts 的 isExternalUrl 改 re-export。
-3. **client 接入**:删除**全死码** utils/validate.ts + utils/tools.ts(逐函数 grep 零引用);cover.ts 改 joinFileUrl;6 处「dayjs + Invalid Date 回退」模式改 formatDateTime/formatDate;重复的 uploadImage(editor/new.vue 与 ColumnEditModal 各一份)提取为 `composables/useUpload.ts`;**nuxt.config 加 `build.transpile`**(utils 进运行时 bundle,验证过 nitro 产物 chunks 已内联、无外部 @nest-acticle 导入,standalone 自包含)。
+3. **client 接入**:删除**全死码** utils/validate.ts + utils/tools.ts(逐函数 grep 零引用);cover.ts 改 joinFileUrl;6 处「dayjs + Invalid Date 回退」模式改 formatDateTime/formatDate;重复的 uploadImage(editor/new.vue 与 ColumnEditModal 各一份)提取为 `composables/useUpload.ts`;**nuxt.config 加 `build.transpile`**(utils 进运行时 bundle,验证过 nitro 产物 chunks 已内联、无外部 @nest-article 导入,standalone 自包含)。
 4. **明确不迁**:server `ListToTree`(输出新 `{id,label,children}` 节点的映射语义,与 buildTree 不同)、server `FormatDate/GetNowDate/FormatObjectDate`(耦合 server 的 dayjs 时区插件设置 Asia/Beijing)——均保留 server 本地。
 5. **死配置清理**:admin 死 husky/lint-staged(无 .husky 目录、无 prepare 脚本,勾子从未接线)+ package.json 残留 lint-staged 配置块 + 不生效的 `pnpm.onlyBuiltDependencies`(workspace 下必须配在根);根 onlyBuiltDependencies 移除 vestigial simple-git-hooks;client 死 .eslintrc.js/.eslintignore/.prettierignore(eslint/prettier 未安装),.prettierrc 保留供编辑器使用;server 不生效的 npm 式 `resolutions`。
 
@@ -150,7 +150,7 @@ F:\githubPro\nest-acticle\
 
 6. **root tsconfig.base.json**:只收敛三端真正共同的 `esModuleInterop/allowSyntheticDefaultImports/skipLibCheck`——server 曾显式关 `forceConsistentCasingInFileNames`(上游 Windows 妥协)而 admin 开启,这类有意分歧保留应用本地;shared/utils/server/admin 四个 tsconfig 均 extends(base 不含 module/target/strict,不改任何端行为)。
 7. **版本对齐**:typescript ^5.9.3(server 5.1.3/admin 5.8.3 起步)、prettier ^3.10.1、@types/node ^22.20.5(注意 **@types/node 版本号不严格跟随 node**,22.22.2 不存在,装包会失败)、client vue 3.5.13 → ^3.5.45、admin vue-router 4.1.4 → ^4.5.0——**vue/vue-router/typescript 现为全仓单一副本**(pnpm list -r 实证),清除了共享 Vue 代码的版本分叉障碍;三端构建全绿。
-8. **eslint 统一**:新建 `packages/eslint-config`(@nest-acticle/eslint-config,flat config 预设:`tsPreset`=typescript-eslint v8 recommended + node/jest globals + prettier 让位,`vuePreset`=vue essential + vue-ts recommended + perfectionist,规则面自 admin 原配置原样迁移);server 从 .eslintrc.js(eslint 8 + @typescript-eslint v6)**迁移至 eslint.config.mjs(eslint 10)**,仅 2 处 v6→v8 规则名适配(captcha.ts 的 no-var-requires→no-require-imports 禁用注释、task.service.ts 的 Function 类型改 rest 签名),lint 全库 0 error;admin eslint.config.js 改为消费 vuePreset,4 个 eslint 插件依赖收进共享包。**prettier 三端 .prettierrc 有意分歧(admin 300 列/server 200 列/client 无分号),统一会引发全量重排,决策:保留各自配置,不设统一格式化关卡。**
+8. **eslint 统一**:新建 `packages/eslint-config`(@nest-article/eslint-config,flat config 预设:`tsPreset`=typescript-eslint v8 recommended + node/jest globals + prettier 让位,`vuePreset`=vue essential + vue-ts recommended + perfectionist,规则面自 admin 原配置原样迁移);server 从 .eslintrc.js(eslint 8 + @typescript-eslint v6)**迁移至 eslint.config.mjs(eslint 10)**,仅 2 处 v6→v8 规则名适配(captcha.ts 的 no-var-requires→no-require-imports 禁用注释、task.service.ts 的 Function 类型改 rest 签名),lint 全库 0 error;admin eslint.config.js 改为消费 vuePreset,4 个 eslint 插件依赖收进共享包。**prettier 三端 .prettierrc 有意分歧(admin 300 列/server 200 列/client 无分号),统一会引发全量重排,决策:保留各自配置,不设统一格式化关卡。**
 
 ### 本轮提交
 
@@ -169,7 +169,7 @@ F:\githubPro\nest-acticle\
 3. **init.sql**:目录 6 交互管理(path=interaction,与内容管理同级)→ C 204 点赞管理(post:like:list,组件 post/like/index)→ F 205 点赞删除(post:like:remove);**未做角色授权,默认仅管理员可见**(其余角色经管理端角色管理按需分配);post_like 表追加在专栏库之后;member 角色 data_scope 1→'5'(仅本人,语义对齐)。
 4. **admin 点赞管理页**(`views/post/like/index.vue` + `api/post/like.js`):仿文件管理页模式——文章标题/点赞人昵称模糊 + 时间范围(PagingDto.params),删除按钮 v-hasPermi post:like:remove。
 5. **client 点赞接入**:ActionBar 点赞按钮去占位(liked 高亮/emit like),详情页登录态补查状态 + 未登录 openLogin 引导,新增 `composables/useLike.ts`;评论/收藏/举报仍为占位。
-6. **openapi-typescript 管线**:`pnpm gen:api` 从 `apps/server/openApi.json` 生成 `packages/shared/src/generated/openapi.d.ts`(入库,随 server 启动刷新后重新生成),经 `@nest-acticle/shared/openapi` 子路径导出纯类型;生成物当前覆盖全部请求 DTO(实体类因 controller 未声明 @ApiOkResponse 不入 schema,后续按需补)。
+6. **openapi-typescript 管线**:`pnpm gen:api` 从 `apps/server/openApi.json` 生成 `packages/shared/src/generated/openapi.d.ts`(入库,随 server 启动刷新后重新生成),经 `@nest-article/shared/openapi` 子路径导出纯类型;生成物当前覆盖全部请求 DTO(实体类因 controller 未声明 @ApiOkResponse 不入 schema,后续按需补)。
 7. **prod.yml**:mail.enabled 改 true(上线默认开;凭据未配置时 isEnabled() 自动降级图片验证码,安全)。
 8. **个人空间点赞栏**(掘金式「赞」栏补全):server 新增 `GET /post/like/my/list`——**按登录态返回本人**点赞过的已发布文章(不接受 userId 参数,隐私在 API 层兜底,不只靠 UI 隐藏 tab),标题模糊搜索 + 点赞时间正/倒序(PagingDto.isAsc 枚举直接复用 shared SortRuleEnum);shared 增 `LikedArticleItem extends Article + likeTime`;client 空间页点赞 tab 去占位,复用文章行卡(ArticleCard)与既有的时间排序/标题搜索控件(文章/点赞两 tab 共用控件,切换 tab 按当前控件状态重载)。E2E 补 2 断言后 **20/20 全绿**。
 

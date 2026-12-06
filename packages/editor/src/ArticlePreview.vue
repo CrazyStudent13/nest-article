@@ -1,5 +1,5 @@
 <!-- 文章预览共享组件：按文章详情页版式拼装标题/作者/发布时间/专栏/封面/正文（B 站风格）。
-     正文渲染走 @nest-acticle/markdown，与前台文章页同一渲染栈（复制按钮/图片放大/mermaid 一致）。
+     正文渲染走 @nest-article/markdown，与前台文章页同一渲染栈（复制按钮/图片放大/mermaid 一致）。
      右侧栏默认内置作者卡 + 目录（两端同一套组件与版式），aside 插槽可追加宿主自定义内容；
      样式全部走 CSS 变量并带回退值，client 深浅主题与 admin 浅色主题均可直接使用；ESC/锁滚动随组件走。 -->
 <template>
@@ -58,7 +58,7 @@ import {
   extractMarkdownHeadings,
   isImageLightboxOpen,
   renderMermaidDiagrams
-} from '@nest-acticle/markdown';
+} from '@nest-article/markdown';
 
 import ArticleToc from './ArticleToc.vue';
 import PreviewAuthorCard from './PreviewAuthorCard.vue';
@@ -124,7 +124,7 @@ const formatNow = () => {
 
 const displayTime = computed(() => props.publishTime || frozenTime.value);
 
-// ---------- 正文渲染：与文章详情页同源（宿主需引入 @nest-acticle/markdown/style.css） ----------
+// ---------- 正文渲染：与文章详情页同源（宿主需引入 @nest-article/markdown/style.css） ----------
 const renderer = createMarkdownRenderer();
 const html = computed(() => (props.content ? renderer.render(props.content) : ''));
 

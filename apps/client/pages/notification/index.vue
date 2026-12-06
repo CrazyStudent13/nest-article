@@ -428,8 +428,8 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
-import { formatRelativeTime } from '@nest-acticle/utils'
-import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedFollowItem, ReceivedLikeItem, UpdateNoticeItem, ViewerFollowState } from '@nest-acticle/shared'
+import { formatRelativeTime } from '@nest-article/utils'
+import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedFollowItem, ReceivedLikeItem, UpdateNoticeItem, ViewerFollowState } from '@nest-article/shared'
 import type { NoticeItem, NoticeTab } from '~/composables/useNotice'
 
 // 登录守卫走 auth middleware：未登录弹登录框并回首页，数据加载保持在组件内（守卫先行不发必 401 的请求）

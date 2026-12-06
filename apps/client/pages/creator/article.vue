@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Article } from '@nest-acticle/shared'
+import type { Article } from '@nest-article/shared'
 import { readDrafts, writeDrafts, type DraftItem } from '~/composables/useDraftBox'
 
 definePageMeta({
@@ -50,7 +50,7 @@ definePageMeta({
   authRestoreFail: 'stay'
 })
 
-// 行数据契约见 @nest-acticle/shared 的 Article（publishStatus/auditStatus 取值注释也在包内）
+// 行数据契约见 @nest-article/shared 的 Article（publishStatus/auditStatus 取值注释也在包内）
 
 const { user, isLoggedIn } = useUser()
 const { fetchArticles, updateArticle, deleteArticle } = useArticleManage()

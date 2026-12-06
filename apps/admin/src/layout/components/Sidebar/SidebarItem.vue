@@ -23,7 +23,7 @@
 </template>
 
 <script setup lang="ts">
-import { isExternal } from '@nest-acticle/utils';
+import { isExternal } from '@nest-article/utils';
 
 import { getNormalPath } from '@/composables/useCommon';
 

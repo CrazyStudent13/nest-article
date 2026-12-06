@@ -6,7 +6,7 @@
 // 页面只做 openPublish 触发与编辑模式预填；生命周期仍随页面挂载（刻意不用 useState，避免跨导航残留发布态）。
 import dayjs from 'dayjs'
 import type { Ref } from 'vue'
-import type { Subject } from '@nest-acticle/shared'
+import type { Subject } from '@nest-article/shared'
 
 interface PublishOptions {
   title: Ref<string>

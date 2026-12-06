@@ -91,10 +91,10 @@
 
 <script setup name="ArticleEditor">
 import { Expand, Fold } from '@element-plus/icons-vue';
-import { ArticlePreview, MarkdownEditor } from '@nest-acticle/editor';
-import '@nest-acticle/editor/style.css';
+import { ArticlePreview, MarkdownEditor } from '@nest-article/editor';
+import '@nest-article/editor/style.css';
 // 预览区 markdown-body 样式与前台文章页同源（组件包不重复打包渲染样式，由宿主引入）
-import '@nest-acticle/markdown/style.css';
+import '@nest-article/markdown/style.css';
 
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useArticleEditor } from '@/composables/post/useArticleEditor';

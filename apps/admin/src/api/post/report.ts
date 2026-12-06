@@ -1,7 +1,7 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
-// 契约类型来自 @nest-acticle/shared（server DTO 的线格式镜像，与 client 同源）
-import type { PageResult, ReportAdminItem, ReportHandlePayload, ReportQueryParams } from '@nest-acticle/shared';
+// 契约类型来自 @nest-article/shared（server DTO 的线格式镜像，与 client 同源）
+import type { PageResult, ReportAdminItem, ReportHandlePayload, ReportQueryParams } from '@nest-article/shared';
 
 // 查询举报列表（管理端，服务端联举报人/处理人昵称 + 目标摘要批查回填 + 工作台已读态）
 export function listReport(query: ReportQueryParams) {

@@ -322,7 +322,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
-import type { Article, Collection, FollowUserItem, LikedArticleItem, Subject, ViewerFollowState } from '@nest-acticle/shared'
+import type { Article, Collection, FollowUserItem, LikedArticleItem, Subject, ViewerFollowState } from '@nest-article/shared'
 
 // 登录守卫走 auth middleware：未登录/恢复失败回首页；带 ?id= 看他人空间时走 guest 旁路公开可看（authGuestQuery）
 definePageMeta({

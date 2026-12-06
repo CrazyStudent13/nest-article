@@ -1,4 +1,4 @@
-import { useSubmitLock } from '@nest-acticle/ui';
+import { useSubmitLock } from '@nest-article/ui';
 import Cookies from 'js-cookie';
 import { isEmpty } from 'radash';
 import { reactive } from 'vue';

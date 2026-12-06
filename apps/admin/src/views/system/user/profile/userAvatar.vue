@@ -1,7 +1,7 @@
 <template>
   <div class="user-info-head" @click="triggerSelect()">
     <img class="img-circle img-lg" :src="imgSource" title="点击上传头像" />
-    <!-- 裁剪对话框（共享 @nest-acticle/ui，与 client 同款 UI）：选中文件后弹出、仅裁剪刚选的图——流程与 client 同序（先选图后裁剪） -->
+    <!-- 裁剪对话框（共享 @nest-article/ui，与 client 同款 UI）：选中文件后弹出、仅裁剪刚选的图——流程与 client 同序（先选图后裁剪） -->
     <ImageCropDialog
       v-model="dialogVisible"
       :img-src="cropSource"
@@ -18,8 +18,8 @@ import { uploadAvatar } from '@/api/system/user';
 import defAva from '@/assets/images/avatar.webp';
 import useUserStore from '@/store/modules/user';
 import { getImageUrl } from '@/utils/image';
-import { ImageCropDialog } from '@nest-acticle/ui';
-import '@nest-acticle/ui/style.css';
+import { ImageCropDialog } from '@nest-article/ui';
+import '@nest-article/ui/style.css';
 
 // ==================== Props ====================
 const props = defineProps({

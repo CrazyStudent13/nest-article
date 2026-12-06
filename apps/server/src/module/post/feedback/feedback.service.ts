@@ -4,7 +4,7 @@ import { In, Not, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, attachUserInfo, paginate } from 'src/common/query';
-import { FeedbackStatusEnum } from '@nest-acticle/shared';
+import { FeedbackStatusEnum } from '@nest-article/shared';
 import { PostFeedbackEntity } from './entities/feedback.entity';
 import { attachWorkbenchReadState, PostWorkbenchReadEntity } from '../workbench/entities/workbench-read.entity';
 import { CreateFeedbackDto, HandleFeedbackDto, ListFeedbackDto } from './dto/index';

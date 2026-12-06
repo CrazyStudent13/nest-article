@@ -21,7 +21,7 @@
 </template>
 
 <script setup lang="ts">
-import { isHttp } from '@nest-acticle/utils';
+import { isHttp } from '@nest-article/utils';
 import { useEventListener } from '@vueuse/core';
 
 import { constantRoutes } from '@/router';

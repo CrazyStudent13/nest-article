@@ -55,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Article, PageResult } from '@nest-acticle/shared'
+import type { Article, PageResult } from '@nest-article/shared'
 
 const route = useRoute()
 const config = useRuntimeConfig()

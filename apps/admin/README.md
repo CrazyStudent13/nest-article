@@ -1,4 +1,4 @@
-# nest-acticle 管理后台（admin）
+# nest-article 管理后台（admin）
 
 Vue3 + Element Plus + Vite 单页管理端，是 monorepo 的三个应用之一（后端 `apps/server`、前台 `apps/client`、本文档 `apps/admin`）。基于 RuoYi-Vue3 模板深度改造：权限/菜单/字典体系保留，业务层已全部重写为 monorepo 契约驱动。
 

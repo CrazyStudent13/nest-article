@@ -28,7 +28,7 @@ outline: deep
 |---|---|
 | `JWT_SECRETKEY` | 换成随机长串（32 位以上），缺失会拒绝启动 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
-| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-acticle`（与 CI 推送前缀一致） |
+| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-article`（与 CI 推送前缀一致） |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代才填绝对地址 |
 | `SWAGGER_ENABLE` | `false`（公网必须关闭接口文档） |
 | `MAIL_*` | 需要邮箱验证码/找回密码时启用：`MAIL_ENABLED=true` 且 host/user/pass/from 齐全 |
@@ -94,17 +94,17 @@ docker compose start server && curl -s -o /dev/null -w '%{http_code}\n' http://1
 
 ```bash
 docker compose images   # 查看当前运行的镜像 ID
-docker tag ghcr.io/crazystudent13/nest-acticle-server:latest ghcr.io/crazystudent13/nest-acticle-server:prev
-docker tag ghcr.io/crazystudent13/nest-acticle-client:latest ghcr.io/crazystudent13/nest-acticle-client:prev
-docker tag ghcr.io/crazystudent13/nest-acticle-admin:latest  ghcr.io/crazystudent13/nest-acticle-admin:prev
-docker tag ghcr.io/crazystudent13/nest-acticle-docs:latest   ghcr.io/crazystudent13/nest-acticle-docs:prev
+docker tag ghcr.io/crazystudent13/nest-article-server:latest ghcr.io/crazystudent13/nest-article-server:prev
+docker tag ghcr.io/crazystudent13/nest-article-client:latest ghcr.io/crazystudent13/nest-article-client:prev
+docker tag ghcr.io/crazystudent13/nest-article-admin:latest  ghcr.io/crazystudent13/nest-article-admin:prev
+docker tag ghcr.io/crazystudent13/nest-article-docs:latest   ghcr.io/crazystudent13/nest-article-docs:prev
 ```
 
 - [ ] 更新：推 release 即自动部署（Actions SSH）；重大更新前先 `bash deploy/backup.sh`，手动兜底 `git pull && bash deploy/update.sh`
 - [ ] 回滚：把 `prev` 重新打成 `:latest` 后重建：
 
 ```bash
-docker tag ghcr.io/crazystudent13/nest-acticle-server:prev ghcr.io/crazystudent13/nest-acticle-server:latest
+docker tag ghcr.io/crazystudent13/nest-article-server:prev ghcr.io/crazystudent13/nest-article-server:latest
 # client / admin / docs 同理，然后：
 docker compose up -d --no-build
 ```
