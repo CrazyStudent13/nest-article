@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 统一 .panel-head 头部栏（左区筛选/子栏切换、右区操作、常驻不随空态隐藏、固定最小高度内容垂直居中；新增粉丝栏无可放控件放同款空栏保节奏，2026-12-06 拍板）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -19,19 +19,19 @@
         </button>
       </aside>
 
-      <!-- 右侧内容区 -->
-      <section class="notice-main" :class="{ 'notice-main--system': activeTab === 'system', 'notice-main--update': activeTab === 'update' }">
-        <!-- 系统通知：真实列表 -->
-        <template v-if="activeTab === 'system'">
-          <!-- 搜索（按标题）+ 全部已读：筛选在左/操作在右（与创作者中心 header-tools 同款惯例），更新通知栏的搜索框也在左上，两 tab 搜索位置一致 -->
-          <div class="panel-head">
-            <CommonSearchBox v-model="noticeKeyword" placeholder="搜索通知标题" :maxlength="50" />
-            <!-- 全部已读：严格逐条模型的补充动作，一键清掉所有可见通知的未读（含搜索未命中的，计数为全局未读数） -->
-            <button class="read-all-btn" type="button" :disabled="markingAll || !unread.system" @click="markAllRead">
-              {{ markingAll ? '标记中…' : unread.system > 0 ? `全部已读（${unread.system}）` : '全部已读' }}
-            </button>
-          </div>
-          <template v-if="notices.length">
+      <!-- 右侧内容区：五 tab 各一张 CommonPanelCard（壳 + 头部栏规格统一收口在组件里） -->
+      <!-- 系统通知：真实列表 -->
+      <CommonPanelCard v-if="activeTab === 'system'" class="notice-panel-card">
+        <template #head-left>
+          <CommonSearchBox v-model="noticeKeyword" placeholder="搜索通知标题" :maxlength="50" />
+        </template>
+        <template #head-right>
+          <!-- 全部已读：严格逐条模型的补充动作，一键清掉所有可见通知的未读（含搜索未命中的，计数为全局未读数） -->
+          <button class="read-all-btn" type="button" :disabled="markingAll || !unread.system" @click="markAllRead">
+            {{ markingAll ? '标记中…' : unread.system > 0 ? `全部已读（${unread.system}）` : '全部已读' }}
+          </button>
+        </template>
+        <template v-if="notices.length">
             <NuxtLink
               v-for="item in notices"
               :key="item.noticeId"
@@ -56,17 +56,14 @@
           <CommonEmptyState v-else-if="loading" text="加载中…" />
           <CommonEmptyState v-else-if="errorMsg">{{ errorMsg }}</CommonEmptyState>
           <CommonEmptyState v-else>{{ noticeSearchKeyword ? '没有匹配的通知，换个关键词试试' : '暂无系统通知' }}</CommonEmptyState>
-        </template>
+      </CommonPanelCard>
 
-        <!-- 评论：子栏切换（收到的评论默认 / 我发表的），铃铛红标数由「收到的评论」承接 -->
-        <template v-else-if="activeTab === 'comment'">
-          <div class="panel-head">
-            <!-- 子栏 pill 装进左区容器收拢：panel-head 是 space-between，裸放两个按钮会被拆到两端 -->
-            <div class="head-tabs">
-              <button class="box-tab" :class="{ active: commentBox === 'received' }" type="button" @click="switchCommentBox('received')">收到的评论</button>
-              <button class="box-tab" :class="{ active: commentBox === 'mine' }" type="button" @click="switchCommentBox('mine')">我发表的</button>
-            </div>
-          </div>
+      <!-- 评论：子栏切换（收到的评论默认 / 我发表的），铃铛红标数由「收到的评论」承接 -->
+      <CommonPanelCard v-else-if="activeTab === 'comment'" class="notice-panel-card">
+        <template #head-left>
+          <button class="box-tab" :class="{ active: commentBox === 'received' }" type="button" @click="switchCommentBox('received')">收到的评论</button>
+          <button class="box-tab" :class="{ active: commentBox === 'mine' }" type="button" @click="switchCommentBox('mine')">我发表的</button>
+        </template>
 
           <!-- 收到的评论：掘金式接收流（头像+动作短句 / 评论内容 / 文章引用行 / 时间） -->
           <template v-if="commentBox === 'received'">
@@ -170,16 +167,14 @@
             <CommonEmptyState v-else-if="commentError">{{ commentError }}</CommonEmptyState>
             <CommonEmptyState v-else>暂无评论或回复，去文章页说两句吧</CommonEmptyState>
           </template>
-        </template>
+      </CommonPanelCard>
 
-        <!-- 赞和收藏：双子栏（收到的赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
-        <template v-else-if="activeTab === 'like'">
-          <div class="panel-head">
-            <div class="head-tabs">
-              <button class="box-tab" :class="{ active: likeBox === 'like' }" type="button" @click="switchLikeBox('like')">收到的赞</button>
-              <button class="box-tab" :class="{ active: likeBox === 'collect' }" type="button" @click="switchLikeBox('collect')">收到的收藏</button>
-            </div>
-          </div>
+      <!-- 赞和收藏：双子栏（收到的赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
+      <CommonPanelCard v-else-if="activeTab === 'like'" class="notice-panel-card">
+        <template #head-left>
+          <button class="box-tab" :class="{ active: likeBox === 'like' }" type="button" @click="switchLikeBox('like')">收到的赞</button>
+          <button class="box-tab" :class="{ active: likeBox === 'collect' }" type="button" @click="switchLikeBox('collect')">收到的收藏</button>
+        </template>
 
           <!-- 收到的赞 -->
           <template v-if="likeBox === 'like'">
@@ -267,13 +262,13 @@
             <CommonEmptyState v-else-if="collectError">{{ collectError }}</CommonEmptyState>
             <CommonEmptyState v-else>还没有收到收藏，发布优质内容等着被收进别人的收藏集吧</CommonEmptyState>
           </template>
-        </template>
+      </CommonPanelCard>
 
-        <!-- 新增粉丝：谁关注了我（掘金式接收流），未回关的条目行尾即「回关」按钮 -->
-        <template v-else-if="activeTab === 'follower'">
-          <!-- 本栏无筛选无操作，仍放同款头部栏（空栏）：五 tab 顶部节奏一致，列表起始高度统一 -->
-          <div class="panel-head" />
-          <template v-if="receivedFollows.length">
+      <!-- 新增粉丝：谁关注了我（掘金式接收流），未回关的条目行尾即「回关」按钮 -->
+      <CommonPanelCard v-else-if="activeTab === 'follower'" class="notice-panel-card">
+        <!-- 本栏无筛选无操作，仍放空头部插槽占出同款头部栏：五 tab 顶部节奏一致，列表起始高度统一 -->
+        <template #head-left />
+        <template v-if="receivedFollows.length">
             <article v-for="row in receivedFollows" :key="row.id" class="notice-item notify-item">
               <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
                 <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
@@ -298,15 +293,14 @@
           <CommonEmptyState v-else-if="followLoading" text="加载中…" />
           <CommonEmptyState v-else-if="followError">{{ followError }}</CommonEmptyState>
           <CommonEmptyState v-else>还没有粉丝，发布优质内容就会有人关注你</CommonEmptyState>
-        </template>
+      </CommonPanelCard>
 
-        <!-- 更新通知：订阅的专栏 + 关注的作者在订阅/关注之后发布的新文章（老文章归入专栏不算更新） -->
-        <template v-else-if="activeTab === 'update'">
-          <!-- 搜索：文章标题 / 作者昵称，输入防抖后重拉第一页；头部栏常驻（与其他 tab 同规格，空态时搜索仍可用） -->
-          <div class="panel-head">
-            <CommonSearchBox v-model="updateKeyword" placeholder="搜索文章标题或作者昵称" />
-          </div>
-          <template v-if="updates.length">
+      <!-- 更新通知：订阅的专栏 + 关注的作者在订阅/关注之后发布的新文章（老文章归入专栏不算更新） -->
+      <CommonPanelCard v-else-if="activeTab === 'update'" class="notice-panel-card notice-panel-card--update">
+        <template #head-left>
+          <CommonSearchBox v-model="updateKeyword" placeholder="搜索文章标题或作者昵称" />
+        </template>
+        <template v-if="updates.length">
             <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item update-row">
               <div class="notify-main">
                 <div class="update-head">
@@ -361,8 +355,7 @@
           <CommonEmptyState v-else>
             {{ updateSearchKeyword ? '没有匹配的更新，换个关键词试试' : '还没有更新，订阅专栏或关注作者后新文章会在这里提醒你' }}
           </CommonEmptyState>
-        </template>
-      </section>
+      </CommonPanelCard>
     </div>
   </div>
 </template>
@@ -868,18 +861,12 @@ onMounted(() => {
   }
 }
 
-.notice-main {
+// 卡片宿主：壳与头部栏规格在 Common/PanelCard 组件内，这里只管页面布局位
+// （原 .notice-main 卡片壳/.panel-head 头部栏已收编进组件；--system 的 14px padding-top 是
+// 无头部栏时代「首行与左菜单对齐」的遗留，曾把头部栏从面板顶下推 14px 造成 tab 间距不一致，已根除）
+.notice-panel-card {
   flex: 1;
   min-width: 0;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-
-  // 系统通知首行与左菜单首项文字顶边对齐（左：菜单 12 + 条目 10，右：此处 14 + 条目 8）
-  &--system {
-    padding-top: 14px;
-  }
 
   // 更新通知：卡片内纵向布局，分页用 pin 吸在卡片右下角（见 Common/Pagination）
   &--update {
@@ -888,68 +875,49 @@ onMounted(() => {
   }
 }
 
-// 评论栏子切换（收到的评论/我发表的）：页头胶囊组，同左菜单 active 视觉
-// 右侧面板统一头部栏（五 tab 同规格，2026-12-06 拍板）：左区放筛选/子栏切换、右区放操作，
-// 固定最小高度内容垂直居中（原三处各自为政：子栏栏 47px/系统通知栏 49px/更新通知搜索 41px 无底线），
-// 新增粉丝栏无可放控件，也放同款空栏保持五 tab 顶部节奏一致；头部栏常驻，不再随列表空态隐藏
-.panel-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  min-height: 49px;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--color-border-light);
+// 评论/赞和收藏栏子切换 pill：页头胶囊组，同左菜单 active 视觉（插槽内容属父作用域，页面级样式直接命中）
+.box-tab {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  font-size: 13px;
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
 
-  // 左区容器：多个并列控件（如子栏 pill 组）装进来收拢在左，避免被 space-between 拆到两端
-  .head-tabs {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+  &:hover {
+    color: var(--color-text-1);
+    background-color: var(--color-bg);
   }
 
-  .box-tab {
-    padding: 4px 12px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background-color: transparent;
-    font-size: 13px;
-    color: var(--color-text-2);
-    cursor: pointer;
-    transition:
-      color 0.2s ease,
-      background-color 0.2s ease;
-
-    &:hover {
-      color: var(--color-text-1);
-      background-color: var(--color-bg);
-    }
-
-    &.active {
-      color: var(--color-primary);
-      background-color: var(--color-primary-light);
-      font-weight: 500;
-    }
-  }
-
-  .read-all-btn {
-    padding: 0;
-    border: 0;
-    background-color: transparent;
-    font-size: 13px;
+  &.active {
     color: var(--color-primary);
-    cursor: pointer;
-    transition: color 0.2s ease;
+    background-color: var(--color-primary-light);
+    font-weight: 500;
+  }
+}
 
-    &:hover:not(:disabled) {
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
+// 系统通知栏「全部已读」：文字链接形态
+.read-all-btn {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  font-size: 13px;
+  color: var(--color-primary);
+  cursor: pointer;
+  transition: color 0.2s ease;
 
-    &:disabled {
-      color: var(--color-text-3);
-      cursor: not-allowed;
-    }
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  &:disabled {
+    color: var(--color-text-3);
+    cursor: not-allowed;
   }
 }
 
@@ -1378,7 +1346,7 @@ onMounted(() => {
 }
 
 // 分页器与最后一条目之间的间距（条目自带 border-top 充当分隔线）；左右与条目留白一致
-.notice-main :deep(.pager) {
+.notice-panel-card :deep(.pager) {
   padding: 14px 20px 16px;
 }
 
