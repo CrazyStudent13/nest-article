@@ -130,13 +130,14 @@ export function updateAuthRole(data) {
   });
 }
 
-// 用户导入
+// 用户导入（FormData 直传，导入属长任务走 60s 上传超时口径，与 uploadAvatar / useImageUpload 一致）
 export function importData(data, config) {
   return request({
     url: '/system/user/importData',
     method: 'post',
     data: data,
     params: config?.params, // 支持 URL 查询参数
+    timeout: UPLOAD_TIMEOUT_MS,
     showMsg: false // 不自动显示错误消息，由组件自行处理
   });
 }
