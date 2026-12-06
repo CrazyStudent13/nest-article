@@ -56,6 +56,10 @@ jobs:
       - name: server test（jest，16 suites / 189 tests）
         run: pnpm test
 
+      # 双端 HTTP 契约的分类纯函数（跑 shared 构建产物；共享包构建已在前面步骤完成）
+      - name: shared test（node:test，classifyHttpError 四形态）
+        run: pnpm --filter @nest-article/shared test
+
       # nest-cli.json 未启用 swc builder，nest build 即 tsc 编译检查，兼作 server 的类型关
       - name: server build
         run: pnpm --filter server build
