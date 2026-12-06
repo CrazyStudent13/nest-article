@@ -18,7 +18,7 @@ aside: false
 <details class="release-group" open>
 <summary>
 
-### v1.12.0（2026-12-06）
+### v1.12.x（2026-12-06）
 
 </summary>
 
@@ -46,6 +46,20 @@ aside: false
 ##### 升级提示
 
 **服务端仅列表联查与可选查询参数新增，接口向后兼容，无数据库/种子变更**——全新导入与存量库均无需任何 SQL，更新镜像即生效。
+
+#### v1.12.1
+
+**发布日期**：2026-12-06　**Git 标签**：`v1.12.1`
+
+拼写对齐版本（patch 版）：全仓 `nest-acticle`（少个 h）更名 `nest-article`，与仓库名对齐；无功能变化。
+
+##### 升级提示
+
+**部署命名不兼容，存量部署升级前必须先迁数据卷**——compose 项目名变更使命名卷前缀从 `nest-acticle_*` 变为 `nest-article_*`，直接更新镜像会挂到空卷：停栈后复制 mysql/redis 两个卷再起（完整命令见根 CHANGELOG v1.12.1 升级提示，旧卷保留可回滚）。另需：服务器 `.env` 若显式设过 `IMAGE_PREFIX` 改为新前缀或删除走默认；CI 推送前缀变为 `ghcr.io/crazystudent13/nest-article-*`，四个新 ghcr 包首次推送后重新设为 public，旧 `nest-acticle-*` 包停止更新。
+
+##### 工程化
+
+- **全仓拼写修正（145 个文件）**：npm scope（`@nest-article/shared|utils|markdown|editor|ui|eslint-config`，import/vite/nuxt/eslint 配置/Dockerfile/CI filter 同步）、根包名、镜像前缀与 compose 项目名、README 与文档站（侧栏 GitHub 链接修复为真实仓库地址），`pnpm-lock.yaml` 重算；无运行时代码变化、无接口契约变化、无库表变更。
 
 </details>
 

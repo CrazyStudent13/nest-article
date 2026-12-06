@@ -2,9 +2,9 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
-## 未发布（dev 分支，随下版本发布）
+## v1.12.1（2026-12-06）
 
-早期拼写错误修正：`nest-acticle`（少个 h）全仓更名 `nest-article`，与仓库名对齐。
+拼写对齐版本（patch 版）：早期拼写错误 `nest-acticle`（少个 h）全仓更名 `nest-article`，与仓库名对齐；无功能变化、无接口契约变化、无库表变更。
 
 ### 工程化
 
