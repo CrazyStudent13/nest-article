@@ -853,7 +853,8 @@ onMounted(() => {
   min-height: calc(100vh - 137px);
   display: flex;
   flex-direction: column;
-  padding: 4px 0 8px;
+  // 顶部不加自带间距：全站头部→内容节奏统一吃 app-main 的 24px（2026-12-06 收敛，原 4px 使通知页顶距 28 比别页大）
+  padding: 0 0 8px;
 }
 
 .notice-panel {
