@@ -14,6 +14,9 @@
  * 端差异（有意保留，不属于本契约）：
  * - 401 的 UX：client 弹登录框，admin 弹「重新登录」确认框
  * - 提示哲学：admin 层内 toast（showMsg 可关），client throw-only 由调用方自理
+ *
+ * 已知限制：ofetch 1.5.1 传入外部 signal 时不创建内部 timeout 控制器——signal 与 timeout 同传时
+ * 默认超时失效，组合场景须自行合并两个 signal（如 AbortSignal.any）；当前双端无组合调用方
  */
 
 /**
@@ -72,11 +75,14 @@ export function classifyHttpError(error: any): ClassifiedHttpError {
     const code = Number(body?.code ?? status) || status || 500
     return { kind: 'http', code, msg: String(body?.msg || error?.message || '请求失败'), data: body?.data ?? null }
   }
-  const name = String(error?.name || error?.cause?.name || '')
-  if (name === 'TimeoutError' || /timeout/i.test(error?.message || '')) {
+  const rawName = String(error?.name || '')
+  const causeName = String(error?.cause?.name || '')
+  // 超时优先判定：AbortSignal.timeout 的原始错误名是 TimeoutError（ofetch 包装后 error.name='FetchError'，
+  // 原始名保留在 cause.name——两个名字都要查，只查 error.name 会把主动取消误判成网络错误）
+  if (rawName === 'TimeoutError' || causeName === 'TimeoutError' || /timeout/i.test(error?.message || '')) {
     return { kind: 'timeout', code: 0, msg: TIMEOUT_ERROR_MSG, data: null }
   }
-  if (name === 'AbortError') {
+  if (rawName === 'AbortError' || causeName === 'AbortError') {
     return { kind: 'aborted', code: 0, msg: '请求已取消', data: null }
   }
   return { kind: 'network', code: 0, msg: NETWORK_ERROR_MSG, data: null }
