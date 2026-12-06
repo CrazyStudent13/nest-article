@@ -202,7 +202,7 @@ async function request<T = any>(config: RequestConfig): Promise<T> {
         return res;
       }
 
-      const msg = errorCode[code as keyof typeof errorCode] || data?.msg || errorCode['default'];
+      const msg = errorCode[code as keyof typeof errorCode] || data?.msg || `系统接口${code}异常`;
       return processBizError(code, msg, showMessage);
     },
     (error: FetchError<any>) => {
@@ -266,7 +266,7 @@ export function download(url: string, params: any, filename: string, config?: Do
       } else {
         const resText = await data.text();
         const rspObj = JSON.parse(resText);
-        const errMsg = errorCode[rspObj.code as keyof typeof errorCode] || rspObj.msg || errorCode['default'];
+        const errMsg = errorCode[rspObj.code as keyof typeof errorCode] || rspObj.msg || `系统接口${rspObj.code}异常`;
         ElMessage.error(errMsg);
       }
       downloadLoadingInstance.close();
