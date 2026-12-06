@@ -116,17 +116,10 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.app }}
           cache-to: type=gha,mode=max,scope=${{ matrix.app }}
 
-      # 覆盖 latest 后旧版本变成 untagged，仍占 ghcr 私有免费额度（500MB），尽力清掉
-      # GITHUB_TOKEN 删除权限受限时此步会失败，不影响镜像发布；可在网页端手动删
-      - name: 清理 untagged 旧版本
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          PKG="${IMAGE_PREFIX##*/}-${{ matrix.suffix }}"
-          gh api --paginate "/users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PKG}/versions" \
-            --jq '.[] | select(.metadata.container.tags | length == 0) | .id' \
-          | xargs -r -I{} gh api -X DELETE "/users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PKG}/versions/{}"
+      # 注意：不要加「清理 untagged 旧版本」步骤——ghcr 会把多架构/attestation 推送的子 manifest
+      # 记作无 tag 版本，按 tags 数清删会把刚推送镜像的子 manifest 一并删掉，留下指向空孩子的
+      # 空壳索引，docker pull 报 manifest unknown（2026-12-06 首次上线实测踩坑）。
+      # 四个包已设 public，公开包不限存储额度，也不需要清理省额度。
 
   deploy:
     # 四镜像推送成功后 SSH 到服务器触发更新链路：远端跑什么不写在 CI 里，由服务器 authorized_keys
