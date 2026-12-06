@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.12.0',
+    date: '2026-12-06',
+    subject: '通知模块整体打磨：三列表行骨架统一、系统通知标题搜索、评论点击直达评论区定位、CommonPanelCard 公共卡片、滚动条槽位常驻',
+    anchor: 'v1-12-0',
+    patches: []
+  },
+  {
     version: 'v1.11.0',
     date: '2026-12-04',
     subject: '更新通知合并订阅与关注：按文章去重、标题/作者搜索、行内简介与吸底分页',
