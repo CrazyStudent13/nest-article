@@ -41,7 +41,7 @@
 
 <script setup lang="ts">
 import type { Article } from '@nest-article/shared'
-import { readDrafts, writeDrafts, type DraftItem } from '~/composables/useDraftBox'
+import { readDrafts, writeDrafts, type DraftItem } from '~/composables/content/useDraftBox'
 
 definePageMeta({
   layout: 'creator',
