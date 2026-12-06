@@ -1,6 +1,7 @@
 // 图片统一上传：压缩编码（@nest-article/utils compressImage，WebP q0.9 + 1600px 上限）→ 按实际类型命名 → common/upload
 // 供 ImageUploadCover（封面/头像外的通用封面）与 editor（正文插图）等场景共用；失败信封由 useRequest
 // 拦截器统一 message 提示并 throw，编码失败回落原图不阻塞上传
+import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
 import { compressImage } from '@nest-article/utils';
 
 import request from '@/composables/useRequest';
@@ -24,7 +25,7 @@ const extOf = (type: string) => (type === 'image/webp' ? 'webp' : type === 'imag
  * @returns 后端保存的地址（data.url || data.fileName）；空串表示未取到地址
  */
 export async function uploadCommonImage(source: Blob | File, options: UploadCommonImageOptions = {}): Promise<string> {
-  const { path, timeout = 60000 } = options;
+  const { path, timeout = UPLOAD_TIMEOUT_MS } = options;
 
   let payload: Blob = source;
   try {

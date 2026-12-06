@@ -27,7 +27,10 @@ export const apiFetch = async <T = any>(url: string, opts: Record<string, any> =
   const config = useRuntimeConfig()
   // silent401：静默恢复登录态等后台调用用——401 只抛错不弹登录框不清态，
   // 由调用方兜底（公开页保持游客态继续渲染，需要登录的页面由 auth middleware 拦）
-  const { silent401, ...fetchOpts } = opts
+  // anonymous：以游客身份发请求（不带 Authorization）——guest/list 类端点对「本人」会放宽
+  // 可见性（额外返回已下架文章），「模拟读者所见」的调用（如发文预览作者卡）必须匿名，
+  // 才能与匿名渲染的基准（详情页 AuthorCard 的 useFetch）口径一致
+  const { silent401, anonymous, ...fetchOpts } = opts
   let body: ApiResponse<T>
   try {
     body = await $fetch<ApiResponse<T>>(`${config.public.apiBase}${url}`, {
@@ -38,7 +41,7 @@ export const apiFetch = async <T = any>(url: string, opts: Record<string, any> =
       retry: 0,
       timeout: (fetchOpts.timeout as number | undefined) ?? DEFAULT_TIMEOUT_MS,
       headers: {
-        Authorization: `Bearer ${getToken() || ''}`,
+        ...(anonymous ? {} : { Authorization: `Bearer ${getToken() || ''}` }),
         ...(fetchOpts.headers || {})
       }
     })
