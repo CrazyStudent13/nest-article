@@ -1,5 +1,5 @@
-# 构建四个应用镜像并推送到 ghcr.io；服务器只 pull 不 build（2G 内存机器禁止在机构建）
-# 分支约定：只在 release 分支触发（正式发布）；master/dev 汇总开发，推送不构建
+# 构建四个应用镜像并推送到 ghcr.io，成功后 SSH 到服务器自动拉取上线；服务器只 pull 不 build（2G 内存机器禁止在机构建）
+# 分支约定：只在 release 分支触发（正式发布）；master/dev 汇总开发，推送不构建；workflow_dispatch 也须选 release 分支（build/deploy 有 ref 守卫）
 # 门禁约定：先过 quality job（与 quality.yml 同一套 lint/typecheck/test/build），通过才构建镜像；两处步骤须同步修改
 name: build-images
 
@@ -72,8 +72,9 @@ jobs:
         run: pnpm --filter docs build
 
   build:
-    # 门禁通过才构建并推送镜像；quality 失败时整个 matrix 跳过
+    # 门禁通过才构建并推送镜像；quality 失败时整个 matrix 跳过；ref 守卫防止 workflow_dispatch 在 dev/master 上误构建部署
     needs: quality
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -125,3 +126,40 @@ jobs:
           gh api --paginate "/users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PKG}/versions" \
             --jq '.[] | select(.metadata.container.tags | length == 0) | .id' \
           | xargs -r -I{} gh api -X DELETE "/users/${GITHUB_REPOSITORY_OWNER}/packages/container/${PKG}/versions/{}"
+
+  deploy:
+    # 四镜像推送成功后 SSH 到服务器触发更新链路：远端跑什么不写在 CI 里，由服务器 authorized_keys
+    # 对部署公钥做 force-command（cd /opt/nest-article && git pull --ff-only && bash deploy/update.sh），
+    # 私钥即使从 GitHub 泄露也只能触发这条快进更新，开不了 shell；配置步骤见部署页「自动部署」与上线检查清单
+    needs: build
+    if: github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: 校验部署 Secrets 已配置
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_USER" ] || [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::DEPLOY_HOST / DEPLOY_USER / DEPLOY_KEY 未配置：镜像已推送但不会自动部署。到仓库 Settings → Secrets and variables → Actions 补齐后，在本 run 页面 Re-run failed jobs 即可只补跑部署"
+            exit 1
+          fi
+
+      # 连接后不发送远程命令：sshd 按部署公钥上的 force-command 执行固定更新链路
+      # accept-new 为首次连接信任主机指纹（TOFU），更严做法是把服务器指纹预先固化进 known_hosts
+      - name: SSH 触发服务器更新
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${DEPLOY_KEY//$'\r'/}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -p "${DEPLOY_PORT:-22}" \
+            -o StrictHostKeyChecking=accept-new -o BatchMode=yes -o ConnectTimeout=15 \
+            "$DEPLOY_USER@$DEPLOY_HOST"
