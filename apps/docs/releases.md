@@ -18,7 +18,7 @@ aside: false
 <details class="release-group" open>
 <summary>
 
-### v1.12.x（2026-12-06）
+### v1.12.x（2026-12-06 → 12-07）
 
 </summary>
 
@@ -98,6 +98,31 @@ admin HTTP 层去 axios 化（patch 版）：管理端请求层迁移 ofetch 与
 ##### 升级提示
 
 **无数据库/种子变更、无接口契约变化**——全新导入与存量库均无需任何 SQL，更新 admin 镜像即生效。
+
+#### v1.12.4
+
+**发布日期**：2026-12-07　**Git 标签**：`v1.12.4`
+
+双端 HTTP 请求契约统一（patch 版）：`ApiError` 与错误分类下沉 shared 供 client/admin 共用，并修复 v1.12.3 ofetch 迁移遗留的两个线上功能回归。
+
+##### 修复
+
+- **非 GET 请求的 `params` 被静默丢弃（admin）**：v1.12.3 重写 `request()` 时仅在 `method === 'GET' && config.params` 时拼查询串，而 `fetchOpts` 不含 `query`，非 GET 的 `params` 既不进 URL 也不进 body（axios 时代其余方法由 axios 自己拼进 URL，ofetch 无等价行为）。改为不限方法拼串，修复两处已坏功能：`updateAuthRole`（PUT + params，服务端 `@Query()` 只认 query，`query.roleIds.split` 抛 TypeError → 保存授权角色必 500）、`importData`（POST + params，`updateSupport` 恒为 `undefined` → 「更新已存在用户」勾选失效）。
+- **防重复提交去重键失效（admin）**：URL 比较写成 `s_url === sessionObj.url` 是自比较（恒真），URL 完全不参与去重键，跨端点请求互相误拦；去重键 url 改为拼好的完整 url（含查询串）；新增 `fingerprintBody()`——`JSON.stringify(FormData)` 恒为 `'{}'` 导致所有上传请求指纹相同而互相误拦，改为按「字段名 + 文件名/大小/类型」取指纹；reject 物由裸 `Error` 改 `ApiError(0, msg)` 对齐双端契约。
+- **`classifyHttpError` 主动取消误判为网络错误（shared）**：ofetch `FetchError` 的 `error.name='FetchError'` 为真值导致短路，原始错误名 `AbortError` 在 `cause.name` 里从未被查到；改为 `error.name` 与 `cause.name` 双查且超时优先，真实 ofetch 实测三形态分类全部正确。
+- **路由初始化错误形状适配（admin）**：`permission.ts` 的 `ElMessage.error(err)` 直接渲染 `ApiError`（Error 子类）不出文案（401 会话过期场景此前 reject 字符串能显示，统一形状后成为回归点），改取 `err?.message`。
+- **发文预览统计口径漂移（client/admin）**：`apiFetch` 恒附 token 会触发 `guest/list` 的「本人视角」把已下架文章计入统计，与详情页 `AuthorCard` 的匿名 `useFetch` 口径不一致；`apiFetch` 新增 `anonymous` 选项、admin 侧两处 `guest/list` 加 `isToken: false`，双端恢复公开口径。
+
+##### 工程化
+
+- **双端统一 HTTP 错误契约，`ApiError` 下沉 shared**：新增 `types/http.ts`（`ApiError` 类本体 + 六场景处理规则表注释），client `api.ts` 本地定义换 re-export（import 路径零改动）；admin `processBizError` 四条 reject 形状统一 `ApiError`，并补 `data` 参数透传信封附带数据；主动取消由原样抛 ofetch `FetchError` 改为抛 `ApiError(0, '请求已取消')` 与 client 对齐（仍不弹提示）。
+- **错误分类与超时口径收口 shared**：`classifyHttpError` 四类（http/network/timeout/aborted，code 归一 `data.code ?? status ?? statusCode`）、`DEFAULT_TIMEOUT_MS=10s` 与 `UPLOAD_TIMEOUT_MS=60s`、网络/超时统一文案常量；client `apiFetch` 补 `retry: 0`（登录/评论/点赞非幂等 POST 静默重发有重复副作用风险）与默认超时 10s；admin `RequestConfig` 补 `signal` 透传；`errorCode` 移除 `default` 兜底条目，四条文案链终端兜底统一为「系统接口N异常」。已知限制「ofetch 1.5.1 传外部 `signal` 时内部 timeout 失效」写入契约文档。
+- **上传与长任务超时口径统一**：client 头像、admin 通用上传与 admin 头像 api 层 `uploadAvatar` 统一 `UPLOAD_TIMEOUT_MS`；`DownloadConfig` 补 `timeout` 字段，`download()` 与 `importData` 默认走 60s（导出/下载属长任务，此前落 10s 会在传输中被掐）；`download().catch` 对 `ApiError` 不再弹第二次提示，避免「下载文件出现错误」盖掉请求层已提示的超时/网络文案。
+- **`classifyHttpError` 四形态自动化测试**：node:test 零新依赖跑构建产物（http 双形态/timeout 双形态/aborted 回归/network/非 Error 兜底共 9 断言），防 ofetch 升级或包装层调整时分类失真；`quality.yml` 接 shared test 步骤并同步 `docker.yml` quality job（只接一处会让 release 分支发布门禁绕过契约测试）。
+
+##### 升级提示
+
+**无数据库/种子变更、无接口契约变化**——全新导入与存量库均无需任何 SQL，更新 client / admin 镜像即生效。
 
 </details>
 
