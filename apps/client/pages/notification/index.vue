@@ -850,10 +850,12 @@ onMounted(() => {
 // 宽度交给 default 布局的 app-main（1100px 容器，与头部 logo/退出同缘对齐），页面只做垂直微调
 // 高度撑满视口剩余空间：100vh - 头部61 - app-main 上下padding 64 - 页面自身 padding 12
 .notification-page {
-  min-height: calc(100vh - 137px);
+  // 通知中心是高密度工具页：负外边距吃掉全局 app-main 的 24px 顶距大头，头部→面板只留 8px 呼吸
+  // （2026-12-06 拍板「高度间距极度省」；min-height 同步 +16 补回上移的高度，底边对齐不变）
+  margin-top: -16px;
+  min-height: calc(100vh - 121px);
   display: flex;
   flex-direction: column;
-  // 顶部不加自带间距：全站头部→内容节奏统一吃 app-main 的 24px（2026-12-06 收敛，原 4px 使通知页顶距 28 比别页大）
   padding: 0 0 8px;
 }
 
