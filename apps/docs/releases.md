@@ -61,6 +61,29 @@ aside: false
 
 - **全仓拼写修正（145 个文件）**：npm scope（`@nest-article/shared|utils|markdown|editor|ui|eslint-config`，import/vite/nuxt/eslint 配置/Dockerfile/CI filter 同步）、根包名、镜像前缀与 compose 项目名、README 与文档站（侧栏 GitHub 链接修复为真实仓库地址），`pnpm-lock.yaml` 重算；无运行时代码变化、无接口契约变化、无库表变更。
 
+#### v1.12.2
+
+**发布日期**：2026-12-06　**Git 标签**：`v1.12.2`
+
+阅读计数口径修正 + server 去 axios 化（patch 版）。
+
+##### 新增
+
+- **阅读去重维度改按登录身份**：登录按 uid、游客按 IP（24h 窗口不变），同出口 IP（NAT/公司网）多账号互不吞计；客户端 localStorage 持久去重改为会话内存 Set（旧键跨部署/重建库残留会永久拦住上报），服务端占键后落库异常补偿释放键（防 DB 瞬断把这次阅读锁死 24h）。
+
+##### 工程化
+
+- **server IP 归属地查询迁移原生 fetch 并摘除 axios 依赖**：全仓唯一 axios 使用点收拢，`HttpService.axiosRef` 改 Node 内置 global fetch，对外签名与「失败落未知」契约不变；补 3s `AbortSignal` 超时（axios 默认无超时，第三方挂掉会拖住登录与操作日志两条主链路）、非 2xx 显式抛错；GBK 解码保留（arrayBuffer + iconv-lite）；`package.json` 删 `@nestjs/axios` 与 `axios`；`AxiosService` 更名 `IpLocationService`（目录 `module/common/axios` → `ip-location`）；新增 spec 覆盖 GBK 解码/非 2xx/请求拒绝/非法 JSON 四路径。
+- CI server test 计数标签对齐实跑（10 suites/112 tests → 16/189）；gitignore `.workbuddy/` 本地会话目录。
+
+##### 文档
+
+- docs 新增「计数口径约定」：阅读/点赞/收藏/评论/粉丝五计数的存储与防刷口径一篇收拢（冗余列写时增减的共性原则、阅读 uid/IP 双维度去重与静默重复契约、收藏「关系条数」口径、GREATEST 保底与 SQL 原子增减等改动红线），侧栏 Client 端加入口。
+
+##### 升级提示
+
+**无数据库/种子变更、无接口契约变化**——全新导入与存量库均无需任何 SQL，更新镜像即生效。新旧混部仅阅读计数口径暂时偏保守（旧端按 IP 去重更严），不影响正确性。
+
 </details>
 
 <details class="release-group">

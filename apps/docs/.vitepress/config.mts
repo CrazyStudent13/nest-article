@@ -67,7 +67,8 @@ export default defineConfig({
               link: '/releases#v1-12-0',
               collapsed: true,
               items: [
-                { text: 'v1.12.1 · 2026-12-06', link: '/releases#v1-12-1' }
+                { text: 'v1.12.1 · 2026-12-06', link: '/releases#v1-12-1' },
+                { text: 'v1.12.2 · 2026-12-06', link: '/releases#v1-12-2' }
               ]
             },
             {
