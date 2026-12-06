@@ -112,8 +112,21 @@
                     </template>
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
-                  <!-- 评论内容占引用行槽位（单行省略）：与更新通知行「简介」同款，行骨架三列表完全一致（2026-12-06 拍板：不再拉文章简介） -->
-                  <p class="notify-desc">{{ row.content }}</p>
+                  <!-- 评论内容：引用行槽位单行省略，溢出才出右侧「展开」按钮（展开后多行全文） -->
+                  <div class="quote-line">
+                    <p class="notify-desc" :class="{ 'is-expanded': receivedExpandMap[row.id] }" :data-rid="row.id">{{ row.content }}</p>
+                    <button
+                      v-if="receivedOverflowMap[row.id]"
+                      class="notice-toggle"
+                      type="button"
+                      @click="toggleReceivedExpand(row.id)"
+                    >
+                      {{ receivedExpandMap[row.id] ? '收起' : '展开' }}
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: receivedExpandMap[row.id] }" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -596,6 +609,30 @@ const toggleCommentExpand = (id: number) => {
   commentExpandedMap.value = { ...commentExpandedMap.value, [id]: !commentExpandedMap.value[id] }
 }
 
+// ---------- 收到的评论行：同款量测，「展开」按钮只在内容单行放不下时出现；展开状态按行 id 保留 ----------
+const receivedExpandMap = ref<Record<number, boolean>>({})
+const receivedOverflowMap = ref<Record<number, boolean>>({})
+
+const measureReceivedOverflow = () => {
+  const map: Record<number, boolean> = {}
+  document.querySelectorAll<HTMLElement>('.notify-desc[data-rid]').forEach((el) => {
+    const rid = Number(el.dataset.rid)
+    if (Number.isFinite(rid)) {
+      map[rid] = el.scrollWidth > el.clientWidth + 1
+    }
+  })
+  receivedOverflowMap.value = map
+}
+
+const toggleReceivedExpand = (id: number) => {
+  receivedExpandMap.value = { ...receivedExpandMap.value, [id]: !receivedExpandMap.value[id] }
+}
+
+// 列表引用变化（翻页/重拉/切子栏回切）后等渲染完成再量
+watch(receivedComments, () => {
+  nextTick().then(measureReceivedOverflow)
+})
+
 const removeMyComment = async (row: MyCommentItem) => {
   if (deletingId.value) {
     return
@@ -755,6 +792,8 @@ const resetAllLists = () => {
   noticeSearchKeyword.value = ''
   commentExpandedMap.value = {}
   commentOverflowMap.value = {}
+  receivedExpandMap.value = {}
+  receivedOverflowMap.value = {}
 }
 
 // 切分类栏：进入即清红标，并回到第一页重拉
@@ -1057,6 +1096,30 @@ onMounted(() => {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
+
+    // 收到的评论行「展开」态：放开单行钳制，多行展示全文
+    &.is-expanded {
+      display: block;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  // 收到的评论行引用行容器：摘要占满一行 + 溢出时右侧「展开」按钮
+  .quote-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+
+    .notify-desc {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .notice-toggle {
+      flex-shrink: 0;
+      margin-top: 0;
+    }
   }
 
   // 回复行首行内嵌的被回复评论摘要：随句内嵌弱化色，全文走 title tooltip
