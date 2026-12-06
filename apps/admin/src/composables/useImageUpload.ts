@@ -10,7 +10,7 @@ export interface UploadCommonImageOptions {
   path?: string;
   /** 目标文件名主干（不含扩展名）；缺省取原 File 名主干，Blob 源用 image */
   baseName?: string;
-  /** axios 超时 ms（大图上传放宽），默认 60000 */
+  /** 请求超时 ms（大图上传放宽），默认 60000 */
   timeout?: number;
 }
 
@@ -45,7 +45,7 @@ export async function uploadCommonImage(source: Blob | File, options: UploadComm
     formData.append('path', path);
   }
 
-  // 默认 axios 超时 10s 对大图上传偏紧，单独放宽；失败信封由 useRequest 拦截器统一 message 提示并 throw
+  // 默认请求超时 10s 对大图上传偏紧，单独放宽；失败信封由 useRequest 统一 message 提示并 throw
   const res = await request({ url: '/common/upload', method: 'post', data: formData, timeout });
   return res?.data?.url || res?.data?.fileName || '';
 }
