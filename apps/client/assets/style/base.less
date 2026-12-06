@@ -11,6 +11,12 @@ body {
   height: 100%;
 }
 
+// 滚动条槽位常驻：长列表页与短内容页间切换时，经典滚动条环境（Windows 部分配置）下滚动条
+// 出现/消失会占放 ~17px 宽度，居中布局整体左右横移（页面「轻微变形」）；槽位固定后不再抖动
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB',
