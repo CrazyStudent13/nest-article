@@ -56,8 +56,9 @@ export const isRelogin = { show: false };
 /**
  * 统一处理业务错误码
  * 信封错误码（HTTP 200 但 code 非 200）与 HTTP 错误（4xx/5xx 真实状态码）共用
+ * data：信封附带数据（双端契约 ApiError.data，如 603 的 { stopTime, stopReason }），透传给调用方
  */
-function processBizError(code: number, msg: string, showMessage: boolean): Promise<never> {
+function processBizError(code: number, msg: string, showMessage: boolean, data: any = null): Promise<never> {
   switch (code) {
     case 401:
       if (!isRelogin.show) {
@@ -80,26 +81,26 @@ function processBizError(code: number, msg: string, showMessage: boolean): Promi
             isRelogin.show = false;
           });
       }
-      return Promise.reject(new ApiError(code, '无效的会话，或者会话已过期，请重新登录。'));
+      return Promise.reject(new ApiError(code, '无效的会话，或者会话已过期，请重新登录。', data));
 
     case 500:
       if (showMessage) {
         ElMessage({ message: msg, type: 'error' });
       }
-      return Promise.reject(new ApiError(code, msg));
+      return Promise.reject(new ApiError(code, msg, data));
 
     case 601:
       if (showMessage) {
         ElMessage({ message: msg, type: 'warning' });
       }
-      return Promise.reject(new ApiError(code, msg));
+      return Promise.reject(new ApiError(code, msg, data));
 
     default:
       if (showMessage) {
         ElNotification.error({ title: msg });
       }
       // reject 统一 ApiError 形状（双端契约，见 shared types/http.ts），调用方可按 error.code 分支
-      return Promise.reject(new ApiError(code, msg));
+      return Promise.reject(new ApiError(code, msg, data));
   }
 }
 
@@ -203,7 +204,7 @@ async function request<T = any>(config: RequestConfig): Promise<T> {
       }
 
       const msg = errorCode[code as keyof typeof errorCode] || data?.msg || `系统接口${code}异常`;
-      return processBizError(code, msg, showMessage);
+      return processBizError(code, msg, showMessage, data?.data ?? null);
     },
     (error: FetchError<any>) => {
       console.error('Request error:', error);
@@ -220,12 +221,12 @@ async function request<T = any>(config: RequestConfig): Promise<T> {
         // 文案链保持 admin 既有行为：errorCode 映射 → 信封 msg → 默认
         const errMsg =
           errorCode[classified.code as keyof typeof errorCode] || (error.data && error.data.msg) || `系统接口${classified.code}异常`;
-        return processBizError(classified.code, errMsg, showMessage);
+        return processBizError(classified.code, errMsg, showMessage, classified.data);
       }
 
       if (classified.kind === 'aborted') {
-        // 主动取消（signal）：静默失败不提示（双端契约）
-        throw error;
+        // 主动取消（signal）：静默失败不提示（双端契约）；类型与 client 对齐抛 ApiError
+        throw new ApiError(classified.code, classified.msg);
       }
 
       // 网络层失败 / 超时：统一文案出自 shared（NETWORK_ERROR_MSG / TIMEOUT_ERROR_MSG）
