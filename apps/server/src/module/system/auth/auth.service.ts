@@ -37,7 +37,7 @@ import { MenuService } from '../menu/menu.service';
 import { ConfigService } from '../config/config.service';
 import { MailService } from 'src/module/common/mail/mail.service';
 import { LoginlogService } from 'src/module/monitor/loginlog/loginlog.service';
-import { AxiosService } from 'src/module/common/axios/axios.service';
+import { IpLocationService } from 'src/module/common/ip-location/ip-location.service';
 import { DEFAULT_COLLECTION_NAME } from 'src/module/post/collection/collection.service';
 
 @Injectable()
@@ -52,7 +52,7 @@ export class AuthService {
     private readonly configService: ConfigService, // @Captcha 装饰器按名注入依赖，名字不可改
     private readonly userService: UserService,
     private readonly loginlogService: LoginlogService,
-    private readonly axiosService: AxiosService,
+    private readonly ipLocationService: IpLocationService,
     private readonly menuService: MenuService,
     private readonly mailService: MailService,
   ) {}
@@ -71,7 +71,7 @@ export class AuthService {
       loginTime: new Date(),
     };
     try {
-      const loginLocation = await this.axiosService.getIpAddress(clientInfo.ipaddr);
+      const loginLocation = await this.ipLocationService.getIpAddress(clientInfo.ipaddr);
       loginLog.loginLocation = loginLocation;
     } catch (error) {
       this.logger.warn(`登录 IP 归属地解析失败: ${error?.message ?? error}`);
@@ -198,7 +198,7 @@ export class AuthService {
       await this.redisService.del(`${CacheEnum.LOGIN_TOKEN_KEY}${user.token}`);
     }
     try {
-      const loginLocation = await this.axiosService.getIpAddress(clientInfo.ipaddr);
+      const loginLocation = await this.ipLocationService.getIpAddress(clientInfo.ipaddr);
       loginLog.loginLocation = loginLocation;
     } catch (error) {
       this.logger.warn(`登出 IP 归属地解析失败: ${error?.message ?? error}`);

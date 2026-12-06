@@ -2,6 +2,26 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.12.2（2026-12-06）
+
+阅读计数口径修正 + server 去 axios 化（patch 版）：阅读去重从单 IP 维度改为登录身份双维度，server 端 IP 归属地查询迁移原生 fetch 并摘除 axios 依赖，文档站新增计数口径约定篇。
+
+### 新增
+
+- **阅读去重维度改按登录身份（server/client）**：登录按 uid、游客按 IP（24h 窗口不变），同出口 IP（NAT/公司网）多账号互不吞计；客户端 localStorage 持久去重改为会话内存 Set（旧键跨部署/重建库残留，文章 id 复用时把上报永久拦住且无请求可查），服务端占键后落库异常补偿释放键（防 DB 瞬断把这次阅读锁死 24h）；补 uid/IP 双维度、补偿释放重试可计、确定性拒绝保留键防探测等用例。
+
+### 工程化
+
+- **server IP 归属地查询迁移原生 fetch 并摘除 axios 依赖**：全仓唯一 axios 使用点收拢，`HttpService.axiosRef` 改 Node 内置 global fetch，对外 `getIpAddress` 签名与「失败落未知」契约不变；补 3s `AbortSignal` 超时（axios 默认无超时，第三方挂掉会拖住登录与操作日志两条主链路）、非 2xx 显式抛错；GBK 解码保留（arrayBuffer + iconv-lite）；`package.json` 删 `@nestjs/axios` 与 `axios`；新增 spec 覆盖 GBK 解码/非 2xx/请求拒绝/非法 JSON 四路径。
+- **`AxiosService` 更名 `IpLocationService`**：迁 fetch 后 Axios 名不副实；目录 `module/common/axios` → `ip-location`、类与模块名同步，common/auth/operlog 三模块引用与注入成员名同步，对外签名不变。
+- **CI server test 计数标签对齐**：10 suites/112 tests → 实跑 16/189——report/follow/feedback/workbench 等模块加用例时标签未同步；顺带 gitignore 掉 `.workbuddy/` 本地会话目录。
+
+### 文档
+
+- **docs 新增「计数口径约定」**：阅读/点赞/收藏/评论/粉丝五计数的存储与防刷口径一篇收拢（冗余列写时增减的共性原则、阅读 uid/IP 双维度去重与静默重复契约、收藏「关系条数」口径、GREATEST 保底与 SQL 原子增减等改动红线），侧栏 Client 端加入口。
+
+> 升级提示：无数据库/种子变更、无接口契约变化——全新导入与存量库均无需任何 SQL，更新镜像即生效。新旧版本混部仅阅读计数口径暂时偏保守（旧端按 IP 去重更严），不影响正确性。
+
 ## v1.12.1（2026-12-06）
 
 拼写对齐版本（patch 版）：早期拼写错误 `nest-acticle`（少个 h）全仓更名 `nest-article`，与仓库名对齐；无功能变化、无接口契约变化、无库表变更。

@@ -108,6 +108,7 @@ import { extractMarkdownHeadings } from '@nest-article/markdown'
 import { formatDateTime } from '@nest-article/utils'
 import type { Article, Subject } from '@nest-article/shared'
 import { getArticleSourceLabel, getArticleSourceTone } from '~/utils/articleSource'
+import { reportedReadKeys } from '~/utils/readReport'
 import '@nest-article/editor/style.css'
 
 // 阅读页不渲染窄屏站点信息页脚（与文章/通知详情同口径）：正文卡按「视口-站头」撑满，default 布局按此 meta 排除
@@ -193,32 +194,18 @@ const collectCount = computed(() =>
   collectNumLocal.value ?? (typeof article.value.collectNum === 'number' ? article.value.collectNum : 0)
 )
 
-// ---------- 阅读数：客户端上报一次，服务端原子自增；按文章+自然日去重，防刷新灌水 ----------
-const READ_KEY_PREFIX = 'article-read:'
-
-// 去重键按「文章 + 自然日」各存一条，隔日即失效：写入新键时顺带清掉非当日的旧键，
-// 防每读一篇多一条、localStorage 无界累积（前缀只此一处使用，不会误伤其他键）
-const sweepStaleReadKeys = (day: string) => {
-  // 先收集再删：边遍历边删会让后续键位前移，漏扫
-  const staleKeys: string[] = []
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i)
-    if (key?.startsWith(READ_KEY_PREFIX) && !key.endsWith(`:${day}`)) {
-      staleKeys.push(key)
-    }
-  }
-  staleKeys.forEach((key) => localStorage.removeItem(key))
-}
-
+// ---------- 阅读数：进入详情页即上报，服务端原子自增；去重按登录用户 UID、游客 IP（24 小时） ----------
+// 不在客户端做持久化去重：localStorage 键会跨部署/重建库残留，文章 id 被复用时把上报永久拦住
+// （服务端与浏览器控台都看不到任何请求，计数永远停在 0）；去重闸门只放服务端
+// 内存去重（utils/readReport 的模块级 Set）只省同会话重复请求：键含登录身份，SPA 内切换账号后同篇文章仍能按新身份上报
 const recordRead = async () => {
   const id = article.value.id
   if (!id) {
     return
   }
-  const now = new Date()
-  const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`
-  const storageKey = `${READ_KEY_PREFIX}${id}:${day}`
-  if (localStorage.getItem(storageKey)) {
+  const uid = useUser().user.value?.userId
+  const readKey = `${id}:${uid ?? 'guest'}`
+  if (reportedReadKeys.has(readKey)) {
     return
   }
   try {
@@ -227,8 +214,7 @@ const recordRead = async () => {
     if (article.value.id === id && typeof res.data?.readNum === 'number') {
       readNumLocal.value = res.data.readNum
     }
-    localStorage.setItem(storageKey, '1')
-    sweepStaleReadKeys(day)
+    reportedReadKeys.add(readKey)
   } catch {
     // 上报失败不阻塞阅读，下次进入再试
   }

@@ -43,6 +43,7 @@ export default defineConfig({
           items: [
             { text: '概览', link: '/client/overview' },
             { text: '开发约定', link: '/client/conventions' },
+            { text: '计数口径约定', link: '/client/counters' },
             { text: '关注模块约定', link: '/client/follow' },
             { text: '举报模块约定', link: '/client/report' },
             { text: '反馈模块约定', link: '/client/feedback' },
@@ -66,7 +67,8 @@ export default defineConfig({
               link: '/releases#v1-12-0',
               collapsed: true,
               items: [
-                { text: 'v1.12.1 · 2026-12-06', link: '/releases#v1-12-1' }
+                { text: 'v1.12.1 · 2026-12-06', link: '/releases#v1-12-1' },
+                { text: 'v1.12.2 · 2026-12-06', link: '/releases#v1-12-2' }
               ]
             },
             {

@@ -1,6 +1,6 @@
 {
   "name": "@nest-article/utils",
-  "version": "1.12.1",
+  "version": "1.12.2",
   "private": true,
   "description": "monorepo 纯函数工具包：validation/tree/date/query-string/url（仅 dayjs 一个运行时依赖）",
   "main": "./dist/index.js",
