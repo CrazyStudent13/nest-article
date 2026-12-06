@@ -1,4 +1,4 @@
-import type { ApiResponse } from '@nest-article/shared';
+import { ApiError, type ApiResponse } from '@nest-article/shared';
 import { isValidBlob, serializeQuery } from '@nest-article/utils';
 import { saveAs } from 'file-saver';
 import { ofetch, type FetchError, type FetchOptions } from 'ofetch';
@@ -78,25 +78,26 @@ function processBizError(code: number, msg: string, showMessage: boolean): Promi
             isRelogin.show = false;
           });
       }
-      return Promise.reject('无效的会话，或者会话已过期，请重新登录。');
+      return Promise.reject(new ApiError(code, '无效的会话，或者会话已过期，请重新登录。'));
 
     case 500:
       if (showMessage) {
         ElMessage({ message: msg, type: 'error' });
       }
-      return Promise.reject(new Error(msg));
+      return Promise.reject(new ApiError(code, msg));
 
     case 601:
       if (showMessage) {
         ElMessage({ message: msg, type: 'warning' });
       }
-      return Promise.reject(new Error(msg));
+      return Promise.reject(new ApiError(code, msg));
 
     default:
       if (showMessage) {
         ElNotification.error({ title: msg });
       }
-      return Promise.reject('error');
+      // reject 统一 ApiError 形状（双端契约，见 shared types/http.ts），调用方可按 error.code 分支
+      return Promise.reject(new ApiError(code, msg));
   }
 }
 
