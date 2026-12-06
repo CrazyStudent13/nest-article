@@ -1,9 +1,9 @@
 import iconv from 'iconv-lite';
-import { AxiosService } from './axios.service';
+import { IpLocationService } from './ip-location.service';
 
-describe('AxiosService', () => {
+describe('IpLocationService', () => {
   const fetchMock = jest.spyOn(globalThis, 'fetch');
-  let service: AxiosService;
+  let service: IpLocationService;
 
   const gbkResponse = (text: string, ok = true, status = 200) => {
     const buffer = iconv.encode(text, 'gbk');
@@ -16,7 +16,7 @@ describe('AxiosService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new AxiosService();
+    service = new IpLocationService();
   });
 
   it('2xx 时解码 GBK JSON 返回 addr', async () => {

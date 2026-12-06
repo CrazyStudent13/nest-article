@@ -14,7 +14,7 @@ import { SysConfigModule } from '../config/config.module';
 import { LoginlogModule } from 'src/module/monitor/loginlog/loginlog.module';
 import { RedisModule } from 'src/module/common/redis/redis.module';
 import { CommonModule } from 'src/module/common/common.module';
-import { AxiosModule } from 'src/module/common/axios/axios.module';
+import { IpLocationModule } from 'src/module/common/ip-location/ip-location.module';
 
 @Module({
   imports: [
@@ -27,10 +27,10 @@ import { AxiosModule } from 'src/module/common/axios/axios.module';
       inject: [ConfigService],
     }),
     PassportModule.register({ defaultStrategy: 'jwt' }),
-    // 显式依赖（@Global 拆除后）：RedisService / MailService / AxiosService / 系统配置 / 用户 / 菜单 / 登录日志
+    // 显式依赖（@Global 拆除后）：RedisService / MailService / IpLocationService / 系统配置 / 用户 / 菜单 / 登录日志
     RedisModule,
     CommonModule,
-    AxiosModule,
+    IpLocationModule,
     SysConfigModule,
     UserModule,
     MenuModule,

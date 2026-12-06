@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import iconv from 'iconv-lite';
 
 @Injectable()
-export class AxiosService {
+export class IpLocationService {
   /**
    * 获取ip地址信息
    * @param ip

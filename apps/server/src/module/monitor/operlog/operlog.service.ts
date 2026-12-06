@@ -8,7 +8,7 @@ import { ResultData } from 'src/common/utils/result';
 import { applyLike, paginate } from 'src/common/query';
 import { GetClientIp } from 'src/common/utils';
 import { ExportTable } from 'src/common/utils/export';
-import { AxiosService } from 'src/module/common/axios/axios.service';
+import { IpLocationService } from 'src/module/common/ip-location/ip-location.service';
 
 @Injectable({ scope: Scope.REQUEST })
 export class OperlogService {
@@ -17,7 +17,7 @@ export class OperlogService {
     private readonly request: Request & { user: any },
     @InjectRepository(SysOperlogEntity)
     private readonly sysOperlogEntityRep: Repository<SysOperlogEntity>,
-    private readonly axiosService: AxiosService,
+    private readonly ipLocationService: IpLocationService,
   ) {}
 
   async findAll(query: any) {
@@ -136,7 +136,7 @@ export class OperlogService {
     const { originalUrl, method, body, query } = this.request;
     const ip = GetClientIp(this.request);
     const { user } = this.request.user;
-    const operLocation = await this.axiosService.getIpAddress(ip);
+    const operLocation = await this.ipLocationService.getIpAddress(ip);
 
     const params = {
       title,
