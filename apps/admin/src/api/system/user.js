@@ -1,3 +1,5 @@
+import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
+
 import { parseStrEmpty } from '@/composables/useCommon';
 import request from '@/composables/useRequest';
 
@@ -101,12 +103,13 @@ export function updateUserPwd(oldPassword, newPassword) {
   });
 }
 
-// 用户头像上传
+// 用户头像上传（FormData 直传，大图/慢网走 60s 上传超时口径，与 useImageUpload 一致）
 export function uploadAvatar(data) {
   return request({
     url: '/system/user/profile/avatar',
     method: 'post',
-    data: data
+    data: data,
+    timeout: UPLOAD_TIMEOUT_MS
   });
 }
 
