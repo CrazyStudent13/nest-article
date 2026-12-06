@@ -2,18 +2,21 @@
 outline: deep
 ---
 
-# 首次上线检查清单（v1.9.0）
+# 首次上线检查清单（v1.12.0）
 
-> 适用：把 v1.9.0 作为第一版正式使用前的逐项核对。部署命令与命令细节见 [Docker 部署（Actions + ghcr）](/deploy-online/docker)，本文只按顺序给「该做什么、怎么算通过」。
+> 适用：把 v1.12.0 作为第一版正式使用前的逐项核对。部署命令与命令细节见 [Docker 部署（Actions + ghcr）](/deploy-online/docker)，本文只按顺序给「该做什么、怎么算通过」。
 >
 > 备份脚本：[`deploy/backup.sh`](https://github.com/CrazyStudent13/nest-article/blob/master/deploy/backup.sh)（MySQL 全库 + 上传目录 + `.env`，默认保留 7 天）。
 
 ## A. 发布与镜像
 
-- [ ] `dev` → `master` 已合并并推送（v1.9.0 已完成）
-- [ ] 把 `master` 合入 `release` 分支并推送，触发 `build-images`；或到 Actions 手动 `workflow_dispatch`
-- [ ] Actions 中 quality 通过、server / client / admin / docs 四个镜像构建成功
-- [ ] ghcr 上四个包可见；私有包需在服务器 `docker login ghcr.io`（PAT 勾 `read:packages`），或把四个包设为 public 免登录
+> 自动部署在镜像推完后立即 SSH 连服务器，所以 B 节（服务器准备，含部署公钥与仓库 Secrets）要先于本节「推 release」完成，否则 deploy job 会红（镜像不受影响，补齐后 Re-run failed jobs 即可）。
+
+- [ ] `dev` → `master` 已合并并推送（v1.12.0 已完成）
+- [ ] 仓库 Secrets 已配置 `DEPLOY_HOST` / `DEPLOY_USER` / `DEPLOY_KEY`（`DEPLOY_PORT` 选填），见部署页「自动部署」
+- [ ] 把 `master` 合入 `release` 分支并推送，触发 `build-images`；或到 Actions 手动 `workflow_dispatch`（须选 release 分支）
+- [ ] Actions 全绿：quality 通过、server / client / admin / docs 四个镜像构建成功、deploy 自动部署成功
+- [ ] ghcr 上四个包逐个设为 public（包页面 → Package settings → Danger Zone → Change visibility → Public），服务器免登录拉取；私有包则需在服务器 `docker login ghcr.io`（PAT 勾 `read:packages`）
 
 ## B. 服务器准备
 
@@ -25,15 +28,15 @@ outline: deep
 |---|---|
 | `JWT_SECRETKEY` | 换成随机长串（32 位以上），缺失会拒绝启动 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
-| `IMAGE_PREFIX` | `ghcr.io/crazystudent13/nest-acticle`（与仓库一致、全小写） |
+| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-acticle`（与 CI 推送前缀一致） |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代才填绝对地址 |
 | `SWAGGER_ENABLE` | `false`（公网必须关闭接口文档） |
 | `MAIL_*` | 需要邮箱验证码/找回密码时启用：`MAIL_ENABLED=true` 且 host/user/pass/from 齐全 |
 
 - [ ] `chmod 600 .env`，并确认 `git status` 里不出现 `.env`
 - [ ] 上传目录存在：`mkdir -p apps/server/upload`（v1.8.3 起为宿主 bind mount，容器与宿主共用）
-- [ ] 已 `docker login ghcr.io`（若为私有包）
-- [ ] `docker compose up -d --no-build` 启动；首次启动 MySQL 自动导入 `init.sql`
+- [ ] 部署公钥已按部署页「自动部署」配好（专用密钥对 + `authorized_keys` force-command），对应私钥已进仓库 Secrets
+- [ ] 回到 A 节推 `release`，Actions 自动 pull 镜像并 `up -d`；首次启动 MySQL 自动导入 `init.sql`
 - [ ] `docker compose ps`：7 个容器 Up，`blog-mysql` 为 healthy
 
 ## C. 首次验证（全部通过才算上线就绪）
@@ -97,7 +100,7 @@ docker tag ghcr.io/crazystudent13/nest-acticle-admin:latest  ghcr.io/crazystuden
 docker tag ghcr.io/crazystudent13/nest-acticle-docs:latest   ghcr.io/crazystudent13/nest-acticle-docs:prev
 ```
 
-- [ ] 更新：先 `bash deploy/backup.sh`，再 `git pull && bash deploy/update.sh`
+- [ ] 更新：推 release 即自动部署（Actions SSH）；重大更新前先 `bash deploy/backup.sh`，手动兜底 `git pull && bash deploy/update.sh`
 - [ ] 回滚：把 `prev` 重新打成 `:latest` 后重建：
 
 ```bash
@@ -107,13 +110,14 @@ docker compose up -d --no-build
 ```
 
 - 镜像目前只推 `latest`，回滚依赖上面的本地留档；这一版先按此执行，后续需要更正式的版本化镜像再调整 CI
+- 部署公钥被 force-command 限制为只能触发更新链路，回滚要用你自己的私钥登录服务器执行
 
 ## G. 日常运维
 
 - [ ] 每周看一眼：`docker compose ps`、`docker stats --no-stream`、`df -h`
 - [ ] 排查入口：`docker compose logs --tail=100 blog-server` / `blog-nginx`
 - [ ] 每周抽查一次备份日志与备份文件大小
-- [ ] 版本节奏：`dev` 修复 → 发 patch → 合 `release` 触发构建 → 服务器 `update.sh`
+- [ ] 版本节奏：`dev` 修复 → 发版合 `master` → `master` 合 `release` 推送 → Actions 自动构建并上线（无需登服务器）
 
 ## 已知但不阻塞上线的事项
 

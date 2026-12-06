@@ -18,9 +18,9 @@ outline: deep
         ▼
 push release 分支 → docker.yml（先过质量门禁）
         │
-        ├─ 构建 server / client / admin / docs 四个镜像 → ghcr.io/<owner>/<repo>-<app>:latest
+        ├─ 构建 server / client / admin / docs 四个镜像 → ghcr.io/<owner>/nest-acticle-<app>:latest
         ▼
-服务器：git pull && bash deploy/update.sh（pull 镜像 → 重建容器 → 清理旧镜像）
+Actions SSH 触发服务器：git pull --ff-only && bash deploy/update.sh（pull 镜像 → 重建容器 → 清理旧镜像）
 ```
 
 `docker-compose.yml` 共 7 个容器：
@@ -61,18 +61,18 @@ cp .env.example .env
 | `JWT_SECRETKEY` | 生产必填，joi 非空校验，缺失拒绝启动；换成复杂随机值 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代的特殊部署才填 `http://<服务器IP或域名>:8888` |
-| `IMAGE_PREFIX` | 与 GitHub 仓库 `<owner>/<repo>` 一致（全小写），compose 据此拼镜像名 |
+| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-acticle`（与 CI 推送前缀一致）；注意项目拼写是 nest-acticle，不是仓库名 nest-article |
 | `SWAGGER_ENABLE` | 公网部署保持 `false`；内网调试可临时开 |
 
-### 3. 登录 ghcr 并启动
+### 3. 镜像包设为 public 并启动
 
-ghcr 的包默认私有，服务器拉取需要登录。在 GitHub → Settings → Developer settings 生成 **classic PAT**，只勾 `read:packages`：
+ghcr 的包默认私有。首次镜像构建完成后，在 GitHub 网页把四个包（`nest-acticle-server` / `-client` / `-admin` / `-docs`）逐个设为 public：包页面 → Package settings → Danger Zone → Change visibility → Public，之后服务器免登录拉取（公开包也不占私有免费额度，见「常见问题」）。
+
+若坚持私有，则用 classic PAT（只勾 `read:packages`）登录：
 
 ```bash
 docker login ghcr.io -u <GitHub用户名>   # 密码填 PAT
 ```
-
-也可以在 GitHub 网页把四个包改为 public，之后免登录拉取（也规避免费额度问题，见「常见问题」）。
 
 ```bash
 docker compose up -d --no-build
@@ -91,6 +91,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8888/api/register/conf
 
 ## 日常更新
 
+推 `release` 分支后 Actions 会在镜像推送成功后自动 SSH 到服务器执行更新，无需登录服务器（配置见下节「自动部署」）。手动兜底（部署密钥失效、想盯着执行过程时）：
+
 ```bash
 git pull && bash deploy/update.sh
 ```
@@ -100,7 +102,36 @@ git pull && bash deploy/update.sh
 - 文档站与三端走同一条链路：docs 改动随 release 分支由 Actions 构建镜像，`update.sh` 一并拉取
 - 首次出现新容器/新配置：`docker compose up -d --no-build` 即可让 compose 应用变更
 
-发布节奏：日常在 dev 汇总 → 合并 master 发版（只跑质量门禁）→ 需要上线时把 master 合到 release 并推送，Actions 构建后服务器执行上面的更新命令。
+发布节奏：日常在 dev 汇总 → 合并 master 发版（只跑质量门禁）→ 需要上线时把 master 合到 release 并推送，Actions 构建镜像并自动部署上线。
+
+## 自动部署（Actions SSH）
+
+`docker.yml` 末尾的 `deploy` job 在四镜像推送成功后 SSH 登录服务器触发更新。SSH 进去跑什么不写在 CI 里——服务器 `authorized_keys` 对部署公钥加了 `force-command`，连上来就只能执行那一条更新链路，私钥即使从 GitHub 泄露也开不了 shell、干不了别的。
+
+配置步骤：
+
+1. 服务器上生成专用密钥对（不复用个人密钥）：
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/nest-article-deploy -N '' -C nest-article-deploy
+   ```
+
+2. 公钥追加到同用户 `~/.ssh/authorized_keys`，整行改为（路径按实际仓库目录调整）：
+
+   ```
+   command="cd /opt/nest-article && git pull --ff-only && bash deploy/update.sh",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding ssh-ed25519 AAAA... nest-article-deploy
+   ```
+
+3. 私钥配置到仓库 Settings → Secrets and variables → Actions：
+
+   | Secret | 必填 | 说明 |
+   |---|---|---|
+   | `DEPLOY_HOST` | 是 | 服务器地址 |
+   | `DEPLOY_USER` | 是 | 上述公钥所属用户（通常 `root`） |
+   | `DEPLOY_KEY` | 是 | 私钥全文（`-----BEGIN...` 到 `-----END...`） |
+   | `DEPLOY_PORT` | 否 | SSH 端口，默认 22 |
+
+之后每次推 release：质量门禁 → 构建四镜像 → 自动部署，全绿即上线完成。Secrets 未配置时部署 job 会红并在日志里提示（镜像不受影响），补齐后在 run 页面 Re-run failed jobs 即可只补跑部署。
 
 ## 常见问题
 
