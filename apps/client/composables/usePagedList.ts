@@ -5,7 +5,7 @@
 //   的并发两发不再出现
 // - 请求序号：只认最新一发，先发后到的过期响应（快速翻页、切空间、改搜索词）不落任何状态
 // - 状态是组件实例级的普通 ref，不走 useState：SSR 每次请求各自独立，不跨请求串数据
-import type { PageResult } from '@nest-acticle/shared'
+import type { PageResult } from '@nest-article/shared'
 
 interface PagedListOptions {
   /** 每页条数，默认 10 */

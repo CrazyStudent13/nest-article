@@ -1,4 +1,4 @@
-# @nest-acticle/ui
+# @nest-article/ui
 
 共享 UI 包：admin（Vue3 + Element Plus）与 client（Nuxt）共用——含 `ImageCropDialog` 图片裁剪对话框（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，与 client 端 `Common/ImageCropModal` 同款 UI/交互/类名结构，两端改裁剪交互时对照同步即可）与 `useSubmitLock` 提交锁 composable。
 
@@ -6,10 +6,10 @@
 
 ```vue
 <script setup lang="ts">
-import { ImageCropDialog } from '@nest-acticle/ui'
-import '@nest-acticle/ui/style.css'
+import { ImageCropDialog } from '@nest-article/ui'
+import '@nest-article/ui/style.css'
 
-// 确认事件携带编码后的 Blob（WebP q0.9 + 1600px 上限，见 @nest-acticle/utils compressImage），
+// 确认事件携带编码后的 Blob（WebP q0.9 + 1600px 上限，见 @nest-article/utils compressImage），
 // 上传/文件命名/错误提示都是宿主业务（组件纯 emit 契约，不含宿主 UI 反馈）
 const onConfirm = ({ blob, type, fallback }: { blob: Blob; type: string; fallback: boolean }) => {
   if (fallback) {
@@ -46,7 +46,7 @@ const onError = (message: string) => showToast(message, 'error')
 登录、保存这类一次性提交共用的「点击即上锁 → 执行任务 → 任务结束解锁」：`busy` 绑到按钮的 loading / disabled，任务里写真正的提交过程（校验、请求及其后的跳转）。锁在调用 `run` 的同一时刻同步上（不落在 `await` 或表单校验回调之后），任务结束前再次调用直接忽略，成功、抛错都会解锁。
 
 ```ts
-import { useSubmitLock } from '@nest-acticle/ui'
+import { useSubmitLock } from '@nest-article/ui'
 
 const { busy, run } = useSubmitLock()
 const handleSubmit = () => run(async () => {
@@ -60,7 +60,7 @@ const handleSubmit = () => run(async () => {
 ## 开发
 
 ```bash
-pnpm --filter @nest-acticle/ui build   # vite lib mode 产物 dist（index.mjs/js + style.css + d.ts）
+pnpm --filter @nest-article/ui build   # vite lib mode 产物 dist（index.mjs/js + style.css + d.ts）
 ```
 
 组件按文件夹组织：`src/<组件名>/`（SFC + 目录内 `index.ts`），新增组件加目录后在 `src/index.ts` 注册；composable 同样按文件夹组织（如 `src/useSubmitLock/`）。改了源码要重新 build，两端 typecheck / build 读的是 `dist`。

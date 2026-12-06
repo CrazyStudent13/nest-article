@@ -3,7 +3,7 @@
 // 本人空间与他人空间共用 guest/list（userId + type 区分归属与方向）；
 // 带登录态访问时服务端会回填访问者视角的 followState（条目按钮三态），未登录一律 none；
 // 收到的关注按登录态过滤，须保证守卫先行
-import type { FollowActionResult, FollowStatus, FollowUserItem, PageResult, ReceivedFollowItem, RelationListResult, RelationQueryParams, RelationSection } from '@nest-acticle/shared'
+import type { FollowActionResult, FollowStatus, FollowUserItem, PageResult, ReceivedFollowItem, RelationListResult, RelationQueryParams, RelationSection } from '@nest-article/shared'
 
 // 列表方向：following=TA 关注的人，fans=关注 TA 的人
 export type FollowListType = 'following' | 'fans'

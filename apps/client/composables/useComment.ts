@@ -1,6 +1,6 @@
 // 文章评论：guest 列表公开；发表/删除自己的评论要求登录态
 // 服务端按线程分页（每页 N 个根评论线程+各线程全部后代），comment_num 计数在文章表冗余维护
-import type { CommentItem, PageResult } from '@nest-acticle/shared'
+import type { CommentItem, PageResult } from '@nest-article/shared'
 
 export const useComment = () => {
   const fetchComments = async (

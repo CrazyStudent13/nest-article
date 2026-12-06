@@ -1,7 +1,7 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
-// 契约类型来自 @nest-acticle/shared（server DTO 的线格式镜像，与 client 同源）
-import type { FeedbackAdminItem, FeedbackHandlePayload, FeedbackQueryParams, PageResult } from '@nest-acticle/shared';
+// 契约类型来自 @nest-article/shared（server DTO 的线格式镜像，与 client 同源）
+import type { FeedbackAdminItem, FeedbackHandlePayload, FeedbackQueryParams, PageResult } from '@nest-article/shared';
 
 // 用户反馈管理（交互管理/反馈管理）：列表/处理/批量删除；
 // 提交入口在 client（POST /post/feedback 登录即可，无管理端新增）

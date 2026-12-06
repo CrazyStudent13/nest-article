@@ -2,15 +2,15 @@
 /**
  * ImageCropDialog 图片裁剪对话框（admin/client 共享，UI 与交互逐一对齐）
  * @description 单栏舞台 + 底部工具行的轻量弹窗，VueCropper 全站唯一挂载点；
- *              确认后统一走 @nest-acticle/utils compressImage 编码（WebP q0.9 + 1600px 尺寸上限），
+ *              确认后统一走 @nest-article/utils compressImage 编码（WebP q0.9 + 1600px 尺寸上限），
  *              产出 Blob 经 confirm 事件交宿主自行上传（封面 /common/upload、头像 uploadAvatar 各自接接口）。
  * @theme 样式跟随宿主 --color-* 语义 token（client 暗色模式自动跟随），未定义时落到内置浅色兜底值：
  *        --color-surface（卡片底）/ --color-bg（舞台与工具 hover 底）/ --color-text-1/2/3（文字层次）
  *        / --color-border-light（幽灵按钮描边）/ --color-primary + --color-primary-hover（主按钮）。
  *
  * @example
- * import { ImageCropDialog } from '@nest-acticle/ui'
- * import '@nest-acticle/ui/style.css'
+ * import { ImageCropDialog } from '@nest-article/ui'
+ * import '@nest-article/ui/style.css'
  *
  * <ImageCropDialog v-model="visible" :img-src="source" :aspect-ratio="[16, 9]" @confirm="onConfirm" />
  */
@@ -91,7 +91,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 
-import { compressImage } from '@nest-acticle/utils';
+import { compressImage } from '@nest-article/utils';
 import 'vue-cropper/dist/index.css';
 // 直引编译产物子路径——包 types 声明链拖入未带 d.ts 的原始 TS 源（见 types/vue-cropper.d.ts）
 import { VueCropper } from 'vue-cropper/dist/vue-cropper.es.js';

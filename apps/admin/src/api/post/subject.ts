@@ -1,7 +1,7 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
-// 契约类型来自 @nest-acticle/shared（server DTO 的线格式镜像，与 client 同源）
-import type { PageResult, Subject, SubjectQueryParams } from '@nest-acticle/shared';
+// 契约类型来自 @nest-article/shared（server DTO 的线格式镜像，与 client 同源）
+import type { PageResult, Subject, SubjectQueryParams } from '@nest-article/shared';
 
 // 查询专栏列表
 export function listSubject(query: SubjectQueryParams) {

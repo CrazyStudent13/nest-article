@@ -1,10 +1,10 @@
 ﻿import { debounce } from 'radash';
-import { buildTree } from '@nest-acticle/utils';
+import { buildTree } from '@nest-article/utils';
 
 import { download as _download } from './useRequest';
 
 /**
- * 构造树型结构数据（逻辑实现在 @nest-acticle/utils 的 buildTree，此处保留
+ * 构造树型结构数据（逻辑实现在 @nest-article/utils 的 buildTree，此处保留
  * 若依签名习惯的可选参数写法供 auto-import 使用）
  * @param data 数据源
  * @param id id字段 默认 'id'

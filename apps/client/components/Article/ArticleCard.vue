@@ -1,4 +1,4 @@
-<!-- 信息流文章条目卡（首页/专栏详情/个人空间共用）：文字为主+右侧缩略图（无封面不渲染）；行数据契约见 @nest-acticle/shared 的 Article -->
+<!-- 信息流文章条目卡（首页/专栏详情/个人空间共用）：文字为主+右侧缩略图（无封面不渲染）；行数据契约见 @nest-article/shared 的 Article -->
 <template>
   <article class="article-item" :title="title">
     <div class="body">
@@ -54,8 +54,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatDateTime, formatRelativeTime } from '@nest-acticle/utils'
-import type { Article } from '@nest-acticle/shared'
+import { formatDateTime, formatRelativeTime } from '@nest-article/utils'
+import type { Article } from '@nest-article/shared'
 import { getArticleSourceLabel, getArticleSourceTone } from '~/utils/articleSource'
 
 const props = withDefaults(

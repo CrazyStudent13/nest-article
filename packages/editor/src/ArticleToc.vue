@@ -43,7 +43,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-import { extractMarkdownHeadings } from '@nest-acticle/markdown';
+import { extractMarkdownHeadings } from '@nest-article/markdown';
 
 // 先按 Markdown 源码渲染大纲，挂载后以渲染出的 DOM 标题为准做校正
 // （引用/列表里的标题等边角情况 Markdown 提取可能漏掉，以实际 DOM 对齐才能保证点击/高亮不错位）

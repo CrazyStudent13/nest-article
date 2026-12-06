@@ -1,7 +1,7 @@
 // 文章信息流「加载更多」：首页（最新/关注双 tab）、专栏详情页共用
 // 第 1 页由页面自行提供（useFetch SSR 直出，或关注 tab 的客户端首屏拉取），这里负责后续页的追加；
 // filters（标题搜索 / subjectId）变化时清空追加区，展示层回退到首屏数据
-import type { Article, PageResult } from '@nest-acticle/shared'
+import type { Article, PageResult } from '@nest-article/shared'
 
 // 首屏数据的宽松形状：Nuxt 对 useFetch 泛型有 PickFrom 变换，完整信封类型会导致重载解析失败，
 // 这里保持部分信封 + 收紧条目类型；关注 tab 的客户端首屏也按同一形状写入

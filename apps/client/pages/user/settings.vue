@@ -153,7 +153,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
-import { EMAIL_RE } from '@nest-acticle/utils'
+import { EMAIL_RE } from '@nest-article/utils'
 
 // 登录守卫走 auth middleware：未登录弹登录框并回首页，token 失效恢复失败同样回首页
 definePageMeta({

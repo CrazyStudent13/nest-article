@@ -4,7 +4,7 @@
  */
 
 import useUserStore from '@/store/modules/user';
-import { SUPER_ADMIN_ROLE } from '@nest-acticle/shared';
+import { SUPER_ADMIN_ROLE } from '@nest-article/shared';
 
 import type { Directive, DirectiveBinding } from 'vue';
 

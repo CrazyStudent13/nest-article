@@ -1,5 +1,5 @@
 import useUserStore from '@/store/modules/user';
-import { ALL_PERMISSION, SUPER_ADMIN_ROLE } from '@nest-acticle/shared';
+import { ALL_PERMISSION, SUPER_ADMIN_ROLE } from '@nest-article/shared';
 
 // ==================== 类型定义 ====================
 

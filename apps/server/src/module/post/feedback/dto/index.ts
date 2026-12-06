@@ -1,7 +1,7 @@
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
-import { FeedbackStatusEnum } from '@nest-acticle/shared';
+import { FeedbackStatusEnum } from '@nest-article/shared';
 
 /**
  * 截图附件 URL 形态：只收本站上传通道（POST /common/upload）产物——/profile/ 虚拟路径开头的相对 URL，防外链注入。

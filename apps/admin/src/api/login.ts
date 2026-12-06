@@ -1,6 +1,6 @@
 import request, { requestEnvelope } from '@/composables/useRequest';
 
-import type { ApiResponse } from '@nest-acticle/shared';
+import type { ApiResponse } from '@nest-article/shared';
 
 // ==================== 契约类型 ====================
 

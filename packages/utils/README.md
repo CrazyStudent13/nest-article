@@ -1,4 +1,4 @@
-# @nest-acticle/utils
+# @nest-article/utils
 
 monorepo 纯函数工具包：校验、树构建、日期格式化、查询串序列化、文件 URL 拼接。
 
@@ -24,5 +24,5 @@ monorepo 纯函数工具包：校验、树构建、日期格式化、查询串�
 ## 使用
 
 ```ts
-import { buildTree, formatDateTime, joinFileUrl } from '@nest-acticle/utils';
+import { buildTree, formatDateTime, joinFileUrl } from '@nest-article/utils';
 ```

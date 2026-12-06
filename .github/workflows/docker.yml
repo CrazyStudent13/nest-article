@@ -45,7 +45,7 @@ jobs:
       # shared/utils/markdown/editor/ui 的 types 指向 dist 构建产物，client typecheck 与 server/admin build 的模块解析都依赖它，必须先构建
       # ui 的 dist 被 gitignore 且无 prepare/postinstall 钩子，install 不会自动构建，漏掉会在干净 runner 上挂 admin/client 解析
       - name: 构建 workspace 共享包
-        run: pnpm --filter @nest-acticle/shared --filter @nest-acticle/utils --filter @nest-acticle/markdown --filter @nest-acticle/editor --filter @nest-acticle/ui build
+        run: pnpm --filter @nest-article/shared --filter @nest-article/utils --filter @nest-article/markdown --filter @nest-article/editor --filter @nest-article/ui build
 
       - name: lint（server + admin eslint）
         run: pnpm lint
@@ -93,10 +93,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 前缀与 docker-compose.yml 默认值 / .env.example / 上线清单一致：项目拼写是 nest-acticle（少个 h），不是仓库名 nest-article
+      # 前缀与 docker-compose.yml 默认值 / .env.example / 上线清单一致：仓库名 nest-article 全小写
       # OWNER 变量原值含大写（CrazyStudent13），必须 ,，小写化，ghcr 标签才合法
       - name: 计算镜像前缀（ghcr 要求全小写）
-        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nest-acticle" >> "$GITHUB_ENV"
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nest-article" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 

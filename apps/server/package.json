@@ -23,8 +23,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json"
   },
   "dependencies": {
-    "@nest-acticle/shared": "workspace:*",
-    "@nest-acticle/utils": "workspace:*",
+    "@nest-article/shared": "workspace:*",
+    "@nest-article/utils": "workspace:*",
     "@nestjs/axios": "^3.0.2",
     "@nestjs/common": "^10.0.0",
     "@nestjs/config": "^3.1.1",
@@ -72,7 +72,7 @@
     "uuid": "^9.0.1"
   },
   "devDependencies": {
-    "@nest-acticle/eslint-config": "workspace:*",
+    "@nest-article/eslint-config": "workspace:*",
     "@nestjs/cli": "^10.0.0",
     "@nestjs/schematics": "^10.0.0",
     "@nestjs/testing": "^10.0.0",

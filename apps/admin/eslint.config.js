@@ -1,7 +1,7 @@
-import { vuePreset } from '@nest-acticle/eslint-config';
+import { vuePreset } from '@nest-article/eslint-config';
 import { globalIgnores } from 'eslint/config';
 
-// 规则面收敛在 @nest-acticle/eslint-config 的 vuePreset（vue essential + vue-ts recommended
+// 规则面收敛在 @nest-article/eslint-config 的 vuePreset（vue essential + vue-ts recommended
 // + prettier 让位 + perfectionist 排序），此处只保留应用侧的扫描范围与忽略清单
 export default [
   {

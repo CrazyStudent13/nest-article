@@ -3,7 +3,7 @@
 // 未登录不拉取且清零（退出后不残留计数）。已读打点在通知中心逐栏进入时按分类清。
 // 接口只要求 JWT，调用方须保证登录态（AppHeader 已登录区块 / 通知页 auth middleware）
 // system=系统通知（全员公告 + 定向通知如举报反馈/反馈回复）同样计红标，采用逐条已读接口（read-notices / read-all-notices），不走 markRead
-import type { NotifyUnreadCount, PageResult, ReceivedCommentItem, UpdateNoticeItem } from '@nest-acticle/shared'
+import type { NotifyUnreadCount, PageResult, ReceivedCommentItem, UpdateNoticeItem } from '@nest-article/shared'
 
 const EMPTY_UNREAD: NotifyUnreadCount = { comment: 0, like: 0, collect: 0, follow: 0, update: 0, system: 0, total: 0 }
 

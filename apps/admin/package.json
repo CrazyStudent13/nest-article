@@ -2,7 +2,7 @@
   "name": "admin",
   "version": "1.12.0",
   "type": "module",
-  "description": "nest-acticle 博客平台管理后台（Vue3 + Element Plus）",
+  "description": "nest-article 博客平台管理后台（Vue3 + Element Plus）",
   "author": "crazystudent13",
   "license": "MIT",
   "scripts": {
@@ -17,11 +17,11 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "2.3.2",
-    "@nest-acticle/editor": "workspace:*",
-    "@nest-acticle/markdown": "workspace:*",
-    "@nest-acticle/shared": "workspace:*",
-    "@nest-acticle/ui": "workspace:*",
-    "@nest-acticle/utils": "workspace:*",
+    "@nest-article/editor": "workspace:*",
+    "@nest-article/markdown": "workspace:*",
+    "@nest-article/shared": "workspace:*",
+    "@nest-article/ui": "workspace:*",
+    "@nest-article/utils": "workspace:*",
     "@vueuse/core": "15.0.0",
     "axios": "1.15.2",
     "dayjs": "^1.11.13",
@@ -37,7 +37,7 @@
     "vue-router": "^5.4.0"
   },
   "devDependencies": {
-    "@nest-acticle/eslint-config": "workspace:*",
+    "@nest-article/eslint-config": "workspace:*",
     "@vitejs/plugin-vue": "^6.0.6",
     "@vue/compiler-sfc": "^3.5.33",
     "esbuild": "^0.27.0",

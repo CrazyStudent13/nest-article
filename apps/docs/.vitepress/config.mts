@@ -2,8 +2,8 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   base: '/manual/',
-  title: 'nest-acticle 文档',
-  description: 'nest-acticle 的部署与开发文档',
+  title: 'nest-article 文档',
+  description: 'nest-article 的部署与开发文档',
   // 历史审查/整合记录留档，不参与站点构建与死链检查
   srcExclude: ['archive/**'],
   themeConfig: {
@@ -144,7 +144,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/CrazyStudent13/nest-acticle' },
+      { icon: 'github', link: 'https://github.com/CrazyStudent13/nest-article' },
     ],
   },
 })

@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, assertOwnership, attachUserInfo, paginate } from 'src/common/query';
-import { PublishStatusEnum } from '@nest-acticle/shared';
+import { PublishStatusEnum } from '@nest-article/shared';
 import { PostCollectionEntity } from './entities/collection.entity';
 import { PostCollectionArticleEntity } from './entities/collection-article.entity';
 import { PostCollectionSubEntity } from './entities/collection-sub.entity';

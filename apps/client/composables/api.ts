@@ -2,8 +2,8 @@
 // 页面级数据请求仍走 useFetch（可 SSR），此处供事件触发的交互型请求（登录等）使用
 // 后端约定：错误协议已迁移——业务异常抛真实 HTTP 状态码，由 AllExceptionsFilter 统一出 { code, msg, data } 信封
 // （信封 code 为业务码，多数与 HTTP 状态一致，专属业务码可与之不同，如 602 账号已存在归 HTTP 500，前端以信封 code 为准）
-// 信封契约类型来自 @nest-acticle/shared（server ResultData 的镜像）
-import type { ApiResponse } from '@nest-acticle/shared'
+// 信封契约类型来自 @nest-article/shared（server ResultData 的镜像）
+import type { ApiResponse } from '@nest-article/shared'
 
 // 请求失败统一抛 ApiError：message 为可直接提示的 msg，code 为信封业务码，data 为信封附带数据
 // （如账号停用 603 携带 { stopTime, stopReason } 供登录弹窗渲染），调用方按 error.code 读取即可，不必 instanceof

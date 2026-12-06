@@ -4,7 +4,7 @@ import { EntityManager, In, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { PublishStatusEnum } from '@nest-acticle/shared';
+import { PublishStatusEnum } from '@nest-article/shared';
 import { PostCommentEntity } from './entities/comment.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';

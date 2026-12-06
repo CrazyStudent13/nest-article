@@ -19,7 +19,7 @@
 </template>
 
 <script setup lang="ts">
-import type { FollowUserItem, ViewerFollowState } from '@nest-acticle/shared'
+import type { FollowUserItem, ViewerFollowState } from '@nest-article/shared'
 
 const props = withDefaults(
   defineProps<{

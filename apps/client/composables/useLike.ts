@@ -1,7 +1,7 @@
 // 文章点赞：状态查询/点赞/取消/用户点赞列表/收到的赞。
 // 点赞与取消均要求登录态；点赞栏列表为公开接口（个人空间对访客开放，同掘金「赞」栏），
 // 本人空间与他人空间共用 guest/list（userId 区分归属）；收到的赞按登录态过滤，须保证守卫先行
-import type { LikedArticleItem, LikeActionResult, PageResult, ReceivedLikeItem } from '@nest-acticle/shared'
+import type { LikedArticleItem, LikeActionResult, PageResult, ReceivedLikeItem } from '@nest-article/shared'
 
 export const useLike = () => {
   const fetchLikeStatus = async (articleId: number | string): Promise<boolean> => {

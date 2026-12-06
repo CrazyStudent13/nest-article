@@ -1,5 +1,5 @@
-<!-- 写文章页（独立全屏流程）：编辑区为 @nest-acticle/editor 共享 MarkdownEditor（工具栏/快捷键/预览/粘贴上传在包内，与 admin 编辑体验同源）；上传经回调走"先裁剪再上传"，插入时机由组件在回调前捕获的选区决定；草稿箱 localStorage 自动保存（800ms 防抖、按 userId 隔离：新建写草稿箱草稿，编辑线上文章按 articleId 写本地快照并在载入时提示恢复）；发布弹窗：封面 16:9 裁剪/选专栏/简介自动取正文前 100 字；带 ?id= 为编辑模式（按钮变"保存"），未登录原地弹登录框。
-     职责拆分：工具栏操作/字数统计/预览 → @nest-acticle/editor；草稿箱 → useDraftBox + EditorDraftPanel；发布弹窗 → usePublish + EditorPublishModal；发布前预览遮罩 → 共享 ArticlePreview（作者卡/目录内置，统计由本页按 userId 拉取）；本页保留主流程编排（初始化/编辑模式加载与快照恢复/图片上传回调）。 -->
+<!-- 写文章页（独立全屏流程）：编辑区为 @nest-article/editor 共享 MarkdownEditor（工具栏/快捷键/预览/粘贴上传在包内，与 admin 编辑体验同源）；上传经回调走"先裁剪再上传"，插入时机由组件在回调前捕获的选区决定；草稿箱 localStorage 自动保存（800ms 防抖、按 userId 隔离：新建写草稿箱草稿，编辑线上文章按 articleId 写本地快照并在载入时提示恢复）；发布弹窗：封面 16:9 裁剪/选专栏/简介自动取正文前 100 字；带 ?id= 为编辑模式（按钮变"保存"），未登录原地弹登录框。
+     职责拆分：工具栏操作/字数统计/预览 → @nest-article/editor；草稿箱 → useDraftBox + EditorDraftPanel；发布弹窗 → usePublish + EditorPublishModal；发布前预览遮罩 → 共享 ArticlePreview（作者卡/目录内置，统计由本页按 userId 拉取）；本页保留主流程编排（初始化/编辑模式加载与快照恢复/图片上传回调）。 -->
 <template>
   <div class="editor-page">
     <!-- 顶栏：返回站点 + 标题 + 草稿箱 + 发布 -->
@@ -97,12 +97,12 @@
 </template>
 
 <script setup lang="ts">
-import type { Article } from '@nest-acticle/shared'
+import type { Article } from '@nest-article/shared'
 import dayjs from 'dayjs'
-import { ArticlePreview, MarkdownEditor } from '@nest-acticle/editor'
-import type { PreviewAuthorStats } from '@nest-acticle/editor'
-import '@nest-acticle/editor/style.css'
-import '@nest-acticle/markdown/style.css'
+import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
+import type { PreviewAuthorStats } from '@nest-article/editor'
+import '@nest-article/editor/style.css'
+import '@nest-article/markdown/style.css'
 
 // 写文章是独立全屏流程：ssr 关闭（依赖 token），使用 editor 布局（无站头站脚）
 // 登录守卫走 auth middleware：未登录原地弹登录框不跳页（authNoToken: 'stay'，掘金式），恢复失败回首页

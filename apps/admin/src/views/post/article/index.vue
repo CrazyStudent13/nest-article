@@ -155,9 +155,9 @@
 
 <script setup name="Article">
 import { Delete, Edit, Loading, Plus, Refresh, Search, View } from '@element-plus/icons-vue';
-import { ArticlePreview } from '@nest-acticle/editor';
-import '@nest-acticle/editor/style.css';
-import '@nest-acticle/markdown/style.css';
+import { ArticlePreview } from '@nest-article/editor';
+import '@nest-article/editor/style.css';
+import '@nest-article/markdown/style.css';
 
 import { listArticle, delArticle, getArticle } from '@/api/post/article';
 import { useSubject } from '@/composables/post/useSubject';

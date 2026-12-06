@@ -1,9 +1,9 @@
 ---
 name: release
-description: nest-acticle 项目发版流程——版本号决策与全仓对齐、CHANGELOG 未发布段转正、docs 发布记录与侧栏同步、dev 合 master（--no-ff）+ annotated tag + 三线推送。Use whenever the user says 发版 / 发布 / 出个版本 / 推版本号 / 打 tag / 合并到 master 发布 / release，哪怕只是随口一句「发个版本吧」——本仓发版是多步约定流程，必须走本 skill 而不是临时现想。
+description: nest-article 项目发版流程——版本号决策与全仓对齐、CHANGELOG 未发布段转正、docs 发布记录与侧栏同步、dev 合 master（--no-ff）+ annotated tag + 三线推送。Use whenever the user says 发版 / 发布 / 出个版本 / 推版本号 / 打 tag / 合并到 master 发布 / release，哪怕只是随口一句「发个版本吧」——本仓发版是多步约定流程，必须走本 skill 而不是临时现想。
 ---
 
-# nest-acticle 发版流程
+# nest-article 发版流程
 
 本仓 v1.2.x→v1.4.x 已形成稳定发版惯例。按以下顺序执行；每一步都有既定形态，不要即兴发挥。
 

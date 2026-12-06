@@ -57,7 +57,7 @@
 </template>
 
 <script setup lang="ts">
-import type { ReportTargetType } from '@nest-acticle/shared'
+import type { ReportTargetType } from '@nest-article/shared'
 
 const props = defineProps<{
   /** 举报目标类型：post 文章 / user 用户（字典 post_report_target 的取值） */

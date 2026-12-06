@@ -103,12 +103,12 @@
 </template>
 
 <script setup lang="ts">
-import { ArticleToc } from '@nest-acticle/editor'
-import { extractMarkdownHeadings } from '@nest-acticle/markdown'
-import { formatDateTime } from '@nest-acticle/utils'
-import type { Article, Subject } from '@nest-acticle/shared'
+import { ArticleToc } from '@nest-article/editor'
+import { extractMarkdownHeadings } from '@nest-article/markdown'
+import { formatDateTime } from '@nest-article/utils'
+import type { Article, Subject } from '@nest-article/shared'
 import { getArticleSourceLabel, getArticleSourceTone } from '~/utils/articleSource'
-import '@nest-acticle/editor/style.css'
+import '@nest-article/editor/style.css'
 
 // 阅读页不渲染窄屏站点信息页脚（与文章/通知详情同口径）：正文卡按「视口-站头」撑满，default 布局按此 meta 排除
 definePageMeta({

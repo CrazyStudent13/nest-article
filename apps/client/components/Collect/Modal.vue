@@ -77,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import type { CollectionStatusItem } from '@nest-acticle/shared'
+import type { CollectionStatusItem } from '@nest-article/shared'
 
 const props = defineProps<{
   /** 要收藏的文章 id */

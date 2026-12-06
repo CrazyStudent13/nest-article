@@ -3,7 +3,7 @@
 // 统一压缩：非 WebP 原图先走共享 compressImage（WebP q0.9 + 1600px 上限，与 admin 同口径）——
 // 裁剪产物已是该参数编码的 WebP，按类型跳过防二次有损；编码失败回落原图不阻塞上传
 // （反馈截图等无裁剪直传链路由此自动补上压缩）
-import { compressImage } from '@nest-acticle/utils'
+import { compressImage } from '@nest-article/utils'
 
 /** 按实际编码类型落扩展名（client 裁剪导出同口径） */
 const extOf = (type: string) => (type === 'image/webp' ? 'webp' : type === 'image/jpeg' ? 'jpg' : 'png')

@@ -59,7 +59,7 @@
       <img :src="imageUrl" class="preview-full" alt="预览" />
     </el-dialog>
 
-    <!-- 裁切对话框（共享 @nest-acticle/ui，与 client 同款 UI）：编码在对话框内完成，这里只接结果上传 -->
+    <!-- 裁切对话框（共享 @nest-article/ui，与 client 同款 UI）：编码在对话框内完成，这里只接结果上传 -->
     <ImageCropDialog
       v-model="cropDialogVisible"
       :img-src="cropImageSource"
@@ -74,8 +74,8 @@
 
 <script setup lang="ts">
 import { Delete, Plus, Refresh, ZoomIn } from '@element-plus/icons-vue';
-import { ImageCropDialog } from '@nest-acticle/ui';
-import '@nest-acticle/ui/style.css';
+import { ImageCropDialog } from '@nest-article/ui';
+import '@nest-article/ui/style.css';
 
 import { uploadCommonImage } from '@/composables/useImageUpload';
 

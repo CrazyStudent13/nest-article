@@ -1,9 +1,9 @@
 import { ValidateBy, ValidationOptions, buildMessage } from 'class-validator';
 
-import { isPasswordComplexEnough } from '@nest-acticle/utils';
+import { isPasswordComplexEnough } from '@nest-article/utils';
 
 // 纯函数口径（KIND_RES/countPasswordKinds/isPasswordComplexEnough）单一事实来源在
-// @nest-acticle/utils/validate，与前台 client 强度条同源消费；server 侧只保留
+// @nest-article/utils/validate，与前台 client 强度条同源消费；server 侧只保留
 // class-validator 装饰器壳——装饰器依赖 reflect-metadata/class-validator，不进共享包
 
 /**

@@ -142,7 +142,7 @@ aside: false
 
 ##### 工程化
 
-- **登录提交锁收口为共享 composable（ui/admin/client）**：`@nest-acticle/ui` 新增 `useSubmitLock`（`busy` 绑到按钮的 loading / disabled，`run` 在调用的同一时刻同步上锁、任务成功或抛错都解锁、进行中再次调用直接忽略），admin 登录（`useLogin` 的 `loginLoading` 改为锁的 `busy`，登录处理改为 `runLogin(async 任务)`，顺序写「校验 → 登录请求 → 跳转」，不再需要回调式校验的标记交接）与 client 登录/注册弹窗（`handleSubmit = () => runSubmit(doSubmit)`）接入，两端行为不变；其余手写的提交锁未迁移——「先弹确认框、确认后才上锁」的删除类操作本就不该在确认期间锁住
+- **登录提交锁收口为共享 composable（ui/admin/client）**：`@nest-article/ui` 新增 `useSubmitLock`（`busy` 绑到按钮的 loading / disabled，`run` 在调用的同一时刻同步上锁、任务成功或抛错都解锁、进行中再次调用直接忽略），admin 登录（`useLogin` 的 `loginLoading` 改为锁的 `busy`，登录处理改为 `runLogin(async 任务)`，顺序写「校验 → 登录请求 → 跳转」，不再需要回调式校验的标记交接）与 client 登录/注册弹窗（`handleSubmit = () => runSubmit(doSubmit)`）接入，两端行为不变；其余手写的提交锁未迁移——「先弹确认框、确认后才上锁」的删除类操作本就不该在确认期间锁住
 - **登录与验证码请求不携带 token（admin）**：`isToken` 由写在 `headers` 下改为配置顶层（拦截器按顶层读取，此前写法不生效、有 token 时这两个请求仍会带 `Authorization`；服务端对免登录接口自带的 token 校验失败也放行，未造成故障）；`requestEnvelope` 入参类型补上拦截器识别的自定义字段（`EnvelopeRequestConfig`）
 
 #### v1.11.4
@@ -379,14 +379,14 @@ aside: false
 - **专栏越权读的前台配套（client）**：`useSubject.fetchSubjects` 改走 `/my/list`；发布弹窗的专栏下拉从「不传参拉全站」改为只拉自己的专栏
 - **窄屏站点信息入口回归（client）**：v1.7.1 移除全站页脚后，关于/用户协议/隐私政策/举报邮箱只剩首页右侧栏，≤1000px 下被隐藏。新增 `Common/SiteFooterLinks` 挂在 default 布局底部，仅 ≤1000px 显示（桌面端维持去页脚决策）；文章与通知详情页经 `definePageMeta({ hideSiteFooter: true })` 排除
 - **sitemap 专栏改循环分页（client）**：此前专栏只取前 100 条，超过会静默漏掉
-- **`vue-cropper` 不再打进 `@nest-acticle/ui` 产物（ui）**：external 改前缀正则，`index.mjs` 55KB→7.7KB
+- **`vue-cropper` 不再打进 `@nest-article/ui` 产物（ui）**：external 改前缀正则，`index.mjs` 55KB→7.7KB
 - **字典 `fresh=true` 接入 60 秒限频（server）**：登录态带 `fresh` 不再每次全量重建缓存；游客分支维持忽略
 - **反馈与举报 24h 频控改为 Redis 原子计数（server）**：放弃先数后插，改用 `incr` 先占额后写库，阻断并发突破上限
 - **工作台已读与反馈/举报细节收口（server）**：已读表实体补唯一索引声明；反馈通知标题摘要按 Unicode 码点截断防劈断 emoji；反馈处理事务内字典解析异常回退默认文案；物理删除反馈/举报时同事务清理孤儿已读行
 
 ##### 工程化
 
-- **CI 质量门禁补建 `@nest-acticle/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它，干净 runner 上 typecheck 与 admin build 会解析失败
+- **CI 质量门禁补建 `@nest-article/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它，干净 runner 上 typecheck 与 admin build 会解析失败
 
 #### v1.8.2
 
@@ -472,7 +472,7 @@ aside: false
 
 **发布日期**：2026-11-29　**Git 标签**：`v1.7.2`
 
-图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-acticle/ui`、压缩编码下沉 `@nest-acticle/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
+图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-article/ui`、压缩编码下沉 `@nest-article/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
 
 ##### 升级提示
 
@@ -480,7 +480,7 @@ aside: false
 
 ##### 变更
 
-- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）与 client 裁剪弹窗收敛为共享 UI 包 `@nest-acticle/ui`（vite lib mode 构建对齐 editor 先例）——`ImageCropDialog` 组件 UI/交互与 client `Common/ImageCropModal` 逐一对齐（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，VueCropper 全站唯一挂载点），纯 emit 契约不含宿主 UI 反馈（error 事件透出裁剪失败、confirm 携 fallback 标记编码回落，无 element-plus 依赖不污染 client），样式跟随宿主 `--color-*` 语义 token（client 暗色模式自动跟随、admin 落内置浅色兜底）；压缩编码下沉 `@nest-acticle/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸）；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + 环境声明接管），两端弹窗各留薄壳；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
+- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）与 client 裁剪弹窗收敛为共享 UI 包 `@nest-article/ui`（vite lib mode 构建对齐 editor 先例）——`ImageCropDialog` 组件 UI/交互与 client `Common/ImageCropModal` 逐一对齐（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，VueCropper 全站唯一挂载点），纯 emit 契约不含宿主 UI 反馈（error 事件透出裁剪失败、confirm 携 fallback 标记编码回落，无 element-plus 依赖不污染 client），样式跟随宿主 `--color-*` 语义 token（client 暗色模式自动跟随、admin 落内置浅色兜底）；压缩编码下沉 `@nest-article/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸）；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + 环境声明接管），两端弹窗各留薄壳；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
 - **admin 头像流程与 client 同序**：头像流程改「点头像 → 选文件 → 裁剪选中的图」（原为弹窗先开、以当前头像为裁剪源，弹窗内重选按钮系绕行方案）
 - **修复**：无头像账号（如 admin）裁剪器空白——`defAva` 构建资产 URL（/static/webp/...）被再包一层 `getImageUrl` 错拼成 `/api/static/...` 指向后端 404（存量 bug），`isLocalImagePath` 纳入 /static/ 使 `getImageUrl` 幂等；admin 编辑器正文插图接入统一压缩（原为原图直传）；`utils/image.ts` 清理零消费的列表工具（RuoYi 上游遗留）
 
@@ -492,7 +492,7 @@ aside: false
 
 ##### 变更
 
-- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-acticle/utils/src/validate.ts`；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除，`isExternal/isHttp` auto-import 注入路径随目录扫描自动收敛、6 个显式导入消费方与 useRequest 全部改直连共享包
+- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-article/utils/src/validate.ts`；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除，`isExternal/isHttp` auto-import 注入路径随目录扫描自动收敛、6 个显式导入消费方与 useRequest 全部改直连共享包
 - **utils/image.ts 死代码清理（admin）**：移除零消费的 `getImageUrlList`/`parseImageUrlList`/`stringifyImageUrlList`（RuoYi 上游遗留）；`isLocalImagePath`/`isExternalUrl` 收回为文件内私有
 
 #### v1.7.4
@@ -599,7 +599,7 @@ create table if not exists post_workbench_read (
 
 #### 工程化
 
-- server Dockerfile 补 `@nest-acticle/utils`（server 依赖 utils 后镜像构建仍只拷 shared，`pnpm -r build` 报 TS2307 的部署阻塞修复）
+- server Dockerfile 补 `@nest-article/utils`（server 依赖 utils 后镜像构建仍只拷 shared，`pnpm -r build` 报 TS2307 的部署阻塞修复）
 
 
 </details>
@@ -636,7 +636,7 @@ create table if not exists post_workbench_read (
 ##### 变更
 
 - **关注 feed**：首页「关注」tab 加载已关注作者的已发布文章（固定按发布时间倒序），未登录引导登录且登录成功自动切入；关注流缓存随登录态失效
-- **文章预览共享化**：`@nest-acticle/editor` 新增 `ArticlePreview`，client 写作预览/文章详情页与 admin 列表行/修改抽屉/编辑器顶栏共用
+- **文章预览共享化**：`@nest-article/editor` 新增 `ArticlePreview`，client 写作预览/文章详情页与 admin 列表行/修改抽屉/编辑器顶栏共用
 - **Markdown 拖入导入**：编辑器拖入 .md 自动剥离 front matter 后按光标插入正文，回填空标题；markdown 包新增 front matter 解析与剥离
 - **文章类型**：`ArticleSourceEnum` 对齐字典，client 写作页与 admin 编辑器可选（编辑按原值回填），客户端列表卡片与详情页展示类型标
 - **字典公开与模块化**：`sys_dict_type` 增 `is_public`（游客仅可读公开字典，非公开 403）与 `dict_module`（管理端树分组）；新增 `sys_dict_public` 字典
@@ -670,7 +670,7 @@ create table if not exists post_workbench_read (
 
 ##### 工程化
 
-- openapi 契约收口 + `gen:api` 前置新鲜度检查；E2E 冒烟固化入仓（`scripts/e2e-smoke.mjs`）；校验口径（EMAIL_RE/密码强度）收口 `@nest-acticle/utils`
+- openapi 契约收口 + `gen:api` 前置新鲜度检查；E2E 冒烟固化入仓（`scripts/e2e-smoke.mjs`）；校验口径（EMAIL_RE/密码强度）收口 `@nest-article/utils`
 
 #### v1.4.3
 

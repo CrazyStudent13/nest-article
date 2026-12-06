@@ -28,8 +28,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatDateTime } from '@nest-acticle/utils'
-import type { Article } from '@nest-acticle/shared'
+import { formatDateTime } from '@nest-article/utils'
+import type { Article } from '@nest-article/shared'
 
 // 状态徽标文案（展示层职责，取值契约见 shared 的 PublishStatusEnum/AuditStatusEnum：
 // publishStatus：0 草稿 / 1 待发布 / 2 已发布 / 3 已下架；

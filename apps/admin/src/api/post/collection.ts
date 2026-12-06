@@ -1,13 +1,13 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
-// 契约类型来自 @nest-acticle/shared（server DTO 的线格式镜像，与 client 同源）
+// 契约类型来自 @nest-article/shared（server DTO 的线格式镜像，与 client 同源）
 import type {
   CollectionAdminItem,
   CollectionArticleItem,
   CollectionArticleQueryParams,
   CollectionQueryParams,
   PageResult
-} from '@nest-acticle/shared';
+} from '@nest-article/shared';
 
 // 查询收藏集列表（管理端，创建者信息为拼平 nickName）
 export function listCollection(query: CollectionQueryParams) {
