@@ -77,4 +77,6 @@ export interface ReceivedCommentItem {
   replyUserId?: number | null;
   /** 被回复人的昵称（服务端联查，展示用） */
   replyNickName?: string | null;
+  /** 被回复评论的内容（父评论，服务端联查；回复行首行摘要 + tooltip 全文展示用） */
+  parentContent?: string | null;
 }

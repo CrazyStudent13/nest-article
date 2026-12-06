@@ -72,15 +72,14 @@
             <template v-if="receivedComments.length">
               <article v-for="row in receivedComments" :key="row.id" class="notice-item notify-item">
                 <div class="notify-main">
-                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾；无头像（同更新行） -->
                   <div class="notify-head-row">
-                    <p class="notify-head">
+                    <!-- 回复行：动作句后接被回复的原评论（整句随行宽单行省略，悬浮 title 看全文），不接文章名（文章入口走右侧封面） -->
+                    <p v-if="row.parentId" class="notify-head notify-head--fluid">
                       <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
                         {{ row.nickName || '用户' }}
                       </NuxtLink>
-                      <!-- 三种动作文案：回复我的评论 / 回复他人评论 / 直接评论我的文章 -->
-                      <template v-if="row.parentId && row.replyUserId === currentUserId">回复了你的评论</template>
-                      <template v-else-if="row.parentId">
+                      <template v-if="row.replyUserId === currentUserId">回复了你的评论</template>
+                      <template v-else>
                         回复了
                         <NuxtLink
                           v-if="row.replyUserId"
@@ -92,16 +91,25 @@
                         <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
                         的评论
                       </template>
-                      <template v-else>评论了你的文章</template>
+                      「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
                     </p>
-                    <NuxtLink
-                      v-if="row.articleTitle && row.articleId"
-                      class="row-title"
-                      :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                    >
-                      《{{ row.articleTitle }}》
-                    </NuxtLink>
-                    <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    <!-- 直接评论行：动作句后紧跟文章标题（蓝色链接，超长省略，已删文章不可点） -->
+                    <template v-else>
+                      <p class="notify-head">
+                        <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                          {{ row.nickName || '用户' }}
+                        </NuxtLink>
+                        评论了你的文章
+                      </p>
+                      <NuxtLink
+                        v-if="row.articleTitle && row.articleId"
+                        class="row-title"
+                        :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                      >
+                        《{{ row.articleTitle }}》
+                      </NuxtLink>
+                      <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    </template>
                     <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
                   </div>
                   <!-- 评论内容占引用行槽位（单行省略）：与更新通知行「简介」同款，行骨架三列表完全一致（2026-12-06 拍板：不再拉文章简介） -->
@@ -1049,6 +1057,11 @@ onMounted(() => {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
+  }
+
+  // 回复行首行内嵌的被回复评论摘要：随句内嵌弱化色，全文走 title tooltip
+  .head-quote {
+    color: var(--color-text-2);
   }
 
   // 通知行统一首行骨架（2026-12-06 拍板，更新/评论/赞和收藏三列表同款）：

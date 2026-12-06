@@ -264,7 +264,17 @@ export class PostCommentService {
       .innerJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
       .leftJoin(UserEntity, 'commenter', 'commenter.userId = comment.userId')
       .leftJoin(UserEntity, 'replyUser', 'replyUser.userId = comment.replyUserId')
-      .addSelect(['article.title', 'article.desc', 'article.cover', 'commenter.nickName', 'commenter.avatar', 'replyUser.nickName'])
+      // 被回复的父评论内容：通知中心回复行首行展示「回复了你的评论「原评论」」（根评论行 parentId 为 null 不联）
+      .leftJoin(PostCommentEntity, 'parent', 'parent.id = comment.parentId')
+      .addSelect([
+        'article.title',
+        'article.desc',
+        'article.cover',
+        'commenter.nickName',
+        'commenter.avatar',
+        'replyUser.nickName',
+        'parent.content',
+      ])
       // OR 整体必须再套一层外括号：TypeORM 不自动加，否则后续 andWhere（已发布/未删）
       // 因 AND 优先级更高只约束右支，左支完全绕过过滤
       .where(
@@ -296,6 +306,7 @@ export class PostCommentService {
       parentId: row.comment_parent_id,
       replyUserId: row.comment_reply_user_id,
       replyNickName: row.replyUser_nick_name || null,
+      parentContent: row.parent_content || null,
     }));
 
     return ResultData.ok({ list, total });
