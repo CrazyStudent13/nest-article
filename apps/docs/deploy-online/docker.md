@@ -145,7 +145,7 @@ ghcr 未登录或 PAT 缺 `read:packages`；或把对应包改为 public。
 确认 swap 已挂载（`free -h`）。镜像全部由 Actions 构建，服务器上不要执行 `docker compose build`。
 
 **ghcr 免费额度不够**
-私有包免费存储 500MB，三端镜像压缩后可能逼近上限（docs 体积很小）。docker.yml 会自动删除 untagged 旧版本（GITHUB_TOKEN 权限不足时跳过，不影响发布）；最省事的做法是在网页端把包设为 public（公开包不限量）。
+私有包免费存储 500MB，三端镜像压缩后可能逼近上限（docs 体积很小）。最省事的做法是在网页端把包设为 public（公开包不限量）；**不要**用「删除 untagged 版本」的 API 清理省额度——ghcr 会把多架构/attestation 的子 manifest 记作无 tag 版本，误删后镜像只剩空壳索引，docker pull 报 manifest unknown。
 
 **接口文档打不开**
 `/swagger-ui/` 页面能打开但为空，通常是服务端文档关闭：`SWAGGER_ENABLE=false` 时规格 404。内网调试临时设 `true` 并重启 server 容器。
