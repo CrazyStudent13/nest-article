@@ -65,6 +65,8 @@ export interface ReceivedCommentItem {
   articleId: number;
   /** 文章标题（文章已删/下架时该行不出现在列表中，标题由文章表联查） */
   articleTitle: string | null;
+  /** 文章简介（通知中心行展示用，文章表联查） */
+  articleDesc?: string | null;
   articleCover?: string | null;
   /** 评论内容 */
   content: string;
@@ -75,4 +77,6 @@ export interface ReceivedCommentItem {
   replyUserId?: number | null;
   /** 被回复人的昵称（服务端联查，展示用） */
   replyNickName?: string | null;
+  /** 被回复评论的内容（父评论，服务端联查；回复行首行摘要 + tooltip 全文展示用） */
+  parentContent?: string | null;
 }

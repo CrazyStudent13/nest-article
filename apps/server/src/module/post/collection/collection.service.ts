@@ -528,7 +528,7 @@ export class PostCollectionService {
       .innerJoin(PostArticleEntity, 'article', 'article.id = relation.articleId')
       .innerJoin(PostCollectionEntity, 'collection', 'collection.id = relation.collectionId')
       .leftJoin(UserEntity, 'collector', 'collector.userId = relation.userId')
-      .addSelect(['article.id', 'article.title', 'article.cover', 'collection.id', 'collection.name', 'collector.nickName', 'collector.avatar'])
+      .addSelect(['article.id', 'article.title', 'article.desc', 'article.cover', 'collection.id', 'collection.name', 'collector.nickName', 'collector.avatar'])
       .where('article.userId = :userId', { userId })
       .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
@@ -554,6 +554,7 @@ export class PostCollectionService {
       collectionName: row.collection_name || null,
       articleId: row.article_id,
       articleTitle: row.article_title || null,
+      articleDesc: row.article_desc || null,
       articleCover: row.article_cover || null,
       createTime: row.relation_create_time,
     }));

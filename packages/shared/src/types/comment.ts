@@ -55,6 +55,8 @@ export interface MyCommentItem {
   replyUserId?: number | null;
   /** 被回复人的昵称（服务端联查，展示用；账号被删时为 null） */
   replyNickName?: string | null;
+  /** 被回复评论的内容（父评论，服务端联查；回复行展示原评论摘要用） */
+  parentContent?: string | null;
 }
 
 /**

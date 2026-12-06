@@ -160,7 +160,7 @@ export class PostLikeService {
     entity
       .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
       .leftJoin(UserEntity, 'liker', 'liker.userId = like.userId')
-      .addSelect(['article.id', 'article.title', 'article.cover', 'liker.nickName', 'liker.avatar'])
+      .addSelect(['article.id', 'article.title', 'article.desc', 'article.cover', 'liker.nickName', 'liker.avatar'])
       .where('article.userId = :userId', { userId })
       .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
@@ -182,6 +182,7 @@ export class PostLikeService {
       avatar: row.liker_avatar || null,
       articleId: row.article_id,
       articleTitle: row.article_title || null,
+      articleDesc: row.article_desc || null,
       articleCover: row.article_cover || null,
       createTime: row.like_create_time,
     }));

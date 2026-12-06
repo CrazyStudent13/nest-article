@@ -5,11 +5,14 @@ import type { CommentItem, PageResult } from '@nest-acticle/shared'
 export const useComment = () => {
   const fetchComments = async (
     articleId: number | string,
-    params: { pageNum?: number; pageSize?: number } = {}
-  ): Promise<PageResult<CommentItem> & { rootTotal?: number }> => {
-    const res = await apiFetch<PageResult<CommentItem> & { rootTotal?: number }>('/api/post/comment/guest/list', {
-      query: { articleId, ...params }
-    })
+    params: { pageNum?: number; pageSize?: number; locateCommentId?: number } = {}
+  ): Promise<PageResult<CommentItem> & { rootTotal?: number; pageNum?: number }> => {
+    const res = await apiFetch<PageResult<CommentItem> & { rootTotal?: number; pageNum?: number }>(
+      '/api/post/comment/guest/list',
+      {
+        query: { articleId, ...params }
+      }
+    )
     return res.data ?? { list: [], total: 0, rootTotal: 0 }
   }
 

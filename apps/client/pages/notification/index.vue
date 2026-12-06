@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式四行结构：动作短句/内容/文章引用行/时间），「我发表的」接 /api/post/comment/my/list（类型徽标区分，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（行骨架与收到的评论行统一：回复行动作句后带被回复原评论摘要、内容单行省略可展开、点击带 commentId 直达评论区定位，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -19,17 +19,19 @@
         </button>
       </aside>
 
-      <!-- 右侧内容区 -->
-      <section class="notice-main" :class="{ 'notice-main--system': activeTab === 'system', 'notice-main--update': activeTab === 'update' }">
-        <!-- 系统通知：真实列表 -->
-        <template v-if="activeTab === 'system'">
-          <template v-if="notices.length">
-            <div class="system-bar">
-              <!-- 全部已读：严格逐条模型的补充动作，一键清掉所有可见通知的未读 -->
-              <button class="read-all-btn" type="button" :disabled="markingAll || !unread.system" @click="markAllRead">
-                {{ markingAll ? '标记中…' : unread.system > 0 ? `全部已读（${unread.system}）` : '全部已读' }}
-              </button>
-            </div>
+      <!-- 右侧内容区：五 tab 各一张 CommonPanelCard（壳 + 头部栏规格统一收口在组件里） -->
+      <!-- 系统通知：真实列表 -->
+      <CommonPanelCard v-if="activeTab === 'system'" class="notice-panel-card">
+        <template #head-left>
+          <CommonSearchBox v-model="noticeKeyword" placeholder="搜索通知标题" :maxlength="50" />
+        </template>
+        <template #head-right>
+          <!-- 全部已读：严格逐条模型的补充动作，一键清掉所有可见通知的未读（含搜索未命中的，计数为全局未读数） -->
+          <button class="read-all-btn" type="button" :disabled="markingAll || !unread.system" @click="markAllRead">
+            {{ markingAll ? '标记中…' : unread.system > 0 ? `全部已读（${unread.system}）` : '全部已读' }}
+          </button>
+        </template>
+        <template v-if="notices.length">
             <NuxtLink
               v-for="item in notices"
               :key="item.noticeId"
@@ -49,37 +51,114 @@
                 </svg>
               </div>
             </NuxtLink>
-            <CommonPagination :page="page" :total="total" :page-size="PAGE_SIZE" @update:page="loadNotices" />
           </template>
           <CommonEmptyState v-else-if="loading" text="加载中…" />
           <CommonEmptyState v-else-if="errorMsg">{{ errorMsg }}</CommonEmptyState>
-          <CommonEmptyState v-else>暂无系统通知</CommonEmptyState>
+          <CommonEmptyState v-else>{{ noticeSearchKeyword ? '没有匹配的通知，换个关键词试试' : '暂无系统通知' }}</CommonEmptyState>
+        <template #foot>
+          <CommonPagination :page="page" :total="total" :page-size="PAGE_SIZE" @update:page="loadNotices" />
         </template>
+      </CommonPanelCard>
 
-        <!-- 评论：子栏切换（收到的评论默认 / 我发表的），铃铛红标数由「收到的评论」承接 -->
-        <template v-else-if="activeTab === 'comment'">
-          <div class="comment-box-bar">
-            <button class="box-tab" :class="{ active: commentBox === 'received' }" type="button" @click="switchCommentBox('received')">收到的评论</button>
-            <button class="box-tab" :class="{ active: commentBox === 'mine' }" type="button" @click="switchCommentBox('mine')">我发表的</button>
-          </div>
+      <!-- 评论：子栏切换（收到的评论默认 / 我发表的），铃铛红标数由「收到的评论」承接 -->
+      <CommonPanelCard v-else-if="activeTab === 'comment'" class="notice-panel-card">
+        <template #head-left>
+          <button class="box-tab" :class="{ active: commentBox === 'received' }" type="button" @click="switchCommentBox('received')">收到的评论</button>
+          <button class="box-tab" :class="{ active: commentBox === 'mine' }" type="button" @click="switchCommentBox('mine')">我发表的</button>
+        </template>
 
           <!-- 收到的评论：掘金式接收流（头像+动作短句 / 评论内容 / 文章引用行 / 时间） -->
           <template v-if="commentBox === 'received'">
             <template v-if="receivedComments.length">
               <article v-for="row in receivedComments" :key="row.id" class="notice-item notify-item">
-                <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                  <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
-                  <span v-else class="avatar-fallback">{{ (row.nickName || '评').slice(0, 1) }}</span>
-                </NuxtLink>
                 <div class="notify-main">
-                  <p class="notify-head">
-                    <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                      {{ row.nickName || '用户' }}
-                    </NuxtLink>
-                    <!-- 三种动作文案：回复我的评论 / 回复他人评论 / 直接评论我的文章，文章由引用行承载 -->
-                    <template v-if="row.parentId && row.replyUserId === currentUserId">回复了你的评论</template>
-                    <template v-else-if="row.parentId">
-                      回复了
+                  <div class="notify-head-row">
+                    <!-- 回复行：动作句后接被回复的原评论（整句随行宽单行省略，悬浮 title 看全文），不接文章名（文章入口走右侧封面） -->
+                    <p v-if="row.parentId" class="notify-head notify-head--fluid">
+                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                        {{ row.nickName || '用户' }}
+                      </NuxtLink>
+                      <template v-if="row.replyUserId === currentUserId">回复了你的评论</template>
+                      <template v-else>
+                        回复了
+                        <NuxtLink
+                          v-if="row.replyUserId"
+                          class="notify-user"
+                          :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }"
+                        >
+                          @{{ row.replyNickName || '未知用户' }}
+                        </NuxtLink>
+                        <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
+                        的评论
+                      </template>
+                      「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
+                    </p>
+                    <!-- 直接评论行：动作句后紧跟文章标题（蓝色链接，超长省略，已删文章不可点） -->
+                    <template v-else>
+                      <p class="notify-head">
+                        <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                          {{ row.nickName || '用户' }}
+                        </NuxtLink>
+                        评论了你的文章
+                      </p>
+                      <NuxtLink
+                        v-if="row.articleTitle && row.articleId"
+                        class="row-title"
+                        :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                      >
+                        《{{ row.articleTitle }}》
+                      </NuxtLink>
+                      <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    </template>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  </div>
+                  <!-- 评论内容：引用行槽位单行省略，溢出才出右侧「展开」按钮（展开后多行全文）；点击跳转文章评论区并定位到本条评论 -->
+                  <div class="quote-line">
+                    <NuxtLink
+                      class="notify-desc"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.id) } }"
+                      :class="{ 'is-expanded': rowExpandMap[row.id] }"
+                      :data-rid="row.id"
+                      >{{ row.content }}</NuxtLink
+                    >
+                    <button
+                      v-if="rowOverflowMap[row.id]"
+                      class="notice-toggle"
+                      type="button"
+                      @click="toggleRowExpand(row.id)"
+                    >
+                      {{ rowExpandMap[row.id] ? '收起' : '展开' }}
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: rowExpandMap[row.id] }" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <NuxtLink
+                  v-if="row.articleCover && row.articleTitle && row.articleId"
+                  class="notify-thumb"
+                  :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                >
+                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
+                </NuxtLink>
+              </article>
+            </template>
+            <CommonEmptyState v-else-if="receivedLoading" text="加载中…" />
+            <CommonEmptyState v-else-if="receivedError">{{ receivedError }}</CommonEmptyState>
+            <CommonEmptyState v-else>还没有收到评论，文章写得越多人气越旺</CommonEmptyState>
+          </template>
+
+          <!-- 我发表的评论与回复（服务端按当前登录人过滤）：行骨架与收到的评论行完全统一 -->
+          <template v-else>
+            <template v-if="myComments.length">
+              <article v-for="row in myComments" :key="row.id" class="notice-item notify-item">
+                <div class="notify-main">
+                  <div class="notify-head-row">
+                    <!-- 动作词用 CommonTag 标签强调（纯文字不起眼，2026-12-06 拍板）：评论=蓝 / 回复=橙 -->
+                    <!-- 回复行：被回复的原评论随句内嵌（整句随行宽单行省略，悬浮 title 看全文） -->
+                    <template v-if="row.parentId">
+                      <CommonTag tone="warning" class="row-tag">回复</CommonTag>
+                    <p class="notify-head notify-head--fluid">
                       <NuxtLink
                         v-if="row.replyUserId"
                         class="notify-user"
@@ -88,116 +167,94 @@
                         @{{ row.replyNickName || '未知用户' }}
                       </NuxtLink>
                       <span v-else class="notify-user is-missing">@{{ row.replyNickName || '未知用户' }}</span>
-                      的评论
+                      的评论「<span class="head-quote" :title="row.parentContent || undefined">{{ row.parentContent || '原评论已删除' }}</span>」
+                    </p>
                     </template>
-                    <template v-else>评论了你的文章</template>
-                  </p>
-                  <p class="notify-content">{{ row.content }}</p>
-                  <NuxtLink
-                    v-if="row.articleTitle && row.articleId"
-                    class="notify-quote"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                  >
-                    《{{ row.articleTitle }}》
-                  </NuxtLink>
-                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
-                  <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
+                    <!-- 直接评论行：文章标题蓝色链接同行（超长省略，已删文章不可点） -->
+                    <template v-else>
+                      <CommonTag tone="primary" class="row-tag">评论</CommonTag>
+                      <NuxtLink
+                        v-if="row.articleTitle && row.articleId"
+                        class="row-title"
+                        :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                        target="_blank"
+                      >
+                        《{{ row.articleTitle }}》
+                      </NuxtLink>
+                      <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    </template>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                    <button class="comment-del" type="button" :disabled="deletingId === row.id" @click="removeMyComment(row)">
+                      {{ deletingId === row.id ? '删除中…' : '删除' }}
+                    </button>
+                  </div>
+                  <!-- 评论内容：引用行槽位单行省略 + 溢出展开；点击带 commentId 跳转评论区定位本条 -->
+                  <div class="quote-line">
+                    <NuxtLink
+                      class="notify-desc"
+                      :class="{ 'is-expanded': rowExpandMap[row.id] }"
+                      :data-rid="row.id"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.id) } }"
+                      >{{ row.content }}</NuxtLink
+                    >
+                    <button
+                      v-if="rowOverflowMap[row.id]"
+                      class="notice-toggle"
+                      type="button"
+                      @click="toggleRowExpand(row.id)"
+                    >
+                      {{ rowExpandMap[row.id] ? '收起' : '展开' }}
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: rowExpandMap[row.id] }" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  </div>
                 </div>
-                <NuxtLink
-                  v-if="row.articleCover && row.articleTitle && row.articleId"
-                  class="notify-thumb"
-                  :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                >
-                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
-                </NuxtLink>
               </article>
-              <CommonPagination :page="receivedPage" :total="receivedTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedComments" />
-            </template>
-            <CommonEmptyState v-else-if="receivedLoading" text="加载中…" />
-            <CommonEmptyState v-else-if="receivedError">{{ receivedError }}</CommonEmptyState>
-            <CommonEmptyState v-else>还没有收到评论，文章写得越多人气越旺</CommonEmptyState>
-          </template>
-
-          <!-- 我发表的评论与回复（原管理流，服务端按当前登录人过滤） -->
-          <template v-else>
-            <template v-if="myComments.length">
-              <article v-for="row in myComments" :key="row.id" class="notice-item">
-                <div class="notice-head">
-                  <!-- 徽标复用系统通知的配色：蓝=对文章的评论,橙=对他人评论的回复 -->
-                  <span class="notice-badge" :class="row.parentId ? 'is-announce' : 'is-info'">
-                    {{ row.parentId ? '回复' : '评论' }}
-                  </span>
-                  <NuxtLink
-                    v-if="row.articleTitle && row.articleId"
-                    class="comment-article"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                    target="_blank"
-                  >
-                    {{ row.articleTitle }}
-                  </NuxtLink>
-                  <span v-else class="comment-article is-deleted">文章已删除</span>
-                  <time class="notice-time">{{ formatRelativeTime(row.createTime) }}</time>
-                  <button class="comment-del" type="button" :disabled="deletingId === row.id" @click="removeMyComment(row)">
-                    {{ deletingId === row.id ? '删除中…' : '删除' }}
-                  </button>
-                </div>
-                <p class="comment-content" :class="{ collapsed: !commentExpandedMap[row.id] }" :data-cid="row.id">
-                  <span v-if="row.parentId" class="reply-mark">
-                    回复
-                    <!-- 被回复人昵称可跳其个人空间（与文章详情评论区一致） -->
-                    <NuxtLink v-if="row.replyUserId" class="reply-user" :to="{ path: '/user/space', query: { id: String(row.replyUserId) } }">
-                      @{{ row.replyNickName || '未知用户' }}：
-                    </NuxtLink>
-                    <template v-else>@{{ row.replyNickName || '未知用户' }}：</template>
-                  </span>{{ row.content }}
-                </p>
-                <!-- 超长内容默认单行省略,溢出才出展开按钮 -->
-                <button v-if="commentOverflowMap[row.id]" class="notice-toggle" type="button" @click="toggleCommentExpand(row.id)">
-                  {{ commentExpandedMap[row.id] ? '收起' : '展开' }}
-                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: commentExpandedMap[row.id] }" aria-hidden="true">
-                    <polyline points="6 9 12 15 18 9" />
-                  </svg>
-                </button>
-              </article>
-              <CommonPagination :page="commentPage" :total="commentTotal" :page-size="PAGE_SIZE" @update:page="loadMyComments" />
             </template>
             <CommonEmptyState v-else-if="commentLoading" text="加载中…" />
             <CommonEmptyState v-else-if="commentError">{{ commentError }}</CommonEmptyState>
             <CommonEmptyState v-else>暂无评论或回复，去文章页说两句吧</CommonEmptyState>
           </template>
+        <!-- 双子栏分页互斥：foot 统一收口，随子栏切换各显各的 -->
+        <template #foot>
+          <CommonPagination v-if="commentBox === 'received'" :page="receivedPage" :total="receivedTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedComments" />
+          <CommonPagination v-else :page="commentPage" :total="commentTotal" :page-size="PAGE_SIZE" @update:page="loadMyComments" />
         </template>
+      </CommonPanelCard>
 
-        <!-- 赞和收藏：双子栏（收到的赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
-        <template v-else-if="activeTab === 'like'">
-          <div class="comment-box-bar">
-            <button class="box-tab" :class="{ active: likeBox === 'like' }" type="button" @click="switchLikeBox('like')">收到的赞</button>
-            <button class="box-tab" :class="{ active: likeBox === 'collect' }" type="button" @click="switchLikeBox('collect')">收到的收藏</button>
-          </div>
+      <!-- 赞和收藏：双子栏（收到的赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
+      <CommonPanelCard v-else-if="activeTab === 'like'" class="notice-panel-card">
+        <template #head-left>
+          <button class="box-tab" :class="{ active: likeBox === 'like' }" type="button" @click="switchLikeBox('like')">收到的赞</button>
+          <button class="box-tab" :class="{ active: likeBox === 'collect' }" type="button" @click="switchLikeBox('collect')">收到的收藏</button>
+        </template>
 
           <!-- 收到的赞 -->
           <template v-if="likeBox === 'like'">
             <template v-if="receivedLikes.length">
               <article v-for="row in receivedLikes" :key="row.id" class="notice-item notify-item">
-                <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                  <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
-                  <span v-else class="avatar-fallback">{{ (row.nickName || '用').slice(0, 1) }}</span>
-                </NuxtLink>
                 <div class="notify-main">
-                  <p class="notify-head">
-                    <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                      {{ row.nickName || '用户' }}
+                  <!-- 行骨架与更新通知统一：动作句后紧跟文章标题（蓝色链接），时间压行尾；无头像（同更新行） -->
+                  <div class="notify-head-row">
+                    <p class="notify-head">
+                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                        {{ row.nickName || '用户' }}
+                      </NuxtLink>
+                      赞了你的文章
+                    </p>
+                    <NuxtLink
+                      v-if="row.articleTitle && row.articleId"
+                      class="row-title"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                    >
+                      《{{ row.articleTitle }}》
                     </NuxtLink>
-                    赞了你的文章
-                  </p>
-                  <NuxtLink
-                    v-if="row.articleTitle && row.articleId"
-                    class="notify-quote"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                  >
-                    《{{ row.articleTitle }}》
-                  </NuxtLink>
-                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
-                  <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
+                    <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  </div>
+                  <!-- 文章简介：与更新通知行同款（单行省略），文章存活才展示 -->
+                  <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -207,7 +264,6 @@
                   <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
-              <CommonPagination :page="likePage" :total="likeTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedLikes" />
             </template>
             <CommonEmptyState v-else-if="likeLoading" text="加载中…" />
             <CommonEmptyState v-else-if="likeError">{{ likeError }}</CommonEmptyState>
@@ -218,33 +274,36 @@
           <template v-else>
             <template v-if="receivedCollects.length">
               <article v-for="row in receivedCollects" :key="row.id" class="notice-item notify-item">
-                <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                  <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
-                  <span v-else class="avatar-fallback">{{ (row.nickName || '用').slice(0, 1) }}</span>
-                </NuxtLink>
                 <div class="notify-main">
-                  <p class="notify-head">
-                    <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
-                      {{ row.nickName || '用户' }}
-                    </NuxtLink>
-                    将你的文章收进了
-                    <NuxtLink
-                      v-if="row.collectionId"
-                      class="notify-quote-inline"
-                      :to="{ path: '/collect/detail', query: { id: String(row.collectionId) } }"
-                    >
-                      《{{ row.collectionName || '收藏集' }}》
-                    </NuxtLink>
-                  </p>
-                  <NuxtLink
-                    v-if="row.articleTitle && row.articleId"
-                    class="notify-quote"
-                    :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
-                  >
-                    《{{ row.articleTitle }}》
-                  </NuxtLink>
-                  <span v-else class="notify-quote is-deleted">《文章已删除》</span>
-                  <time class="notify-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  <!-- 行骨架与更新通知统一；句子形态（2026-12-06 拍板）：将《文章标题》收进了《收藏集》——
+                       标题替换「你的文章」字样融入动作句，蓝链接随句内嵌；无头像（同更新行） -->
+                  <div class="notify-head-row">
+                    <p class="notify-head notify-head--fluid">
+                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                        {{ row.nickName || '用户' }}
+                      </NuxtLink>
+                      将
+                      <NuxtLink
+                        v-if="row.articleTitle && row.articleId"
+                        class="notify-quote-inline"
+                        :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                      >
+                        《{{ row.articleTitle }}》
+                      </NuxtLink>
+                      <span v-else class="notify-quote-inline is-deleted">《文章已删除》</span>
+                      收进了
+                      <NuxtLink
+                        v-if="row.collectionId"
+                        class="notify-quote-inline"
+                        :to="{ path: '/collect/detail', query: { id: String(row.collectionId) } }"
+                      >
+                        《{{ row.collectionName || '收藏集' }}》
+                      </NuxtLink>
+                    </p>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  </div>
+                  <!-- 文章简介：与更新通知行同款（单行省略），文章存活才展示 -->
+                  <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
                 </div>
                 <NuxtLink
                   v-if="row.articleCover && row.articleTitle && row.articleId"
@@ -254,17 +313,23 @@
                   <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
                 </NuxtLink>
               </article>
-              <CommonPagination :page="collectPage" :total="collectTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedCollects" />
             </template>
             <CommonEmptyState v-else-if="collectLoading" text="加载中…" />
             <CommonEmptyState v-else-if="collectError">{{ collectError }}</CommonEmptyState>
             <CommonEmptyState v-else>还没有收到收藏，发布优质内容等着被收进别人的收藏集吧</CommonEmptyState>
           </template>
+        <!-- 双子栏分页互斥：foot 统一收口，随子栏切换各显各的 -->
+        <template #foot>
+          <CommonPagination v-if="likeBox === 'like'" :page="likePage" :total="likeTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedLikes" />
+          <CommonPagination v-else :page="collectPage" :total="collectTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedCollects" />
         </template>
+      </CommonPanelCard>
 
-        <!-- 新增粉丝：谁关注了我（掘金式接收流），未回关的条目行尾即「回关」按钮 -->
-        <template v-else-if="activeTab === 'follower'">
-          <template v-if="receivedFollows.length">
+      <!-- 新增粉丝：谁关注了我（掘金式接收流），未回关的条目行尾即「回关」按钮 -->
+      <CommonPanelCard v-else-if="activeTab === 'follower'" class="notice-panel-card">
+        <!-- 本栏无筛选无操作，仍放空头部插槽占出同款头部栏：五 tab 顶部节奏一致，列表起始高度统一 -->
+        <template #head-left />
+        <template v-if="receivedFollows.length">
             <article v-for="row in receivedFollows" :key="row.id" class="notice-item notify-item">
               <NuxtLink class="notify-avatar" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
                 <img v-if="row.avatar" :src="coverUrl(row.avatar)" :alt="row.nickName" loading="lazy" />
@@ -284,23 +349,24 @@
                 <FollowButton :target-user-id="row.userId" :state="row.followState" size="small" @change="(payload) => onFollowRowChange(row, payload)" />
               </div>
             </article>
-            <CommonPagination :page="followPage" :total="followTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedFollows" />
           </template>
           <CommonEmptyState v-else-if="followLoading" text="加载中…" />
           <CommonEmptyState v-else-if="followError">{{ followError }}</CommonEmptyState>
           <CommonEmptyState v-else>还没有粉丝，发布优质内容就会有人关注你</CommonEmptyState>
+        <template #foot>
+          <CommonPagination :page="followPage" :total="followTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedFollows" />
         </template>
+      </CommonPanelCard>
 
-        <!-- 更新通知：订阅的专栏 + 关注的作者在订阅/关注之后发布的新文章（老文章归入专栏不算更新） -->
-        <template v-else-if="activeTab === 'update'">
-          <!-- 搜索：文章标题 / 作者昵称，输入防抖后重拉第一页 -->
-          <div v-if="updates.length || updateKeyword" class="update-toolbar">
-            <CommonSearchBox v-model="updateKeyword" placeholder="搜索文章标题或作者昵称" />
-          </div>
-          <template v-if="updates.length">
-            <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item update-row">
+      <!-- 更新通知：订阅的专栏 + 关注的作者在订阅/关注之后发布的新文章（老文章归入专栏不算更新） -->
+      <CommonPanelCard v-else-if="activeTab === 'update'" class="notice-panel-card notice-panel-card--update">
+        <template #head-left>
+          <CommonSearchBox v-model="updateKeyword" placeholder="搜索文章标题或作者昵称" />
+        </template>
+        <template v-if="updates.length">
+              <article v-for="row in updates" :key="row.articleId" class="notice-item notify-item">
               <div class="notify-main">
-                <div class="update-head">
+                <div class="notify-head-row">
                   <p class="notify-head">
                     <!-- 两类来源同一列表：专栏订阅命中优先展示专栏入口，否则展示关注作者 -->
                     <template v-if="row.viaSubject">
@@ -322,17 +388,17 @@
                       发布了新文章
                     </template>
                   </p>
-                  <!-- 文章标题靠右，与动作短句同一行；超长省略，已删文章不可点 -->
+                  <!-- 文章标题与动作短句同一行；超长省略，已删文章不可点 -->
                   <NuxtLink
                     v-if="row.articleTitle && row.articleId"
-                    class="update-title"
+                    class="row-title"
                     :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
                   >
                     《{{ row.articleTitle }}》
                   </NuxtLink>
-                  <span v-else class="update-title is-deleted">《文章已删除》</span>
+                  <span v-else class="row-title is-deleted">《文章已删除》</span>
                   <!-- 时间压到首行行尾，省掉独立时间行，一页 10 条尽量不出现滚动 -->
-                  <time class="update-time">{{ formatRelativeTime(row.publishTime) }}</time>
+                  <time class="row-time">{{ formatRelativeTime(row.publishTime) }}</time>
                 </div>
                 <!-- 简介占原标题位置（左竖线引用块），口径同信息流卡片单行省略 -->
                 <p v-if="row.articleDesc && row.articleTitle && row.articleId" class="notify-desc">{{ row.articleDesc }}</p>
@@ -345,15 +411,17 @@
                 <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
               </NuxtLink>
             </article>
-            <CommonPagination pin align="right" :page="updatePage" :total="updateTotal" :page-size="PAGE_SIZE" @update:page="loadUpdates" />
           </template>
           <CommonEmptyState v-else-if="updateLoading" text="加载中…" />
           <CommonEmptyState v-else-if="updateError">{{ updateError }}</CommonEmptyState>
           <CommonEmptyState v-else>
             {{ updateSearchKeyword ? '没有匹配的更新，换个关键词试试' : '还没有更新，订阅专栏或关注作者后新文章会在这里提醒你' }}
           </CommonEmptyState>
+        <!-- pin：foot 区自身 margin-top:auto 吸底（卡片纵向 flex），短列表时分页不漂移 -->
+        <template #foot>
+          <CommonPagination pin align="right" :page="updatePage" :total="updateTotal" :page-size="PAGE_SIZE" @update:page="loadUpdates" />
         </template>
-      </section>
+      </CommonPanelCard>
     </div>
   </div>
 </template>
@@ -457,9 +525,38 @@ const PAGE_SIZE = 10
 
 // 系统通知列表：服务端按 status='0' 过滤已关闭公告 + scope=mine 逐条回传 unread；403 等业务错误降级为空态提示。
 // 严格逐条已读：进列表页不标已读，只有点进详情页才标那一条（见 notice/detail.vue）
-const noticeList = usePagedList<NoticeItem>((params) => fetchNotices({ ...params, status: '0' }), { pageSize: PAGE_SIZE, errorMsg: '通知加载失败' })
+// 搜索按通知标题：输入防抖 400ms 后生效（与更新通知一致），生效即回第一页；服务端 list 接口已有 noticeTitle
+// 模糊过滤（管理端在用），前台叠加 scope=mine 直接传参，服务端零改动；DTO 限 50 字符，输入框同限防 400
+const noticeKeyword = ref('')
+const noticeSearchKeyword = ref('')
+let noticeSearchTimer: ReturnType<typeof setTimeout> | null = null
+watch(noticeKeyword, (value) => {
+  if (noticeSearchTimer) {
+    clearTimeout(noticeSearchTimer)
+  }
+  noticeSearchTimer = setTimeout(() => {
+    noticeSearchKeyword.value = value.trim()
+  }, 400)
+})
+
+const noticeList = usePagedList<NoticeItem>(
+  (params) =>
+    fetchNotices({
+      ...params,
+      status: '0',
+      ...(noticeSearchKeyword.value ? { noticeTitle: noticeSearchKeyword.value } : {})
+    }),
+  { pageSize: PAGE_SIZE, errorMsg: '通知加载失败' }
+)
 const { page, total, list: notices, loading, error: errorMsg } = noticeList
 const loadNotices = noticeList.load
+
+// 关键词生效（防抖落定）后回第一页重拉；退出/换号后不重拉，避免冒 401（与更新通知搜索同款）
+watch(noticeSearchKeyword, () => {
+  if (currentUserId.value !== null) {
+    noticeList.reload()
+  }
+})
 
 // 一键全部已读：清掉所有可见通知（全员公告 + 发给我的定向通知）的未读，成功后刷新角标并重拉列表
 const markingAll = ref(false)
@@ -514,31 +611,35 @@ const { page: commentPage, total: commentTotal, list: myComments, loading: comme
 const deletingId = ref<number | null>(null)
 
 // 传页码即翻到该页；不传为重拉当前页，传 1 为回第一页（切子栏/切分类）
-// 加载后要等渲染完成再量文本溢出（决定是否出「展开」按钮）
+// 内容溢出量测由下方列表引用 watch 统一驱动（翻页/重拉/切子栏回切/删除后重拉都覆盖）
 const loadMyComments = async (target?: number) => {
   await myCommentList.load(target)
-  await nextTick()
-  measureCommentOverflow()
 }
 
-// ---------- 内容展开/收起：默认单行省略,渲染后量 scrollWidth 决定是否出「展开」按钮 ----------
-const commentExpandedMap = ref<Record<number, boolean>>({})
-const commentOverflowMap = ref<Record<number, boolean>>({})
+// ---------- 通知行内容展开/收起（收到的评论行与我发表行共用）：默认单行省略，渲染后量
+// scrollWidth，「展开」按钮只在内容单行放不下时出现；展开状态按行 id 保留（两子栏 id 同源不冲突）
+const rowExpandMap = ref<Record<number, boolean>>({})
+const rowOverflowMap = ref<Record<number, boolean>>({})
 
-const measureCommentOverflow = () => {
+const measureRowOverflow = () => {
   const map: Record<number, boolean> = {}
-  document.querySelectorAll<HTMLElement>('.comment-content[data-cid]').forEach((el) => {
-    const cid = Number(el.dataset.cid)
-    if (Number.isFinite(cid)) {
-      map[cid] = el.scrollWidth > el.clientWidth + 1
+  document.querySelectorAll<HTMLElement>('.notify-desc[data-rid]').forEach((el) => {
+    const rid = Number(el.dataset.rid)
+    if (Number.isFinite(rid)) {
+      map[rid] = el.scrollWidth > el.clientWidth + 1
     }
   })
-  commentOverflowMap.value = map
+  rowOverflowMap.value = map
 }
 
-const toggleCommentExpand = (id: number) => {
-  commentExpandedMap.value = { ...commentExpandedMap.value, [id]: !commentExpandedMap.value[id] }
+const toggleRowExpand = (id: number) => {
+  rowExpandMap.value = { ...rowExpandMap.value, [id]: !rowExpandMap.value[id] }
 }
+
+// 列表引用变化（翻页/重拉/切子栏回切/删除后重拉）后等渲染完成再量
+watch([receivedComments, myComments], () => {
+  nextTick().then(measureRowOverflow)
+})
 
 const removeMyComment = async (row: MyCommentItem) => {
   if (deletingId.value) {
@@ -691,8 +792,14 @@ const resetAllLists = () => {
   }
   updateKeyword.value = ''
   updateSearchKeyword.value = ''
-  commentExpandedMap.value = {}
-  commentOverflowMap.value = {}
+  if (noticeSearchTimer) {
+    clearTimeout(noticeSearchTimer)
+    noticeSearchTimer = null
+  }
+  noticeKeyword.value = ''
+  noticeSearchKeyword.value = ''
+  rowExpandMap.value = {}
+  rowOverflowMap.value = {}
 }
 
 // 切分类栏：进入即清红标，并回到第一页重拉
@@ -743,10 +850,14 @@ onMounted(() => {
 // 宽度交给 default 布局的 app-main（1100px 容器，与头部 logo/退出同缘对齐），页面只做垂直微调
 // 高度撑满视口剩余空间：100vh - 头部61 - app-main 上下padding 64 - 页面自身 padding 12
 .notification-page {
-  min-height: calc(100vh - 137px);
+  // 通知中心是高密度工具页：负外边距吃掉全局 app-main 的 24px 顶距大头，头部→面板只留 8px 呼吸
+  // （2026-12-06 拍板「高度间距极度省」）；min-height 让页面底边贴合 app-main 内容底
+  // （100vh - 头部下沿余量与全局底 padding 40px：实测 109px）
+  margin-top: -16px;
+  min-height: calc(100vh - 109px);
   display: flex;
   flex-direction: column;
-  padding: 4px 0 8px;
+  padding: 0 0 8px;
 }
 
 .notice-panel {
@@ -824,18 +935,12 @@ onMounted(() => {
   }
 }
 
-.notice-main {
+// 卡片宿主：壳与头部栏规格在 Common/PanelCard 组件内，这里只管页面布局位
+// （原 .notice-main 卡片壳/.panel-head 头部栏已收编进组件；--system 的 14px padding-top 是
+// 无头部栏时代「首行与左菜单对齐」的遗留，曾把头部栏从面板顶下推 14px 造成 tab 间距不一致，已根除）
+.notice-panel-card {
   flex: 1;
   min-width: 0;
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-
-  // 系统通知首行与左菜单首项文字顶边对齐（左：菜单 12 + 条目 10，右：此处 14 + 条目 8）
-  &--system {
-    padding-top: 14px;
-  }
 
   // 更新通知：卡片内纵向布局，分页用 pin 吸在卡片右下角（见 Common/Pagination）
   &--update {
@@ -844,40 +949,55 @@ onMounted(() => {
   }
 }
 
-// 评论栏子切换（收到的评论/我发表的）：页头胶囊组，同左菜单 active 视觉
-.comment-box-bar {
-  display: flex;
-  gap: 8px;
-  padding: 12px 20px;
-  border-bottom: 1px solid var(--color-border-light);
+// 评论/赞和收藏栏子切换 pill：页头胶囊组，同左菜单 active 视觉（插槽内容属父作用域，页面级样式直接命中）
+.box-tab {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background-color: transparent;
+  font-size: 13px;
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
 
-  .box-tab {
-    padding: 4px 12px;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background-color: transparent;
-    font-size: 13px;
-    color: var(--color-text-2);
-    cursor: pointer;
-    transition:
-      color 0.2s ease,
-      background-color 0.2s ease;
+  &:hover {
+    color: var(--color-text-1);
+    background-color: var(--color-bg);
+  }
 
-    &:hover {
-      color: var(--color-text-1);
-      background-color: var(--color-bg);
-    }
+  &.active {
+    color: var(--color-primary);
+    background-color: var(--color-primary-light);
+    font-weight: 500;
+  }
+}
 
-    &.active {
-      color: var(--color-primary);
-      background-color: var(--color-primary-light);
-      font-weight: 500;
-    }
+// 系统通知栏「全部已读」：文字链接形态
+.read-all-btn {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  font-size: 13px;
+  color: var(--color-primary);
+  cursor: pointer;
+  transition: color 0.2s ease;
+
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  &:disabled {
+    color: var(--color-text-3);
+    cursor: not-allowed;
   }
 }
 
 .notice-item {
-  padding: 12px 20px;
+  // 上下 10px：更新/评论/赞和收藏行骨架统一后的公共压缩规格（单行约 72px，一页 10 条尽量少滚动）
+  padding: 10px 20px;
 
   & + .notice-item {
     border-top: 1px solid var(--color-border-light);
@@ -973,43 +1093,8 @@ onMounted(() => {
     }
   }
 
-  .notify-content {
-    margin: 4px 0 0;
-    font-size: 14px;
-    line-height: 22px;
-    color: var(--color-text-1);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  // 文章引用行：左竖线灰字（同掘金被回复对象引用），超长单行省略；已删文章纯文本不可点
-  .notify-quote {
-    display: block;
-    margin-top: 8px;
-    padding-left: 8px;
-    border-left: 2px solid var(--color-border);
-    font-size: 13px;
-    line-height: 20px;
-    color: var(--color-text-3);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    transition: color 0.2s ease;
-
-    &:hover {
-      color: var(--color-primary);
-    }
-
-    &.is-deleted {
-      cursor: default;
-
-      &:hover {
-        color: var(--color-text-3);
-      }
-    }
-  }
-
-  // 文章简介：占原标题位置（左竖线引用块），口径同信息流卡片单行省略
+  // 行首行下的引用行摘要（左竖线引用块）：更新行放文章简介、收到的评论行放评论内容（2026-12-06 拍板
+  // 用评论替换简介，不另拉文章简介——标题链接已指明文章），口径同信息流卡片单行省略
   .notify-desc {
     margin: 6px 0 0;
     padding-left: 10px;
@@ -1021,10 +1106,54 @@ onMounted(() => {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 1;
+
+    // 收到的评论行「展开」态：放开单行钳制，多行展示全文
+    &.is-expanded {
+      display: block;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
   }
 
-  // 更新通知首行：动作短句后紧跟文章标题（同一行左对齐，超长省略），时间压到行尾
-  .update-head {
+  // 收到的评论行引用行容器：摘要占满一行 + 溢出时右侧「展开」按钮
+  .quote-line {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+
+    .notify-desc {
+      flex: 1;
+      min-width: 0;
+      // 内容可点：跳转文章评论区并定位本条评论，悬浮反馈与文章标题链接同款（变蓝 + 下划线）
+      cursor: pointer;
+      transition: color 0.2s ease;
+
+      &:hover {
+        color: var(--color-primary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    }
+
+    .notice-toggle {
+      flex-shrink: 0;
+      margin-top: 0;
+    }
+  }
+
+  // 回复行首行内嵌的被回复评论摘要：随句内嵌弱化色，全文走 title tooltip
+  .head-quote {
+    color: var(--color-text-2);
+  }
+
+  // 我发表行首行的动作类型标签（Common/Tag）：不随行宽压缩
+  .row-tag {
+    flex-shrink: 0;
+  }
+
+  // 通知行统一首行骨架（2026-12-06 拍板，更新/评论/赞和收藏三列表同款）：
+  // 动作短句后紧跟文章标题（同一行，超长省略），时间压到行尾
+  .notify-head-row {
     display: flex;
     align-items: baseline;
     gap: 8px;
@@ -1033,19 +1162,31 @@ onMounted(() => {
       flex-shrink: 0;
     }
 
-    .update-title {
+    // 收藏行变体：动作句含标题/收藏集多个内嵌链接，句子整体 flex:1 随行宽单行省略（不再用独立 row-title 撑满）
+    .notify-head--fluid {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .row-title {
       flex: 1;
       min-width: 0;
       font-size: 14px;
       line-height: 22px;
-      color: var(--color-text-1);
+      // 常蓝（2026-12-06 拍板）：标题是本行进文章详情的主入口，与作者名同为链接色；
+      // 下划线 hover 才出（同 notify-user 款式）——全站无常驻下划线先例，14px 长标题常驻线噪音偏大
+      color: var(--color-primary);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       transition: color 0.2s ease;
 
       &:hover {
-        color: var(--color-primary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
       }
 
       &.is-deleted {
@@ -1054,11 +1195,12 @@ onMounted(() => {
 
         &:hover {
           color: var(--color-text-3);
+          text-decoration: none;
         }
       }
     }
 
-    .update-time {
+    .row-time {
       flex-shrink: 0;
       margin-left: auto;
       font-size: 12px;
@@ -1066,26 +1208,27 @@ onMounted(() => {
     }
   }
 
-  // 更新通知行整体压缩：上下留白 10px + 缩略图 52px（单行约 72px），兼顾行距与一页 10 条
-  &.update-row {
-    padding: 10px 20px;
-
-    .notify-thumb {
-      width: 52px;
-      height: 52px;
-      align-self: center;
-    }
-  }
-
-  // 动作短句内嵌的收藏集入口（「收进了《xx》」），主题色弱化字重
+  // 动作短句内嵌链接（收藏集入口「收进了《xx》」/ 收藏行的《文章标题》）：统一常蓝 + hover 下划线
   .notify-quote-inline {
-    color: var(--color-text-2);
+    color: var(--color-primary);
     font-weight: 500;
     white-space: nowrap;
     transition: color 0.2s ease;
 
     &:hover {
-      color: var(--color-primary);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    // 已删除文章：纯文本灰字不可点，hover 不出线
+    &.is-deleted {
+      color: var(--color-text-3);
+      cursor: default;
+
+      &:hover {
+        color: var(--color-text-3);
+        text-decoration: none;
+      }
     }
   }
 
@@ -1102,12 +1245,12 @@ onMounted(() => {
     align-self: center;
   }
 
-  // 右侧文章封面缩略图：64px 圆角小图，垂直居中，链接到文章详情
+  // 右侧文章封面缩略图：52px 圆角小图（与更新通知行统一），垂直居中，链接到文章详情
   .notify-thumb {
     flex-shrink: 0;
     align-self: center;
-    width: 64px;
-    height: 64px;
+    width: 52px;
+    height: 52px;
     border-radius: var(--radius-sm);
     overflow: hidden;
 
@@ -1121,34 +1264,6 @@ onMounted(() => {
 }
 
 // 系统通知栏头：右侧「全部已读」文字钮（严格逐条模型的补充动作）
-.system-bar {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--color-border-light);
-
-  .read-all-btn {
-    padding: 0;
-    border: 0;
-    background-color: transparent;
-    font-size: 13px;
-    color: var(--color-primary);
-    cursor: pointer;
-    transition: color 0.2s ease;
-
-    &:hover:not(:disabled) {
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-
-    &:disabled {
-      color: var(--color-text-3);
-      cursor: not-allowed;
-    }
-  }
-}
-
 .notice-head {
   display: flex;
   align-items: center;
@@ -1224,37 +1339,6 @@ onMounted(() => {
   }
 }
 
-// 评论栏：文章标题链接（复用通知标题的排版），文章已删时降级灰字且不可点
-.comment-article {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--color-text-1);
-  transition: color 0.2s ease;
-
-  // 链接悬浮统一：主题色 + 下划线（与文章详情评论区一致）
-  &:hover {
-    color: var(--color-primary);
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-
-  &.is-deleted {
-    color: var(--color-text-3);
-    font-weight: 400;
-    cursor: default;
-
-    &:hover {
-      color: var(--color-text-3);
-      text-decoration: none;
-    }
-  }
-}
-
 .comment-del {
   flex-shrink: 0;
   padding: 0;
@@ -1272,38 +1356,6 @@ onMounted(() => {
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-}
-
-// 评论内容：普通文本即可（评论本身不支持 Markdown），回复行带内联标记
-.comment-content {
-  margin: 10px 0 0;
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--color-text-1);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-
-  // 收起态：单行省略（掘金消息中心口径），展开后还原多行
-  &.collapsed {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .reply-mark {
-    color: var(--color-primary);
-
-    .reply-user {
-      color: inherit;
-      transition: color 0.2s ease;
-
-      // 链接悬浮统一：下划线（偏移 2px）
-      &:hover {
-        text-decoration: underline;
-        text-underline-offset: 2px;
-      }
-    }
   }
 }
 
@@ -1326,19 +1378,6 @@ onMounted(() => {
       transform: rotate(180deg);
     }
   }
-}
-
-// 更新通知栏顶部的搜索工具条（搜索框外观在 Common/SearchBox）；
-// 左右留白与列表条目（12px 20px）对齐，不贴卡片边缘
-.update-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  padding: 12px 20px 0;
-}
-
-// 分页器与最后一条目之间的间距（条目自带 border-top 充当分隔线）；左右与条目留白一致
-.notice-main :deep(.pager) {
-  padding: 14px 20px 16px;
 }
 
 // 窄屏：左菜单变横向滚动条

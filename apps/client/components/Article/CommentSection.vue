@@ -42,7 +42,7 @@
     <div v-if="threads.length" class="comment-list">
       <div v-for="thread in threads" :key="thread.root.id" class="comment-thread">
         <!-- 根评论 -->
-        <div class="comment-item">
+        <div class="comment-item" :data-comment-id="thread.root.id">
           <span class="comment-avatar">
             <img v-if="thread.root.userInfo?.avatar" :src="avatarUrl(thread.root)" :alt="nickName(thread.root)" loading="lazy" />
             <span v-else class="avatar-fallback">{{ nickName(thread.root).slice(0, 1) }}</span>
@@ -76,7 +76,7 @@
 
         <!-- 回复列表:缩进到根评论内容左缘,小号头像 -->
         <div v-if="thread.replies.length" class="reply-list">
-          <div v-for="reply in visibleReplies(thread)" :key="reply.id" class="comment-item is-reply">
+          <div v-for="reply in visibleReplies(thread)" :key="reply.id" class="comment-item is-reply" :data-comment-id="reply.id">
             <span class="comment-avatar">
               <img v-if="reply.userInfo?.avatar" :src="avatarUrl(reply)" :alt="nickName(reply)" loading="lazy" />
               <span v-else class="avatar-fallback">{{ nickName(reply).slice(0, 1) }}</span>
@@ -204,7 +204,7 @@ const commentLoading = ref(false)
 /** 已展开回复的线程根 id 集合 */
 const expandedThreads = ref(new Set<number>())
 
-const loadComments = async (page = 1) => {
+const loadComments = async (page = 1, locateCommentId?: number) => {
   const articleId = props.articleId
   if (!articleId) {
     return
@@ -212,7 +212,11 @@ const loadComments = async (page = 1) => {
   const seq = ++listSeq
   commentLoading.value = true
   try {
-    const data = await fetchComments(articleId, { pageNum: page, pageSize: 10 })
+    const data = await fetchComments(articleId, {
+      pageNum: page,
+      pageSize: 10,
+      ...(locateCommentId ? { locateCommentId } : {})
+    })
     if (seq !== listSeq) {
       return
     }
@@ -225,7 +229,8 @@ const loadComments = async (page = 1) => {
       comments.value = [...comments.value, ...(data.list || []).filter((item) => !seen.has(item.id))]
     }
     rootTotal.value = data.rootTotal ?? 0
-    commentPageNum.value = page
+    // 带定位的请求：页码以服务端解析结果为准（目标线程可能不在第 1 页）
+    commentPageNum.value = data.pageNum ?? page
   } catch {
     if (seq === listSeq && page === 1) {
       comments.value = []
@@ -236,6 +241,41 @@ const loadComments = async (page = 1) => {
       commentLoading.value = false
     }
   }
+  if (locateCommentId && seq === listSeq) {
+    await locateComment(locateCommentId)
+  }
+}
+
+// ---------- 定位跳转（通知中心评论跳转）：滚动到目标评论并闪烁高亮；目标在折叠线程里先展开 ----------
+const locateComment = async (commentId: number) => {
+  const byId = new Map(comments.value.map((item) => [item.id, item]))
+  const target = byId.get(commentId)
+  if (!target) {
+    // 评论不在响应里（已删/服务端未定位到）：不滚动不打扰
+    return
+  }
+  let top = target
+  for (let depth = 0; depth < 64 && top.parentId; depth += 1) {
+    const parent = byId.get(top.parentId)
+    if (!parent) {
+      break
+    }
+    top = parent
+  }
+  if (top.id !== commentId) {
+    // 目标是折叠线程里的回复：先展开该线程再滚动
+    const next = new Set(expandedThreads.value)
+    next.add(top.id)
+    expandedThreads.value = next
+  }
+  await nextTick()
+  const el = document.querySelector(`[data-comment-id="${commentId}"]`)
+  if (!el) {
+    return
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.add('comment-locate-flash')
+  window.setTimeout(() => el.classList.remove('comment-locate-flash'), 2000)
 }
 
 const loadMoreComments = () => loadComments(commentPageNum.value + 1)
@@ -247,9 +287,13 @@ const hasMoreThreads = computed(() => {
 })
 
 // 评论列表依赖文章 id:挂载后客户端补查,文章切换时重拉
+// 通知中心评论跳转：/article/detail?id=X&commentId=Y → 首次加载直取目标评论所在线程页并滚动高亮
+const route = useRoute()
+
 onMounted(() => {
   if (props.articleId) {
-    loadComments(1)
+    const locateId = Number(route.query.commentId)
+    loadComments(1, Number.isFinite(locateId) && locateId > 0 ? locateId : undefined)
   }
 })
 watch(
@@ -626,6 +670,11 @@ const removeComment = async (item: CommentItem) => {
       display: flex;
       gap: 12px;
 
+      // 通知中心评论跳转：目标评论落位后闪烁高亮（2s 渐隐），定位类由 locateComment 临时挂上
+      &.comment-locate-flash {
+        animation: comment-locate-flash 2s ease;
+      }
+
       .comment-avatar {
         flex-shrink: 0;
         width: 40px;
@@ -820,6 +869,18 @@ const removeComment = async (item: CommentItem) => {
         }
       }
     }
+  }
+}
+
+// 定位跳转高亮闪烁：主色浅底渐隐（scoped keyframes 自动带作用域后缀）
+@keyframes comment-locate-flash {
+  0%,
+  40% {
+    background-color: var(--color-primary-light);
+  }
+
+  100% {
+    background-color: transparent;
   }
 }
 </style>
