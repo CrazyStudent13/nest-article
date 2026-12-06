@@ -94,8 +94,9 @@ jobs:
       - uses: actions/checkout@v4
 
       # 前缀与 docker-compose.yml 默认值 / .env.example / 上线清单一致：项目拼写是 nest-acticle（少个 h），不是仓库名 nest-article
+      # OWNER 变量原值含大写（CrazyStudent13），必须 ,，小写化，ghcr 标签才合法
       - name: 计算镜像前缀（ghcr 要求全小写）
-        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER}/nest-acticle" >> "$GITHUB_ENV"
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/nest-acticle" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 
