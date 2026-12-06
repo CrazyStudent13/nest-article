@@ -50,7 +50,9 @@ img {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 20px;
+  // 49px 头部节奏与 Common/PanelCard 的头部栏一致（原 14px 上下 padding 撑出 ≈50px，规格各异）
+  min-height: 49px;
+  padding: 0 20px;
   border-bottom: 1px solid var(--color-border-light);
 
   .feed-title {
