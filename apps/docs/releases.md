@@ -84,6 +84,21 @@ aside: false
 
 **无数据库/种子变更、无接口契约变化**——全新导入与存量库均无需任何 SQL，更新镜像即生效。新旧混部仅阅读计数口径暂时偏保守（旧端按 IP 去重更严），不影响正确性。
 
+#### v1.12.3
+
+**发布日期**：2026-12-06　**Git 标签**：`v1.12.3`
+
+admin HTTP 层去 axios 化（patch 版）：管理端请求层迁移 ofetch 与 client 同底层。
+
+##### 工程化
+
+- **admin HTTP 层 axios 迁移 ofetch 并摘除 axios 依赖**：useRequest 拦截器链改写为 ofetch 包装（token 注入/serializeQuery 拼串/防重复提交/信封处理/401 弹窗防重逐一对齐），导出面不变（`request`/`requestEnvelope`/`download`/`isRelogin`），`getInfo` 扁平结构透传保持，22 个调用文件零改动；显式 `retry: 0` 禁用 ofetch 默认失败重试；URL 拼接对齐 axios combineURLs 语义（download 无斜杠 url 场景 mock 手测发现修复）；超时/网络错误文案按 FetchError 形态重映射；`axios` → `ofetch@1.5.1`（与 client Nuxt 树同版本，锁文件净减 8 包）。验证：typecheck / build:prod / 声明零漂移 + mock 手测登录/列表/上传/下载/401/超时全链路（admin 无单测，手测为等价验证）。
+- **CI 自动导入声明漂移修复**：v1.12.1 误删 `components.d.ts` 四行声明（ElBreadcrumb/ElBreadcrumbItem/ElMenuItem/ElSubMenu），漂移守卫自首次实跑起即红（run 116-119），补回后复绿。
+
+##### 升级提示
+
+**无数据库/种子变更、无接口契约变化**——全新导入与存量库均无需任何 SQL，更新 admin 镜像即生效。
+
 </details>
 
 <details class="release-group">

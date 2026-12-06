@@ -2,6 +2,17 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.12.3（2026-12-06）
+
+admin HTTP 层去 axios 化（patch 版）：管理端请求层迁移 ofetch 与 client 同底层，顺带修复 CI 自动导入声明漂移。
+
+### 工程化
+
+- **admin HTTP 层 axios 迁移 ofetch 并摘除 axios 依赖**：useRequest 拦截器链改写为 ofetch 包装（token 注入/serializeQuery 拼串/防重复提交/信封处理/401 弹窗防重逐一对齐），导出面不变（`request`/`requestEnvelope`/`download`/`isRelogin`），`getInfo` 扁平结构透传保持，22 个调用文件零改动；显式 `retry: 0` 禁用 ofetch 默认失败重试（管理端 POST 多为非幂等操作）；URL 拼接对齐 axios combineURLs 语义（base 去尾斜杠 + url 补前导斜杠，download 无斜杠 url 场景 mock 手测发现修复）；网络/超时错误文案按 FetchError 形态重映射（AbortSignal 超时 →「系统接口请求超时」）；`package.json` axios → `ofetch@1.5.1`（复用 client Nuxt 树同版本，锁文件净减 8 包）。验证：typecheck / build:prod / 自动导入声明零漂移 + mock 手测登录/列表/上传/下载/401/超时全链路（admin 无单测，手测为等价验证）。
+- **CI 自动导入声明漂移修复**：v1.12.1 拼写修正批次误删 `components.d.ts` 四行声明（ElBreadcrumb/ElBreadcrumbItem/ElMenuItem/ElSubMenu——layout 面包屑与侧边栏菜单组件），quality-gate 新增的「自动导入声明漂移守卫」自首次实跑起即红（run 116-119 连续四条失败）；补回声明与构建产物对齐后复绿。
+
+> 升级提示：无数据库/种子变更、无接口契约变化——全新导入与存量库均无需任何 SQL，更新 admin 镜像即生效。
+
 ## v1.12.2（2026-12-06）
 
 阅读计数口径修正 + server 去 axios 化（patch 版）：阅读去重从单 IP 维度改为登录身份双维度，server 端 IP 归属地查询迁移原生 fetch 并摘除 axios 依赖，文档站新增计数口径约定篇。

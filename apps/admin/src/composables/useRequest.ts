@@ -1,7 +1,7 @@
 import type { ApiResponse } from '@nest-article/shared';
 import { isValidBlob, serializeQuery } from '@nest-article/utils';
-import axios, { type AxiosInstance, type AxiosRequestConfig, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios';
 import { saveAs } from 'file-saver';
+import { ofetch, type FetchError, type FetchOptions } from 'ofetch';
 
 import useUserStore from '@/store/modules/user';
 import { getToken } from '@/utils/auth';
@@ -10,11 +10,30 @@ import errorCode from '@/utils/errorCode';
 
 // ==================== 类型定义 ====================
 
-interface RequestConfig extends InternalAxiosRequestConfig {
+/**
+ * 信封请求的入参类型：ofetch 迁移后自持（不再依赖 axios 配置类型）
+ * （isToken / repeatSubmit / showMsg 写在配置顶层，request 按顶层读取）
+ */
+export interface EnvelopeRequestConfig {
+  url: string;
+  method?: FetchOptions['method'];
+  /** GET 查询参数：沿用 serializeQuery 序列化口径（与迁移前一致，不用 ofetch 内置 query） */
+  params?: any;
+  /** 请求体：普通对象走 JSON（ofetch 自动 stringify），FormData 原样透传由浏览器带 boundary */
+  data?: any;
+  headers?: Record<string, string>;
+  /** 超时 ms，默认 10000（大文件上传等场景单独放宽） */
+  timeout?: number;
+  responseType?: 'blob' | 'arraybuffer';
+  /** 是否不携带 token（默认携带） */
   isToken?: boolean;
+  /** 是否跳过防重复提交拦截（默认拦截） */
   repeatSubmit?: boolean;
+  /** 业务错误是否弹提示（默认弹） */
   showMsg?: boolean;
 }
+
+type RequestConfig = EnvelopeRequestConfig;
 
 interface SessionObj {
   url: string;
@@ -23,7 +42,6 @@ interface SessionObj {
 }
 
 interface DownloadConfig {
-  transformRequest?: Array<(data: any) => string>;
   headers?: Record<string, string>;
   responseType?: 'blob' | 'arraybuffer';
 }
@@ -35,7 +53,7 @@ export const isRelogin = { show: false };
 
 /**
  * 统一处理业务错误码
- * 响应拦截器（HTTP 200 + 信封错误码）与 HTTP 错误拦截器（4xx/5xx 真实状态码）共用
+ * 信封错误码（HTTP 200 但 code 非 200）与 HTTP 错误（4xx/5xx 真实状态码）共用
  */
 function processBizError(code: number, msg: string, showMessage: boolean): Promise<never> {
   switch (code) {
@@ -82,166 +100,161 @@ function processBizError(code: number, msg: string, showMessage: boolean): Promi
   }
 }
 
-// 创建 axios 实例
-const service: AxiosInstance = axios.create({
-  baseURL: (import.meta as any).env.VITE_APP_BASE_API,
-  timeout: 10000
-});
+const BASE_API = (import.meta as any).env.VITE_APP_BASE_API as string;
 
-// 设置默认请求头
-service.defaults.headers['Content-Type'] = 'application/json;charset=utf-8';
-
-// request 拦截器
-service.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    const requestConfig = config as RequestConfig;
-
-    // 是否需要设置 token
-    const isToken = requestConfig.isToken === false;
-    // 是否需要防止数据重复提交
-    const isRepeatSubmit = requestConfig.repeatSubmit === false;
-
-    if (getToken() && !isToken) {
-      config.headers['Authorization'] = `Bearer ${getToken()}`; // 让每个请求携带自定义token 请根据实际情况自行修改
-    }
-
-    // 如果是 FormData 类型（文件上传），删除 Content-Type 让浏览器自动设置 multipart/form-data
-    if (config.data instanceof FormData) {
-      delete config.headers['Content-Type'];
-    }
-
-    // get请求映射params参数
-    if (config.method === 'get' && config.params) {
-      let url = `${config.url}?${serializeQuery(config.params)}`;
-      // 移除末尾的 & 符号（如果有的话）
-      if (url.endsWith('&')) {
-        url = url.slice(0, -1);
-      }
-      config.params = {};
-      config.url = url;
-    }
-
-    if (!isRepeatSubmit && (config.method === 'post' || config.method === 'put')) {
-      const requestObj: SessionObj = {
-        url: config.url || '',
-        data: typeof config.data === 'object' ? JSON.stringify(config.data) : String(config.data || ''),
-        time: Date.now()
-      };
-
-      const sessionObj = cache.session.getJSON('sessionObj') as SessionObj | null;
-
-      if (sessionObj === undefined || sessionObj === null) {
-        cache.session.setJSON('sessionObj', requestObj);
-      } else {
-        const s_url = sessionObj.url; // 请求地址
-        const s_data = sessionObj.data; // 请求数据
-        const s_time = sessionObj.time; // 请求时间
-        const interval = 1000; // 间隔时间(ms)，小于此时间视为重复提交
-
-        if (s_data === requestObj.data && requestObj.time - s_time < interval && s_url === requestObj.url) {
-          const message = '数据正在处理，请勿重复提交';
-          console.warn(`[${s_url}]: ${message}`);
-          return Promise.reject(new Error(message));
-        } else {
-          cache.session.setJSON('sessionObj', requestObj);
-        }
-      }
-    }
-
-    return config;
-  },
-  (error) => {
-    console.error('请求拦截器错误:', error);
-    return Promise.reject(error);
-  }
-);
-
-// 响应拦截器
-service.interceptors.response.use(
-  (res: AxiosResponse) => {
-    // 二进制数据则直接返回
-    if (res.request.responseType === 'blob' || res.request.responseType === 'arraybuffer') {
-      return res.data;
-    }
-
-    // 未设置状态码则默认成功状态
-    const code = res.data.code || 200;
-    // 是否需要显示错误提示（默认显示）
-    const requestConfig = res.config as RequestConfig;
-    const showMessage = requestConfig.showMsg !== false;
-
-    if (code === 200) {
-      return Promise.resolve(res.data);
-    }
-
-    // 获取错误信息
-    const msg = errorCode[code as keyof typeof errorCode] || res.data.msg || errorCode['default'];
-    return processBizError(code, msg, showMessage);
-  },
-  (error) => {
-    console.error('Request error:', error);
-
-    // 后端返回真实 HTTP 状态码（4xx/5xx）时响应体仍是统一信封，按信封 code 走统一错误处理
-    if (error.response) {
-      // 二进制响应（文件下载）的错误由 download() 自行解析信封提示，避免双重提示
-      const responseType = error.config?.responseType;
-      if (responseType === 'blob' || responseType === 'arraybuffer') {
-        return Promise.reject(error);
-      }
-
-      const status = error.response.status as number;
-      const data = error.response.data || {};
-      const requestConfig = (error.config || {}) as RequestConfig;
-      const showMessage = requestConfig.showMsg !== false;
-      const code = data.code || status;
-      const msg = errorCode[code as keyof typeof errorCode] || data.msg || `系统接口${status}异常`;
-      return processBizError(code, msg, showMessage);
-    }
-
-    // 网络层错误（无响应）
-    let { message } = error;
-    if (message === 'Network Error') {
-      message = '后端接口连接异常';
-    } else if (message.includes('timeout')) {
-      message = '系统接口请求超时';
-    }
-
-    ElMessage({ message, type: 'error', duration: 5000 });
-    return Promise.reject(error);
-  }
-);
+// 二进制响应：成功与错误路径都不做信封解析（错误由 download() 自行还原提示）
+const isBinary = (config: RequestConfig) => config.responseType === 'blob' || config.responseType === 'arraybuffer';
 
 /**
- * 信封请求的入参类型：axios 配置 + 拦截器识别的自定义字段
- * （isToken / repeatSubmit / showMsg 写在配置顶层，拦截器按顶层读取）
+ * 统一请求入口（ofetch 迁移版）：行为对齐原 axios 拦截器链——
+ * token 注入 / GET 参数 serializeQuery 拼串 / 防重复提交（sessionStorage 1s 窗口）/
+ * 响应原样返回（getInfo 扁平结构依赖此点）/ 信封 code!==200 与 HTTP 错误走 processBizError
+ * 显式 retry: 0：管理端 POST 多为发布/审核/删除等非幂等操作，禁用 ofetch 默认的失败重试
  */
-export type EnvelopeRequestConfig = AxiosRequestConfig & Pick<RequestConfig, 'isToken' | 'repeatSubmit' | 'showMsg'>;
+// 模块私有（不具名导出）：与迁移前一致不进 auto-imports 全局面，
+// 对外经 default 与 useRequest().request 两个既有出口使用
+async function request<T = any>(config: RequestConfig): Promise<T> {
+  const showMessage = config.showMsg !== false;
+  const method = (config.method || 'get').toUpperCase() as FetchOptions['method'];
+
+  // GET 参数映射查询串（沿用 serializeQuery，移除末尾 & 与迁移前一致）
+  // URL 拼接对齐 axios combineURLs 语义：base 去尾斜杠、url 补前导斜杠
+  // （download() 等调用传不带斜杠的 url——'system/dict/type/export'，直接字符串拼接会拼成 /apisystem/...）
+  let url = `${BASE_API.replace(/\/+$/, '')}/${(config.url || '').replace(/^\/+/, '')}`;
+  if (method === 'GET' && config.params) {
+    let query = serializeQuery(config.params);
+    if (query.endsWith('&')) {
+      query = query.slice(0, -1);
+    }
+    url = `${url}?${query}`;
+  }
+
+  // 是否携带 token / 是否防重复提交
+  const skipToken = config.isToken === false;
+  const skipRepeatSubmit = config.repeatSubmit === false;
+
+  const headers: Record<string, string> = { ...config.headers };
+  if (getToken() && !skipToken) {
+    headers['Authorization'] = `Bearer ${getToken()}`; // 让每个请求携带自定义token 请根据实际情况自行修改
+  }
+
+  let body: any;
+  if (config.data instanceof FormData) {
+    body = config.data; // 不设 Content-Type，由浏览器自动 multipart/form-data; boundary=...
+  } else if (config.data !== undefined) {
+    headers['Content-Type'] = headers['Content-Type'] || 'application/json;charset=utf-8';
+    body = config.data; // 普通对象由 ofetch 自动 JSON.stringify
+  }
+
+  if (!skipRepeatSubmit && (method === 'POST' || method === 'PUT')) {
+    const requestObj: SessionObj = {
+      url: config.url,
+      data: typeof config.data === 'object' ? JSON.stringify(config.data) : String(config.data || ''),
+      time: Date.now()
+    };
+
+    const sessionObj = cache.session.getJSON('sessionObj') as SessionObj | null;
+
+    if (sessionObj === undefined || sessionObj === null) {
+      cache.session.setJSON('sessionObj', requestObj);
+    } else {
+      const s_url = sessionObj.url; // 请求地址
+      const s_data = sessionObj.data; // 请求数据
+      const s_time = sessionObj.time; // 请求时间
+      const interval = 1000; // 间隔时间(ms)，小于此时间视为重复提交
+
+      if (s_data === requestObj.data && requestObj.time - s_time < interval && s_url === sessionObj.url) {
+        const message = '数据正在处理，请勿重复提交';
+        console.warn(`[${s_url}]: ${message}`);
+        return Promise.reject(new Error(message));
+      } else {
+        cache.session.setJSON('sessionObj', requestObj);
+      }
+    }
+  }
+
+  // options 显式收宽为 FetchOptions（R=ResponseType 全集）：responseType 按调用动态取值，
+  // 让 ofetch 泛型推断固定在宽类型上，返回值在函数出口统一收窄为 Promise<T>
+  const fetchOpts: FetchOptions = {
+    method,
+    body,
+    headers,
+    timeout: config.timeout ?? 10000,
+    retry: 0,
+    responseType: config.responseType === 'arraybuffer' ? 'arrayBuffer' : config.responseType
+  };
+
+  return ofetch(url, fetchOpts).then(
+    (res) => {
+      // 二进制数据则直接返回
+      if (isBinary(config)) {
+        return res;
+      }
+
+      // 未设置状态码则默认成功状态（getInfo 扁平结构同样在此原样透出）
+      const data = res as any;
+      const code = data?.code || 200;
+      if (code === 200) {
+        return res;
+      }
+
+      const msg = errorCode[code as keyof typeof errorCode] || data?.msg || errorCode['default'];
+      return processBizError(code, msg, showMessage);
+    },
+    (error: FetchError<any>) => {
+      console.error('Request error:', error);
+
+      // 后端返回真实 HTTP 状态码（4xx/5xx）时响应体仍是统一信封，按信封 code 走统一错误处理
+      if (error?.response) {
+        // 二进制响应（文件下载）的错误由 download() 自行解析信封提示，避免双重提示
+        if (isBinary(config)) {
+          throw error;
+        }
+
+        const status = Number(error.status || error.statusCode) || 0;
+        const data = error.data || {};
+        const code = data.code || status;
+        const msg = errorCode[code as keyof typeof errorCode] || data.msg || `系统接口${status}异常`;
+        return processBizError(code, msg, showMessage);
+      }
+
+      // 网络层错误（无响应）：超时（AbortSignal）与连接失败分开提示
+      const cause = (error as any)?.cause;
+      const isTimeout =
+        (error as any)?.name === 'AbortError' ||
+        cause?.name === 'TimeoutError' ||
+        /timeout|abort/i.test(error?.message || '');
+      const message = isTimeout ? '系统接口请求超时' : '后端接口连接异常';
+
+      ElMessage({ message, type: 'error', duration: 5000 });
+      throw error;
+    }
+  ) as Promise<T>;
+}
 
 /**
- * 信封请求：响应拦截器对 JSON 响应统一返回 res.data（{ code, msg, data } 信封），
- * axios 声明的 AxiosResponse 与运行时返回不符，api 层经此封装按信封契约收敛类型
+ * 信封请求：JSON 响应原样返回（即 { code, msg, data } 信封本身），
+ * api 层经此封装按信封契约收敛类型
  * （契约类型来自 @nest-article/shared 的 ApiResponse，与 client apiFetch 同源）。
  * 仅用于 JSON 信封端点；二进制下载走 download()。
  */
 export function requestEnvelope<T = unknown>(config: EnvelopeRequestConfig): Promise<ApiResponse<T>> {
-  return service(config) as unknown as Promise<ApiResponse<T>>;
+  return request(config) as unknown as Promise<ApiResponse<T>>;
 }
 
 // 通用下载方法
 export function download(url: string, params: any, filename: string, config?: DownloadConfig) {
   const downloadLoadingInstance = ElLoading.service({ text: '正在下载数据，请稍候', background: 'rgba(0, 0, 0, 0.7)' });
 
-  return service
-    .post(url, params, {
-      transformRequest: [
-        (params) => {
-          return serializeQuery(params);
-        }
-      ],
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      responseType: 'blob',
-      ...config
-    })
+  return request<Blob>({
+    url,
+    method: 'post',
+    // 与迁移前 transformRequest + x-www-form-urlencoded 等价：直接以序列化串作请求体
+    data: serializeQuery(params),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    responseType: 'blob',
+    ...config
+  })
     .then(async (data: any) => {
       const isBlob = isValidBlob(data);
       if (isBlob) {
@@ -255,12 +268,12 @@ export function download(url: string, params: any, filename: string, config?: Do
       }
       downloadLoadingInstance.close();
     })
-    .catch(async (r: any) => {
+    .catch(async (r: FetchError<any>) => {
       console.error(r);
       // 错误响应体可能被 responseType 包成 Blob，解析信封还原具体错误信息
       let errMsg = '下载文件出现错误，请联系管理员！';
       try {
-        let payload: any = r?.response?.data;
+        let payload: any = r?.data ?? (r?.response as any)?._data;
         if (payload instanceof Blob) {
           payload = JSON.parse(await payload.text());
         }
@@ -282,9 +295,9 @@ export function download(url: string, params: any, filename: string, config?: Do
  */
 export function useRequest() {
   return {
-    request: service,
+    request,
     download
   };
 }
 
-export default service;
+export default request;
