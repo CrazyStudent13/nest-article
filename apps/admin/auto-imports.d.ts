@@ -15,6 +15,7 @@ declare global {
   const ElNotification: typeof import('element-plus/es').ElNotification
   const acceptHMRUpdate: typeof import('pinia').acceptHMRUpdate
   const addDateRange: typeof import('./src/composables/useCommon').addDateRange
+  const authCodeInfo: typeof import('./src/composables/auth/useLogin').authCodeInfo
   const clearValidate: typeof import('./src/composables/useForm').clearValidate
   const computed: typeof import('vue').computed
   const createApp: typeof import('vue').createApp
@@ -32,6 +33,8 @@ declare global {
   const getCurrentWatcher: typeof import('vue').getCurrentWatcher
   const getNormalPath: typeof import('./src/composables/useCommon').getNormalPath
   const getRouteLoading: typeof import('./src/composables/useRouteLoading').getRouteLoading
+  const getUserCookie: typeof import('./src/composables/auth/useLogin').getUserCookie
+  const getValidateCode: typeof import('./src/composables/auth/useLogin').getValidateCode
   const h: typeof import('vue').h
   const handleTree: typeof import('./src/composables/useCommon').handleTree
   const inject: typeof import('vue').inject
@@ -41,6 +44,7 @@ declare global {
   const isRef: typeof import('vue').isRef
   const isRelogin: typeof import('./src/composables/useRequest').isRelogin
   const isShallow: typeof import('vue').isShallow
+  const loginLoading: typeof import('./src/composables/auth/useLogin').loginLoading
   const mapActions: typeof import('pinia').mapActions
   const mapGetters: typeof import('pinia').mapGetters
   const mapState: typeof import('pinia').mapState
@@ -73,9 +77,11 @@ declare global {
   const resetForm: typeof import('./src/composables/useForm').resetForm
   const resolveComponent: typeof import('vue').resolveComponent
   const routeLoading: typeof import('./src/composables/useRouteLoading').routeLoading
+  const runLogin: typeof import('./src/composables/auth/useLogin').runLogin
   const setActivePinia: typeof import('pinia').setActivePinia
   const setMapStoreSuffix: typeof import('pinia').setMapStoreSuffix
   const setRouteLoading: typeof import('./src/composables/useRouteLoading').setRouteLoading
+  const setUserCookie: typeof import('./src/composables/auth/useLogin').setUserCookie
   const shallowReactive: typeof import('vue').shallowReactive
   const shallowReadonly: typeof import('vue').shallowReadonly
   const shallowRef: typeof import('vue').shallowRef
@@ -87,6 +93,8 @@ declare global {
   const triggerRef: typeof import('vue').triggerRef
   const unref: typeof import('vue').unref
   const uploadCommonImage: typeof import('./src/composables/useImageUpload').uploadCommonImage
+  const useArticle: typeof import('./src/composables/post/useArticle').useArticle
+  const useArticleEditor: typeof import('./src/composables/post/useArticleEditor').useArticleEditor
   const useAttrs: typeof import('vue').useAttrs
   const useAuth: typeof import('./src/composables/useAuth').useAuth
   const useCommonForm: typeof import('./src/composables/useForm').useCommonForm
@@ -106,6 +114,7 @@ declare global {
   const useRouteSearch: typeof import('./src/composables/useRouteSearch').useRouteSearch
   const useRouter: typeof import('vue-router').useRouter
   const useSlots: typeof import('vue').useSlots
+  const useSubject: typeof import('./src/composables/post/useSubject').useSubject
   const useTab: typeof import('./src/composables/useTab').useTab
   const useTemplateRef: typeof import('vue').useTemplateRef
   const validateField: typeof import('./src/composables/useForm').validateField
@@ -138,6 +147,12 @@ declare global {
   // @ts-ignore
   export type { RouteSearchItem, FuseResult, SearchConfig } from './src/composables/useRouteSearch'
   import('./src/composables/useRouteSearch')
+  // @ts-ignore
+  export type { LoginForm, AuthCodeInfo } from './src/composables/auth/useLogin'
+  import('./src/composables/auth/useLogin')
+  // @ts-ignore
+  export type { UseArticleReturn } from './src/composables/post/useArticle'
+  import('./src/composables/post/useArticle')
 }
 
 // for vue template auto import
@@ -152,6 +167,7 @@ declare module 'vue' {
     readonly ElNotification: UnwrapRef<typeof import('element-plus/es')['ElNotification']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly addDateRange: UnwrapRef<typeof import('./src/composables/useCommon')['addDateRange']>
+    readonly authCodeInfo: UnwrapRef<typeof import('./src/composables/auth/useLogin')['authCodeInfo']>
     readonly clearValidate: UnwrapRef<typeof import('./src/composables/useForm')['clearValidate']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
@@ -169,6 +185,8 @@ declare module 'vue' {
     readonly getCurrentWatcher: UnwrapRef<typeof import('vue')['getCurrentWatcher']>
     readonly getNormalPath: UnwrapRef<typeof import('./src/composables/useCommon')['getNormalPath']>
     readonly getRouteLoading: UnwrapRef<typeof import('./src/composables/useRouteLoading')['getRouteLoading']>
+    readonly getUserCookie: UnwrapRef<typeof import('./src/composables/auth/useLogin')['getUserCookie']>
+    readonly getValidateCode: UnwrapRef<typeof import('./src/composables/auth/useLogin')['getValidateCode']>
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly handleTree: UnwrapRef<typeof import('./src/composables/useCommon')['handleTree']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
@@ -178,6 +196,7 @@ declare module 'vue' {
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isRelogin: UnwrapRef<typeof import('./src/composables/useRequest')['isRelogin']>
     readonly isShallow: UnwrapRef<typeof import('vue')['isShallow']>
+    readonly loginLoading: UnwrapRef<typeof import('./src/composables/auth/useLogin')['loginLoading']>
     readonly mapActions: UnwrapRef<typeof import('pinia')['mapActions']>
     readonly mapGetters: UnwrapRef<typeof import('pinia')['mapGetters']>
     readonly mapState: UnwrapRef<typeof import('pinia')['mapState']>
@@ -210,9 +229,11 @@ declare module 'vue' {
     readonly resetForm: UnwrapRef<typeof import('./src/composables/useForm')['resetForm']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
     readonly routeLoading: UnwrapRef<typeof import('./src/composables/useRouteLoading')['routeLoading']>
+    readonly runLogin: UnwrapRef<typeof import('./src/composables/auth/useLogin')['runLogin']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
     readonly setMapStoreSuffix: UnwrapRef<typeof import('pinia')['setMapStoreSuffix']>
     readonly setRouteLoading: UnwrapRef<typeof import('./src/composables/useRouteLoading')['setRouteLoading']>
+    readonly setUserCookie: UnwrapRef<typeof import('./src/composables/auth/useLogin')['setUserCookie']>
     readonly shallowReactive: UnwrapRef<typeof import('vue')['shallowReactive']>
     readonly shallowReadonly: UnwrapRef<typeof import('vue')['shallowReadonly']>
     readonly shallowRef: UnwrapRef<typeof import('vue')['shallowRef']>
@@ -224,6 +245,8 @@ declare module 'vue' {
     readonly triggerRef: UnwrapRef<typeof import('vue')['triggerRef']>
     readonly unref: UnwrapRef<typeof import('vue')['unref']>
     readonly uploadCommonImage: UnwrapRef<typeof import('./src/composables/useImageUpload')['uploadCommonImage']>
+    readonly useArticle: UnwrapRef<typeof import('./src/composables/post/useArticle')['useArticle']>
+    readonly useArticleEditor: UnwrapRef<typeof import('./src/composables/post/useArticleEditor')['useArticleEditor']>
     readonly useAttrs: UnwrapRef<typeof import('vue')['useAttrs']>
     readonly useAuth: UnwrapRef<typeof import('./src/composables/useAuth')['useAuth']>
     readonly useCommonForm: UnwrapRef<typeof import('./src/composables/useForm')['useCommonForm']>
@@ -243,6 +266,7 @@ declare module 'vue' {
     readonly useRouteSearch: UnwrapRef<typeof import('./src/composables/useRouteSearch')['useRouteSearch']>
     readonly useRouter: UnwrapRef<typeof import('vue-router')['useRouter']>
     readonly useSlots: UnwrapRef<typeof import('vue')['useSlots']>
+    readonly useSubject: UnwrapRef<typeof import('./src/composables/post/useSubject')['useSubject']>
     readonly useTab: UnwrapRef<typeof import('./src/composables/useTab')['useTab']>
     readonly useTemplateRef: UnwrapRef<typeof import('vue')['useTemplateRef']>
     readonly validateField: UnwrapRef<typeof import('./src/composables/useForm')['validateField']>

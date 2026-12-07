@@ -1,4 +1,4 @@
-<!-- 全局图片裁剪弹窗：配合 composables/useImageCrop 的 cropImage() 使用，挂载在 app.vue 跨布局可用。
+<!-- 全局图片裁剪弹窗：配合 composables/common/useImageCrop 的 cropImage() 使用，挂载在 app.vue 跨布局可用。
      裁剪 UI/编码下沉共享包 @nest-article/ui（与 admin 端同款同管线：vue-cropper + compressImage
      WebP q0.9 + 1600px 上限），此壳只做 useImageCrop 状态接线与 client 侧错误提示 -->
 <template>

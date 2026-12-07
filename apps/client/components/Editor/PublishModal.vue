@@ -86,7 +86,7 @@
 </template>
 
 <script setup lang="ts">
-import type { PublishStore } from '~/composables/usePublish'
+import type { PublishStore } from '~/composables/content/usePublish'
 
 const props = defineProps<{
   // 页面侧 usePublish() 返回的 reactive store（状态+动作同源，页面与弹窗共用同一实例，随页面挂载销毁）

@@ -1,6 +1,6 @@
 {
   "name": "@nest-article/ui",
-  "version": "1.12.4",
+  "version": "1.12.5",
   "private": true,
   "description": "monorepo 共享 UI 包：ImageCropDialog 图片裁剪对话框（admin/client 同款 UI 与交互），编码统一走 @nest-article/utils compressImage；useSubmitLock 提交锁 composable（点击即上锁、任务结束解锁，两端登录共用）；主题跟随宿主 --color-* 语义 token（暗色模式自动跟随），缺省内置浅色兜底值",
   "main": "./dist/index.js",

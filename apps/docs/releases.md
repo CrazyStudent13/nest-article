@@ -124,6 +124,22 @@ admin HTTP 层去 axios 化（patch 版）：管理端请求层迁移 ofetch 与
 
 **无数据库/种子变更、无接口契约变化**——全新导入与存量库均无需任何 SQL，更新 client / admin 镜像即生效。
 
+#### v1.12.5
+
+**发布日期**：2026-12-07　**Git 标签**：`v1.12.5`
+
+组合函数目录结构整理（patch 版）：client `composables/` 从 26 个文件平铺改为按领域分五组，admin 自动导入补子目录 glob 与 client 同口径。无功能变化、无接口契约变化。
+
+##### 工程化
+
+- **client `composables/` 按领域分子目录**：原 26 个组合函数全平铺，扫目录需逐个辨认归属。改为 `common/`（10：api / useDict / useToast / useConfirm / useTheme / useUpload / useImageCrop / usePagedList / useInfiniteList / useConfetti，通用基础设施与纯 UI 效果）、`auth/`（2：useUser / useAuthModal）、`content/`（6：useArticleFeed / useArticleManage / useSubject / useSubjectFeed / useDraftBox / usePublish）、`social/`（6：useComment / useNotice / useNotify / useCollect / useReport / useFeedback）、`user/`（2：useFollow / useLike）。命名用 `social` 而非 `interaction`——后者在英文技术语境偏「人机交互/UI 交互」，易与事件、点击混淆；`useFollow`/`useLike` 属用户间关系而非内容互动，单独成组不并入 `social`。文件内容零改动（26 个文件全为 git rename），另改 5 处显式 import 路径与 3 处注释里的路径描述。
+- **`nuxt.config.ts` 补 `imports.dirs` 登记子目录**：unimport 的 `FileLookupPatterns` 是 `*.{ts,js}`（单层、无 `**`），Nuxt 也未覆盖它，默认只扫 `composables` 顶层——移动后 26 个文件的导出全部丢失（typecheck 报数百个 `Cannot find name`，清 `.nuxt` 缓存无效，非缓存问题）。补 `dirs: ['composables', 'composables/**']`；注意 Nuxt 对 dirs 走 `resolve(srcDir, resolveAlias(dir))`，`composables/*` 的 `*` 会被当字面路径吃掉（不生效），必须写 `**`。
+- **admin auto-import 补子目录 glob**：`vite/plugins/auto-import.ts` 的 `dirs` 原只写 `./src/composables`，子目录文件不进 `auto-imports.d.ts`——现有 `auth/useLogin`、`post/useArticle`、`post/useArticleEditor`、`post/useSubject` 四个文件全靠业务侧显式 import 才能用（已核实 4 处调用点均有 import，当前无 bug）。补 `./src/composables/**` 让子目录与顶层同口径。写法经实测确定：`joinGlobFilePattern` 只在 `basename === '*'` 时取 `dirname`，故 `composables/*` 仍被拼成单层 glob（不递归），必须写 `**`；以 unimport 6.5.0 `scanDirExports` 实跑三种写法，单层与 `*` 均 38 个导出、子目录命中 0，`**` 为 50 个、多出子目录 12 个。`auto-imports.d.ts` 随之重新生成（+24 行纯增量无删除，已核对无重名冲突），提交声明是必须的——`quality.yml` 的声明漂移守卫是 `git diff --exit-code`，不提交会红。admin 目录结构不动（仅 11 顶层 + 4 子目录，`useCrud`/`useRequest` 被大量页面依赖，重组风险高于收益）。
+
+##### 升级提示
+
+**无数据库/种子变更、无接口契约变化、无功能行为变化**——全新导入与存量库均无需任何 SQL，更新 client / admin 镜像即生效。
+
 </details>
 
 <details class="release-group">
