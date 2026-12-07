@@ -31,7 +31,15 @@ export default function createAutoImport(): PluginOption[] {
       ],
       dts: true, // 启用类型声明生成
       resolvers: [ElementPlusResolver()],
-      dirs: ['./src/composables'], // 自动扫描 composables 目录下所有文件
+      // 扫 composables 及其子目录（auth/、post/）。unimport 的 FileLookupPatterns 是
+      // `*.{ts,js}`（单层、无 **），只写 './src/composables' 时子目录文件不会进
+      // auto-imports.d.ts——现有 4 个子目录文件（useLogin/useArticle/useArticleEditor/
+      // useSubject）全靠业务侧显式 import 才能用。必须写 ** 才递归：joinGlobFilePattern
+      // 只在 basename === '*' 时取 dirname，故 `composables/*` 仍被拼成单层 glob，
+      // `composables/**` 才展开为 `composables/**\/*.{ts,js}`（实测：单层 38 个导出，
+      // ** 为 50 个，多出子目录 12 个）。改动后须跑 build:prod 重新生成 auto-imports.d.ts
+      // 并提交，否则 quality.yml 的自动导入声明漂移守卫会红（v1.12.1 踩过）。
+      dirs: ['./src/composables', './src/composables/**'],
 
       // 全局导入，无需手动 import
       injectAtEnd: true,
