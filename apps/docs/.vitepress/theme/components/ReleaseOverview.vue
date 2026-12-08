@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.13.0',
+    date: '2026-12-09',
+    subject: '邮箱创建后不可修改：server 三条更新路径剥离 email（个人资料/管理端/Excel 导入）+ admin/client 表单只读展示',
+    anchor: 'v1-13-0',
+    patches: []
+  },
+  {
     version: 'v1.12.0',
     date: '2026-12-06',
     subject: '通知模块整体打磨：三列表行骨架统一、系统通知标题搜索、评论点击直达评论区定位、CommonPanelCard 公共卡片、滚动条槽位常驻',

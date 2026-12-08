@@ -170,12 +170,7 @@ export class UpdateProfileDto {
   @Length(0, 30)
   nickName: string;
 
-  @ApiProperty({ required: true })
-  @IsOptional()
-  @IsEmail()
-  @Length(0, 50)
-  email: string;
-
+  // 邮箱是账号身份标识，创建后不可修改，不再接受提交
   @ApiProperty({ required: true })
   @IsOptional()
   @IsString()

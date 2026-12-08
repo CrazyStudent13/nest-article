@@ -7,7 +7,8 @@
       <el-input v-model.trim="userInfo.form.phonenumber" maxlength="11" />
     </el-form-item>
     <el-form-item label="邮箱" prop="email">
-      <el-input v-model.trim="userInfo.form.email" maxlength="50" />
+      <!-- 邮箱是账号身份标识，创建后不可修改，仅展示 -->
+      <el-input v-model.trim="userInfo.form.email" maxlength="50" disabled />
     </el-form-item>
     <el-form-item label="性别">
       <el-radio-group v-model="userInfo.form.sex">
