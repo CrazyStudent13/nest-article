@@ -165,9 +165,19 @@ export const useUser = () => {
     return imgUrl
   }
 
-  // 修改密码：旧密码 + 新密码（旧密码由后端 bcrypt 比对校验，参数顺序已修正）
-  const updatePassword = async (payload: { oldPassword: string; newPassword: string }) => {
-    await apiFetch('/api/system/user/profile/updatePwd', { method: 'PUT', body: payload })
+  // 忘记密码：向注册邮箱发送一次性重置链接（后端对未注册邮箱同样返回成功文案，防账号枚举）
+  const sendResetPasswordEmail = async (email: string) => {
+    await apiFetch('/api/forgotPassword', { method: 'POST', body: { email } })
+  }
+
+  // 校验重置令牌（改密页加载时预校验，只读不消费）
+  const verifyResetToken = async (token: string) => {
+    await apiFetch('/api/resetPassword/verify', { query: { token } })
+  }
+
+  // 提交新密码：令牌一次性，成功后该账号全部旧会话失效，需用新密码重新登录
+  const resetPassword = async (payload: { token: string; newPassword: string }) => {
+    await apiFetch('/api/resetPassword', { method: 'POST', body: payload })
   }
 
   // 他人空间公开资料（guest 免登录，昵称/头像/账号状态，与文章列表携带的 userInfo 同口径）；
@@ -196,7 +206,9 @@ export const useUser = () => {
     logout,
     updateProfile,
     updateAvatar,
-    updatePassword,
+    sendResetPasswordEmail,
+    verifyResetToken,
+    resetPassword,
     fetchGuestProfile
   }
 }
