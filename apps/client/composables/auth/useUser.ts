@@ -141,8 +141,8 @@ export const useUser = () => {
     useNotify().resetUnread()
   }
 
-  // 修改个人资料：昵称/邮箱/性别/个性签名，成功后同步本地 state（头部昵称即时更新）
-  const updateProfile = async (payload: { nickName?: string; email?: string; sex?: string; signature?: string }) => {
+  // 修改个人资料：昵称/性别/个性签名，成功后同步本地 state（头部昵称即时更新）；邮箱仅展示，不开放修改
+  const updateProfile = async (payload: { nickName?: string; sex?: string; signature?: string }) => {
     await apiFetch('/api/system/user/profile', { method: 'PUT', body: payload })
     if (user.value) {
       user.value = { ...user.value, ...payload }

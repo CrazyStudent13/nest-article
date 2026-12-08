@@ -1,4 +1,4 @@
-<!-- 个人设置页：左侧菜单切换三面板——个人资料（昵称/邮箱/性别+头像 1:1 裁剪上传）、账号设置（改密码，注销按钮占位未开放）、通用设置（浅色/深色/跟随系统，仅存当前浏览器）；未登录弹登录框并回首页 -->
+<!-- 个人设置页：左侧菜单切换三面板——个人资料（昵称/性别/签名可改，邮箱仅展示不可改+头像 1:1 裁剪上传）、账号设置（改密码，注销按钮占位未开放）、通用设置（浅色/深色/跟随系统，仅存当前浏览器）；未登录弹登录框并回首页 -->
 <template>
   <div class="settings-page">
     <div class="settings-card">
@@ -38,7 +38,7 @@
               </label>
               <label class="form-row">
                 <span class="form-label">邮箱</span>
-                <input v-model="editForm.email" class="form-input" type="email" maxlength="50" placeholder="请输入邮箱" />
+                <input :value="editForm.email" class="form-input" type="email" disabled />
               </label>
               <label class="form-row">
                 <span class="form-label">性别</span>
@@ -244,19 +244,12 @@ watch(
 
 const handleSaveProfile = async () => {
   const nickName = editForm.nickName.trim()
-  const email = editForm.email.trim()
   if (!nickName) {
     return showToast('请输入昵称', 'error')
   }
-  if (!email) {
-    return showToast('请输入邮箱', 'error')
-  }
-  if (!EMAIL_RE.test(email)) {
-    return showToast('邮箱格式不正确', 'error')
-  }
   saving.value = true
   try {
-    await updateProfile({ nickName, email, sex: editForm.sex || undefined, signature: editForm.signature.trim() })
+    await updateProfile({ nickName, sex: editForm.sex || undefined, signature: editForm.signature.trim() })
     showToast('资料已更新', 'success')
   } catch (error: any) {
     showToast(error?.message || '保存失败，请稍后重试', 'error')
@@ -562,6 +555,12 @@ void registerTime
     &:focus {
       border-color: var(--color-primary);
       background-color: var(--color-surface);
+    }
+
+    &:disabled {
+      background-color: var(--color-bg);
+      color: var(--color-text-3);
+      cursor: not-allowed;
     }
   }
 

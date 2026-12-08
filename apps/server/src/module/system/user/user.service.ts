@@ -219,6 +219,7 @@ export class UserService {
 
       const dto = { ...updateUserDto };
       delete dto.password;
+      delete dto.email;
       delete (dto as any).dept;
       delete (dto as any).roles;
       delete (dto as any).roleIds;
@@ -560,10 +561,10 @@ export class UserService {
    */
   async updateProfile(user: UserType, updateProfileDto: UpdateProfileDto) {
     // 只允许更新允许的字段；未提交（undefined）的字段不参与更新——否则刷 Redis 会话时会把没传的旧值（如 avatar）洗掉
+    // 邮箱是账号身份标识且用于登录/找回，创建后不可修改，故不在允许字段内
     const allowedFields = Object.fromEntries(
       Object.entries({
         nickName: updateProfileDto.nickName,
-        email: updateProfileDto.email,
         phonenumber: updateProfileDto.phonenumber,
         sex: updateProfileDto.sex,
         avatar: updateProfileDto.avatar,

@@ -201,11 +201,13 @@ export class UserExcelService {
 
           if (existUser) {
             if (updateSupport) {
-              // 更新已有用户
+              // 邮箱是账号身份标识，创建后不可修改：更新已有用户时忽略表格中的邮箱列
+              const updatableUserData = { ...userData };
+              delete updatableUserData.email;
               await this.userRepo.update(
                 { userId: existUser.userId },
                 {
-                  ...userData,
+                  ...updatableUserData,
                   userType: SYS_USER_TYPE.CUSTOM,
                   updateBy: user.username,
                   updateTime: new Date(),
