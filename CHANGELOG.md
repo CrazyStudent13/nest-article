@@ -2,6 +2,24 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布（dev 分支，随下版本发布）
+
+密码重置改为「邮箱一次性链接」流程：client 端不再提供登录后的旧密码改密入口，统一向账号绑定邮箱发送 30 分钟有效、仅可使用一次的重置链接；服务端以 Redis 实现令牌（GETDEL 原子消费、防枚举、三层发信限流、重置后全端下线旧会话），不新增数据库表。
+
+### 新增
+
+- **邮箱链接重置密码（server）**：`POST /api/forgotPassword`（发信，未注册邮箱同样返回成功文案防枚举）、`GET /api/resetPassword/verify`（令牌只读预校验）、`POST /api/resetPassword`（校验并原子消费令牌 + 写新密码 + 失效该用户全部登录会话 + 清登录失败计数）；令牌存 Redis `pwd_reset_token:<token>`（64 位十六进制、30 分钟 TTL），重新申请即作废旧令牌；发信限流按邮箱 60 秒冷却 / 每小时 5 封、按 IP 每小时 10 封，提交按 IP 每小时 10 次
+- **重置邮件模板（server）**：`MailService.sendPasswordResetEmail`，链接指向 `{CLIENT_BASE_URL}/reset-password?token=...`，站点地址未配置时接口拒绝发信
+- **重置页面（client）**：`/reset-password`（未登录可访问，`ssr: false`）——无令牌为请求重置表单，有令牌加载即校验并展示新密码表单，成功引导去登录；登录弹窗「忘记密码」改为跳转该页
+- **技术文档**：`apps/docs/client/password-reset.md`（接口契约、Redis 数据、邮件流程、安全机制、配置与排查）
+
+### 变更
+
+- **设置页改密入口替换（client）**：「账号设置」由旧密码表单改为「发送重置邮件」按钮（展示脱敏邮箱、60 秒前端冷却）；未绑定邮箱的账号提示联系管理员；`useUser().updatePassword` 移除
+- **新增站点地址配置**：`app.clientBaseUrl`（环境变量 `CLIENT_BASE_URL` 优先），`docker-compose.yml` 与 `.env.example` 同步
+
+> 升级提示：无数据库/种子变更。**线上 `.env` 需新增 `CLIENT_BASE_URL`（如 `https://你的域名`）并重建 server 容器**，否则密码重置接口会拒绝发信；邮件功能依赖既有 `MAIL_*` 配置（`MAIL_ENABLED=true` 且 host/user/pass 齐全）。admin 端个人中心「修改密码」（旧密码 + 新密码）不受影响，`PUT /api/system/user/profile/updatePwd` 保留给管理端使用。
+
 ## v1.13.0（2026-12-09）
 
 邮箱创建后不可修改（minor 版）：邮箱作为账号身份标识（登录/找回凭据）创建后即冻结，个人资料、管理端更新、Excel 导入三条更新路径全部收口。无数据库/种子变更、无接口破坏性变化。
