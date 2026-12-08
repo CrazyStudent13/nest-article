@@ -47,6 +47,7 @@ export default defineConfig({
             { text: '关注模块约定', link: '/client/follow' },
             { text: '举报模块约定', link: '/client/report' },
             { text: '反馈模块约定', link: '/client/feedback' },
+            { text: '密码重置约定', link: '/client/password-reset' },
           ],
         },
       ],
@@ -62,6 +63,7 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
+            { text: 'v1.14.0 · 2026-12-09', link: '/releases#v1-14-0' },
             { text: 'v1.13.0 · 2026-12-09', link: '/releases#v1-13-0' },
             {
               text: 'v1.12.x · 2026-12-06',

@@ -40,18 +40,60 @@ export class MailService {
       from,
       to,
       subject: '注册验证码',
-      html: `
-        <div style="max-width: 480px; margin: 0 auto; padding: 24px; font-family: 'Microsoft YaHei', Arial, sans-serif; color: #333;">
-          <h2 style="margin: 0 0 16px; font-size: 18px;">注册验证码</h2>
+      html: this.renderLayout(
+        '注册验证码',
+        `
           <p style="margin: 0 0 16px;">您好！您正在注册账号，本次验证码为：</p>
           <p style="margin: 0 0 16px;">
             <span style="display: inline-block; padding: 8px 24px; font-size: 24px; font-weight: bold; letter-spacing: 6px; background: #f5f7fa; border-radius: 4px;">${code}</span>
           </p>
           <p style="margin: 0; color: #999; font-size: 13px;">验证码 ${ttlMinutes} 分钟内有效，请勿泄露给他人。如果您没有申请注册，请忽略此邮件。</p>
-        </div>
-      `,
+        `,
+      ),
     });
     this.logger.log(`注册验证码已发送至 ${to}`);
+  }
+
+  /**
+   * 发送密码重置邮件：链接内嵌一次性令牌，点击进入改密页
+   * @param to 收件邮箱
+   * @param link 重置链接（含令牌）
+   * @param ttlMinutes 链接有效期（分钟），用于邮件文案
+   */
+  async sendPasswordResetEmail(to: string, link: string, ttlMinutes: number): Promise<void> {
+    const mail = this.configService.get<any>('mail');
+    const transporter = await this.getTransporter();
+    const from = mail.from || mail.user;
+
+    await transporter.sendMail({
+      from,
+      to,
+      subject: '重置密码',
+      html: this.renderLayout(
+        '重置密码',
+        `
+          <p style="margin: 0 0 16px;">您好！我们收到了您账号的密码重置申请，请点击下方按钮设置新密码：</p>
+          <p style="margin: 0 0 16px;">
+            <a href="${link}" style="display: inline-block; padding: 10px 28px; font-size: 14px; color: #fff; background: #00aeec; border-radius: 4px; text-decoration: none;">重置密码</a>
+          </p>
+          <p style="margin: 0 0 16px; color: #666; font-size: 13px; word-break: break-all;">如按钮无法点击，请复制以下链接到浏览器打开：<br />${link}</p>
+          <p style="margin: 0; color: #999; font-size: 13px;">链接 ${ttlMinutes} 分钟内有效，且仅可使用一次。如果这不是您本人的操作，请忽略此邮件，您的密码不会被修改。</p>
+        `,
+      ),
+    });
+    this.logger.log(`密码重置邮件已发送至 ${to}`);
+  }
+
+  /**
+   * 邮件 HTML 外层骨架：统一宽度、字体与内边距
+   */
+  private renderLayout(title: string, contentHtml: string): string {
+    return `
+      <div style="max-width: 480px; margin: 0 auto; padding: 24px; font-family: 'Microsoft YaHei', Arial, sans-serif; color: #333;">
+        <h2 style="margin: 0 0 16px; font-size: 18px;">${title}</h2>
+        ${contentHtml}
+      </div>
+    `;
   }
 
   /**

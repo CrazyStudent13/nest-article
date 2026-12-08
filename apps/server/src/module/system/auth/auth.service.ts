@@ -1,8 +1,9 @@
 import { EntityManager, Repository } from 'typeorm';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService as NestConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { randomInt } from 'crypto';
+import { randomInt, randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-article/shared';
 import { RedisService } from 'src/module/common/redis/redis.service';
@@ -20,10 +21,18 @@ import {
   EMAIL_SEND_IP_EXPIRESIN,
   EMAIL_SEND_IP_LIMIT,
   REGISTER_DEFAULT_ROLE_KEY,
+  PWD_RESET_TOKEN_EXPIRESIN,
+  PWD_RESET_SEND_COOLDOWN,
+  PWD_RESET_SEND_HOURLY_LIMIT,
+  PWD_RESET_SEND_HOURLY_EXPIRESIN,
+  PWD_RESET_SEND_IP_LIMIT,
+  PWD_RESET_SEND_IP_EXPIRESIN,
+  PWD_RESET_IP_LIMIT,
+  PWD_RESET_IP_EXPIRESIN,
 } from 'src/common/constant/index';
 import { ResultData, SUCCESS_CODE } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { LoginDto, RegisterDto } from './dto/index';
+import { LoginDto, RegisterDto, ResetPasswordDto } from './dto/index';
 import { ClientInfoDto } from 'src/common/decorators/common.decorator';
 import { Captcha } from 'src/common/decorators/captcha.decorator';
 import { recordLoginFailure, clearLoginFailure } from 'src/common/utils/login-captcha';
@@ -55,6 +64,8 @@ export class AuthService {
     private readonly ipLocationService: IpLocationService,
     private readonly menuService: MenuService,
     private readonly mailService: MailService,
+    // @nestjs/config 的全局配置（app.clientBaseUrl 等），与上方 system/config 的 ConfigService（字典参数）区分
+    private readonly nestConfigService: NestConfigService,
   ) {}
 
   /**
@@ -373,6 +384,146 @@ export class AuthService {
       throw new BusinessException(500, '验证码发送失败，请稍后重试');
     }
     return ResultData.ok(null, '验证码已发送，请查收邮件');
+  }
+
+  /**
+   * 忘记密码：向账号绑定邮箱发送一次性重置链接
+   * 防账号枚举：邮箱未注册/已注销时同样返回成功文案，仅静默不发送
+   * 频率限制与注册发码同口径（冷却 / 邮箱小时上限 / IP 小时上限），发送失败不占用冷却
+   */
+  async forgotPassword(email: string, ipaddr: string) {
+    if (!this.mailService.isEnabled()) {
+      throw new BusinessException(500, '邮件服务未开启，暂不支持邮箱重置密码');
+    }
+    // 站点地址缺失时发出去的链接不可用，宁可明确报错也不发残缺邮件
+    const clientBaseUrl = this.nestConfigService.get<string>('app.clientBaseUrl');
+    if (!clientBaseUrl) {
+      this.logger.error('密码重置发信失败：未配置 app.clientBaseUrl / CLIENT_BASE_URL');
+      throw new BusinessException(500, '密码重置服务未配置站点地址，请联系管理员');
+    }
+
+    // 同一邮箱冷却：60 秒内重复提交直接拦截（响应时间差异不足以构成枚举信号）
+    const emailCount = await this.redisService.incr(CacheEnum.PWD_RESET_SEND_RATE_KEY + email, PWD_RESET_SEND_COOLDOWN);
+    if (emailCount > 1) {
+      const cooldownSec = (await this.redisService.ttl(CacheEnum.PWD_RESET_SEND_RATE_KEY + email)) || PWD_RESET_SEND_COOLDOWN / 1000;
+      throw new BusinessException(429, `重置邮件发送过于频繁，请 ${Math.max(Math.ceil(cooldownSec), 1)} 秒后再试`);
+    }
+    // 同一邮箱每小时上限：防单个邮箱被反复触发发信
+    const hourlyCount = await this.redisService.incr(CacheEnum.PWD_RESET_SEND_HOURLY_KEY + email, PWD_RESET_SEND_HOURLY_EXPIRESIN);
+    if (hourlyCount > PWD_RESET_SEND_HOURLY_LIMIT) {
+      const hourlySec = (await this.redisService.ttl(CacheEnum.PWD_RESET_SEND_HOURLY_KEY + email)) || PWD_RESET_SEND_HOURLY_EXPIRESIN / 1000;
+      throw new BusinessException(429, `该邮箱本小时内申请重置次数已达上限，请 ${Math.max(Math.ceil(hourlySec / 60), 1)} 分钟后再试`);
+    }
+    // 同一 IP 每小时上限：防批量探测
+    const ipCount = await this.redisService.incr(CacheEnum.PWD_RESET_SEND_IP_KEY + ipaddr, PWD_RESET_SEND_IP_EXPIRESIN);
+    if (ipCount > PWD_RESET_SEND_IP_LIMIT) {
+      throw new BusinessException(429, '操作过于频繁，请稍后再试');
+    }
+
+    const user = await this.userRepo.findOne({
+      where: { email },
+      select: ['userId', 'email', 'userName', 'delFlag'],
+    });
+    const okMsg = '如果该邮箱已注册，重置邮件已发送，请查收';
+    // 未注册 / 已注销：静默成功，不暴露账号是否存在
+    if (!user || user.delFlag === DelFlagEnum.DELETE) {
+      return ResultData.ok(null, okMsg);
+    }
+
+    // 重新申请即作废旧令牌：同一账号任意时刻只有最新一封邮件里的链接有效
+    await this.revokeResetTokens(user.userId);
+
+    const token = randomBytes(32).toString('hex');
+    const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + token;
+    await this.redisService.set(tokenKey, { userId: user.userId, email: user.email }, PWD_RESET_TOKEN_EXPIRESIN);
+    const link = `${clientBaseUrl}/reset-password?token=${token}`;
+    try {
+      await this.mailService.sendPasswordResetEmail(user.email, link, PWD_RESET_TOKEN_EXPIRESIN / 1000 / 60);
+    } catch (error) {
+      this.logger.error(`密码重置邮件发送失败（userId=${user.userId}）：${error?.message ?? error}`);
+      await this.redisService.del(tokenKey);
+      // 发送失败不占用冷却，用户可立即重试
+      await this.redisService.del(CacheEnum.PWD_RESET_SEND_RATE_KEY + email);
+      throw new BusinessException(500, '重置邮件发送失败，请稍后重试');
+    }
+    return ResultData.ok(null, okMsg);
+  }
+
+  /**
+   * 校验重置令牌是否有效（改密页加载时预校验，避免用户填完密码才被告知链接过期）
+   * 只读校验，不消费令牌
+   */
+  async verifyResetToken(token: string) {
+    const data = await this.redisService.get(CacheEnum.PWD_RESET_TOKEN_KEY + token);
+    if (!data) {
+      throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
+    }
+    return ResultData.ok({ valid: true });
+  }
+
+  /**
+   * 重置密码：校验并消费一次性令牌，写入新密码后强制下线全部旧会话
+   * 令牌用 Redis GETDEL 原子消费，保证一次性；消费后任何失败都需重新申请
+   */
+  async resetPassword(dto: ResetPasswordDto, ipaddr: string) {
+    // IP 限流纵深防御：令牌本身为 256 位随机串，正常无法猜中
+    const ipCount = await this.redisService.incr(CacheEnum.PWD_RESET_IP_KEY + ipaddr, PWD_RESET_IP_EXPIRESIN);
+    if (ipCount > PWD_RESET_IP_LIMIT) {
+      throw new BusinessException(429, '操作过于频繁，请稍后再试');
+    }
+
+    // 先只读校验，让「账号已注销」「新密码与原密码相同」这类可预见失败不白白消费令牌
+    const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + dto.token;
+    const peek = await this.redisService.get(tokenKey);
+    if (!peek) {
+      throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
+    }
+    const user = await this.userRepo.findOne({
+      where: { userId: peek.userId },
+      select: ['userId', 'userName', 'password', 'delFlag'],
+    });
+    if (!user || user.delFlag === DelFlagEnum.DELETE) {
+      throw new BusinessException(400, '账号不存在或已注销');
+    }
+    if (await bcrypt.compare(dto.newPassword, user.password)) {
+      throw new BusinessException(500, '新密码不能与原密码相同');
+    }
+
+    // 原子消费：并发提交同一令牌时只有一个请求能拿到值
+    const raw = await this.redisService.getClient().getdel(tokenKey);
+    if (!raw) {
+      throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
+    }
+
+    const password = await bcrypt.hash(dto.newPassword, 10);
+    await this.userRepo.update({ userId: user.userId }, { password });
+    // 改密后失效该用户全部旧会话（含可能被盗用的登录态），强制用新密码重新登录；
+    // 与 updatePwd 同口径：踢会话失败仅告警，此时密码已落库，不能误报失败
+    try {
+      await this.userService.kickUserSessions([user.userId]);
+    } catch (error: any) {
+      this.logger.warn(`重置密码后失效旧会话失败（userId=${user.userId}）：${error?.message}`);
+    }
+    // 清登录失败计数，避免重置后首次登录仍被要求输入验证码
+    try {
+      await this.redisService.del(CacheEnum.PWD_ERR_CNT_KEY + user.userName);
+    } catch {
+      // 计数清理失败不影响重置结果，最坏多输一次验证码
+    }
+    return ResultData.ok(null, '密码重置成功，请使用新密码登录');
+  }
+
+  /**
+   * 作废某账号的全部未使用重置令牌（重新申请时调用，保证仅最新链接有效）
+   */
+  private async revokeResetTokens(userId: number) {
+    const keys = await this.redisService.keys(`${CacheEnum.PWD_RESET_TOKEN_KEY}*`);
+    if (!keys.length) return;
+    const tokens = await this.redisService.mget(keys);
+    const delKeys = keys.filter((key, index) => tokens[index]?.userId === userId);
+    if (delKeys.length) {
+      await this.redisService.del(delKeys);
+    }
   }
 
   /**

@@ -18,6 +18,35 @@ aside: false
 <details class="release-group" open>
 <summary>
 
+### v1.14.0
+
+</summary>
+
+**发布日期**：2026-12-09　**Git 标签**：`v1.14.0`
+
+密码重置改为邮箱一次性链接（中版本）：前台不再提供登录后的旧密码改密入口，统一向账号绑定邮箱发送 30 分钟有效、仅可使用一次的重置链接；服务端以 Redis 存储令牌，不新增数据库表。
+
+#### 新增
+
+- 服务端新增三个免登录接口：`POST /api/forgotPassword`（发送重置邮件，未注册邮箱同样返回成功文案防枚举）、`GET /api/resetPassword/verify`（令牌只读预校验）、`POST /api/resetPassword`（校验并原子消费令牌、写入新密码、下线该用户全部旧会话、清登录失败计数）。发信限流：按邮箱 60 秒冷却 / 每小时 5 封，按 IP 每小时 10 封；提交按 IP 每小时 10 次。
+- 重置邮件模板：链接指向 `{CLIENT_BASE_URL}/reset-password?token=...`；令牌为 64 位十六进制、Redis 中 30 分钟过期，重新申请即作废旧令牌。
+- 前台新增 `/reset-password` 页面（未登录可访问）：无令牌为请求重置表单，带令牌加载即校验并展示新密码表单，成功后引导重新登录；登录弹窗「忘记密码」改为跳转该页。
+- 技术文档「密码重置约定」：接口契约、Redis 数据、邮件流程、安全机制、配置与排查。
+
+#### 变更
+
+- 个人设置页「修改密码」入口改为「发送重置邮件」按钮：展示脱敏邮箱、60 秒前端冷却；未绑定邮箱的账号提示联系管理员。
+- 新增站点地址配置 `app.clientBaseUrl`（环境变量 `CLIENT_BASE_URL` 优先），`docker-compose.yml` 与 `.env.example` 同步。
+
+#### 升级注意
+
+**无数据库/种子变更、无接口破坏性变化**。线上 `.env` 需新增 `CLIENT_BASE_URL`（如 `https://你的域名`）并重建 server 容器，否则密码重置接口会拒绝发信；邮件功能依赖既有 `MAIL_*` 配置（`MAIL_ENABLED=true` 且 host/user/pass 齐全）。admin 端个人中心「修改密码」（旧密码 + 新密码）不受影响。
+
+</details>
+
+<details class="release-group">
+<summary>
+
 ### v1.13.0
 
 </summary>

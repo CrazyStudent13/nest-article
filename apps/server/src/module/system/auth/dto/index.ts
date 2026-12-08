@@ -1,4 +1,4 @@
-import { IsString, IsJSON, IsEnum, IsEmail, IsPhoneNumber, Min, IsOptional, IsBoolean, IsNumber, MinLength, MaxLength } from 'class-validator';
+import { IsString, IsJSON, IsEnum, IsEmail, IsPhoneNumber, Min, IsOptional, IsBoolean, IsNumber, MinLength, MaxLength, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { IsPasswordComplexEnough } from 'src/common/utils/password';
 
@@ -75,4 +75,32 @@ export class SendEmailCodeDto {
   @IsEmail({}, { message: '邮箱格式不正确' })
   @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
   email: string;
+}
+
+export class ForgotPasswordDto {
+  @ApiProperty({
+    required: true,
+    description: '账号绑定的注册邮箱，重置链接将发送到该邮箱',
+  })
+  @IsEmail({}, { message: '邮箱格式不正确' })
+  @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
+  email: string;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty({
+    required: true,
+    description: '重置邮件链接中的一次性令牌（64 位十六进制）',
+  })
+  @IsString({ message: '重置令牌必须是字符串' })
+  @Matches(/^[a-f0-9]{64}$/, { message: '重置令牌格式不正确' })
+  token: string;
+
+  // 复杂度口径与注册一致（6-20 位 + 至少两类字符）
+  @ApiProperty({ required: true })
+  @IsString({ message: '密码必须是字符串' })
+  @MinLength(6, { message: '密码长度必须为 6 到 20 个字符' })
+  @MaxLength(20, { message: '密码长度必须为 20 个字符' })
+  @IsPasswordComplexEnough()
+  newPassword: string;
 }

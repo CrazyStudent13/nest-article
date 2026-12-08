@@ -64,6 +64,31 @@ export enum CacheEnum {
   EMAIL_SEND_IP_KEY = 'email_send_ip_rate:',
 
   /**
+   * 密码重置令牌 redis key（一次性，值为 { userId, email }）
+   */
+  PWD_RESET_TOKEN_KEY = 'pwd_reset_token:',
+
+  /**
+   * 密码重置邮件发送冷却（按邮箱）redis key
+   */
+  PWD_RESET_SEND_RATE_KEY = 'pwd_reset_send_rate:',
+
+  /**
+   * 密码重置邮件每小时发送上限（按邮箱）redis key
+   */
+  PWD_RESET_SEND_HOURLY_KEY = 'pwd_reset_send_hourly:',
+
+  /**
+   * 密码重置邮件发送频率（按 IP）redis key
+   */
+  PWD_RESET_SEND_IP_KEY = 'pwd_reset_send_ip_rate:',
+
+  /**
+   * 密码重置提交频率（按 IP）redis key
+   */
+  PWD_RESET_IP_KEY = 'pwd_reset_ip_rate:',
+
+  /**
    * 登录账户密码错误次数 redis key
    */
   GZ_TYPE = 'gz_type:',

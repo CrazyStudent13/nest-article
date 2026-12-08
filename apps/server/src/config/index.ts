@@ -41,6 +41,8 @@ export default () => {
     app: {
       ...fileConfig.app,
       port: Number(process.env.SERVER_PORT || fileConfig.app?.port || 8080),
+      // 站点对外地址：密码重置邮件里的前端链接前缀（去掉尾部斜杠）；留空时重置接口直接报错，避免发出残缺链接
+      clientBaseUrl: (process.env.CLIENT_BASE_URL || fileConfig.app?.clientBaseUrl || '').replace(/\/+$/, ''),
     },
     db: {
       ...fileConfig.db,

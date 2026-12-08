@@ -1,4 +1,4 @@
-<!-- 个人设置页：左侧菜单切换三面板——个人资料（昵称/性别/签名可改，邮箱仅展示不可改+头像 1:1 裁剪上传）、账号设置（改密码，注销按钮占位未开放）、通用设置（浅色/深色/跟随系统，仅存当前浏览器）；未登录弹登录框并回首页 -->
+<!-- 个人设置页：左侧菜单切换三面板——个人资料（昵称/性别/签名可改，邮箱仅展示不可改+头像 1:1 裁剪上传）、账号设置（邮箱重置密码，注销按钮占位未开放）、通用设置（浅色/深色/跟随系统，仅存当前浏览器）；未登录弹登录框并回首页 -->
 <template>
   <div class="settings-page">
     <div class="settings-card">
@@ -83,29 +83,20 @@
           <div class="panel-body">
             <div class="setting-row">
               <div class="row-info">
-                <span class="row-label">密码</span>
-                <span class="row-desc">建议定期更换密码，保障账号安全</span>
+                <span class="row-label">重置密码</span>
+                <span class="row-desc">
+                  {{ maskedEmail ? `重置链接将发送至 ${maskedEmail}` : '账号未绑定邮箱，请联系管理员重置密码' }}
+                </span>
               </div>
-              <button class="row-action" type="button" @click="pwdOpen = !pwdOpen">{{ pwdOpen ? '收起' : '重置' }}</button>
+              <button
+                class="row-action"
+                type="button"
+                :disabled="!emailBound || resetSending || resetCooldown > 0"
+                @click="handleSendResetEmail"
+              >
+                {{ resetSending ? '发送中…' : resetCooldown > 0 ? `${resetCooldown}s 后重试` : '发送重置邮件' }}
+              </button>
             </div>
-
-            <form v-if="pwdOpen" class="settings-form pwd-form" @submit.prevent="handleChangePwd">
-              <label class="form-row">
-                <span class="form-label">旧密码</span>
-                <input v-model="pwdForm.old" class="form-input" type="password" maxlength="20" placeholder="请输入旧密码" />
-              </label>
-              <label class="form-row">
-                <span class="form-label">新密码</span>
-                <input v-model="pwdForm.next" class="form-input" type="password" maxlength="20" placeholder="6-20 位，至少两类字符" />
-              </label>
-              <label class="form-row">
-                <span class="form-label">确认新密码</span>
-                <input v-model="pwdForm.confirm" class="form-input" type="password" maxlength="20" placeholder="再次输入新密码" />
-              </label>
-              <div class="form-actions">
-                <button class="btn primary" type="submit" :disabled="pwdSaving">{{ pwdSaving ? '提交中…' : '确认修改' }}</button>
-              </div>
-            </form>
 
             <div class="setting-row">
               <div class="row-info">
@@ -161,7 +152,7 @@ definePageMeta({
 })
 
 const config = useRuntimeConfig()
-const { user, updateProfile, updateAvatar, updatePassword, logout } = useUser()
+const { user, updateProfile, updateAvatar, sendResetPasswordEmail } = useUser()
 const { mode, setMode } = useTheme()
 
 
@@ -193,10 +184,18 @@ const avatarFallback = computed(() => (user.value?.nickName || user.value?.userN
 const loadedUserId = ref<number | null>(null)
 const saving = ref(false)
 const editForm = reactive({ nickName: '', email: '', sex: '', signature: '' })
-// 密码表单声明在 watch 之前，供退出/换号时同步重置
-const pwdOpen = ref(false)
-const pwdSaving = ref(false)
-const pwdForm = reactive({ old: '', next: '', confirm: '' })
+// 重置密码：只按账号绑定的邮箱（email 列）发信，未绑定则引导联系管理员
+const emailBound = computed(() => !!user.value?.email)
+const maskedEmail = computed(() => {
+  const email = user.value?.email || ''
+  const at = email.indexOf('@')
+  if (at <= 0) return email
+  const name = email.slice(0, at)
+  return `${name.slice(0, 2)}${'*'.repeat(Math.max(name.length - 2, 1))}${email.slice(at)}`
+})
+const resetSending = ref(false)
+const resetCooldown = ref(0)
+let resetTimer: ReturnType<typeof setInterval> | null = null
 // 性别选项走数据字典 sys_user_sex（0男 1女 2未知）
 const sexOptions = useDict('sys_user_sex')
 const sexSelectOptions = computed(() =>
@@ -211,10 +210,6 @@ const resetForms = () => {
   editForm.email = ''
   editForm.sex = ''
   editForm.signature = ''
-  pwdOpen.value = false
-  pwdForm.old = ''
-  pwdForm.next = ''
-  pwdForm.confirm = ''
 }
 
 // 表单初值：按 userId 跟踪已同步的账号——退出清空全部表单，换号重新回填，避免同账号更新头像/资料时冲掉编辑态
@@ -233,10 +228,6 @@ watch(
     editForm.email = val.email || (EMAIL_RE.test(val.userName || '') ? val.userName : '')
     editForm.sex = val.sex || ''
     editForm.signature = val.signature || ''
-    pwdOpen.value = false
-    pwdForm.old = ''
-    pwdForm.next = ''
-    pwdForm.confirm = ''
     loadedUserId.value = val.userId
   },
   { immediate: true }
@@ -290,41 +281,40 @@ const handleAvatarChange = async (event: Event) => {
 }
 
 // ---------- 账号设置 ----------
-const handleChangePwd = async () => {
-  if (!pwdForm.old) {
-    return showToast('请输入旧密码', 'error')
+const handleSendResetEmail = async () => {
+  const email = user.value?.email
+  if (!email) {
+    return showToast('账号未绑定邮箱，请联系管理员重置密码', 'error')
   }
-  if (!pwdForm.next) {
-    return showToast('请输入新密码', 'error')
-  }
-  if (pwdForm.next.length < 6) {
-    return showToast('新密码至少 6 位', 'error')
-  }
-  if (pwdForm.next.length > 20) {
-    return showToast('新密码不能超过 20 位', 'error')
-  }
-  if (!isPasswordComplexEnough(pwdForm.next)) {
-    return showToast('新密码需包含数字、字母、特殊字符中的至少两类', 'error')
-  }
-  if (pwdForm.next !== pwdForm.confirm) {
-    return showToast('两次输入的新密码不一致', 'error')
-  }
-  pwdSaving.value = true
+  resetSending.value = true
   try {
-    await updatePassword({ oldPassword: pwdForm.old, newPassword: pwdForm.next })
-    pwdForm.old = ''
-    pwdForm.next = ''
-    pwdForm.confirm = ''
-    showToast('密码已修改，请重新登录', 'success')
-    await logout()
-    await navigateTo('/')
-    useAuthModal().openLogin()
+    await sendResetPasswordEmail(email)
+    // 与后端文案同口径：不透露邮箱是否已注册
+    showToast('如果该邮箱已注册，重置邮件已发送，请查收', 'success')
+    startResetCooldown()
   } catch (error: any) {
-    showToast(error?.message || '修改失败，请稍后重试', 'error')
+    showToast(error?.message || '发送失败，请稍后重试', 'error')
   } finally {
-    pwdSaving.value = false
+    resetSending.value = false
   }
 }
+
+// 前端冷却与后端 60 秒发信冷却对齐，避免用户连点后收到 429
+const startResetCooldown = () => {
+  if (resetTimer) clearInterval(resetTimer)
+  resetCooldown.value = 60
+  resetTimer = setInterval(() => {
+    resetCooldown.value -= 1
+    if (resetCooldown.value <= 0 && resetTimer) {
+      clearInterval(resetTimer)
+      resetTimer = null
+    }
+  }, 1000)
+}
+
+onBeforeUnmount(() => {
+  if (resetTimer) clearInterval(resetTimer)
+})
 
 // ---------- 通用设置 ----------
 const themeOptions = [
@@ -619,12 +609,6 @@ void registerTime
       cursor: not-allowed;
     }
   }
-
-  &.pwd-form {
-    padding: 16px 0 4px;
-    margin-bottom: 8px;
-    border-bottom: 1px dashed var(--color-border-light);
-  }
 }
 
 // 账号设置行
@@ -642,14 +626,20 @@ void registerTime
   .row-info {
     display: flex;
     align-items: baseline;
-    gap: 16px;
+    flex: 1;
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: 4px 16px;
 
     .row-label {
+      flex-shrink: 0;
+      white-space: nowrap;
       font-size: 14px;
       color: var(--color-text-1);
     }
 
     .row-desc {
+      min-width: 0;
       font-size: 12px;
       color: var(--color-text-3);
     }
@@ -657,11 +647,14 @@ void registerTime
 
   .row-action {
     padding: 0;
+    margin-left: 16px;
     border: 0;
     background-color: transparent;
     font-size: 13px;
     color: var(--color-primary);
     cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
 
     &:hover:not(:disabled) {
       text-decoration: underline;

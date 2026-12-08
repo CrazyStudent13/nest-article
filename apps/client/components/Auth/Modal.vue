@@ -55,7 +55,7 @@
                   @keydown="blockSpaceKey"
                   @blur="onBlur('password')"
                 />
-                <button v-if="mode === 'login'" class="forgot" type="button" @click="showToast('请联系管理员重置密码', 'info')">
+                <button v-if="mode === 'login'" class="forgot" type="button" @click="handleForgot">
                   忘记密码
                 </button>
               </div>
@@ -213,6 +213,12 @@ import { EMAIL_RE } from '@nest-article/utils'
 
 const { isOpen, mode, consumeRedirect, close } = useAuthModal()
 const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCode } = useUser()
+
+// 忘记密码：关闭弹窗进入重置页（页面未登录可访问：无令牌时展示「请求重置链接」，有令牌时展示「设置新密码」）
+const handleForgot = () => {
+  close()
+  navigateTo('/reset-password')
+}
 
 const title = computed(() => (mode.value === 'login' ? `登录${SITE_NAME}` : `注册${SITE_NAME}`))
 

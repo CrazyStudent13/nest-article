@@ -44,6 +44,8 @@ export default defineNuxtConfig({
     // 个人中心 / 设置页依赖客户端 token 与登录态，关闭 SSR
     '/user/space': { ssr: false },
     '/user/settings': { ssr: false },
+    // 密码重置页：读 URL 令牌并调用接口，纯客户端流程，关闭 SSR
+    '/reset-password': { ssr: false },
     // 通知中心：依赖客户端 token 与登录态，关闭 SSR
     '/notification': { ssr: false },
     // 通知/公告详情：同上，且按 id 取数需登录态
