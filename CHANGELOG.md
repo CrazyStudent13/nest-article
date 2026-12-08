@@ -2,6 +2,21 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.13.0（2026-12-09）
+
+邮箱创建后不可修改（minor 版）：邮箱作为账号身份标识（登录/找回凭据）创建后即冻结，个人资料、管理端更新、Excel 导入三条更新路径全部收口。无数据库/种子变更、无接口破坏性变化。
+
+### 新增
+
+- **邮箱创建后不可修改，服务端兜底收口（server）**：`update()` 剥离 `email`、`updateProfile()` 允许字段移除 email、`UpdateProfileDto` 删除 email 字段（全局 `whitelist: true` 自动剥掉提交值）、Excel 导入更新已有用户时忽略邮箱列——此前仅 client 前端不传，直接调用 API 仍可修改；现两条更新路径与批量导入全部封死。实测（本地 dev server + 临时账号）：`PUT /system/user/profile` 与 `PUT /system/user` 携带 email 均返回 200 但库中邮箱不变，测试账号已清理。
+
+### 变更
+
+- **管理端邮箱改为只读（admin）**：用户编辑弹窗邮箱仅新增用户可填、编辑已有用户时禁用；个人中心资料页邮箱禁用仅展示。
+- **前台个人设置页邮箱只读展示（client）**：邮箱输入框改为 disabled 仅展示，保存资料不再提交 email，`updateProfile` 组合函数类型同步去掉 email。
+
+> 升级提示：无数据库/种子变更、无接口破坏性变化——全新导入与存量库均无需任何 SQL，更新 server / admin / client 镜像即生效。接口调用方如仍提交 email 会被静默忽略（不报错）；存量用户已有邮箱不受影响。
+
 ## v1.12.5（2026-12-07）
 
 组合函数目录结构整理（patch 版）：client `composables/` 从 26 个文件平铺改为按领域分五组，admin 自动导入补子目录 glob 与 client 同口径。无功能变化、无接口契约变化。
