@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.14.0',
+    date: '2026-12-09',
+    subject: '密码重置改为邮箱一次性链接：server 三个免登录接口 + Redis 一次性令牌（30 分钟）+ 防枚举/限流/重置即下线全部会话；client 设置页发送重置邮件并新增 /reset-password 页面',
+    anchor: 'v1-14-0',
+    patches: []
+  },
+  {
     version: 'v1.13.0',
     date: '2026-12-09',
     subject: '邮箱创建后不可修改：server 三条更新路径剥离 email（个人资料/管理端/Excel 导入）+ admin/client 表单只读展示',
