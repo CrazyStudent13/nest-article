@@ -69,6 +69,11 @@ export enum CacheEnum {
   PWD_RESET_TOKEN_KEY = 'pwd_reset_token:',
 
   /**
+   * 密码重置令牌索引（按 userId 的 Set，成员为 token，用于快速作废该用户全部令牌）
+   */
+  PWD_RESET_TOKEN_INDEX_KEY = 'pwd_reset_token_index:',
+
+  /**
    * 密码重置邮件发送冷却（按邮箱）redis key
    */
   PWD_RESET_SEND_RATE_KEY = 'pwd_reset_send_rate:',

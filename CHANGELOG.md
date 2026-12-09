@@ -2,6 +2,25 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.1（2026-12-09）
+
+密码重置安全加固（patch 版）：重置令牌从 URL 查询串迁到 fragment，预校验改为 POST；异常、操作与 nginx 日志全链路脱敏；忘记密码与注册验证码接口统一未注册/已注册/已注销的响应与状态，堵住账号枚举；重置令牌改为按用户索引存储，去掉全库 `KEYS` 扫描，后台发信补 3 次指数退避重试。无数据库/种子变更。
+
+### 安全
+
+- **重置令牌不再进入 URL 查询串与服务端日志（server/client/nginx）**：邮件链接由 `/reset-password?token=...` 改为 `/reset-password#token=...`（fragment 不随请求发送，不进 nginx 访问日志、Referer 与异常日志），前端读入后立即 `history.replaceState` 清除地址栏；删除原 `GET /api/resetPassword/verify`，改 `POST /api/resetPassword/verify` 仅在请求体传令牌。异常过滤器与操作日志对 `token`/`password` 等参数打码；nginx 三份配置访问日志不记录 query、Referer 去掉 query，并下发 `Referrer-Policy` 响应头。
+- **忘记密码防枚举（server）**：未注册/已注销邮箱与正常账号返回同一文案与状态；三条路径执行等价的索引清理与建令牌操作（未注册/已注销用不存在的 dummy userId），发信移出请求链路（`setImmediate` 异步），SMTP 耗时与失败不形成响应差异；本地实测已注册 vs 不存在中位耗时差约 0.1ms。
+- **重置令牌按用户索引管理（server）**：新增 `pwd_reset_token_index:<userId>`（Redis Set，TTL 31 分钟），重新申请时只按该用户索引作废旧令牌，删除全库 `KEYS pwd_reset_token:*` 扫描；改密提交 `GETDEL` 原子消费后 `SREM` 索引，索引过期或清理失败不影响改密。
+- **注册验证码防枚举（server）**：`POST /api/register/emailCode` 对已注册/未注册/已注销统一返回「验证码已发送，请查收邮件」；仅未注册邮箱实际写码发信，已注册静默成功（注册提交环节仍返回「邮箱已被使用」）；三层限流前置于账号查询，SMTP 失败也保持同一成功响应并清理验证码与冷却。
+- **重置邮件后台重试（server）**：发送失败按 500ms/1000ms 指数退避最多尝试 3 次（首次 + 2 次重试），全部失败后回收令牌与邮箱冷却并记内部错误日志，不影响已返回的接口响应。
+
+### 变更
+
+- 已注册邮箱申请注册验证码也会消耗 60 秒冷却与小时配额（原实现查库在限流之前），与未注册邮箱完全同口径。
+- 旧版 `?token` 重置链接与 `GET /resetPassword/verify` 接口移除；已发出的旧邮件链接失效，需重新申请。
+
+> 升级提示：**无数据库/种子变更，重置接口有小范围契约变化（GET verify → POST、链接改 fragment），client 与 server 须同批部署**——全新导入与存量库均无需任何 SQL；v1.14.0 已发出的旧重置邮件链接需重新申请。
+
 ## v1.14.0（2026-12-09）
 
 密码重置改为「邮箱一次性链接」（minor 版）：client 端不再提供登录后的旧密码改密入口，统一向账号绑定邮箱发送 30 分钟有效、仅可使用一次的重置链接；服务端以 Redis 实现令牌（GETDEL 原子消费、防枚举、三层发信限流、重置后全端下线旧会话），不新增数据库表。无数据库/种子变更、无接口破坏性变化。

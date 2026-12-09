@@ -76,8 +76,19 @@ const route = useRoute()
 const { sendResetPasswordEmail, verifyResetToken, resetPassword, clearLocalAuth } = useUser()
 const { openLogin } = useAuthModal()
 
-const token = computed(() => String(route.query.token || ''))
+// 重置链接把令牌放在 #token（哈希不会发往服务端）
+const resolveToken = () => {
+  const rawHash = route.hash.startsWith('#') ? route.hash.slice(1) : route.hash
+  return new URLSearchParams(rawHash).get('token') || ''
+}
+
+const token = ref(resolveToken())
 const phase = ref<Phase>(token.value ? 'verify' : 'request')
+
+if (import.meta.client && token.value) {
+  // 令牌已读入内存，立即从地址栏移除，避免截屏、复制或后续跳转经 Referer 带出
+  history.replaceState(history.state, '', route.path)
+}
 
 // 带令牌进入时先只读校验（不消费），无效直接给「重新申请」入口
 onMounted(async () => {

@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Body, HttpCode, Res, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBody, ApiQuery } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import { RegisterDto, LoginDto, SendEmailCodeDto, ForgotPasswordDto, ResetPasswordDto } from './dto/index';
+import { RegisterDto, LoginDto, SendEmailCodeDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetTokenDto } from './dto/index';
 import { createMath } from 'src/common/utils/captcha';
 import { isCaptchaRequired } from 'src/common/utils/login-captcha';
 import { ResultData } from 'src/common/utils/result';
@@ -120,17 +120,17 @@ export class AuthController {
   }
 
   @ApiOperation({
-    summary: '重置密码-校验令牌（改密页预校验，不消费令牌）',
+    summary: '重置密码-校验令牌',
   })
-  @ApiQuery({
-    name: 'token',
+  @ApiBody({
+    type: VerifyResetTokenDto,
     required: true,
-    description: '重置邮件链接中的一次性令牌',
   })
   @NotRequireAuth()
-  @Get('/resetPassword/verify')
-  verifyResetToken(@Query('token') token: string) {
-    return this.authService.verifyResetToken(token || '');
+  @Post('/resetPassword/verify')
+  @HttpCode(200)
+  verifyResetToken(@Body() dto: VerifyResetTokenDto) {
+    return this.authService.verifyResetToken(dto.token);
   }
 
   @ApiOperation({

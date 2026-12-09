@@ -1,6 +1,7 @@
 import { IsString, IsJSON, IsEnum, IsEmail, IsPhoneNumber, Min, IsOptional, IsBoolean, IsNumber, MinLength, MaxLength, Matches } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { IsPasswordComplexEnough } from 'src/common/utils/password';
+import { PWD_RESET_TOKEN_PATTERN } from 'src/common/constant/index';
 
 export enum StatusEnum {
   STATIC = '0',
@@ -87,15 +88,17 @@ export class ForgotPasswordDto {
   email: string;
 }
 
-export class ResetPasswordDto {
+export class VerifyResetTokenDto {
   @ApiProperty({
     required: true,
     description: '重置邮件链接中的一次性令牌（64 位十六进制）',
   })
   @IsString({ message: '重置令牌必须是字符串' })
-  @Matches(/^[a-f0-9]{64}$/, { message: '重置令牌格式不正确' })
+  @Matches(PWD_RESET_TOKEN_PATTERN, { message: '重置令牌格式不正确' })
   token: string;
+}
 
+export class ResetPasswordDto extends VerifyResetTokenDto {
   // 复杂度口径与注册一致（6-20 位 + 至少两类字符）
   @ApiProperty({ required: true })
   @IsString({ message: '密码必须是字符串' })

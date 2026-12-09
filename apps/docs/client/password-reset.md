@@ -5,7 +5,7 @@
 ## 设计要点
 
 - **令牌放 Redis，不加表**：重置令牌是纯短期凭证（30 分钟），无需审计与长期留存，Redis 的 TTL + GETDEL 天然满足「自动过期 + 一次性消费」，比新增 `pwd_reset_token` 表少一套清理逻辑。
-- **链接由后端拼装**：邮件里的链接 = `app.clientBaseUrl` + `/reset-password?token=...`；站点地址缺失时接口直接拒绝发信，避免发出不可用的链接。
+- **链接由后端拼装**：邮件里的链接 = `app.clientBaseUrl` + `/reset-password#token=...`（令牌放 URL 哈希，不会随请求发往服务端）；站点地址缺失时接口直接拒绝发信，避免发出不可用的链接。
 - **防账号枚举**：邮箱未注册、账号已注销时同样返回成功文案，仅静默不发送。
 - **重置即全端下线**：改密成功后删除该账号全部 `login_tokens:*` 会话，并清空登录失败计数（避免重置后首次登录仍被要求验证码）；与 admin 端「个人中心改密」同口径。
 - **与旧接口并存**：`PUT /api/system/user/profile/updatePwd`（旧密码 + 新密码）仅保留给 **admin 管理端个人中心**；client 端已移除入口与调用。
@@ -15,7 +15,7 @@
 | 路由 | 方法 | 入参 | 说明 |
 |---|---|---|---|
 | `/forgotPassword` | POST | `{ email }` | 向该邮箱发送重置链接；**无论邮箱是否注册都返回成功文案**（未注册时不发信） |
-| `/resetPassword/verify` | GET | `?token=` | 只读校验令牌，供改密页加载时预校验；无效/过期返回业务码 400 |
+| `/resetPassword/verify` | POST | `{ token }` | 只读校验令牌，供改密页加载时预校验；无效/过期返回业务码 400 |
 | `/resetPassword` | POST | `{ token, newPassword }` | 校验并**原子消费**令牌，写入新密码后强制下线全部旧会话 |
 
 `newPassword` 校验口径与注册一致：6-20 位，且至少包含数字 / 字母 / 特殊字符中的两类（`IsPasswordComplexEnough`）；令牌为 64 位十六进制（32 字节随机数）。
@@ -42,8 +42,8 @@
 
 1. 用户在 `/reset-password`（无令牌态）或设置页「账号设置 → 重置密码」提交邮箱；
 2. 后端做三层限流（见下），按 `sys_user.email` 查账号；
-3. 账号存在且未注销：先作废该账号所有旧令牌（**仅最新一封邮件里的链接有效**），生成新令牌存 Redis，调用 `MailService.sendPasswordResetEmail` 发信；
-4. 用户点击邮件按钮进入 `/reset-password?token=...`，页面加载即调用 `GET /resetPassword/verify`；
+3. 账号存在且未注销：先按用户令牌索引作废旧令牌（**仅最新一封邮件里的链接有效**），生成新令牌并登记索引，接口立即返回统一文案；邮件由后台异步发送，失败按 1x/2x 指数退避最多尝试 3 次，仍失败只记内部日志并回收令牌与邮箱冷却，不影响响应；
+4. 用户点击邮件按钮进入 `/reset-password#token=...`，页面读入令牌后立即用 `history.replaceState` 清掉地址栏中的哈希，再调用 `POST /resetPassword/verify`；
 5. 校验通过后展示新密码表单，提交 `POST /resetPassword`；成功后跳转「去登录」（唤起登录弹窗）。
 
 邮件为 HTML 模板：标题「重置密码」，含「重置密码」按钮、可见的纯文本链接（兜底复制打开）、有效期与「非本人操作请忽略」提示。
@@ -54,19 +54,21 @@
 |---|---|
 | 令牌强度 | `crypto.randomBytes(32)` → 64 位十六进制，不可枚举 |
 | 有效期 | Redis TTL 30 分钟（`PWD_RESET_TOKEN_EXPIRESIN`） |
-| 一次性 | 提交时 `GETDEL` 原子消费；预校验（verify）只读不消费 |
-| 仅最新链接有效 | 重新申请时按 `userId` 扫描并删除全部 `pwd_reset_token:*` |
+| 一次性 | 提交时 `GETDEL` 原子消费，并同步从用户索引 `SREM`；预校验（verify）只读不消费 |
+| 仅最新链接有效 | 重新申请时按 `userId` 读取令牌索引（Redis Set），删除该用户全部旧令牌，不做全库 `KEYS` 扫描 |
 | 防刷/防轰炸 | 同邮箱 60 秒冷却、同邮箱每小时 5 封、同 IP 每小时 10 封；发信失败不占用冷却 |
 | 防爆破 | 提交接口按 IP 每小时 10 次限流（令牌本身不可猜，限流属纵深防御） |
-| 防枚举 | 未注册邮箱同样返回成功文案 |
+| 防枚举 | 未注册/已注销返回相同文案与状态，跳过发信时执行等价的索引清理与建令牌；发信异步，SMTP 耗时与失败不形成响应差异 |
 | 会话失效 | 改密后删除该用户全部登录会话；本地若残留登录态由前端同步清除 |
 | 不落敏感日志 | 令牌与密码均不写日志；邮件发送日志只含收件邮箱 |
+| 日志脱敏 | 令牌只放 URL fragment；异常日志与操作日志对 token、password 等参数打码；nginx 访问日志不记录 query，Referer 去掉 query |
 
 Redis key 一览（`CacheEnum`）：
 
 | key | 内容 | TTL |
 |---|---|---|
 | `pwd_reset_token:<token>` | `{ userId, email }` | 30 分钟 |
+| `pwd_reset_token_index:<userId>` | 该用户未使用令牌的 Set（成员为 token） | 31 分钟（比令牌多 1 分钟） |
 | `pwd_reset_send_rate:<email>` | 冷却计数 | 60 秒 |
 | `pwd_reset_send_hourly:<email>` | 每小时发信计数 | 1 小时 |
 | `pwd_reset_send_ip_rate:<ip>` | 每小时发信计数（按 IP） | 1 小时 |
@@ -76,7 +78,7 @@ Redis key 一览（`CacheEnum`）：
 
 - **`/reset-password`**（`apps/client/pages/reset-password.vue`，`ssr: false`，未登录可访问）：
   - 无 `token`：请求重置链接表单（邮箱 + 发送；发送后展示成功态与 60 秒重发冷却）；
-  - 有 `token`：加载即校验 → 有效则展示新密码表单，无效则展示「重新申请」；
+  - 有 `token`（从 `#token=` 读取）：读入后立即清空地址栏，加载即校验 → 有效则展示新密码表单，无效则展示「重新申请」；
   - 重置成功后展示「去登录」。
 - **设置页**「账号设置」：只读展示脱敏后的绑定邮箱，点击「发送重置邮件」（前端 60 秒冷却与后端对齐）；账号未绑定邮箱时按钮禁用并提示联系管理员。
 - **登录弹窗**：「忘记密码」跳转 `/reset-password`。
@@ -99,8 +101,10 @@ curl -X POST http://localhost:8080/api/forgotPassword \
   -H 'Content-Type: application/json' \
   -d '{"email":"user@example.com"}'
 
-# 2) 校验链接（改密页加载时调用）
-curl 'http://localhost:8080/api/resetPassword/verify?token=<64位hex>'
+# 2) 校验链接（改密页加载时调用，令牌放请求体）
+curl -X POST http://localhost:8080/api/resetPassword/verify \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"<64位hex>"}'
 
 # 3) 提交新密码（令牌一次性，成功后旧会话全部失效）
 curl -X POST http://localhost:8080/api/resetPassword \
