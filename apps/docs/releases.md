@@ -102,6 +102,21 @@ Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与�
 
 **Redis 启用 `requirepass` 属于部署变更**：服务器 `.env` 必须新增 `REDIS_PASSWORD`（建议 `openssl rand -hex 32`），缺失或空值 `docker compose up` 直接报错；随后重建 redis 与 server 容器。Redis 中已签发的旧明文重置令牌（≤30 分钟）会失效，需重新申请。无数据库/种子变更。
 
+#### v1.14.4
+
+**发布日期**：2026-12-09　**Git 标签**：`v1.14.4`
+
+项目文档菜单地址修复（patch 版）：种子不再写死 `http://localhost:8888/manual/`，改为相对路径 `/manual/`，由服务端按 `CLIENT_BASE_URL` 补全为站点对外地址；全新库初始化并重建容器后，「系统工具 → 项目文档」直接打开正式文档站，不再出现 localhost 死链或空白页。
+
+##### 修复
+
+- **外链菜单地址**：`init.sql` 中菜单 2014 的 `path` 改为 `/manual/`；服务端构建路由时对外链菜单（`is_frame=0`）的相对路径按 `app.clientBaseUrl`（环境变量 `CLIENT_BASE_URL`）补全，前端仍以新窗口打开。
+- **部署配置**：`.env.example`、Docker 部署文档与上线检查清单补充 `CLIENT_BASE_URL` 说明——同时用于密码重置邮件链接与「项目文档」菜单地址，生产必填。
+
+##### 升级注意
+
+**无表结构变更**。全新库执行 `init.sql` 即为相对路径 `/manual/`；部署时在 `.env` 配置 `CLIENT_BASE_URL`（如 `https://你的域名`）并重建 server 容器，「项目文档」即指向 `CLIENT_BASE_URL/manual/`，未配置时该菜单不可用。
+
 </details>
 
 <details class="release-group">
