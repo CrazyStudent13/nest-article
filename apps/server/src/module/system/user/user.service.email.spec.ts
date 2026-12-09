@@ -103,3 +103,38 @@ describe('UserService 邮箱归一化与唯一性', () => {
     );
   });
 });
+
+describe('UserService 删除用户释放邮箱', () => {
+  const createRemoveService = (targets: Array<{ userId: number }>) => {
+    const userRepo = {
+      find: jest.fn().mockResolvedValue(targets),
+      update: jest.fn().mockResolvedValue({ affected: targets.length }),
+    };
+    const service = Object.assign(Object.create(UserService.prototype), {
+      userRepo,
+      redisService: { keys: jest.fn().mockResolvedValue([]) },
+      logger: { warn: jest.fn() },
+    }) as UserService;
+    const kick = jest.spyOn(service, 'kickUserSessions').mockResolvedValue(undefined);
+    return { service, userRepo, kick };
+  };
+
+  it('软删除时置空 email 释放唯一索引，并踢掉该用户会话', async () => {
+    const { service, userRepo, kick } = createRemoveService([{ userId: 10 }]);
+
+    await service.remove([10]);
+
+    const [, patch] = userRepo.update.mock.calls[0];
+    expect(patch).toEqual(expect.objectContaining({ delFlag: '1', email: null }));
+    expect(kick).toHaveBeenCalledWith([10]);
+  });
+
+  it('系统用户等不可删除目标不触发更新', async () => {
+    const { service, userRepo, kick } = createRemoveService([]);
+
+    await service.remove([1]);
+
+    expect(userRepo.update).not.toHaveBeenCalled();
+    expect(kick).not.toHaveBeenCalled();
+  });
+});
