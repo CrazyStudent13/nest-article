@@ -59,7 +59,7 @@ cp .env.example .env
 | 变量 | 说明 |
 |---|---|
 | `JWT_SECRETKEY` | 生产必填，joi 非空校验，缺失拒绝启动；换成复杂随机值 |
-| `REDIS_PASSWORD` | Redis 访问密码（compose 的 `redis` 与 `server` 共用），compose 必填、缺失或为空直接报错；首次部署由 `deploy/update.sh` 自动生成并写入 `.env`（已有非空值不覆盖，重复部署幂等），也可预先配置自定义值；本地示例值 `redis123` 仅供开箱即用，生产务必换成随机强密码（如 `openssl rand -hex 32`）；server 侧 joi 同样非空校验 |
+| `REDIS_PASSWORD` | Redis 访问密码（compose 的 `redis` 与 `server` 共用），compose 必填、缺失或为空直接报错；示例值 `redis123` 仅本地开箱即用，**生产首次部署执行 `deploy/update.sh` 会自动替换为随机密码**（其它非空值不覆盖），也可预先改成 `openssl rand -hex 32` 的随机值；server 侧 joi 同样非空校验 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代的特殊部署才填 `http://<服务器IP或域名>:8888` |
 | `CLIENT_BASE_URL` | 站点对外地址（如 `https://你的域名`），密码重置邮件链接与「项目文档」菜单的相对路径都按它补全；生产必须配置，否则重置接口拒绝发信、项目文档菜单不可用 |
@@ -79,6 +79,8 @@ docker login ghcr.io -u <GitHub用户名>   # 密码填 PAT
 ```bash
 docker compose up -d --no-build
 ```
+
+> 若 `.env` 的 `REDIS_PASSWORD` 仍是示例值 `redis123`，首次启动建议改用 `bash deploy/update.sh`：它会替换为随机密码、拉镜像并启动（与 Actions 自动部署同一链路）。直接 `docker compose up` 则请先把该行改成随机值。
 
 首次启动 MySQL 会自动导入 `init.sql`（27 张表 + 种子数据，默认账号 admin / 123456、audit-bot / 123456）。上传文件持久化在宿主 `apps/server/upload`（v1.8.3 起为 bind mount，容器与宿主共用同一份），`docker compose down` 不丢数据；**旧版本（命名卷 `server_upload`）升级**需先把旧卷数据迁到该目录，命令见根 CHANGELOG v1.8.3，全新部署无需处理。
 
@@ -155,6 +157,12 @@ ghcr 未登录或 PAT 缺 `read:packages`；或把对应包改为 public。
 
 **管理端「项目文档」打开空白或指向 localhost**
 菜单 2014 的 `path` 是相对值 `/manual/`，由 server 按 `CLIENT_BASE_URL` 补全为 `https://你的域名/manual/`。确认 `.env` 配了 `CLIENT_BASE_URL` 并重建 server 容器；「菜单管理」里该行的 `path` 也应保持 `/manual/`，保存后菜单缓存会自动清除。
+
+存量库若在 v1.14.4 之前初始化且没有重跑 `init.sql`，该行仍是旧值（`init.sql` 只在空数据目录首次启动时执行）；执行下面 SQL 后重新登录或等 `sys_menu:*` 缓存过期（30 分钟）：
+
+```sql
+UPDATE sys_menu SET path = '/manual/' WHERE menu_id = 2014 AND path LIKE '%localhost%';
+```
 
 **邮箱验证码不生效**
 `MAIL_ENABLED=true` 且 `MAIL_HOST`/`MAIL_USER`/`MAIL_PASS` 全部非空才启用，缺任意一项回落图形验证码。`MAIL_PASS` 填服务商提供的 SMTP 授权码，不是登录密码；465 端口对应 `MAIL_SECURE=true`，用 587 需改为 `false`。

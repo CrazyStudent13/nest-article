@@ -5,7 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # 首次部署或旧 .env 未配置时自动初始化 Redis 密码：compose 对该变量 fail-fast，缺失/空值会拒绝启动。
-# 已有非空值不覆盖，重复执行幂等；日志不输出密码本身。
+# 另把仓库示例值 redis123 一并替换——服务器常照抄 .env.example，示例值不轮换会让「避免弱口令」对首次部署失效。
+# 已有其它非空值不覆盖，重复执行幂等；日志不输出密码本身。
 ENV_FILE=".env"
 if [ ! -f "$ENV_FILE" ]; then
   : > "$ENV_FILE"
@@ -19,7 +20,7 @@ CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD%\"}"
 CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD#\'}"
 CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD%\'}"
 
-if [ -z "${CURRENT_REDIS_PASSWORD//[[:space:]]/}" ]; then
+if [ -z "${CURRENT_REDIS_PASSWORD//[[:space:]]/}" ] || [ "$CURRENT_REDIS_PASSWORD" = "redis123" ]; then
   REDIS_PASSWORD="$(openssl rand -hex 32)"
   if grep -q '^REDIS_PASSWORD=' "$ENV_FILE"; then
     sed -i "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=${REDIS_PASSWORD}/" "$ENV_FILE"
@@ -27,7 +28,11 @@ if [ -z "${CURRENT_REDIS_PASSWORD//[[:space:]]/}" ]; then
     [ -s "$ENV_FILE" ] && printf '\n' >> "$ENV_FILE"
     printf 'REDIS_PASSWORD=%s\n' "$REDIS_PASSWORD" >> "$ENV_FILE"
   fi
-  echo "[update] 已生成 REDIS_PASSWORD 并写入 .env"
+  if [ "$CURRENT_REDIS_PASSWORD" = "redis123" ]; then
+    echo "[update] REDIS_PASSWORD 仍为示例默认值 redis123，已替换为随机密码"
+  else
+    echo "[update] 已生成 REDIS_PASSWORD 并写入 .env"
+  fi
 fi
 chmod 600 "$ENV_FILE"
 
@@ -43,7 +48,19 @@ if grep -q '^COMPOSE_PROJECT_NAME=.*nest-acticle' "$ENV_FILE"; then
 fi
 
 LEGACY_PROJECT="nest-acticle"
-PROJECT_NAME="nest-article"
+# compose 项目名以 .env 的 COMPOSE_PROJECT_NAME 为准（优先级高于 compose 文件的 name:），
+# 迁移写入的目标卷必须跟它一致；未配置时回落到仓库默认值。compose 会把项目名小写化，这里同样处理。
+PROJECT_NAME="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$ENV_FILE" | tail -n 1)"
+PROJECT_NAME="${PROJECT_NAME%$'\r'}"
+PROJECT_NAME="${PROJECT_NAME#\"}"
+PROJECT_NAME="${PROJECT_NAME%\"}"
+PROJECT_NAME="${PROJECT_NAME#\'}"
+PROJECT_NAME="${PROJECT_NAME%\'}"
+if [ -z "${PROJECT_NAME//[[:space:]]/}" ]; then
+  PROJECT_NAME="nest-article"
+else
+  PROJECT_NAME="$(printf '%s' "$PROJECT_NAME" | tr '[:upper:]' '[:lower:]')"
+fi
 LEGACY_MYSQL_VOLUME="${LEGACY_PROJECT}_mysql_data"
 LEGACY_REDIS_VOLUME="${LEGACY_PROJECT}_redis_data"
 MYSQL_VOLUME="${PROJECT_NAME}_mysql_data"
@@ -69,6 +86,16 @@ volume_is_empty() {
 
 volume_has_marker() {
   docker run --rm -v "$1:/vol:ro" "$MIGRATION_IMAGE" sh -c 'test -f "/vol/$MIGRATION_MARKER"' >/dev/null 2>&1
+}
+
+# 迁移辅助镜像可能从未在本机拉过；缺镜像时 volume_is_empty 会失败并伪装成「目标卷非空」，
+# 所以在停旧栈之前显式拉取，失败就按 set -e 直接中止（此时旧栈还活着）。
+ensure_migration_image() {
+  if docker image inspect "$MIGRATION_IMAGE" >/dev/null 2>&1; then
+    return 0
+  fi
+  echo "[update] 拉取迁移辅助镜像 ${MIGRATION_IMAGE}"
+  docker pull "$MIGRATION_IMAGE"
 }
 
 mysql_volume_ready() {
@@ -116,6 +143,9 @@ migrate_legacy_project() {
     return 0
   fi
 
+  # 后面的卷探测（是否有迁移标记 / 是否为空）都依赖该镜像，先确保可用
+  ensure_migration_image
+
   # 新卷已有迁移标记：复制完成但上次启动未成功，先清掉旧容器再继续
   if volume_exists "$MYSQL_VOLUME" && volume_has_marker "$MYSQL_VOLUME"; then
     if [ -n "$(project_containers "$LEGACY_PROJECT")" ]; then
@@ -133,7 +163,8 @@ migrate_legacy_project() {
         docker volume rm "$vol" >/dev/null
         echo "[update] 已清理失败残留的空卷 $vol"
       else
-        echo "[update] 目标卷 $vol 已存在且非空（无迁移标记），停止迁移以免覆盖数据；请人工确认后重试" >&2
+        echo "[update] 目标卷 $vol 已存在且非空（无迁移标记），停止迁移以免覆盖数据" >&2
+        echo "[update] 若该卷其实是当前 nest-article 栈的数据（旧项目卷只是回滚备份），请人工确认后删除旧项目卷再重试；脚本不会自动覆盖" >&2
         exit 1
       fi
     fi
@@ -177,8 +208,10 @@ migrate_legacy_project() {
   echo "[update] 旧项目容器已下线，开始以 ${PROJECT_NAME} 启动新栈"
 }
 
+# 先拉镜像再迁移：迁移会停旧栈并复制数据卷，若拉取失败（网络/ghcr）站点会一直不可用。
+docker compose pull server client admin docs
+
 migrate_legacy_project
 
-docker compose pull server client admin docs
 docker compose up -d --no-build
 docker image prune -f
