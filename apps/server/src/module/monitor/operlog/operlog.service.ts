@@ -7,6 +7,7 @@ import { Request, Response } from 'express';
 import { ResultData } from 'src/common/utils/result';
 import { applyLike, paginate } from 'src/common/query';
 import { GetClientIp } from 'src/common/utils';
+import { maskSensitiveData, maskSensitiveUrl } from 'src/common/utils/mask';
 import { ExportTable } from 'src/common/utils/export';
 import { IpLocationService } from 'src/module/common/ip-location/ip-location.service';
 
@@ -143,12 +144,12 @@ export class OperlogService {
       method: handlerName,
       operName: user.nickName,
       deptName: user.deptName,
-      operUrl: originalUrl,
+      operUrl: maskSensitiveUrl(originalUrl),
       requestMethod: method.toUpperCase(),
       operIp: ip,
       costTime: costTime,
       operLocation: operLocation,
-      operParam: JSON.stringify({ ...body, ...query }),
+      operParam: JSON.stringify(maskSensitiveData({ ...body, ...query })),
       jsonResult: JSON.stringify(resultData),
       errorMsg,
       businessType,

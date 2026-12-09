@@ -22,6 +22,7 @@ import {
   EMAIL_SEND_IP_LIMIT,
   REGISTER_DEFAULT_ROLE_KEY,
   PWD_RESET_TOKEN_EXPIRESIN,
+  PWD_RESET_TOKEN_PATTERN,
   PWD_RESET_SEND_COOLDOWN,
   PWD_RESET_SEND_HOURLY_LIMIT,
   PWD_RESET_SEND_HOURLY_EXPIRESIN,
@@ -33,6 +34,7 @@ import {
 import { ResultData, SUCCESS_CODE } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { LoginDto, RegisterDto, ResetPasswordDto } from './dto/index';
+import { buildResetPasswordLink } from './auth.util';
 import { ClientInfoDto } from 'src/common/decorators/common.decorator';
 import { Captcha } from 'src/common/decorators/captcha.decorator';
 import { recordLoginFailure, clearLoginFailure } from 'src/common/utils/login-captcha';
@@ -436,7 +438,7 @@ export class AuthService {
     const token = randomBytes(32).toString('hex');
     const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + token;
     await this.redisService.set(tokenKey, { userId: user.userId, email: user.email }, PWD_RESET_TOKEN_EXPIRESIN);
-    const link = `${clientBaseUrl}/reset-password?token=${token}`;
+    const link = buildResetPasswordLink(clientBaseUrl, token);
     try {
       await this.mailService.sendPasswordResetEmail(user.email, link, PWD_RESET_TOKEN_EXPIRESIN / 1000 / 60);
     } catch (error) {
@@ -454,6 +456,9 @@ export class AuthService {
    * 只读校验，不消费令牌
    */
   async verifyResetToken(token: string) {
+    if (!PWD_RESET_TOKEN_PATTERN.test(token)) {
+      throw new BusinessException(400, '重置令牌格式不正确');
+    }
     const data = await this.redisService.get(CacheEnum.PWD_RESET_TOKEN_KEY + token);
     if (!data) {
       throw new BusinessException(400, '重置链接无效或已过期，请重新申请');

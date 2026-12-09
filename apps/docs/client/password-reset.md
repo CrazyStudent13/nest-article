@@ -5,7 +5,7 @@
 ## 设计要点
 
 - **令牌放 Redis，不加表**：重置令牌是纯短期凭证（30 分钟），无需审计与长期留存，Redis 的 TTL + GETDEL 天然满足「自动过期 + 一次性消费」，比新增 `pwd_reset_token` 表少一套清理逻辑。
-- **链接由后端拼装**：邮件里的链接 = `app.clientBaseUrl` + `/reset-password?token=...`；站点地址缺失时接口直接拒绝发信，避免发出不可用的链接。
+- **链接由后端拼装**：邮件里的链接 = `app.clientBaseUrl` + `/reset-password#token=...`（令牌放 URL 哈希，不会随请求发往服务端）；站点地址缺失时接口直接拒绝发信，避免发出不可用的链接。
 - **防账号枚举**：邮箱未注册、账号已注销时同样返回成功文案，仅静默不发送。
 - **重置即全端下线**：改密成功后删除该账号全部 `login_tokens:*` 会话，并清空登录失败计数（避免重置后首次登录仍被要求验证码）；与 admin 端「个人中心改密」同口径。
 - **与旧接口并存**：`PUT /api/system/user/profile/updatePwd`（旧密码 + 新密码）仅保留给 **admin 管理端个人中心**；client 端已移除入口与调用。
@@ -15,7 +15,7 @@
 | 路由 | 方法 | 入参 | 说明 |
 |---|---|---|---|
 | `/forgotPassword` | POST | `{ email }` | 向该邮箱发送重置链接；**无论邮箱是否注册都返回成功文案**（未注册时不发信） |
-| `/resetPassword/verify` | GET | `?token=` | 只读校验令牌，供改密页加载时预校验；无效/过期返回业务码 400 |
+| `/resetPassword/verify` | POST | `{ token }` | 只读校验令牌，供改密页加载时预校验；无效/过期返回业务码 400 |
 | `/resetPassword` | POST | `{ token, newPassword }` | 校验并**原子消费**令牌，写入新密码后强制下线全部旧会话 |
 
 `newPassword` 校验口径与注册一致：6-20 位，且至少包含数字 / 字母 / 特殊字符中的两类（`IsPasswordComplexEnough`）；令牌为 64 位十六进制（32 字节随机数）。
@@ -43,7 +43,7 @@
 1. 用户在 `/reset-password`（无令牌态）或设置页「账号设置 → 重置密码」提交邮箱；
 2. 后端做三层限流（见下），按 `sys_user.email` 查账号；
 3. 账号存在且未注销：先作废该账号所有旧令牌（**仅最新一封邮件里的链接有效**），生成新令牌存 Redis，调用 `MailService.sendPasswordResetEmail` 发信；
-4. 用户点击邮件按钮进入 `/reset-password?token=...`，页面加载即调用 `GET /resetPassword/verify`；
+4. 用户点击邮件按钮进入 `/reset-password#token=...`，页面读入令牌后立即用 `history.replaceState` 清掉地址栏中的哈希，再调用 `POST /resetPassword/verify`；
 5. 校验通过后展示新密码表单，提交 `POST /resetPassword`；成功后跳转「去登录」（唤起登录弹窗）。
 
 邮件为 HTML 模板：标题「重置密码」，含「重置密码」按钮、可见的纯文本链接（兜底复制打开）、有效期与「非本人操作请忽略」提示。
@@ -61,6 +61,7 @@
 | 防枚举 | 未注册邮箱同样返回成功文案 |
 | 会话失效 | 改密后删除该用户全部登录会话；本地若残留登录态由前端同步清除 |
 | 不落敏感日志 | 令牌与密码均不写日志；邮件发送日志只含收件邮箱 |
+| 日志脱敏 | 令牌只放 URL fragment；异常日志与操作日志对 token、password 等参数打码；nginx 访问日志不记录 query，Referer 去掉 query |
 
 Redis key 一览（`CacheEnum`）：
 
@@ -76,7 +77,7 @@ Redis key 一览（`CacheEnum`）：
 
 - **`/reset-password`**（`apps/client/pages/reset-password.vue`，`ssr: false`，未登录可访问）：
   - 无 `token`：请求重置链接表单（邮箱 + 发送；发送后展示成功态与 60 秒重发冷却）；
-  - 有 `token`：加载即校验 → 有效则展示新密码表单，无效则展示「重新申请」；
+  - 有 `token`（从 `#token=` 读取）：读入后立即清空地址栏，加载即校验 → 有效则展示新密码表单，无效则展示「重新申请」；
   - 重置成功后展示「去登录」。
 - **设置页**「账号设置」：只读展示脱敏后的绑定邮箱，点击「发送重置邮件」（前端 60 秒冷却与后端对齐）；账号未绑定邮箱时按钮禁用并提示联系管理员。
 - **登录弹窗**：「忘记密码」跳转 `/reset-password`。
@@ -99,8 +100,10 @@ curl -X POST http://localhost:8080/api/forgotPassword \
   -H 'Content-Type: application/json' \
   -d '{"email":"user@example.com"}'
 
-# 2) 校验链接（改密页加载时调用）
-curl 'http://localhost:8080/api/resetPassword/verify?token=<64位hex>'
+# 2) 校验链接（改密页加载时调用，令牌放请求体）
+curl -X POST http://localhost:8080/api/resetPassword/verify \
+  -H 'Content-Type: application/json' \
+  -d '{"token":"<64位hex>"}'
 
 # 3) 提交新密码（令牌一次性，成功后旧会话全部失效）
 curl -X POST http://localhost:8080/api/resetPassword \

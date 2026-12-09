@@ -43,6 +43,11 @@ export const EMAIL_SEND_IP_EXPIRESIN = 1000 * 60 * 60;
 export const PWD_RESET_TOKEN_EXPIRESIN = 1000 * 60 * 30;
 
 /**
+ * 密码重置令牌格式：32 字节随机数的十六进制串
+ */
+export const PWD_RESET_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+
+/**
  * 密码重置邮件发送冷却
  * 同一邮箱两次发送最小间隔（与注册验证码同口径）
  */

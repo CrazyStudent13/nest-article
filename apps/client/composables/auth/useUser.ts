@@ -170,9 +170,9 @@ export const useUser = () => {
     await apiFetch('/api/forgotPassword', { method: 'POST', body: { email } })
   }
 
-  // 校验重置令牌（改密页加载时预校验，只读不消费）
+  // 校验重置令牌（改密页加载时预校验，只读不消费）；令牌放请求体，避免出现在 URL/日志
   const verifyResetToken = async (token: string) => {
-    await apiFetch('/api/resetPassword/verify', { query: { token } })
+    await apiFetch('/api/resetPassword/verify', { method: 'POST', body: { token } })
   }
 
   // 提交新密码：令牌一次性，成功后该账号全部旧会话失效，需用新密码重新登录
