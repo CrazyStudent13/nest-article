@@ -101,6 +101,7 @@ git pull && bash deploy/update.sh
 
 `deploy/update.sh` 依次执行 `docker compose pull server client admin docs` → `up -d --no-build` → `docker image prune -f`。先 `git pull` 是为了同步 nginx 配置、compose 与 init.sql 的改动；脚本会在拉镜像前检查 `.env` 的 `REDIS_PASSWORD`，缺失或为空时用 `openssl rand -hex 32` 自动生成并写入（已有非空值不覆盖，日志不打印密码），再执行 compose。
 
+- **旧项目名迁移**：v1.12.0 及更早的 compose 项目名为旧拼写 `nest-acticle`。首次升级时脚本会停止旧容器（保留可回滚）、清理上次失败残留的空新卷，把 `nest-acticle_mysql_data` / `nest-acticle_redis_data` 复制到 `nest-article_mysql_data` / `nest-article_redis_data`，校验 MySQL 数据目录非空后下线旧容器，再以正确项目名启动新栈；旧卷保留作回滚备份，不删除。`.env` 中残留的旧 `IMAGE_PREFIX`、`COMPOSE_PROJECT_NAME` 会原位更正。复制失败或新卷为空时脚本中止且不启动新栈，并尝试恢复旧容器；已迁移过（新栈运行或新卷带迁移标记）则跳过，重复执行幂等。
 - 文档站与三端走同一条链路：docs 改动随 release 分支由 Actions 构建镜像，`update.sh` 一并拉取
 - 首次出现新容器/新配置：`docker compose up -d --no-build` 即可让 compose 应用变更
 
