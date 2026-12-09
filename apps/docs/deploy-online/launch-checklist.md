@@ -104,7 +104,7 @@ docker tag ghcr.io/crazystudent13/nest-article-docs:latest   ghcr.io/crazystuden
 ```
 
 - [ ] 更新：推 release 即自动部署（Actions SSH）；重大更新前先 `bash deploy/backup.sh`，手动兜底 `git pull && bash deploy/update.sh`
-- [ ] 旧项目名迁移：v1.12.0 及更早的 `nest-acticle` 项目首次升级时，`update.sh` 自动把 MySQL/Redis 数据卷复制到 `nest-article_*` 后以正确项目名启动（旧卷保留作回滚）；复制失败或新卷为空会中止且不启动新栈，按日志恢复旧容器后排查
+- [ ] v1.14.10 起不再自动迁移 v1.12 旧项目卷：从 v1.12.0 及更早版本升级等同全新部署（测试阶段数据可重置）；如确需保留数据，先按 CHANGELOG v1.12.1 手工复制卷并把 `.env` 旧值改成 `nest-article`
 - [ ] 回滚：把 `prev` 重新打成 `:latest` 后重建：
 
 ```bash
