@@ -126,11 +126,12 @@ Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与�
 ##### 修复
 
 - **部署自动生成 REDIS_PASSWORD**：`update.sh` 覆盖 `.env` 不存在、为空、`REDIS_PASSWORD=` 空值、引号空值与纯空白等情况；存在非空值时原样保留；写入后 `chmod 600 .env`，日志仅提示「已生成 REDIS_PASSWORD」。
+- **旧项目名迁移（deploy）**：v1.12.0 及更早的 compose 项目名为 `nest-acticle`。首次升级时脚本停止旧容器、清理失败残留的空新卷，把旧 MySQL/Redis 数据卷复制到 `nest-article_*` 并校验 MySQL 数据目录非空，再下线旧容器并以正确项目名启动新栈；旧卷保留作回滚备份。`.env` 残留的旧 `IMAGE_PREFIX`、`COMPOSE_PROJECT_NAME` 自动更正为 `nest-article`。复制失败或新卷为空时中止且不启动新栈；已迁移过则跳过，幂等。
 - **文档同步**：Docker 部署页、上线检查清单与 `.env.example` 说明首次部署自动生成、可预先自定义；`CLIENT_BASE_URL` 仍需按站点域名配置（密码重置链接用）。
 
 ##### 升级注意
 
-**无数据库/种子变更**。已有服务器直接推 release 即可，更新脚本会自动补 `REDIS_PASSWORD` 并重建 redis/server；如需自定义密码，可预先在 `.env` 配置（已有非空值不会被覆盖）。Redis 重建保留数据卷。
+**无数据库/种子变更**。已有服务器直接推 release 即可，更新脚本会自动补 `REDIS_PASSWORD` 并重建 redis/server；如需自定义密码，可预先在 `.env` 配置（已有非空值不会被覆盖）。Redis 重建保留数据卷。从 v1.12.0 及更早版本升级的服务器无需手动迁移数据卷：脚本首次执行会把旧 `nest-acticle` 项目数据复制到 `nest-article`（旧卷保留作回滚），再以正确项目名启动新栈。
 
 </details>
 
