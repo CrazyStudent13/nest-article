@@ -136,6 +136,14 @@ export function isEmpty(val: unknown): boolean {
 export const EMAIL_RE = /^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$/;
 
 /**
+ * 邮箱归一化：去首尾空格 + 转小写
+ * server 入库/查询/Redis 限流键与验证码键统一走这里，避免大小写或空格变体绕过唯一性与频率限制
+ */
+export function normalizeEmail(email: string | null | undefined): string {
+  return (email ?? '').trim().toLowerCase();
+}
+
+/**
  * 密码字符种类判定：数字 / 字母 / 特殊字符
  * 口径单一事实来源：server IsPasswordComplexEnough 装饰器壳与 client 强度条均消费此处
  */

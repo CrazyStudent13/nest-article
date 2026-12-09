@@ -69,7 +69,8 @@ const releases: Release[] = [
     subject: '密码重置改为邮箱一次性链接：server 三个免登录接口 + Redis 一次性令牌（30 分钟）+ 防枚举/限流/重置即下线全部会话；client 设置页发送重置邮件并新增 /reset-password 页面',
     anchor: 'v1-14-0',
     patches: [
-      { version: 'v1.14.1', date: '2026-12-09', subject: '密码重置安全加固：链接改 #token + POST verify、异常/操作/nginx 日志脱敏、忘记密码/注册验证码防枚举、令牌按用户索引、发信 3 次退避重试', anchor: 'v1-14-1' }
+      { version: 'v1.14.1', date: '2026-12-09', subject: '密码重置安全加固：链接改 #token + POST verify、异常/操作/nginx 日志脱敏、忘记密码/注册验证码防枚举、令牌按用户索引、发信 3 次退避重试', anchor: 'v1-14-1' },
+      { version: 'v1.14.2', date: '2026-12-09', subject: '邮箱归一化与唯一约束：注册/发码/忘记密码/后台创建编辑/Excel 导入统一 trim+lowercase 查重，email 可空存 NULL + 全新库内置 uniq_user_email 唯一索引（删档内测，无存量迁移）', anchor: 'v1-14-2' }
     ]
   },
   {

@@ -6,6 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import { randomInt, randomBytes } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-article/shared';
+import { normalizeEmail } from '@nest-article/utils';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { GetNowDate, GenerateUUID } from 'src/common/utils/index';
 import { CacheEnum, DelFlagEnum, StatusEnum } from 'src/common/enum/index';
@@ -230,6 +231,9 @@ export class AuthService {
    * 注册
    */
   async register(user: RegisterDto, ipaddr: string) {
+    // 邮箱统一归一化后再做验证码校验、查重与入库，避免大小写/首尾空格变体绕过查重
+    const email = normalizeEmail(user.email);
+    user.email = email || undefined;
     // 注册验证：已配置邮件服务走邮箱验证码，否则走图片验证码（不通过直接 throw）
     await this.validateRegisterVerification(user);
     const loginDate = GetNowDate();
@@ -248,11 +252,11 @@ export class AuthService {
     if (checkUserNameUnique) {
       throw new BusinessException(ACCOUNT_EXISTS_CODE, '该账号已注册，请直接登录');
     }
-    // 邮箱占用查重（sys_user.email 无唯一索引，应用层兜底；未填邮箱时跳过）
-    if (user.email) {
+    // 邮箱占用查重（归一化后精确匹配；未填邮箱时跳过）
+    if (email) {
       const checkEmailUnique = await this.userRepo.findOne({
         where: {
-          email: user.email,
+          email,
         },
         select: ['userId'],
       });
@@ -266,7 +270,7 @@ export class AuthService {
     try {
       // 建用户、绑默认角色、建默认收藏夹打包为事务：任一失败连同用户一起回滚，避免"有账号无角色/无默认收藏夹"的半成功状态
       await this.userRepo.manager.transaction(async (manager) => {
-        const createdUser = await manager.save(UserEntity, { ...user, userType: SYS_USER_TYPE.CUSTOM, loginDate });
+        const createdUser = await manager.save(UserEntity, { ...user, email: email || null, userType: SYS_USER_TYPE.CUSTOM, loginDate });
         await this.assignRegisterRole(createdUser.userId, manager);
         // 默认收藏夹与用户同事务创建；INSERT IGNORE + post_collection.uk_user_default 唯一索引幂等防并发
         await manager.query(
@@ -275,15 +279,18 @@ export class AuthService {
         );
       });
     } catch (error) {
-      // 并发注册撞车时前置查重拦不住，靠 user_name 唯一索引兜底（ER_DUP_ENTRY）
+      // 并发注册撞车时前置查重拦不住，靠 user_name / email 唯一索引兜底（ER_DUP_ENTRY）
       if (error?.code === 'ER_DUP_ENTRY') {
+        if (String(error?.message || '').includes('uniq_user_email')) {
+          throw new BusinessException(ACCOUNT_EXISTS_CODE, '该邮箱已被其他账号使用');
+        }
         throw new BusinessException(ACCOUNT_EXISTS_CODE, '该账号已注册，请直接登录');
       }
       throw error;
     }
     // 邮箱验证码一次性使用，注册成功后才作废（失败可凭原码重试）
-    if (user.email) {
-      await this.redisService.del(CacheEnum.EMAIL_CODE_KEY + user.email);
+    if (email) {
+      await this.redisService.del(CacheEnum.EMAIL_CODE_KEY + email);
     }
     return ResultData.ok();
   }
@@ -312,9 +319,10 @@ export class AuthService {
    */
   private async validateRegisterVerification(user: RegisterDto): Promise<void> {
     if (this.mailService.isEnabled()) {
-      if (!user.email) throw new BusinessException(500, '请输入邮箱');
+      const email = normalizeEmail(user.email);
+      if (!email) throw new BusinessException(500, '请输入邮箱');
       if (!user.emailCode) throw new BusinessException(500, '请输入邮箱验证码');
-      const code = await this.redisService.get(CacheEnum.EMAIL_CODE_KEY + user.email);
+      const code = await this.redisService.get(CacheEnum.EMAIL_CODE_KEY + email);
       if (!code) throw new BusinessException(500, '邮箱验证码已过期，请重新获取');
       if (String(code) !== String(user.emailCode)) throw new BusinessException(500, '邮箱验证码错误');
       return;
@@ -342,8 +350,12 @@ export class AuthService {
    * 检查邮箱是否已被其他账号使用（注册发码实时校验用，注册提交时后端仍会兜底校验）
    */
   async checkEmailRegistered(email: string) {
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail) {
+      return ResultData.ok({ exists: false });
+    }
     const exist = await this.userRepo.findOne({
-      where: { email },
+      where: { email: normalizedEmail },
       select: ['userId'],
     });
     return ResultData.ok({ exists: !!exist });
@@ -358,17 +370,21 @@ export class AuthService {
     if (!this.mailService.isEnabled()) {
       throw new BusinessException(500, '邮箱验证码注册未开启');
     }
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail) {
+      throw new BusinessException(500, '请输入邮箱');
+    }
     // 三层限流先于账号查询：已注册/未注册走同一计数路径，避免限流行为成为枚举信号
     // 同一邮箱发码冷却
-    const emailCount = await this.redisService.incr(CacheEnum.EMAIL_SEND_RATE_KEY + email, EMAIL_SEND_COOLDOWN);
+    const emailCount = await this.redisService.incr(CacheEnum.EMAIL_SEND_RATE_KEY + normalizedEmail, EMAIL_SEND_COOLDOWN);
     if (emailCount > 1) {
-      const cooldownSec = (await this.redisService.ttl(CacheEnum.EMAIL_SEND_RATE_KEY + email)) || EMAIL_SEND_COOLDOWN / 1000;
+      const cooldownSec = (await this.redisService.ttl(CacheEnum.EMAIL_SEND_RATE_KEY + normalizedEmail)) || EMAIL_SEND_COOLDOWN / 1000;
       throw new BusinessException(429, `验证码发送过于频繁，请 ${Math.max(Math.ceil(cooldownSec), 1)} 秒后再试`);
     }
     // 同一邮箱每小时发码上限，防止单个邮箱被轰炸触发邮件服务商拦截
-    const hourlyCount = await this.redisService.incr(CacheEnum.EMAIL_SEND_HOURLY_KEY + email, EMAIL_SEND_HOURLY_EXPIRESIN);
+    const hourlyCount = await this.redisService.incr(CacheEnum.EMAIL_SEND_HOURLY_KEY + normalizedEmail, EMAIL_SEND_HOURLY_EXPIRESIN);
     if (hourlyCount > EMAIL_SEND_HOURLY_LIMIT) {
-      const hourlySec = (await this.redisService.ttl(CacheEnum.EMAIL_SEND_HOURLY_KEY + email)) || EMAIL_SEND_HOURLY_EXPIRESIN / 1000;
+      const hourlySec = (await this.redisService.ttl(CacheEnum.EMAIL_SEND_HOURLY_KEY + normalizedEmail)) || EMAIL_SEND_HOURLY_EXPIRESIN / 1000;
       throw new BusinessException(429, `该邮箱本小时内发码次数已达上限，请 ${Math.max(Math.ceil(hourlySec / 60), 1)} 分钟后再试`);
     }
     // 同一 IP 发码频率限制
@@ -379,22 +395,22 @@ export class AuthService {
 
     const okMsg = '验证码已发送，请查收邮件';
     // 已注册邮箱静默成功但不实际发码：注册提交环节仍会返回「邮箱已被使用」，需持有效验证码才能走到那一步
-    const emailRes = await this.checkEmailRegistered(email);
+    const emailRes = await this.checkEmailRegistered(normalizedEmail);
     if (emailRes.data?.exists) {
       return ResultData.ok(null, okMsg);
     }
     // 6 位数字验证码，存 Redis 5 分钟，注册成功后才作废（失败可重试）
     const code = String(randomInt(0, 1000000)).padStart(6, '0');
-    await this.redisService.set(CacheEnum.EMAIL_CODE_KEY + email, code, EMAIL_CODE_EXPIRESIN);
+    await this.redisService.set(CacheEnum.EMAIL_CODE_KEY + normalizedEmail, code, EMAIL_CODE_EXPIRESIN);
     try {
-      await this.mailService.sendVerificationCode(email, code, EMAIL_CODE_EXPIRESIN / 1000 / 60);
+      await this.mailService.sendVerificationCode(normalizedEmail, code, EMAIL_CODE_EXPIRESIN / 1000 / 60);
     } catch (error) {
       console.error('发送注册验证码邮件失败:', error);
       // 发信失败也不改变响应：与已注册邮箱保持同一状态，避免 SMTP 故障时形成枚举信号
       try {
-        await this.redisService.del(CacheEnum.EMAIL_CODE_KEY + email);
+        await this.redisService.del(CacheEnum.EMAIL_CODE_KEY + normalizedEmail);
         // 发送失败不占用发码冷却，用户可立即重试；每小时上限与 IP 限流照常计数防刷
-        await this.redisService.del(CacheEnum.EMAIL_SEND_RATE_KEY + email);
+        await this.redisService.del(CacheEnum.EMAIL_SEND_RATE_KEY + normalizedEmail);
       } catch (cleanupError) {
         console.error('发送注册验证码失败清理异常:', cleanupError);
       }
@@ -412,6 +428,10 @@ export class AuthService {
     if (!this.mailService.isEnabled()) {
       throw new BusinessException(500, '邮件服务未开启，暂不支持邮箱重置密码');
     }
+    const normalizedEmail = normalizeEmail(email);
+    if (!normalizedEmail) {
+      throw new BusinessException(500, '请输入邮箱');
+    }
     // 站点地址缺失时发出去的链接不可用，宁可明确报错也不发残缺邮件
     const clientBaseUrl = this.nestConfigService.get<string>('app.clientBaseUrl');
     if (!clientBaseUrl) {
@@ -420,15 +440,15 @@ export class AuthService {
     }
 
     // 同一邮箱冷却：60 秒内重复提交直接拦截（响应时间差异不足以构成枚举信号）
-    const emailCount = await this.redisService.incr(CacheEnum.PWD_RESET_SEND_RATE_KEY + email, PWD_RESET_SEND_COOLDOWN);
+    const emailCount = await this.redisService.incr(CacheEnum.PWD_RESET_SEND_RATE_KEY + normalizedEmail, PWD_RESET_SEND_COOLDOWN);
     if (emailCount > 1) {
-      const cooldownSec = (await this.redisService.ttl(CacheEnum.PWD_RESET_SEND_RATE_KEY + email)) || PWD_RESET_SEND_COOLDOWN / 1000;
+      const cooldownSec = (await this.redisService.ttl(CacheEnum.PWD_RESET_SEND_RATE_KEY + normalizedEmail)) || PWD_RESET_SEND_COOLDOWN / 1000;
       throw new BusinessException(429, `重置邮件发送过于频繁，请 ${Math.max(Math.ceil(cooldownSec), 1)} 秒后再试`);
     }
     // 同一邮箱每小时上限：防单个邮箱被反复触发发信
-    const hourlyCount = await this.redisService.incr(CacheEnum.PWD_RESET_SEND_HOURLY_KEY + email, PWD_RESET_SEND_HOURLY_EXPIRESIN);
+    const hourlyCount = await this.redisService.incr(CacheEnum.PWD_RESET_SEND_HOURLY_KEY + normalizedEmail, PWD_RESET_SEND_HOURLY_EXPIRESIN);
     if (hourlyCount > PWD_RESET_SEND_HOURLY_LIMIT) {
-      const hourlySec = (await this.redisService.ttl(CacheEnum.PWD_RESET_SEND_HOURLY_KEY + email)) || PWD_RESET_SEND_HOURLY_EXPIRESIN / 1000;
+      const hourlySec = (await this.redisService.ttl(CacheEnum.PWD_RESET_SEND_HOURLY_KEY + normalizedEmail)) || PWD_RESET_SEND_HOURLY_EXPIRESIN / 1000;
       throw new BusinessException(429, `该邮箱本小时内申请重置次数已达上限，请 ${Math.max(Math.ceil(hourlySec / 60), 1)} 分钟后再试`);
     }
     // 同一 IP 每小时上限：防批量探测
@@ -438,7 +458,7 @@ export class AuthService {
     }
 
     const user = await this.userRepo.findOne({
-      where: { email },
+      where: { email: normalizedEmail },
       select: ['userId', 'email', 'userName', 'delFlag'],
     });
     const okMsg = '如果该邮箱已注册，重置邮件已发送，请查收';
@@ -447,14 +467,15 @@ export class AuthService {
 
     // 未注册 / 已注销也执行同样的清理与建令牌操作：保持 Redis 成本一致，仅不发送邮件
     await this.revokeResetTokens(indexUserId);
-    const { token, tokenKey } = await this.issueResetToken(indexUserId, deliverableUser?.email ?? '');
+    const boundEmail = normalizeEmail(deliverableUser?.email);
+    const { token, tokenKey } = await this.issueResetToken(indexUserId, boundEmail);
 
     if (!deliverableUser) {
       return ResultData.ok(null, okMsg);
     }
 
     const link = buildResetPasswordLink(clientBaseUrl, token);
-    this.dispatchResetPasswordEmail(deliverableUser.userId, deliverableUser.email, link, tokenKey, email);
+    this.dispatchResetPasswordEmail(deliverableUser.userId, boundEmail, link, tokenKey, normalizedEmail);
     return ResultData.ok(null, okMsg);
   }
 
