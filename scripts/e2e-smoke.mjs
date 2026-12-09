@@ -2,7 +2,7 @@
 // E2E 冒烟测试：注册 → 登录 → getInfo → 游客文章列表 → 清理测试数据
 //
 // 前置（本机 compose 栈）：blog-nginx 8888 / blog-redis / blog-mysql 在跑
-//   · 注册验证码无条件生成，明文存栈内 Redis：docker exec blog-redis redis-cli get "captcha_codes:<uuid>"
+//   · 注册验证码无条件生成，明文存栈内 Redis：docker exec blog-redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning get "captcha_codes:<uuid>"
 //     （值经 JSON 序列化带字面引号，需剥掉；图片是 SVG path 无法 OCR，Redis 是唯一取值通道）
 //   · 测试账号用户名用邮箱样式：前台登录弹窗强制邮箱格式校验
 //   · GET /api/getInfo 信封是平铺的（user/roles/permissions 在顶层，不在 data 下）
@@ -79,7 +79,11 @@ try {
 
 // ── 2. 从栈内 Redis 读明文验证码（SVG 无法 OCR，值带 JSON 引号需剥掉）──────
 try {
-  const raw = execSync(`docker exec blog-redis redis-cli get "captcha_codes:${uuid}"`, { encoding: 'utf8' });
+  const redisPassword = process.env.REDIS_PASSWORD || 'redis123';
+  const raw = execSync(
+    `docker exec blog-redis redis-cli -a "${redisPassword}" --no-auth-warning get "captcha_codes:${uuid}"`,
+    { encoding: 'utf8' },
+  );
   code = raw.replace(/[\r\n"']/g, '');
   if (!code) fail('Redis 中未取到验证码', raw);
   ok(`验证码明文=${code}`);

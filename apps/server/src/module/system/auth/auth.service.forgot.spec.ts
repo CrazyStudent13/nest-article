@@ -1,10 +1,12 @@
 import * as bcrypt from 'bcryptjs';
+import { createHash } from 'crypto';
 import { CacheEnum, DelFlagEnum } from 'src/common/enum/index';
 import { PWD_RESET_TOKEN_EXPIRESIN, PWD_RESET_TOKEN_INDEX_EXPIRESIN } from 'src/common/constant/index';
 import { AuthService } from './auth.service';
 
 const OK_MSG = '如果该邮箱已注册，重置邮件已发送，请查收';
 const TOKEN = 'a'.repeat(64);
+const HASHED_TOKEN = createHash('sha256').update(TOKEN).digest('hex');
 
 describe('AuthService.forgotPassword 防账号枚举与令牌索引', () => {
   let service: AuthService;
@@ -98,6 +100,25 @@ describe('AuthService.forgotPassword 防账号枚举与令牌索引', () => {
       expect.stringMatching(/^http:\/\/localhost:8888\/reset-password#token=[a-f0-9]{64}$/),
       30,
     );
+
+    // Redis 只落哈希：索引成员与令牌键均为邮件中原始令牌的 SHA-256，任何 Redis 命令都不出现原始令牌
+    const mailLink = mailService.sendPasswordResetEmail.mock.calls[0][1] as string;
+    const rawToken = mailLink.split('#token=')[1];
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    expect(redisService.sadd).toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + 7, [tokenHash]);
+    expect(redisService.set).toHaveBeenCalledWith(
+      CacheEnum.PWD_RESET_TOKEN_KEY + tokenHash,
+      expect.objectContaining({ userId: 7, email: 'real@example.com' }),
+      PWD_RESET_TOKEN_EXPIRESIN,
+    );
+    const redisCalls = [
+      ...redisService.sadd.mock.calls,
+      ...redisService.set.mock.calls,
+      ...redisService.pexpire.mock.calls,
+      ...redisService.del.mock.calls,
+    ].flat(2);
+    expect(redisCalls).not.toContain(rawToken);
+    expect(redisCalls.some((arg) => typeof arg === 'string' && arg.includes(rawToken))).toBe(false);
   });
 
   it('重新申请只按 userId 索引作废旧令牌，不再全库扫描', async () => {
@@ -107,12 +128,12 @@ describe('AuthService.forgotPassword 防账号枚举与令牌索引', () => {
       userName: 'real',
       delFlag: DelFlagEnum.NORMAL,
     });
-    redisService.smembers.mockResolvedValueOnce([TOKEN]);
+    redisService.smembers.mockResolvedValueOnce([HASHED_TOKEN]);
 
     await service.forgotPassword('real@example.com', '10.0.0.4');
 
     expect(redisService.smembers).toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + 7);
-    expect(redisService.del).toHaveBeenCalledWith([CacheEnum.PWD_RESET_TOKEN_KEY + TOKEN]);
+    expect(redisService.del).toHaveBeenCalledWith([CacheEnum.PWD_RESET_TOKEN_KEY + HASHED_TOKEN]);
     expect(redisService.del).toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + 7);
 
     await flushBackground();
@@ -186,6 +207,18 @@ describe('AuthService.forgotPassword 防账号枚举与令牌索引', () => {
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('重试 3 次仍失败'));
   });
 
+  it('verifyResetToken 只按哈希键只读校验，不消费令牌', async () => {
+    redisService.get.mockResolvedValue({ userId: 7, email: 'real@example.com' });
+
+    const result = await service.verifyResetToken(TOKEN);
+
+    expect(result.code).toBe(200);
+    expect(result.data).toEqual({ valid: true });
+    expect(redisService.get).toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_KEY + HASHED_TOKEN);
+    expect(redisService.get).not.toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_KEY + TOKEN);
+    expect(redisService.getClient).not.toHaveBeenCalled();
+  });
+
   it('改密消费令牌后从用户索引移除', async () => {
     const oldPassword = 'oldPass#123';
     const oldHash = await bcrypt.hash(oldPassword, 4);
@@ -203,7 +236,8 @@ describe('AuthService.forgotPassword 防账号枚举与令牌索引', () => {
     const result = await service.resetPassword({ token: TOKEN, newPassword: 'newPass#456' } as any, '10.0.0.6');
 
     expect(result.code).toBe(200);
-    expect(redisService.srem).toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + 7, [TOKEN]);
+    expect(redisService.get).toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_KEY + HASHED_TOKEN);
+    expect(redisService.srem).toHaveBeenCalledWith(CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + 7, [HASHED_TOKEN]);
     expect(userRepo.update).toHaveBeenCalledWith({ userId: 7 }, { password: expect.any(String) });
     expect(userService.kickUserSessions).toHaveBeenCalledWith([7]);
   });

@@ -78,7 +78,7 @@ db:
 # redis 配置
 redis:
   host: '127.0.0.1'
-  password: ''
+  password: 'redis123'          # 与 docker compose 的 REDIS_PASSWORD 保持一致
   port: 6379
   db: 2                         # Redis 数据库编号
   keyPrefix: ''

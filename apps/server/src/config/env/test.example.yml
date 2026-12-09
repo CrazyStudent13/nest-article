@@ -57,7 +57,7 @@ db:
 # redis 配置
 redis:
   host: ''                      # Redis 地址
-  password: ''                  # Redis 密码
+  password: 'redis123'          # Redis 密码（与本地 compose 的 REDIS_PASSWORD 一致）
   port: 6379                    # Redis 端口
   db: 0                         # Redis 数据库编号
   keyPrefix: ''                 # Key 前缀

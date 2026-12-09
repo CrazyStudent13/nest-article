@@ -2,6 +2,22 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.3（2026-12-09）
+
+Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与邮箱验证码在 Redis 中只存 SHA-256，原始值仅出现在邮件与用户输入侧；Redis 启用 `requirepass`，compose 的 redis 与 server 共用必填的 `REDIS_PASSWORD`（缺失或空值拒绝启动），避免缓存数据泄露后令牌被直接复用。
+
+### 安全
+
+- **一次性凭证不落明文（server）**：密码重置令牌的 Redis 键后缀与用户撤销索引成员改为 `SHA-256(token)`，`verify`/`reset` 仍接收原始令牌、服务端哈希后查询；邮箱验证码改为只存 `SHA-256(code)` 并按哈希比对。TTL、`GETDEL` 原子消费、按 `userId` 撤销索引、dummy 索引防时序探测均保持原逻辑。
+- **Redis 访问鉴权（deploy）**：compose 的 redis 启动加 `--requirepass`，healthcheck 带密码探活；server 通过 `REDIS_PASSWORD` 连接，启动时 Joi 校验非空。`REDIS_PASSWORD` 在 compose 中为必填（与 `JWT_SECRETKEY` 同口径），缺失或为空直接报错，避免生产静默回落到开发默认值。
+- **其它 Redis 明文排查（server）**：登录会话使用随机 uuid 作 key（非 JWT 明文）、图形验证码为反自动化用途、`sys_config` 缓存与 bcrypt 哈希为功能必需，评估后保持现状。
+
+### 变更
+
+- `.env.example`、server 各环境 yml 示例、Docker 部署文档与 e2e 冒烟脚本同步 Redis 密码配置；本地默认 `redis123` 仅供开箱即用，生产必须替换。
+
+> 升级提示：**Redis 开启 `requirepass` 属于部署变更**——升级前在服务器 `.env` 增加 `REDIS_PASSWORD=<随机强密码>`（如 `openssl rand -hex 32`），否则 `docker compose up` 会因缺少必填变量直接报错；随后重建 redis 与 server 容器。Redis 中已签发的旧明文重置令牌（≤30 分钟）会因查询改为哈希而失效，需重新申请。无数据库/种子变更。
+
 ## v1.14.2（2026-12-09）
 
 邮箱归一化与唯一约束（patch 版）：注册、邮箱验证码、忘记密码与后台创建/编辑、Excel 导入全链路先 `trim + toLowerCase` 再查重与入库，大小写/首尾空格变体不再绕过重复校验与发信限流；`sys_user.email` 改为可空、空邮箱存 `NULL`，全新库 `init.sql` 与实体直接内置 `uniq_user_email` 唯一索引，并发注册/创建由数据库兜底。项目处于删档内测阶段，schema 按全新库设计，不提供存量库迁移脚本。
