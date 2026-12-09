@@ -2,6 +2,17 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.5（2026-12-09）
+
+部署脚本自动初始化 Redis 密码（patch 版）：`deploy/update.sh` 在拉镜像前检查服务器 `.env` 的 `REDIS_PASSWORD`，缺失或为空时用 `openssl rand -hex 32` 生成并写入（已有非空值不覆盖，重复执行幂等，日志不打印密码），解决 v1.14.3 起 compose 必填该变量、旧部署 `.env` 未配置导致升级失败的问题；compose 与 server 的 fail-fast 校验保持不变。
+
+### 修复
+
+- **部署自动生成 REDIS_PASSWORD（deploy）**：`update.sh` 覆盖 `.env` 不存在、为空、`REDIS_PASSWORD=` 空值、引号空值与纯空白等情况；存在非空值时原样保留；写入后 `chmod 600 .env`，日志仅提示「已生成 REDIS_PASSWORD」。
+- **文档同步（docs）**：Docker 部署页、上线检查清单与 `.env.example` 说明首次部署自动生成、可预先自定义；`CLIENT_BASE_URL` 仍需按站点域名配置（密码重置链接用）。
+
+> 升级提示：无数据库/种子变更。已有服务器直接推 release 即可，更新脚本会自动补 `REDIS_PASSWORD` 并重建 redis/server；如需自定义密码，可预先在 `.env` 配置（已有非空值不会被覆盖）。Redis 重建保留数据卷。
+
 ## v1.14.4（2026-12-09）
 
 修复管理端「系统工具 → 项目文档」菜单地址（patch 版）：种子路径不再写死 `http://localhost:8888/manual/`，改为相对路径 `/manual/`，由服务端构建菜单时按 `CLIENT_BASE_URL` 补全为站点对外地址；全新库初始化并重建容器后，点击即打开正式文档站，不再出现 localhost 死链或空白页。

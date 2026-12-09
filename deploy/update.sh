@@ -2,6 +2,35 @@
 # 服务器更新入口：只拉镜像不构建（2G 内存机器禁止在机构建），在仓库根目录执行
 set -euo pipefail
 
+cd "$(dirname "$0")/.."
+
+# 首次部署或旧 .env 未配置时自动初始化 Redis 密码：compose 对该变量 fail-fast，缺失/空值会拒绝启动。
+# 已有非空值不覆盖，重复执行幂等；日志不输出密码本身。
+ENV_FILE=".env"
+if [ ! -f "$ENV_FILE" ]; then
+  : > "$ENV_FILE"
+  echo "[update] 未找到 .env，已创建（其余必填项仍需自行配置）"
+fi
+
+CURRENT_REDIS_PASSWORD="$(sed -n 's/^REDIS_PASSWORD=//p' "$ENV_FILE" | tail -n 1)"
+CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD%$'\r'}"
+CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD#\"}"
+CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD%\"}"
+CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD#\'}"
+CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD%\'}"
+
+if [ -z "${CURRENT_REDIS_PASSWORD//[[:space:]]/}" ]; then
+  REDIS_PASSWORD="$(openssl rand -hex 32)"
+  if grep -q '^REDIS_PASSWORD=' "$ENV_FILE"; then
+    sed -i "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=${REDIS_PASSWORD}/" "$ENV_FILE"
+  else
+    [ -s "$ENV_FILE" ] && printf '\n' >> "$ENV_FILE"
+    printf 'REDIS_PASSWORD=%s\n' "$REDIS_PASSWORD" >> "$ENV_FILE"
+  fi
+  echo "[update] 已生成 REDIS_PASSWORD 并写入 .env"
+fi
+chmod 600 "$ENV_FILE"
+
 docker compose pull server client admin docs
 docker compose up -d --no-build
 docker image prune -f

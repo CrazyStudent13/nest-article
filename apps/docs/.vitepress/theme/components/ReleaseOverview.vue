@@ -72,7 +72,8 @@ const releases: Release[] = [
       { version: 'v1.14.1', date: '2026-12-09', subject: '密码重置安全加固：链接改 #token + POST verify、异常/操作/nginx 日志脱敏、忘记密码/注册验证码防枚举、令牌按用户索引、发信 3 次退避重试', anchor: 'v1-14-1' },
       { version: 'v1.14.2', date: '2026-12-09', subject: '邮箱归一化与唯一约束：注册/发码/忘记密码/后台创建编辑/Excel 导入统一 trim+lowercase 查重，email 可空存 NULL + 全新库内置 uniq_user_email 唯一索引（删档内测，无存量迁移）', anchor: 'v1-14-2' },
       { version: 'v1.14.3', date: '2026-12-09', subject: 'Redis 凭证加固：重置令牌/邮箱验证码只存 SHA-256、撤销索引同步哈希；Redis requirepass + compose 必填 REDIS_PASSWORD（本地默认 redis123）', anchor: 'v1-14-3' },
-      { version: 'v1.14.4', date: '2026-12-09', subject: '项目文档菜单地址修复：种子改为相对路径 /manual/，由 CLIENT_BASE_URL 补全站点地址，不再指向 localhost 或打开空白页', anchor: 'v1-14-4' }
+      { version: 'v1.14.4', date: '2026-12-09', subject: '项目文档菜单地址修复：种子改为相对路径 /manual/，由 CLIENT_BASE_URL 补全站点地址，不再指向 localhost 或打开空白页', anchor: 'v1-14-4' },
+      { version: 'v1.14.5', date: '2026-12-09', subject: '部署脚本自动初始化 REDIS_PASSWORD：缺失/空值生成随机密码写入 .env（幂等、不覆盖已有值、日志不打印），compose fail-fast 不变', anchor: 'v1-14-5' }
     ]
   },
   {
