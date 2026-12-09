@@ -59,7 +59,7 @@ cp .env.example .env
 | 变量 | 说明 |
 |---|---|
 | `JWT_SECRETKEY` | 生产必填，joi 非空校验，缺失拒绝启动；换成复杂随机值 |
-| `REDIS_PASSWORD` | Redis 访问密码（compose 的 `redis` 与 `server` 共用），compose 必填、缺失或为空直接报错；本地示例值 `redis123` 仅供开箱即用，生产务必换成随机强密码（如 `openssl rand -hex 32`）；server 侧 joi 同样非空校验 |
+| `REDIS_PASSWORD` | Redis 访问密码（compose 的 `redis` 与 `server` 共用），compose 必填、缺失或为空直接报错；首次部署由 `deploy/update.sh` 自动生成并写入 `.env`（已有非空值不覆盖，重复部署幂等），也可预先配置自定义值；本地示例值 `redis123` 仅供开箱即用，生产务必换成随机强密码（如 `openssl rand -hex 32`）；server 侧 joi 同样非空校验 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代的特殊部署才填 `http://<服务器IP或域名>:8888` |
 | `CLIENT_BASE_URL` | 站点对外地址（如 `https://你的域名`），密码重置邮件链接与「项目文档」菜单的相对路径都按它补全；生产必须配置，否则重置接口拒绝发信、项目文档菜单不可用 |
@@ -99,7 +99,7 @@ curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8888/api/register/conf
 git pull && bash deploy/update.sh
 ```
 
-`deploy/update.sh` 依次执行 `docker compose pull server client admin docs` → `up -d --no-build` → `docker image prune -f`。先 `git pull` 是为了同步 nginx 配置、compose 与 init.sql 的改动。
+`deploy/update.sh` 依次执行 `docker compose pull server client admin docs` → `up -d --no-build` → `docker image prune -f`。先 `git pull` 是为了同步 nginx 配置、compose 与 init.sql 的改动；脚本会在拉镜像前检查 `.env` 的 `REDIS_PASSWORD`，缺失或为空时用 `openssl rand -hex 32` 自动生成并写入（已有非空值不覆盖，日志不打印密码），再执行 compose。
 
 - 文档站与三端走同一条链路：docs 改动随 release 分支由 Actions 构建镜像，`update.sh` 一并拉取
 - 首次出现新容器/新配置：`docker compose up -d --no-build` 即可让 compose 应用变更
