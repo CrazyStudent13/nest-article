@@ -118,6 +118,28 @@ export class RedisService {
     return count;
   }
 
+  /* ----------------------- set ----------------------- */
+
+  async sadd(key: string, members: string[]): Promise<number> {
+    if (!key || !members?.length) return 0;
+    return await this.client.sadd(key, ...members);
+  }
+
+  async smembers(key: string): Promise<string[]> {
+    if (!key) return [];
+    return await this.client.smembers(key);
+  }
+
+  async srem(key: string, members: string[]): Promise<number> {
+    if (!key || !members?.length) return 0;
+    return await this.client.srem(key, ...members);
+  }
+
+  async pexpire(key: string, ttl: number): Promise<number> {
+    if (!key || !ttl) return 0;
+    return await this.client.pexpire(key, ttl);
+  }
+
   async ttl(key: string): Promise<number | null> {
     if (!key) return null;
     return await this.client.ttl(key);

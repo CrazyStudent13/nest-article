@@ -48,6 +48,22 @@ export const PWD_RESET_TOKEN_EXPIRESIN = 1000 * 60 * 30;
 export const PWD_RESET_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 
 /**
+ * 密码重置令牌索引有效期（毫秒）
+ * 比令牌多留 1 分钟：索引先写入、令牌后写入，避免索引先过期导致旧令牌无法被回收
+ */
+export const PWD_RESET_TOKEN_INDEX_EXPIRESIN = PWD_RESET_TOKEN_EXPIRESIN + 1000 * 60;
+
+/**
+ * 密码重置邮件后台发送最大尝试次数（含首次）
+ */
+export const PWD_RESET_MAIL_RETRY_LIMIT = 3;
+
+/**
+ * 密码重置邮件重试基础间隔（毫秒），按 1x / 2x 指数退避
+ */
+export const PWD_RESET_MAIL_RETRY_BASE_DELAY = 500;
+
+/**
  * 密码重置邮件发送冷却
  * 同一邮箱两次发送最小间隔（与注册验证码同口径）
  */
