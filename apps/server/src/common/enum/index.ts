@@ -94,6 +94,11 @@ export enum CacheEnum {
   PWD_RESET_IP_KEY = 'pwd_reset_ip_rate:',
 
   /**
+   * 密码重置令牌预校验频率（按 IP）redis key
+   */
+  PWD_RESET_VERIFY_IP_KEY = 'pwd_reset_verify_ip_rate:',
+
+  /**
    * 登录账户密码错误次数 redis key
    */
   GZ_TYPE = 'gz_type:',

@@ -150,7 +150,7 @@ export class OperlogService {
       costTime: costTime,
       operLocation: operLocation,
       operParam: JSON.stringify(maskSensitiveData({ ...body, ...query })),
-      jsonResult: JSON.stringify(resultData),
+      jsonResult: JSON.stringify(maskSensitiveData(resultData)),
       errorMsg,
       businessType,
       operatorType: '1',

@@ -31,6 +31,8 @@ import {
   PWD_RESET_SEND_IP_EXPIRESIN,
   PWD_RESET_IP_LIMIT,
   PWD_RESET_IP_EXPIRESIN,
+  PWD_RESET_VERIFY_IP_LIMIT,
+  PWD_RESET_VERIFY_IP_EXPIRESIN,
   PWD_RESET_TOKEN_INDEX_EXPIRESIN,
   PWD_RESET_MAIL_RETRY_LIMIT,
   PWD_RESET_MAIL_RETRY_BASE_DELAY,
@@ -541,9 +543,13 @@ export class AuthService {
       `密码重置邮件重试 ${PWD_RESET_MAIL_RETRY_LIMIT} 次仍失败（userId=${userId}）：${lastError?.message ?? lastError}`,
     );
     try {
-      await this.redisService.del(tokenKey);
-      // 发送失败不占用冷却，用户可立即重试
-      await this.redisService.del(CacheEnum.PWD_RESET_SEND_RATE_KEY + rateKeyEmail);
+      // 先删令牌，只有确实删掉（说明本次令牌仍是最新）才释放邮箱冷却：
+      // 期间用户重新申请会作废旧令牌，此时冷却键属于新请求，删掉等于给新请求免冷却
+      const removed = await this.redisService.del(tokenKey);
+      if (removed > 0) {
+        // 发送失败不占用冷却，用户可立即重试
+        await this.redisService.del(CacheEnum.PWD_RESET_SEND_RATE_KEY + rateKeyEmail);
+      }
     } catch (cleanupError) {
       this.logger.error(`密码重置失败清理异常（userId=${userId}）：${cleanupError?.message ?? cleanupError}`);
     }
@@ -568,7 +574,12 @@ export class AuthService {
    * 校验重置令牌是否有效（改密页加载时预校验，避免用户填完密码才被告知链接过期）
    * 只读校验，不消费令牌；客户端提交原始令牌，这里先哈希再查 Redis
    */
-  async verifyResetToken(token: string) {
+  async verifyResetToken(token: string, ipaddr: string) {
+    // 只读接口也按 IP 限流：令牌本身不可猜，这里防的是无需任何凭证的刷接口成本
+    const ipCount = await this.redisService.incr(CacheEnum.PWD_RESET_VERIFY_IP_KEY + ipaddr, PWD_RESET_VERIFY_IP_EXPIRESIN);
+    if (ipCount > PWD_RESET_VERIFY_IP_LIMIT) {
+      throw new BusinessException(429, '操作过于频繁，请稍后再试');
+    }
     if (!PWD_RESET_TOKEN_PATTERN.test(token)) {
       throw new BusinessException(400, '重置令牌格式不正确');
     }
