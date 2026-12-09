@@ -68,7 +68,9 @@ const releases: Release[] = [
     date: '2026-12-09',
     subject: '密码重置改为邮箱一次性链接：server 三个免登录接口 + Redis 一次性令牌（30 分钟）+ 防枚举/限流/重置即下线全部会话；client 设置页发送重置邮件并新增 /reset-password 页面',
     anchor: 'v1-14-0',
-    patches: []
+    patches: [
+      { version: 'v1.14.1', date: '2026-12-09', subject: '密码重置安全加固：链接改 #token + POST verify、异常/操作/nginx 日志脱敏、忘记密码/注册验证码防枚举、令牌按用户索引、发信 3 次退避重试', anchor: 'v1-14-1' }
+    ]
   },
   {
     version: 'v1.13.0',
