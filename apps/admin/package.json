@@ -1,6 +1,6 @@
 {
   "name": "admin",
-  "version": "1.14.9",
+  "version": "1.14.10",
   "type": "module",
   "description": "nest-article 博客平台管理后台（Vue3 + Element Plus）",
   "author": "crazystudent13",

@@ -2,6 +2,17 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.10（2026-12-09）
+
+部署脚本瘦身（patch 版）：`deploy/update.sh` 移除 v1.12 旧项目名（`nest-acticle`）的数据卷迁移与 `.env` 旧值更正，只保留「补 Redis 密码 → 拉镜像 → 起栈」；测试阶段数据可重置，从旧版本升级等同全新部署。无数据库/种子变更。
+
+### 变更
+
+- **update.sh 移除旧项目迁移（约 180 行）**：不再停旧容器、复制 MySQL/Redis 数据卷、写迁移标记或回滚旧栈，也不再自动更正 `.env` 的旧 `IMAGE_PREFIX` / `COMPOSE_PROJECT_NAME`。脚本现在只做 Redis 密码初始化（空值或示例 `redis123` 轮换）→ `docker compose pull` → `up -d --no-build` → `image prune`。
+- **文档**：Docker 部署页与上线清单去掉迁移说明，改为「从 v1.12 及更早版本升级等同全新部署；确需保留数据时先按 v1.12.1 的 CHANGELOG 手工复制卷并改 `.env`」。
+
+> 升级提示：**无数据库/种子变更**。从 v1.12.0 及更早版本升级不再迁移旧数据卷（测试阶段按全新部署重置）；已在 v1.14.x 的服务器升级不受影响。`.env` 若仍保留 `nest-acticle` 旧前缀/项目名，需手工改为 `nest-article` 或重新从 `.env.example` 生成。
+
 ## v1.14.9（2026-12-09）
 
 密码重置与审计日志收尾（patch 版）：重置令牌预校验加 IP 频控；发信重试失败时不再误删新请求的邮箱冷却；操作日志的响应体同样脱敏。无数据库/种子变更。
