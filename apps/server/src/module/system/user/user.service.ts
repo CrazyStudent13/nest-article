@@ -8,6 +8,7 @@ import { Uniq } from 'src/common/utils/index';
 
 import { CacheEnum, DelFlagEnum, StatusEnum } from 'src/common/enum/index';
 import { SYS_USER_TYPE, LOGIN_TOKEN_EXPIRESIN } from 'src/common/constant/index';
+import { normalizeEmail } from '@nest-article/utils';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
@@ -44,6 +45,8 @@ export class UserService {
    * @returns
    */
   async create(createUserDto: CreateUserDto) {
+    // 邮箱统一归一化后再查重/入库；空邮箱存 NULL，不参与唯一性冲突
+    const email = normalizeEmail(createUserDto.email);
     // 检查用户账号是否已存在
     const existUser = await this.userRepo.findOne({
       where: {
@@ -57,6 +60,16 @@ export class UserService {
       throw new BadRequestException(`新增用户'${createUserDto.userName}'失败，登录账号已存在`);
     }
 
+    if (email) {
+      const existEmail = await this.userRepo.findOne({
+        where: { email },
+        select: ['userId'],
+      });
+      if (existEmail) {
+        throw new BadRequestException(`新增用户'${createUserDto.userName}'失败，邮箱已被其他账号使用`);
+      }
+    }
+
     if (createUserDto.password) {
       createUserDto.password = await bcrypt.hash(createUserDto.password, 10);
     }
@@ -65,15 +78,18 @@ export class UserService {
     try {
       // 用户与角色关联写入打包为事务，任一步失败整体回滚
       res = await this.dataSource.transaction(async (manager) => {
-        const user = await manager.save(UserEntity, { ...createUserDto, userType: SYS_USER_TYPE.CUSTOM });
+        const user = await manager.save(UserEntity, { ...createUserDto, email: email || null, userType: SYS_USER_TYPE.CUSTOM });
         if (createUserDto.roleIds?.length) {
           await manager.insert(SysUserWithRoleEntity, createUserDto.roleIds.map((id) => ({ userId: user.userId, roleId: id })));
         }
         return user;
       });
     } catch (error) {
-      // 并发新增撞车时前置查重拦不住，靠 user_name 唯一索引兜底（ER_DUP_ENTRY）
+      // 并发新增撞车时前置查重拦不住，靠 user_name / email 唯一索引兜底（ER_DUP_ENTRY）
       if (error?.code === 'ER_DUP_ENTRY') {
+        if (String(error?.message || '').includes('uniq_user_email')) {
+          throw new BadRequestException(`新增用户'${createUserDto.userName}'失败，邮箱已被其他账号使用`);
+        }
         throw new BadRequestException(`新增用户'${createUserDto.userName}'失败，登录账号已存在`);
       }
       throw error;
@@ -189,6 +205,18 @@ export class UserService {
   async update(updateUserDto: UpdateUserDto, userId: number) {
     //不能修改超级管理员
     if (updateUserDto.userId === 1) throw new BadRequestException('非法操作！');
+
+    // 邮箱创建后不可修改，但仍对提交值做查重（排除自身）：避免前端表单回填后误判，也挡住直接调接口的重复提交
+    const email = normalizeEmail(updateUserDto.email);
+    if (email) {
+      const existEmail = await this.userRepo.findOne({
+        where: { email, userId: Not(updateUserDto.userId) },
+        select: ['userId'],
+      });
+      if (existEmail) {
+        throw new BadRequestException('该邮箱已被其他账号使用');
+      }
+    }
 
     //过滤掉设置超级管理员角色
     if (updateUserDto.roleIds && Array.isArray(updateUserDto.roleIds)) {

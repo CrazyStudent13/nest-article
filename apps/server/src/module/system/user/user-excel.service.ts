@@ -5,6 +5,7 @@ import * as bcrypt from 'bcryptjs';
 import { Response } from 'express';
 import { createExcelTemplate } from 'src/common/utils/index';
 import { ExportTable } from 'src/common/utils/export';
+import { EMAIL_RE, normalizeEmail } from '@nest-article/utils';
 import * as ExcelJS from 'exceljs';
 
 import { DelFlagEnum } from 'src/common/enum/index';
@@ -142,12 +143,12 @@ export class UserExcelService {
                 rowErrors.push(`账号状态格式不正确（应为：正常/停用）：${value}`);
               }
             } else if (key === 'email' && value) {
-              // 邮箱格式验证
-              const emailRegex = /^[\w-]+(\.[\w-]+)*@[\w-]+(\.[\w-]+)+$/;
-              if (!emailRegex.test(value)) {
+              // 邮箱先归一化（去空格+小写）再校验/入库，避免 Excel 中大小写变体绕过唯一性
+              const email = normalizeEmail(value);
+              if (!EMAIL_RE.test(email)) {
                 rowErrors.push(`邮箱格式不正确：${value}`);
               } else {
-                userData[key] = value;
+                userData[key] = email;
               }
             } else if (key === 'phonenumber' && value) {
               // 手机号格式验证（简单验证 11 位数字）
@@ -227,9 +228,25 @@ export class UserExcelService {
               });
             }
           } else {
+            // 创建新用户前检查邮箱占用（更新已有用户时邮箱列被忽略，不会写入）
+            if (userData.email) {
+              const existEmail = await this.userRepo.findOne({
+                where: { email: userData.email },
+                select: ['userId'],
+              });
+              if (existEmail) {
+                errorData.push({
+                  row: rowNumber,
+                  data: userData,
+                  error: `用户邮箱 ${userData.email} 已被其他账号使用`,
+                });
+                continue;
+              }
+            }
             // 创建新用户
             const newUser = await this.userRepo.save({
               ...userData,
+              email: userData.email || null,
               password: defaultPassword, // 使用默认密码
               userType: SYS_USER_TYPE.CUSTOM,
               createBy: user.username,
@@ -246,10 +263,17 @@ export class UserExcelService {
             });
           }
         } catch (error) {
+          const message = String(error?.message || '');
+          let errorMessage = `数据库操作失败：${message}`;
+          if (error?.code === 'ER_DUP_ENTRY') {
+            errorMessage = message.includes('uniq_user_email')
+              ? `用户邮箱 ${userData.email} 已被其他账号使用`
+              : `用户账号 ${userData.userName} 已存在`;
+          }
           errorData.push({
             row: rowNumber,
             data: userData,
-            error: `数据库操作失败：${error.message}`,
+            error: errorMessage,
           });
         }
       }

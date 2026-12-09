@@ -1,5 +1,7 @@
 import { IsString, IsJSON, IsEnum, IsEmail, IsPhoneNumber, Min, IsOptional, IsBoolean, IsNumber, MinLength, MaxLength, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
+import { normalizeEmail } from '@nest-article/utils';
 import { IsPasswordComplexEnough } from 'src/common/utils/password';
 import { PWD_RESET_TOKEN_PATTERN } from 'src/common/constant/index';
 
@@ -54,6 +56,7 @@ export class RegisterDto extends LoginDto {
     description: '邮箱，开启邮箱验证码注册时必填',
   })
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? normalizeEmail(value) : value))
   @IsEmail({}, { message: '邮箱格式不正确' })
   @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
   email?: string;
@@ -73,6 +76,7 @@ export class SendEmailCodeDto {
     required: true,
     description: '接收验证码的邮箱',
   })
+  @Transform(({ value }) => (typeof value === 'string' ? normalizeEmail(value) : value))
   @IsEmail({}, { message: '邮箱格式不正确' })
   @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
   email: string;
@@ -83,6 +87,7 @@ export class ForgotPasswordDto {
     required: true,
     description: '账号绑定的注册邮箱，重置链接将发送到该邮箱',
   })
+  @Transform(({ value }) => (typeof value === 'string' ? normalizeEmail(value) : value))
   @IsEmail({}, { message: '邮箱格式不正确' })
   @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
   email: string;

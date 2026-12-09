@@ -11,7 +11,7 @@ create table
     user_name varchar(30) not null comment '用户账号',
     nick_name varchar(30) not null comment '用户昵称',
     user_type varchar(2) default '00' comment '用户类型（00系统用户）',
-    email varchar(50) default '' comment '用户邮箱',
+    email varchar(50) default null comment '用户邮箱',
     phonenumber varchar(11) default '' comment '手机号码',
     sex char(1) default '0' comment '用户性别（0男 1女 2未知）',
     avatar varchar(100) default '' comment '头像地址',
@@ -30,7 +30,8 @@ create table
     stop_reason varchar(255) default null comment '停用原因（登录拦截展示）',
     stop_time datetime(3) default null comment '停用时间（登录拦截展示）',
     primary key (user_id),
-    unique key uniq_user_name (user_name)
+    unique key uniq_user_name (user_name),
+    unique key uniq_user_email (email)
   ) engine = innodb auto_increment = 100 comment = '用户信息表';
 
 -- ----------------------------
@@ -113,7 +114,7 @@ values
     'audit-bot',
     '审核机器人',
     '10',
-    '',
+    null,
     '',
     '2',
     '',

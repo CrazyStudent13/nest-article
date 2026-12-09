@@ -1,9 +1,10 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 import { Exclude } from 'class-transformer';
 import { BaseEntity } from 'src/common/entities/base';
 @Entity('sys_user', {
   comment: '用户信息表',
 })
+@Index('uniq_user_email', ['email'], { unique: true })
 export class UserEntity extends BaseEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'user_id', comment: '用户ID' })
   public userId: number;
@@ -18,8 +19,9 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'user_type', length: 2, default: '00', comment: '用户类型' })
   public userType: string;
 
-  @Column({ type: 'varchar', name: 'email', length: 50, default: '', comment: '邮箱' })
-  public email: string;
+  // 邮箱统一存小写去空格；空邮箱存 NULL，MySQL 唯一索引允许多个 NULL
+  @Column({ type: 'varchar', name: 'email', length: 50, nullable: true, default: null, comment: '邮箱' })
+  public email: string | null;
 
   @Column({ type: 'varchar', name: 'phonenumber', default: '', length: 11, comment: '手机号码' })
   public phonenumber: string;

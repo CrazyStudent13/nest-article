@@ -227,4 +227,36 @@ describe('AuthService.forgotPassword 防账号枚举与令牌索引', () => {
     expect(result.code).toBe(200);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('重置令牌索引清理失败'));
   });
+
+  it('大小写与首尾空格归一化后共用限流 key 与账号查询', async () => {
+    userRepo.findOne.mockResolvedValue({
+      userId: 7,
+      email: 'real@example.com',
+      userName: 'real',
+      delFlag: DelFlagEnum.NORMAL,
+    });
+
+    await service.forgotPassword(' Real@Example.COM ', '10.0.0.8');
+
+    expect(redisService.incr).toHaveBeenNthCalledWith(
+      1,
+      CacheEnum.PWD_RESET_SEND_RATE_KEY + 'real@example.com',
+      expect.any(Number),
+    );
+    expect(redisService.incr).toHaveBeenNthCalledWith(
+      2,
+      CacheEnum.PWD_RESET_SEND_HOURLY_KEY + 'real@example.com',
+      expect.any(Number),
+    );
+    expect(userRepo.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { email: 'real@example.com' } }),
+    );
+    expect(redisService.set).toHaveBeenCalledWith(
+      expect.stringMatching(/^pwd_reset_token:/),
+      expect.objectContaining({ email: 'real@example.com' }),
+      expect.any(Number),
+    );
+
+    await flushBackground();
+  });
 });

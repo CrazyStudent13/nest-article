@@ -95,4 +95,31 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
     expect(redisService.del).toHaveBeenCalledWith(CacheEnum.EMAIL_SEND_RATE_KEY + 'new@example.com');
     consoleError.mockRestore();
   });
+
+  it('大小写与首尾空格归一化后共用限流与验证码 key', async () => {
+    userRepo.findOne.mockResolvedValueOnce(null);
+
+    await service.sendEmailCode(' New@Example.COM ', '10.0.1.4');
+
+    expect(redisService.incr).toHaveBeenNthCalledWith(
+      1,
+      CacheEnum.EMAIL_SEND_RATE_KEY + 'new@example.com',
+      expect.any(Number),
+    );
+    expect(redisService.incr).toHaveBeenNthCalledWith(
+      2,
+      CacheEnum.EMAIL_SEND_HOURLY_KEY + 'new@example.com',
+      expect.any(Number),
+    );
+    expect(redisService.set).toHaveBeenCalledWith(
+      CacheEnum.EMAIL_CODE_KEY + 'new@example.com',
+      expect.stringMatching(/^\d{6}$/),
+      EMAIL_CODE_EXPIRESIN,
+    );
+    expect(mailService.sendVerificationCode).toHaveBeenCalledWith(
+      'new@example.com',
+      expect.stringMatching(/^\d{6}$/),
+      EMAIL_CODE_EXPIRESIN / 1000 / 60,
+    );
+  });
 });
