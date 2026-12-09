@@ -67,6 +67,21 @@ aside: false
 
 **无数据库/种子变更；重置接口有小范围契约变化（GET verify → POST、链接改 fragment），client 与 server 须同批部署**——全新导入与存量库均无需任何 SQL。
 
+#### v1.14.2
+
+**发布日期**：2026-12-09　**Git 标签**：`v1.14.2`
+
+邮箱归一化与唯一约束（patch 版）：注册、邮箱验证码、忘记密码与后台创建/编辑、Excel 导入统一先 `trim + toLowerCase` 再查重与入库，大小写/首尾空格变体不再绕过重复校验与发信限流；`sys_user.email` 改可空默认 `NULL`，全新库 `init.sql` 直接内置 `uniq_user_email` 唯一索引。删档内测阶段按全新库初始化，不提供存量迁移脚本。
+
+##### 安全
+
+- **邮箱归一化**：`normalizeEmail` 统一用于注册/发码/忘记密码/后台创建编辑/Excel 导入的查重、入库与 Redis 验证码/限流键，大小写和首尾空格变体不再产生重复账号或绕过限流。
+- **唯一约束**：应用层新增邮箱占用查重（编辑排除自身、空邮箱不冲突），`sys_user` 增加 `uniq_user_email` 唯一索引兜底并发；空邮箱存 `NULL`，MySQL 多个 `NULL` 不冲突。
+
+##### 升级注意
+
+**含表结构变更（`sys_user.email` 可空默认 `NULL` + `uniq_user_email` 唯一索引）；项目处于删档内测阶段、无存量库兼容需求：按全新库重新初始化即可，本版本不提供存量迁移脚本**。全新部署由 `init.sql` 自动生效；`init.sql` 会 drop 重建，勿在需要保留数据时重跑。
+
 </details>
 
 <details class="release-group">

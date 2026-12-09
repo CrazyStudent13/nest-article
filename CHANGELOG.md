@@ -2,6 +2,22 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.2（2026-12-09）
+
+邮箱归一化与唯一约束（patch 版）：注册、邮箱验证码、忘记密码与后台创建/编辑、Excel 导入全链路先 `trim + toLowerCase` 再查重与入库，大小写/首尾空格变体不再绕过重复校验与发信限流；`sys_user.email` 改为可空、空邮箱存 `NULL`，全新库 `init.sql` 与实体直接内置 `uniq_user_email` 唯一索引，并发注册/创建由数据库兜底。项目处于删档内测阶段，schema 按全新库设计，不提供存量库迁移脚本。
+
+### 安全
+
+- **邮箱归一化（server）**：`normalizeEmail`（`trim + toLowerCase`）统一用于注册、邮箱验证码、忘记密码、后台创建/编辑与 Excel 导入的入库、查重及 Redis 验证码/限流键，`Foo@Bar.com`、` Foo@bar.com ` 等变体不再注册出多个账号或绕过发码冷却与小时配额。
+- **邮箱唯一约束（server/db）**：注册、后台创建、Excel 导入新增邮箱占用查重（编辑排除自身、空邮箱不参与冲突），并发场景由 `uniq_user_email` 唯一索引兜底并映射为「邮箱已被使用」；`sys_user.email` 改为可空默认 `NULL`，MySQL 多个 `NULL` 不冲突。
+
+### 变更
+
+- `sys_user.email` 列由 `default ''` 改为 `default NULL`，未填邮箱的用户落 `NULL`。
+- Excel 导入的邮箱先归一化再校验入库；后台用户编辑保持邮箱不可修改，仅对提交值做重复校验。
+
+> 升级提示：**含表结构变更（`sys_user.email` 可空默认 `NULL` + `uniq_user_email` 唯一索引）；项目处于删档内测阶段、无存量库兼容需求，按全新库重新初始化即可，本版本不提供存量迁移脚本**。全新部署由 `init.sql` 自动生效；`init.sql` 会 drop 重建，勿在需要保留数据时重跑全量脚本。
+
 ## v1.14.1（2026-12-09）
 
 密码重置安全加固（patch 版）：重置令牌从 URL 查询串迁到 fragment，预校验改为 POST；异常、操作与 nginx 日志全链路脱敏；忘记密码与注册验证码接口统一未注册/已注册/已注销的响应与状态，堵住账号枚举；重置令牌改为按用户索引存储，去掉全库 `KEYS` 扫描，后台发信补 3 次指数退避重试。无数据库/种子变更。
