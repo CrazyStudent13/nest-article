@@ -542,7 +542,8 @@ const doSubmit = async () => {
       if (registerConfig.emailRegisterEnabled) {
         await register({ username, password: form.password, email: username, emailCode: form.emailCode.trim() })
       } else {
-        await register({ username, password: form.password, code: registerCaptcha.code.trim(), uuid: registerCaptcha.uuid })
+        // 图形验证码模式同样带上 email：前台账号本来就是邮箱，不传会让账号缺找回密码凭据
+        await register({ username, password: form.password, email: username, code: registerCaptcha.code.trim(), uuid: registerCaptcha.uuid })
       }
       mode.value = 'login'
       resetForm()

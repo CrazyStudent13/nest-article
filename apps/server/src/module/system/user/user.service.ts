@@ -425,6 +425,10 @@ export class UserService {
         { userId: In(targets.map((t) => t.userId)) },
         {
           delFlag: '1',
+          // 邮箱是 uniq_user_email 唯一索引且账号只做软删除：不置空会永久占用该邮箱，
+          // 导致同一邮箱无法再注册/找回密码（v1.14.2 唯一索引 + 软删除的副作用）。
+          // 删除动作本身有操作日志留痕，邮箱不必随行保留。
+          email: null,
         },
       );
       // 被删用户的在线会话立即失效，避免已登录会话继续操作
