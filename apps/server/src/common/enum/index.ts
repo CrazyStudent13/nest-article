@@ -64,12 +64,12 @@ export enum CacheEnum {
   EMAIL_SEND_IP_KEY = 'email_send_ip_rate:',
 
   /**
-   * 密码重置令牌 redis key（一次性，值为 { userId, email }）
+   * 密码重置令牌 redis key（一次性，值为 { userId, email }；key 后缀为令牌 SHA-256）
    */
   PWD_RESET_TOKEN_KEY = 'pwd_reset_token:',
 
   /**
-   * 密码重置令牌索引（按 userId 的 Set，成员为 token，用于快速作废该用户全部令牌）
+   * 密码重置令牌索引（按 userId 的 Set，成员为令牌 SHA-256，用于快速作废该用户全部令牌）
    */
   PWD_RESET_TOKEN_INDEX_KEY = 'pwd_reset_token_index:',
 

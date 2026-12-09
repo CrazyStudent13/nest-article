@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { CacheEnum } from 'src/common/enum/index';
 import { EMAIL_CODE_EXPIRESIN } from 'src/common/constant/index';
 import { AuthService } from './auth.service';
@@ -20,6 +21,7 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
       incr: jest.fn().mockResolvedValue(1),
       ttl: jest.fn().mockResolvedValue(60),
       set: jest.fn().mockResolvedValue('OK'),
+      get: jest.fn(),
       del: jest.fn().mockResolvedValue(1),
     };
     mailService = {
@@ -61,7 +63,7 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
     expect(redisService.set).toHaveBeenCalledTimes(1);
     expect(redisService.set).toHaveBeenCalledWith(
       CacheEnum.EMAIL_CODE_KEY + 'new@example.com',
-      expect.stringMatching(/^\d{6}$/),
+      expect.stringMatching(/^[a-f0-9]{64}$/),
       EMAIL_CODE_EXPIRESIN,
     );
     expect(mailService.sendVerificationCode).toHaveBeenCalledWith(
@@ -69,6 +71,21 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
       expect.stringMatching(/^\d{6}$/),
       EMAIL_CODE_EXPIRESIN / 1000 / 60,
     );
+  });
+
+  it('注册校验按 SHA-256 比对验证码，错误验证码被拒', async () => {
+    const code = '123456';
+    const codeHash = createHash('sha256').update(code).digest('hex');
+    redisService.get.mockResolvedValue(codeHash);
+
+    await expect(
+      (service as any).validateRegisterVerification({ email: 'new@example.com', emailCode: code }),
+    ).resolves.toBeUndefined();
+    expect(redisService.get).toHaveBeenCalledWith(CacheEnum.EMAIL_CODE_KEY + 'new@example.com');
+
+    await expect(
+      (service as any).validateRegisterVerification({ email: 'new@example.com', emailCode: '654321' }),
+    ).rejects.toMatchObject({ msg: '邮箱验证码错误' });
   });
 
   it('限流先于账号查询，存在与不存在都走同一计数路径', async () => {
@@ -113,7 +130,7 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
     );
     expect(redisService.set).toHaveBeenCalledWith(
       CacheEnum.EMAIL_CODE_KEY + 'new@example.com',
-      expect.stringMatching(/^\d{6}$/),
+      expect.stringMatching(/^[a-f0-9]{64}$/),
       EMAIL_CODE_EXPIRESIN,
     );
     expect(mailService.sendVerificationCode).toHaveBeenCalledWith(

@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ConfigService as NestConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { randomInt, randomBytes } from 'crypto';
+import { randomInt, randomBytes, createHash } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-article/shared';
 import { normalizeEmail } from '@nest-article/utils';
@@ -322,9 +322,9 @@ export class AuthService {
       const email = normalizeEmail(user.email);
       if (!email) throw new BusinessException(500, '请输入邮箱');
       if (!user.emailCode) throw new BusinessException(500, '请输入邮箱验证码');
-      const code = await this.redisService.get(CacheEnum.EMAIL_CODE_KEY + email);
-      if (!code) throw new BusinessException(500, '邮箱验证码已过期，请重新获取');
-      if (String(code) !== String(user.emailCode)) throw new BusinessException(500, '邮箱验证码错误');
+      const storedHash = await this.redisService.get(CacheEnum.EMAIL_CODE_KEY + email);
+      if (!storedHash) throw new BusinessException(500, '邮箱验证码已过期，请重新获取');
+      if (String(storedHash) !== this.sha256(String(user.emailCode))) throw new BusinessException(500, '邮箱验证码错误');
       return;
     }
     if (!user.code) throw new BusinessException(500, '请输入验证码');
@@ -399,9 +399,9 @@ export class AuthService {
     if (emailRes.data?.exists) {
       return ResultData.ok(null, okMsg);
     }
-    // 6 位数字验证码，存 Redis 5 分钟，注册成功后才作废（失败可重试）
+    // 6 位数字验证码，Redis 只存 SHA-256 哈希，存 5 分钟，注册成功后才作废（失败可重试）
     const code = String(randomInt(0, 1000000)).padStart(6, '0');
-    await this.redisService.set(CacheEnum.EMAIL_CODE_KEY + normalizedEmail, code, EMAIL_CODE_EXPIRESIN);
+    await this.redisService.set(CacheEnum.EMAIL_CODE_KEY + normalizedEmail, this.sha256(code), EMAIL_CODE_EXPIRESIN);
     try {
       await this.mailService.sendVerificationCode(normalizedEmail, code, EMAIL_CODE_EXPIRESIN / 1000 / 60);
     } catch (error) {
@@ -481,13 +481,15 @@ export class AuthService {
 
   /**
    * 生成一次性重置令牌：先登记到该用户索引，再写令牌键
+   * Redis 只存令牌的 SHA-256 哈希（键后缀与索引成员均同），原始令牌仅出现在发给用户的邮件里
    * 索引 TTL 比令牌长 1 分钟，避免索引先过期后旧令牌失去索引、无法在重新申请时回收
    */
   private async issueResetToken(userId: number, email: string) {
     const token = randomBytes(32).toString('hex');
+    const tokenHash = this.sha256(token);
     const indexKey = CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + userId;
-    const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + token;
-    await this.redisService.sadd(indexKey, [token]);
+    const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + tokenHash;
+    await this.redisService.sadd(indexKey, [tokenHash]);
     await this.redisService.pexpire(indexKey, PWD_RESET_TOKEN_INDEX_EXPIRESIN);
     await this.redisService.set(tokenKey, { userId, email }, PWD_RESET_TOKEN_EXPIRESIN);
     return { token, tokenKey };
@@ -547,9 +549,9 @@ export class AuthService {
   /**
    * 令牌消费成功后从用户索引移除，避免索引残留；索引已过期时 SREM 返回 0 不影响改密
    */
-  private async removeTokenFromIndex(userId: number, token: string) {
+  private async removeTokenFromIndex(userId: number, tokenHash: string) {
     try {
-      await this.redisService.srem(CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + userId, [token]);
+      await this.redisService.srem(CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + userId, [tokenHash]);
     } catch (error) {
       this.logger.warn(`重置令牌索引清理失败（userId=${userId}）：${error?.message ?? error}`);
     }
@@ -557,13 +559,13 @@ export class AuthService {
 
   /**
    * 校验重置令牌是否有效（改密页加载时预校验，避免用户填完密码才被告知链接过期）
-   * 只读校验，不消费令牌
+   * 只读校验，不消费令牌；客户端提交原始令牌，这里先哈希再查 Redis
    */
   async verifyResetToken(token: string) {
     if (!PWD_RESET_TOKEN_PATTERN.test(token)) {
       throw new BusinessException(400, '重置令牌格式不正确');
     }
-    const data = await this.redisService.get(CacheEnum.PWD_RESET_TOKEN_KEY + token);
+    const data = await this.redisService.get(CacheEnum.PWD_RESET_TOKEN_KEY + this.sha256(token));
     if (!data) {
       throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
     }
@@ -582,7 +584,8 @@ export class AuthService {
     }
 
     // 先只读校验，让「账号已注销」「新密码与原密码相同」这类可预见失败不白白消费令牌
-    const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + dto.token;
+    const tokenHash = this.sha256(dto.token);
+    const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + tokenHash;
     const peek = await this.redisService.get(tokenKey);
     if (!peek) {
       throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
@@ -603,7 +606,7 @@ export class AuthService {
     if (!raw) {
       throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
     }
-    await this.removeTokenFromIndex(peek.userId, dto.token);
+    await this.removeTokenFromIndex(peek.userId, tokenHash);
 
     const password = await bcrypt.hash(dto.newPassword, 10);
     await this.userRepo.update({ userId: user.userId }, { password });
@@ -625,15 +628,22 @@ export class AuthService {
 
   /**
    * 作废某账号的全部未使用重置令牌（重新申请时调用，保证仅最新链接有效）
-   * 只按 userId 读取索引，不再全库 KEYS 扫描
+   * 索引成员是令牌哈希，按 userId 读取索引后直接拼出令牌键，不再全库 KEYS 扫描
    */
   private async revokeResetTokens(userId: number) {
     const indexKey = CacheEnum.PWD_RESET_TOKEN_INDEX_KEY + userId;
-    const tokens = await this.redisService.smembers(indexKey);
-    if (tokens.length) {
-      await this.redisService.del(tokens.map((token) => CacheEnum.PWD_RESET_TOKEN_KEY + token));
+    const tokenHashes = await this.redisService.smembers(indexKey);
+    if (tokenHashes.length) {
+      await this.redisService.del(tokenHashes.map((tokenHash) => CacheEnum.PWD_RESET_TOKEN_KEY + tokenHash));
     }
     await this.redisService.del(indexKey);
+  }
+
+  /**
+   * 一次性凭证只落不可逆哈希：Redis 数据泄露时无法还原出可用的重置令牌/邮箱验证码
+   */
+  private sha256(value: string): string {
+    return createHash('sha256').update(value).digest('hex');
   }
 
   /**

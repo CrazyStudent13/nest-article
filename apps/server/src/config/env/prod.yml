@@ -69,7 +69,7 @@ db:
 # redis 配置
 redis:
   host: ''                      # 由 REDIS_HOST 覆盖
-  password: ''                  # 由 REDIS_PASSWORD 覆盖
+  password: ''                  # 必填：由 REDIS_PASSWORD 覆盖，空值 Joi 校验拒绝启动
   port: 6379                    # 由 REDIS_PORT 覆盖
   db: 0                         # 由 REDIS_DB 覆盖
   keyPrefix: ''                 # Key 前缀

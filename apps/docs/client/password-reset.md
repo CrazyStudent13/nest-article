@@ -53,6 +53,7 @@
 | 机制 | 实现 |
 |---|---|
 | 令牌强度 | `crypto.randomBytes(32)` → 64 位十六进制，不可枚举 |
+| 不落明文令牌 | Redis 只存令牌的 SHA-256：键后缀与用户索引成员均为哈希，原始令牌仅出现在邮件链接中；verify/reset 提交原始令牌后由服务端哈希再查 |
 | 有效期 | Redis TTL 30 分钟（`PWD_RESET_TOKEN_EXPIRESIN`） |
 | 一次性 | 提交时 `GETDEL` 原子消费，并同步从用户索引 `SREM`；预校验（verify）只读不消费 |
 | 仅最新链接有效 | 重新申请时按 `userId` 读取令牌索引（Redis Set），删除该用户全部旧令牌，不做全库 `KEYS` 扫描 |
@@ -67,8 +68,8 @@ Redis key 一览（`CacheEnum`）：
 
 | key | 内容 | TTL |
 |---|---|---|
-| `pwd_reset_token:<token>` | `{ userId, email }` | 30 分钟 |
-| `pwd_reset_token_index:<userId>` | 该用户未使用令牌的 Set（成员为 token） | 31 分钟（比令牌多 1 分钟） |
+| `pwd_reset_token:<sha256(token)>` | `{ userId, email }` | 30 分钟 |
+| `pwd_reset_token_index:<userId>` | 该用户未使用令牌的 Set（成员为令牌 SHA-256） | 31 分钟（比令牌多 1 分钟） |
 | `pwd_reset_send_rate:<email>` | 冷却计数 | 60 秒 |
 | `pwd_reset_send_hourly:<email>` | 每小时发信计数 | 1 小时 |
 | `pwd_reset_send_ip_rate:<ip>` | 每小时发信计数（按 IP） | 1 小时 |
