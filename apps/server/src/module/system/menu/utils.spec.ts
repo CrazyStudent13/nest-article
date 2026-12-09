@@ -45,12 +45,7 @@ describe('resolveExternalMenuPath', () => {
     expect(resolveExternalMenuPath('manual/', 'https://savehub.cn/')).toBe('https://savehub.cn/manual/');
   });
 
-  it('把遗留的 localhost / 127.0.0.1 地址归一到站点地址', () => {
-    expect(resolveExternalMenuPath('http://localhost:8888/manual/', 'https://savehub.cn')).toBe('https://savehub.cn/manual/');
-    expect(resolveExternalMenuPath('http://127.0.0.1:6173/manual/?a=1#b', 'https://savehub.cn')).toBe('https://savehub.cn/manual/?a=1#b');
-  });
-
-  it('其它合法外链与缺失站点地址时保持原值', () => {
+  it('绝对外链与缺失站点地址时保持原值', () => {
     expect(resolveExternalMenuPath('https://docs.example.com/guide', 'https://savehub.cn')).toBe('https://docs.example.com/guide');
     expect(resolveExternalMenuPath('/manual/', '')).toBe('/manual/');
   });

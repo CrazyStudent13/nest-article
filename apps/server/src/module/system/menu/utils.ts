@@ -2,31 +2,18 @@ import { isURL } from 'class-validator';
 import * as Lodash from 'lodash';
 import * as UserConstants from 'src/module/system/user/user.constant';
 
-const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
-
 /**
- * 外链菜单地址解析：
- * - 相对路径（如 /manual/）按站点对外地址补全，避免种子写死 localhost；
- * - 遗留的 localhost / 127.0.0.1 绝对地址归一到站点对外地址，兼容已部署实例。
+ * 外链菜单地址解析：相对路径（如 /manual/）按站点对外地址补全，避免种子写死 localhost
  */
 export const resolveExternalMenuPath = (path: string, siteBaseUrl: string): string => {
-  if (!path || !siteBaseUrl) {
+  if (!path || !siteBaseUrl || /^[a-z][a-z0-9+.-]*:/i.test(path)) {
     return path;
   }
-  const base = `${siteBaseUrl.replace(/\/+$/, '')}/`;
-  const hasProtocol = /^[a-z][a-z0-9+.-]*:/i.test(path);
   try {
-    const resolved = new URL(path, base);
-    if (!hasProtocol) {
-      return resolved.href;
-    }
-    if (LOCAL_HOSTNAMES.has(resolved.hostname.toLowerCase())) {
-      return new URL(`${resolved.pathname}${resolved.search}${resolved.hash}`, base).href;
-    }
+    return new URL(path, `${siteBaseUrl.replace(/\/+$/, '')}/`).href;
   } catch {
     return path;
   }
-  return path;
 };
 
 /**
@@ -225,7 +212,7 @@ const innerLinkReplaceEach = (path: string): string => {
  * @return 路由地址
  */
 const getRouterPath = (menu, siteBaseUrl = ''): string => {
-  // 外链：相对路径与遗留 localhost 地址统一按站点对外地址解析
+  // 外链：相对路径按站点对外地址解析
   if (menu.isFrame === UserConstants.YES_FRAME) {
     return resolveExternalMenuPath(menu.path, siteBaseUrl);
   }

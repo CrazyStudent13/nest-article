@@ -192,7 +192,7 @@ export class MenuService {
         orderNum: 'ASC',
       },
     });
-    // 构建前端需要的菜单树：外链菜单的相对 path 在此按站点地址补全（种子不再写死 localhost）
+    // 构建前端需要的菜单树：外链菜单的相对 path 按站点地址补全
     const siteBaseUrl = this.nestConfigService.get<string>('app.clientBaseUrl') || '';
     const menuTree = buildMenus(menuList, siteBaseUrl);
 

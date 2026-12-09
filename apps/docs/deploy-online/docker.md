@@ -153,7 +153,7 @@ ghcr 未登录或 PAT 缺 `read:packages`；或把对应包改为 public。
 `/swagger-ui/` 页面能打开但为空，通常是服务端文档关闭：`SWAGGER_ENABLE=false` 时规格 404。内网调试临时设 `true` 并重启 server 容器。
 
 **管理端「项目文档」打开空白或指向 localhost**
-菜单 2014 的 `path` 已改为相对值 `/manual/`，由 server 按 `CLIENT_BASE_URL` 补全为 `https://你的域名/manual/`。先确认 `.env` 配了 `CLIENT_BASE_URL` 并重建 server 容器；存量库如仍是旧值，执行 `UPDATE sys_menu SET path='/manual/' WHERE menu_id=2014;`（或后台「菜单管理」把它改成 `/manual/`），保存后菜单缓存会自动清除。
+菜单 2014 的 `path` 是相对值 `/manual/`，由 server 按 `CLIENT_BASE_URL` 补全为 `https://你的域名/manual/`。确认 `.env` 配了 `CLIENT_BASE_URL` 并重建 server 容器；「菜单管理」里该行的 `path` 也应保持 `/manual/`，保存后菜单缓存会自动清除。
 
 **邮箱验证码不生效**
 `MAIL_ENABLED=true` 且 `MAIL_HOST`/`MAIL_USER`/`MAIL_PASS` 全部非空才启用，缺任意一项回落图形验证码。`MAIL_PASS` 填服务商提供的 SMTP 授权码，不是登录密码；465 端口对应 `MAIL_SECURE=true`，用 587 需改为 `false`。
