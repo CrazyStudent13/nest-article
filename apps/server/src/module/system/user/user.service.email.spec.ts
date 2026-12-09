@@ -1,20 +1,20 @@
 import { UserService } from './user.service';
 
-describe('UserService 邮箱归一化与唯一性', () => {
-  const createService = () => {
-    const userRepo = { findOne: jest.fn() };
-    const dataSource = { transaction: jest.fn() };
-    const redisService = { del: jest.fn().mockResolvedValue(1) };
-    const service = Object.assign(Object.create(UserService.prototype), {
-      userRepo,
-      dataSource,
-      redisService,
-      redis: redisService,
-      logger: { warn: jest.fn() },
-    }) as UserService;
-    return { service, userRepo, dataSource };
-  };
+const createService = () => {
+  const userRepo = { findOne: jest.fn() };
+  const dataSource = { transaction: jest.fn() };
+  const redisService = { del: jest.fn().mockResolvedValue(1) };
+  const service = Object.assign(Object.create(UserService.prototype), {
+    userRepo,
+    dataSource,
+    redisService,
+    redis: redisService,
+    logger: { warn: jest.fn() },
+  }) as UserService;
+  return { service, userRepo, dataSource };
+};
 
+describe('UserService 邮箱归一化与唯一性', () => {
   it('后台创建用户时归一化邮箱、查重并以归一化值入库', async () => {
     const { service, userRepo, dataSource } = createService();
     userRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
@@ -115,6 +115,34 @@ describe('UserService 邮箱归一化与唯一性', () => {
       expect.anything(),
       { userId: 10 },
       expect.not.objectContaining({ email: expect.anything() }),
+    );
+  });
+});
+
+describe('UserService 登录名与邮箱解耦保护', () => {
+  it('登录名与邮箱一致的账号拒绝改名（避免找回邮件仍发旧邮箱）', async () => {
+    const { service, userRepo, dataSource } = createService();
+    userRepo.findOne.mockResolvedValueOnce({ userId: 10, userName: 'user@example.com', email: 'user@example.com' });
+
+    await expect(service.update({ userId: 10, userName: 'renamed' } as any, 1)).rejects.toThrow(
+      '不能单独修改登录名',
+    );
+
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('登录名与邮箱不一致的账号允许改名', async () => {
+    const { service, userRepo, dataSource } = createService();
+    userRepo.findOne.mockResolvedValueOnce({ userId: 10, userName: 'alice', email: 'alice@example.com' });
+    const manager = { delete: jest.fn(), insert: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 1 }) };
+    dataSource.transaction.mockImplementation(async (callback) => callback(manager));
+
+    await service.update({ userId: 10, userName: 'alice-new' } as any, 1);
+
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { userId: 10 },
+      expect.objectContaining({ userName: 'alice-new' }),
     );
   });
 });

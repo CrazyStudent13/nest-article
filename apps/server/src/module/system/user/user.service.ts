@@ -210,6 +210,21 @@ export class UserService {
     //不能修改超级管理员
     if (updateUserDto.userId === 1) throw new BadRequestException('非法操作！');
 
+    // 自助注册的账号以邮箱作为登录名（user_name === email），而邮箱创建后不可修改；
+    // 单独改登录名会造成「用新名字登录、找回邮件仍发旧邮箱」的身份错位，故二者绑定时拒绝改名。
+    const nextUserName = normalizeEmail(updateUserDto.userName);
+    if (nextUserName) {
+      const target = await this.userRepo.findOne({
+        where: { userId: updateUserDto.userId },
+        select: ['userId', 'userName', 'email'],
+      });
+      if (!target) throw new BadRequestException('用户不存在');
+      const currentUserName = normalizeEmail(target.userName);
+      if (nextUserName !== currentUserName && normalizeEmail(target.email) === currentUserName) {
+        throw new BadRequestException('该账号以邮箱作为登录名，邮箱创建后不可修改，不能单独修改登录名');
+      }
+    }
+
     // 邮箱创建后不可修改，但仍对提交值做查重（排除自身）：避免前端表单回填后误判，也挡住直接调接口的重复提交
     const email = normalizeEmail(updateUserDto.email);
     if (email) {

@@ -27,6 +27,7 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
     mailService = {
       isEnabled: jest.fn().mockReturnValue(true),
       sendVerificationCode: jest.fn().mockResolvedValue(undefined),
+      sendAccountExistsEmail: jest.fn().mockResolvedValue(undefined),
     };
     service = new AuthService(
       userRepo as any,
@@ -42,11 +43,11 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
     );
   });
 
-  it('已注册、未注册、已注销返回一致响应，仅未注册邮箱实际发码', async () => {
+  it('已注册、未注册、已注销返回一致响应：注册发码，已注册发提醒，已注销静默', async () => {
     userRepo.findOne
-      .mockResolvedValueOnce({ userId: 1 })
+      .mockResolvedValueOnce({ userId: 1, delFlag: '0' })
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce({ userId: 2 });
+      .mockResolvedValueOnce({ userId: 2, delFlag: '1' });
 
     const registered = await service.sendEmailCode('used@example.com', '10.0.1.1');
     const fresh = await service.sendEmailCode('new@example.com', '10.0.1.1');
@@ -58,8 +59,10 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
       expect(result.data).toBeNull();
     }
 
-    // 已注册/已注销只返回成功文案，不写验证码、不发信
+    // 只有未注册邮箱真的发码；已注册邮箱发「账号已存在」提醒；已注销账号历史行静默（其邮箱需按发布说明清理）
     expect(mailService.sendVerificationCode).toHaveBeenCalledTimes(1);
+    expect(mailService.sendAccountExistsEmail).toHaveBeenCalledTimes(1);
+    expect(mailService.sendAccountExistsEmail).toHaveBeenCalledWith('used@example.com');
     expect(redisService.set).toHaveBeenCalledTimes(1);
     expect(redisService.set).toHaveBeenCalledWith(
       CacheEnum.EMAIL_CODE_KEY + 'new@example.com',
@@ -110,6 +113,20 @@ describe('AuthService.sendEmailCode 防账号枚举', () => {
     expect(result.msg).toBe(OK_MSG);
     expect(redisService.del).toHaveBeenCalledWith(CacheEnum.EMAIL_CODE_KEY + 'new@example.com');
     expect(redisService.del).toHaveBeenCalledWith(CacheEnum.EMAIL_SEND_RATE_KEY + 'new@example.com');
+    consoleError.mockRestore();
+  });
+
+  it('账号已存在提醒发信失败仍返回统一成功响应并释放冷却', async () => {
+    userRepo.findOne.mockResolvedValueOnce({ userId: 1, delFlag: '0' });
+    mailService.sendAccountExistsEmail.mockRejectedValueOnce(new Error('SMTP connect ECONNREFUSED'));
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const result = await service.sendEmailCode('used@example.com', '10.0.1.5');
+
+    expect(result.code).toBe(200);
+    expect(result.msg).toBe(OK_MSG);
+    expect(mailService.sendVerificationCode).not.toHaveBeenCalled();
+    expect(redisService.del).toHaveBeenCalledWith(CacheEnum.EMAIL_SEND_RATE_KEY + 'used@example.com');
     consoleError.mockRestore();
   });
 

@@ -75,7 +75,8 @@ const releases: Release[] = [
       { version: 'v1.14.4', date: '2026-12-09', subject: '项目文档菜单地址修复：种子改为相对路径 /manual/，由 CLIENT_BASE_URL 补全站点地址，不再指向 localhost 或打开空白页', anchor: 'v1-14-4' },
       { version: 'v1.14.5', date: '2026-12-09', subject: '部署脚本自动初始化 REDIS_PASSWORD：缺失/空值生成随机密码写入 .env（幂等、不覆盖已有值、日志不打印），compose fail-fast 不变', anchor: 'v1-14-5' },
       { version: 'v1.14.6', date: '2026-12-09', subject: '账号邮箱闭环：删除用户释放邮箱、图形验证码注册补存邮箱、移除公开的 register/check 枚举接口；旧项目卷迁移脚本随本版正式发布', anchor: 'v1-14-6' },
-      { version: 'v1.14.7', date: '2026-12-09', subject: '部署脚本加固：先拉镜像再迁移、迁移前确保辅助镜像、项目名对齐 COMPOSE_PROJECT_NAME、示例 redis123 轮换随机密码；后台创建用户校验邮箱格式、设置页邮箱不再回显用户名', anchor: 'v1-14-7' }
+      { version: 'v1.14.7', date: '2026-12-09', subject: '部署脚本加固：先拉镜像再迁移、迁移前确保辅助镜像、项目名对齐 COMPOSE_PROJECT_NAME、示例 redis123 轮换随机密码；后台创建用户校验邮箱格式、设置页邮箱不再回显用户名', anchor: 'v1-14-7' },
+      { version: 'v1.14.8', date: '2026-12-09', subject: '账号身份收尾：登录名与邮箱绑定的账号拒绝改名、已注册邮箱申请注册验证码改发「账号已存在」提醒（防枚举不变）；发布说明补两条存量数据可选 SQL', anchor: 'v1-14-8' }
     ]
   },
   {

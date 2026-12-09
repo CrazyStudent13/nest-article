@@ -55,6 +55,31 @@ export class MailService {
   }
 
   /**
+   * 已注册邮箱申请注册验证码时的提醒邮件：接口返回的文案保持不变（防枚举），
+   * 但让邮箱主人知道无需重复注册，应直接登录或走密码重置。
+   */
+  async sendAccountExistsEmail(to: string): Promise<void> {
+    const mail = this.configService.get<any>('mail');
+    const transporter = await this.getTransporter();
+    const from = mail.from || mail.user;
+
+    await transporter.sendMail({
+      from,
+      to,
+      subject: '账号已存在',
+      html: this.renderLayout(
+        '账号已存在',
+        `
+          <p style="margin: 0 0 16px;">您好！该邮箱已注册过账号，无需重复注册。</p>
+          <p style="margin: 0 0 16px;">请直接登录；如果忘记了密码，可在登录页或设置页申请重置密码，重置链接会发送到本邮箱。</p>
+          <p style="margin: 0; color: #999; font-size: 13px;">如果这不是您本人的操作，请忽略此邮件。</p>
+        `,
+      ),
+    });
+    this.logger.log(`账号已存在提醒邮件已发送至 ${to}`);
+  }
+
+  /**
    * 发送密码重置邮件：链接内嵌一次性令牌，点击进入改密页
    * @param to 收件邮箱
    * @param link 重置链接（含令牌）

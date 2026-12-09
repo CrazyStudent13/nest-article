@@ -339,18 +339,19 @@ export class AuthService {
   }
 
   /**
-   * 检查邮箱是否已被其他账号使用（注册发码实时校验用，注册提交时后端仍会兜底校验）
+   * 检查邮箱是否已被账号占用（注册发码用）
+   * active 区分未注销账号：软删除的历史行仍占着 uniq_user_email，需按发布说明的清理 SQL 释放
    */
   async checkEmailRegistered(email: string) {
     const normalizedEmail = normalizeEmail(email);
     if (!normalizedEmail) {
-      return ResultData.ok({ exists: false });
+      return ResultData.ok({ exists: false, active: false });
     }
     const exist = await this.userRepo.findOne({
       where: { email: normalizedEmail },
-      select: ['userId'],
+      select: ['userId', 'delFlag'],
     });
-    return ResultData.ok({ exists: !!exist });
+    return ResultData.ok({ exists: !!exist, active: !!exist && exist.delFlag !== DelFlagEnum.DELETE });
   }
 
   /**
@@ -386,9 +387,23 @@ export class AuthService {
     }
 
     const okMsg = '验证码已发送，请查收邮件';
-    // 已注册邮箱静默成功但不实际发码：注册提交环节仍会返回「邮箱已被使用」，需持有效验证码才能走到那一步
+    // 已注册邮箱不发验证码，但给邮箱主人发一封「账号已存在」提醒：接口响应文案与未注册完全一致（防枚举），
+    // 只静默成功会让用户拿不到码、永远卡在注册页，「邮箱已被使用」又要等到提交才看得到。
     const emailRes = await this.checkEmailRegistered(normalizedEmail);
     if (emailRes.data?.exists) {
+      if (emailRes.data.active) {
+        try {
+          await this.mailService.sendAccountExistsEmail(normalizedEmail);
+        } catch (error) {
+          console.error('发送账号已存在提醒邮件失败:', error);
+          // 发信失败不占用发码冷却，用户可立即重试（与未注册路径同口径）
+          try {
+            await this.redisService.del(CacheEnum.EMAIL_SEND_RATE_KEY + normalizedEmail);
+          } catch (cleanupError) {
+            console.error('发送账号已存在提醒失败清理异常:', cleanupError);
+          }
+        }
+      }
       return ResultData.ok(null, okMsg);
     }
     // 6 位数字验证码，Redis 只存 SHA-256 哈希，存 5 分钟，注册成功后才作废（失败可重试）
