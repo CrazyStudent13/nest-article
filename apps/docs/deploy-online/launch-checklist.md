@@ -27,7 +27,7 @@ outline: deep
 | 变量 | 要求 |
 |---|---|
 | `JWT_SECRETKEY` | 换成随机长串（32 位以上），缺失会拒绝启动 |
-| `REDIS_PASSWORD` | 可留空：首次部署由 `deploy/update.sh` 自动生成并写入 `.env`（已有非空值不覆盖）；如需自定义可预先填写随机强密码 |
+| `REDIS_PASSWORD` | 生产不要保留示例值 `redis123`：留空或填随机强密码；留空/示例值时 `deploy/update.sh` 会生成并替换为随机密码（其它非空值不覆盖） |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-article`（与 CI 推送前缀一致） |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代才填绝对地址 |
