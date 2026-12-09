@@ -95,4 +95,64 @@ describe('AuthService 注册邮箱归一化', () => {
 
     expect(userRepo.manager.transaction).not.toHaveBeenCalled();
   });
+
+  it('图形验证码模式未传 email 时，username 为邮箱格式则补存为邮箱', async () => {
+    mailService.isEnabled.mockReturnValue(false);
+    const manager = {
+      save: jest.fn().mockResolvedValue({ userId: 13 }),
+      findOne: jest.fn().mockResolvedValue(null),
+      insert: jest.fn(),
+      query: jest.fn().mockResolvedValue(undefined),
+    };
+    userRepo.manager.transaction.mockImplementation(async (callback) => callback(manager));
+    userRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+    await service.register(
+      {
+        username: ' Captcha@Example.COM ',
+        password: 'abc123',
+        code: '8888',
+        uuid: 'uuid-1',
+      } as any,
+      '10.0.0.3',
+    );
+
+    // 补存前按归一化值查重，入库同样用归一化值——账号仍是邮箱身份，找回密码通道不被悄悄丢掉
+    expect(userRepo.findOne).toHaveBeenNthCalledWith(2, {
+      where: { email: 'captcha@example.com' },
+      select: ['userId'],
+    });
+    expect(manager.save).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ email: 'captcha@example.com' }),
+    );
+  });
+
+  it('图形验证码模式 username 不是邮箱格式时仍以 NULL 入库', async () => {
+    mailService.isEnabled.mockReturnValue(false);
+    const manager = {
+      save: jest.fn().mockResolvedValue({ userId: 14 }),
+      findOne: jest.fn().mockResolvedValue(null),
+      insert: jest.fn(),
+      query: jest.fn().mockResolvedValue(undefined),
+    };
+    userRepo.manager.transaction.mockImplementation(async (callback) => callback(manager));
+    userRepo.findOne.mockResolvedValueOnce(null);
+
+    await service.register(
+      {
+        username: 'plainname',
+        password: 'abc123',
+        code: '8888',
+        uuid: 'uuid-2',
+      } as any,
+      '10.0.0.4',
+    );
+
+    expect(userRepo.findOne).toHaveBeenCalledTimes(1);
+    expect(manager.save).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ email: null }),
+    );
+  });
 });

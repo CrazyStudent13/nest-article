@@ -6,7 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import { randomInt, randomBytes, createHash } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-article/shared';
-import { normalizeEmail } from '@nest-article/utils';
+import { EMAIL_RE, normalizeEmail } from '@nest-article/utils';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { GetNowDate, GenerateUUID } from 'src/common/utils/index';
 import { CacheEnum, DelFlagEnum, StatusEnum } from 'src/common/enum/index';
@@ -231,8 +231,11 @@ export class AuthService {
    * 注册
    */
   async register(user: RegisterDto, ipaddr: string) {
-    // 邮箱统一归一化后再做验证码校验、查重与入库，避免大小写/首尾空格变体绕过查重
-    const email = normalizeEmail(user.email);
+    // 邮箱统一归一化后再做验证码校验、查重与入库，避免大小写/首尾空格变体绕过查重。
+    // 图形验证码模式前台不传 email，但前台账号就是邮箱：省略 email 且 username 为邮箱格式时补存，
+    // 否则这批账号在邮箱冻结（v1.13）与改密只走邮箱（v1.14）之后没有任何自助找回通道。
+    const usernameEmail = normalizeEmail(user.username);
+    const email = normalizeEmail(user.email) || (EMAIL_RE.test(usernameEmail) ? usernameEmail : '');
     user.email = email || undefined;
     // 注册验证：已配置邮件服务走邮箱验证码，否则走图片验证码（不通过直接 throw）
     await this.validateRegisterVerification(user);
@@ -333,17 +336,6 @@ export class AuthService {
     if (String(code) !== String(user.code)) throw new BusinessException(500, '验证码错误');
     // 图片验证码一次性使用，校验通过后立即作废
     await this.redisService.del(CacheEnum.CAPTCHA_CODE_KEY + user.uuid);
-  }
-
-  /**
-   * 检查账号是否已被注册（注册页实时校验用，注册提交时后端仍会兜底校验）
-   */
-  async checkUsername(username: string) {
-    const exist = await this.userRepo.findOne({
-      where: { userName: username },
-      select: ['userId'],
-    });
-    return ResultData.ok({ exists: !!exist });
   }
 
   /**
