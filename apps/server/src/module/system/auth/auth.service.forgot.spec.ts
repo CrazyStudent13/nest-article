@@ -1,7 +1,7 @@
 import * as bcrypt from 'bcryptjs';
 import { createHash } from 'crypto';
 import { CacheEnum, DelFlagEnum } from 'src/common/enum/index';
-import { PWD_RESET_TOKEN_EXPIRESIN, PWD_RESET_TOKEN_INDEX_EXPIRESIN } from 'src/common/constant/index';
+import { PWD_RESET_TOKEN_EXPIRESIN, PWD_RESET_TOKEN_INDEX_EXPIRESIN, PWD_RESET_VERIFY_IP_LIMIT } from 'src/common/constant/index';
 import { AuthService } from './auth.service';
 
 const OK_MSG = '如果该邮箱已注册，重置邮件已发送，请查收';
@@ -207,10 +207,38 @@ describe('AuthService.forgotPassword 防账号枚举与令牌索引', () => {
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('重试 3 次仍失败'));
   });
 
+  it('发信失败时若用户已重新申请，不删除新请求的邮箱冷却', async () => {
+    userRepo.findOne.mockResolvedValue({
+      userId: 7,
+      email: 'real@example.com',
+      userName: 'real',
+      delFlag: DelFlagEnum.NORMAL,
+    });
+    mailService.sendPasswordResetEmail.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:2525'));
+    // 本次令牌已被新一次申请作废：del(令牌) 返回 0，此时冷却键属于新请求，不能删
+    redisService.del.mockImplementation(async (keys: any) => {
+      const key = Array.isArray(keys) ? keys.join(',') : String(keys);
+      return key.startsWith(`${CacheEnum.PWD_RESET_TOKEN_KEY}`) ? 0 : 1;
+    });
+
+    await service.forgotPassword('real@example.com', '10.0.0.10');
+    await flushBackground();
+
+    expect(redisService.del).not.toHaveBeenCalledWith(CacheEnum.PWD_RESET_SEND_RATE_KEY + 'real@example.com');
+  });
+
+  it('verifyResetToken 按 IP 限流，超限直接 429 且不查令牌', async () => {
+    redisService.incr.mockResolvedValueOnce(PWD_RESET_VERIFY_IP_LIMIT + 1);
+
+    await expect(service.verifyResetToken(TOKEN, '10.0.0.9')).rejects.toMatchObject({ code: 429 });
+
+    expect(redisService.get).not.toHaveBeenCalled();
+  });
+
   it('verifyResetToken 只按哈希键只读校验，不消费令牌', async () => {
     redisService.get.mockResolvedValue({ userId: 7, email: 'real@example.com' });
 
-    const result = await service.verifyResetToken(TOKEN);
+    const result = await service.verifyResetToken(TOKEN, '10.0.0.1');
 
     expect(result.code).toBe(200);
     expect(result.data).toEqual({ valid: true });

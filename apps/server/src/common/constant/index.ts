@@ -91,6 +91,13 @@ export const PWD_RESET_IP_LIMIT = 10;
 export const PWD_RESET_IP_EXPIRESIN = 1000 * 60 * 60;
 
 /**
+ * 密码重置令牌预校验 IP 频率限制
+ * 只读接口按 IP 限流，防止无成本刷 Redis；令牌不可猜，额度可放宽
+ */
+export const PWD_RESET_VERIFY_IP_LIMIT = 120;
+export const PWD_RESET_VERIFY_IP_EXPIRESIN = 1000 * 60 * 60;
+
+/**
  * 注册用户默认角色（按 role_key 查询，避免各环境角色 ID 不一致）
  */
 export const REGISTER_DEFAULT_ROLE_KEY = 'member';

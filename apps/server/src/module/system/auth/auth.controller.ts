@@ -111,8 +111,8 @@ export class AuthController {
   @NotRequireAuth()
   @Post('/resetPassword/verify')
   @HttpCode(200)
-  verifyResetToken(@Body() dto: VerifyResetTokenDto) {
-    return this.authService.verifyResetToken(dto.token);
+  verifyResetToken(@Body() dto: VerifyResetTokenDto, @ClientInfo() clientInfo: ClientInfoDto) {
+    return this.authService.verifyResetToken(dto.token, clientInfo.ipaddr);
   }
 
   @ApiOperation({
