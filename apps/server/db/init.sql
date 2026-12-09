@@ -723,7 +723,7 @@ values
     '项目文档',
     '3',
     '4',
-    'http://localhost:8888/manual/',
+    '/manual/',
     null,
     '',
     '0',
@@ -737,7 +737,7 @@ values
     sysdate(),
     '',
     null,
-    '项目文档外链菜单（新窗口打开，部署换域名经菜单管理改 path）',
+    '项目文档外链菜单（相对路径，按 CLIENT_BASE_URL 补全站点地址）',
     '0'
   );
 

@@ -2,6 +2,17 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.4（2026-12-09）
+
+修复管理端「系统工具 → 项目文档」菜单地址（patch 版）：种子路径不再写死 `http://localhost:8888/manual/`，改为相对路径 `/manual/`，由服务端构建菜单时按 `CLIENT_BASE_URL` 补全为站点对外地址；全新库初始化并重建容器后，点击即打开正式文档站，不再出现 localhost 死链或空白页。
+
+### 修复
+
+- **项目文档菜单地址（server/db）**：`init.sql` 中菜单 2014 的 `path` 由 `http://localhost:8888/manual/` 改为 `/manual/`；`MenuService` 构建路由时对外链菜单（`is_frame=0`）的相对路径按 `app.clientBaseUrl`（环境变量 `CLIENT_BASE_URL`）补全，前端仍按外链新窗口打开。
+- **部署配置（docs）**：`.env.example`、Docker 部署文档与上线检查清单补充 `CLIENT_BASE_URL` 说明——它同时决定密码重置邮件链接与「项目文档」菜单地址，生产必填。
+
+> 升级提示：**无表结构变更**。全新库执行 `init.sql` 即为相对路径 `/manual/`；部署时在 `.env` 配置 `CLIENT_BASE_URL`（如 `https://你的域名`）并重建 server 容器，管理端「项目文档」即指向 `CLIENT_BASE_URL/manual/`，未配置时该菜单不可用。
+
 ## v1.14.3（2026-12-09）
 
 Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与邮箱验证码在 Redis 中只存 SHA-256，原始值仅出现在邮件与用户输入侧；Redis 启用 `requirepass`，compose 的 redis 与 server 共用必填的 `REDIS_PASSWORD`（缺失或空值拒绝启动），避免缓存数据泄露后令牌被直接复用。

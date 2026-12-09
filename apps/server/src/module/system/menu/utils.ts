@@ -3,10 +3,25 @@ import * as Lodash from 'lodash';
 import * as UserConstants from 'src/module/system/user/user.constant';
 
 /**
+ * 外链菜单地址解析：相对路径（如 /manual/）按站点对外地址补全，避免种子写死 localhost
+ */
+export const resolveExternalMenuPath = (path: string, siteBaseUrl: string): string => {
+  if (!path || !siteBaseUrl || /^[a-z][a-z0-9+.-]*:/i.test(path)) {
+    return path;
+  }
+  try {
+    return new URL(path, `${siteBaseUrl.replace(/\/+$/, '')}/`).href;
+  } catch {
+    return path;
+  }
+};
+
+/**
  * 菜单列表转树形结构
  * @param arr
+ * @param siteBaseUrl 站点对外地址（app.clientBaseUrl），用于补全外链菜单的相对路径
  */
-export const buildMenus = (arr) => {
+export const buildMenus = (arr, siteBaseUrl = '') => {
   //保证父级菜单排在前面
   arr.sort((a, b) => a.parentId - b.parentId);
   const kData = {}; // 以id做key的对象 暂时储存数据
@@ -30,21 +45,21 @@ export const buildMenus = (arr) => {
       kData[m.parentId].children.push(kData[m.id]);
     }
   });
-  return formatTreeNodeBuildMenus(lData);
+  return formatTreeNodeBuildMenus(lData, siteBaseUrl);
 };
 
 /**
  * 格式化菜单数据
  * @param arr
- * @param getId
+ * @param siteBaseUrl 站点对外地址
  * @returns
  */
-const formatTreeNodeBuildMenus = (menus: any[]): any[] => {
+const formatTreeNodeBuildMenus = (menus: any[], siteBaseUrl = ''): any[] => {
   return menus.map((menu) => {
     const router: any = {};
     router.hidden = menu.visible === '1';
     router.name = getRouteName(menu);
-    router.path = getRouterPath(menu);
+    router.path = getRouterPath(menu, siteBaseUrl);
     router.component = getComponent(menu);
     router.query = menu.query;
     router.meta = setMeta(menu);
@@ -52,7 +67,7 @@ const formatTreeNodeBuildMenus = (menus: any[]): any[] => {
     if (menu.children && menu.children.length > 0 && menu.menuType === UserConstants.TYPE_DIR) {
       router.alwaysShow = true;
       router.redirect = 'noRedirect';
-      router.children = formatTreeNodeBuildMenus(menu.children);
+      router.children = formatTreeNodeBuildMenus(menu.children, siteBaseUrl);
     } else if (isMenuFrame(menu)) {
       router.meta = null;
       const childrenList = [];
@@ -193,9 +208,14 @@ const innerLinkReplaceEach = (path: string): string => {
  * 获取路由地址
  *
  * @param menu 菜单信息
+ * @param siteBaseUrl 站点对外地址
  * @return 路由地址
  */
-const getRouterPath = (menu): string => {
+const getRouterPath = (menu, siteBaseUrl = ''): string => {
+  // 外链：相对路径按站点对外地址解析
+  if (menu.isFrame === UserConstants.YES_FRAME) {
+    return resolveExternalMenuPath(menu.path, siteBaseUrl);
+  }
   let routerPath = menu.path;
   // 内链打开外网方式
   if (menu.parentId !== 0 && isInnerLink(menu)) {

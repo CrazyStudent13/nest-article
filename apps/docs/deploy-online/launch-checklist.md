@@ -30,6 +30,7 @@ outline: deep
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-article`（与 CI 推送前缀一致） |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代才填绝对地址 |
+| `CLIENT_BASE_URL` | 站点对外地址（如 `https://你的域名`）：密码重置邮件与「项目文档」菜单都依赖它，生产必填 |
 | `SWAGGER_ENABLE` | `false`（公网必须关闭接口文档） |
 | `MAIL_*` | 需要邮箱验证码/找回密码时启用：`MAIL_ENABLED=true` 且 host/user/pass/from 齐全 |
 
@@ -45,6 +46,7 @@ outline: deep
 - [ ] 博客首页 `http://<IP>:8888` 正常渲染，静态资源无 404
 - [ ] 管理后台 `http://<IP>:8081` 可登录（默认 `admin / 123456`）→ **登录后立即修改密码**
 - [ ] 文档站 `http://<IP>:8888/manual/` 可访问
+- [ ] 管理端「系统工具 → 项目文档」打开的是 `CLIENT_BASE_URL/manual/`（不是 localhost 或空白页）
 - [ ] 注册一个普通账号（启用邮件时确认能收到验证码）
 - [ ] 上传一张图片：前台可见，且 `apps/server/upload` 下能看到同一文件（验证 bind mount）
 - [ ] 完整发一篇测试文章：草稿 → 发布 → 前台详情/列表正常 → 后台审核无误

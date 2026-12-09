@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService as NestConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, FindManyOptions, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
@@ -21,6 +22,7 @@ export class MenuService {
     @InjectRepository(SysUserWithRoleEntity)
     private readonly sysUserWithRoleEntityRep: Repository<SysUserWithRoleEntity>,
     private readonly redisService: RedisService,
+    private readonly nestConfigService: NestConfigService,
   ) {}
 
   async create(createMenuDto: CreateMenuDto) {
@@ -190,8 +192,9 @@ export class MenuService {
         orderNum: 'ASC',
       },
     });
-    // 构建前端需要的菜单树
-    const menuTree = buildMenus(menuList);
+    // 构建前端需要的菜单树：外链菜单的相对 path 按站点地址补全
+    const siteBaseUrl = this.nestConfigService.get<string>('app.clientBaseUrl') || '';
+    const menuTree = buildMenus(menuList, siteBaseUrl);
 
     // 将结果存入缓存，设置过期时间为30分钟
     await this.redisService.set(cacheKey, menuTree, 1800);
