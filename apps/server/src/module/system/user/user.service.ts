@@ -8,7 +8,7 @@ import { Uniq } from 'src/common/utils/index';
 
 import { CacheEnum, DelFlagEnum, StatusEnum } from 'src/common/enum/index';
 import { SYS_USER_TYPE, LOGIN_TOKEN_EXPIRESIN } from 'src/common/constant/index';
-import { normalizeEmail } from '@nest-article/utils';
+import { EMAIL_RE, normalizeEmail } from '@nest-article/utils';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
@@ -47,6 +47,10 @@ export class UserService {
   async create(createUserDto: CreateUserDto) {
     // 邮箱统一归一化后再查重/入库；空邮箱存 NULL，不参与唯一性冲突
     const email = normalizeEmail(createUserDto.email);
+    // 邮箱是找回密码的唯一凭据，后台创建时校验格式（DTO 的 @IsEmail 未启用，避免编辑存量非法邮箱被拦）
+    if (email && !EMAIL_RE.test(email)) {
+      throw new BadRequestException(`新增用户'${createUserDto.userName}'失败，邮箱格式不正确`);
+    }
     // 检查用户账号是否已存在
     const existUser = await this.userRepo.findOne({
       where: {

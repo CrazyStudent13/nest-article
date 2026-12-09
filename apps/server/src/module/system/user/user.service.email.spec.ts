@@ -74,6 +74,21 @@ describe('UserService 邮箱归一化与唯一性', () => {
     );
   });
 
+  it('后台创建用户时校验邮箱格式，非法邮箱直接拒绝且不落库', async () => {
+    const { service, dataSource } = createService();
+
+    await expect(
+      service.create({
+        userName: 'bad-email',
+        nickName: '非法邮箱用户',
+        password: 'abc123',
+        email: 'not-an-email',
+      } as any),
+    ).rejects.toThrow(`新增用户'bad-email'失败，邮箱格式不正确`);
+
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
   it('编辑用户时邮箱查重排除自身，冲突则拒绝', async () => {
     const { service, userRepo, dataSource } = createService();
     userRepo.findOne.mockResolvedValueOnce({ userId: 9 });
