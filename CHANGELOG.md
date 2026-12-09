@@ -2,6 +2,18 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.11（2026-12-09）
+
+部署与本地工具收尾（patch 版）：博客入口 `Referrer-Policy` 放宽为浏览器默认（令牌已在 fragment，全站 `no-referrer` 无收益且丢来源统计），`update.sh` 在更新后 reload `blog-nginx` 让挂载配置生效，e2e 冒烟脚本改从 `.env` 读取 Redis 密码。无数据库/种子变更。
+
+### 变更
+
+- **Referrer-Policy（deploy）**：`deploy/nginx/blog.conf` 由 `no-referrer` 改为 `strict-origin-when-cross-origin`——同源带完整 URL、跨源只带 origin（无路径/查询串）、HTTPS→HTTP 降级不发，恢复站外来源统计；令牌在 URL fragment 本就不进 `Referer`，重置页另有 `history.replaceState` 清地址栏。文档站镜像的原生 nginx 不再重复下发该头（`/manual/` 经外层 blog-nginx 代理，统一由它设置，避免同一响应出现两个 `Referrer-Policy`）。
+- **update.sh reload nginx（deploy）**：`blog.conf` 是 bind mount，`git pull` 后内容变化不会触发 compose 重建（v1.14.1 的日志脱敏与本版 Referrer-Policy 都受影响）；`update.sh` 在 `up` 后执行 `nginx -t` 校验并 `nginx -s reload`，校验失败保留旧配置运行并告警。
+- **e2e 冒烟读 .env（scripts）**：`REDIS_PASSWORD` 优先取环境变量，其次从仓库根 `.env` 读取（取最后一条、去引号），都没有才用 `redis123`；`update.sh` 轮换密码后无需再手工 export。
+
+> 升级提示：**无数据库/种子变更**，部署侧只有 `blog.conf` 与 `update.sh` 变化；`update.sh` 会自动 reload `blog-nginx`（手动执行或 Actions 自动部署均如此）。本地跑 e2e 冒烟不再需要导出 Redis 密码。
+
 ## v1.14.10（2026-12-09）
 
 部署脚本瘦身（patch 版）：`deploy/update.sh` 移除 v1.12 旧项目名（`nest-acticle`）的数据卷迁移与 `.env` 旧值更正，只保留「补 Redis 密码 → 拉镜像 → 起栈」；测试阶段数据可重置，从旧版本升级等同全新部署。无数据库/种子变更。
