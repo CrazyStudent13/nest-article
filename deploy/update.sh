@@ -41,4 +41,19 @@ chmod 600 "$ENV_FILE"
 # 先拉镜像再重建：拉取失败时旧容器仍在跑，站点不会停在新旧之间
 docker compose pull server client admin docs
 docker compose up -d --no-build
+
+# blog.conf 是 bind mount，git pull 后内容变化不会触发 compose 重建；显式校验并 reload 才能生效
+# （v1.14.1 的访问日志脱敏、v1.14.11 的 Referrer-Policy 都依赖这一步）
+if docker compose exec -T blog-nginx true >/dev/null 2>&1; then
+  if docker compose exec -T blog-nginx nginx -t >/dev/null 2>&1; then
+    if docker compose exec -T blog-nginx nginx -s reload >/dev/null 2>&1; then
+      echo "[update] 已 reload blog-nginx（应用挂载的 nginx 配置）"
+    else
+      echo "[update] blog-nginx reload 失败，请检查容器状态" >&2
+    fi
+  else
+    echo "[update] blog-nginx 配置校验失败，继续以旧配置运行；请修复后手动 reload" >&2
+  fi
+fi
+
 docker image prune -f

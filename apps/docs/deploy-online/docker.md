@@ -105,6 +105,7 @@ git pull && bash deploy/update.sh
 
 - **v1.12 及更早版本升级**：v1.14.10 起 `update.sh` 不再做旧项目名（`nest-acticle`）的数据卷迁移，也不再自动更正 `.env` 里的旧 `IMAGE_PREFIX` / `COMPOSE_PROJECT_NAME`。从这些版本升级等同全新部署（测试阶段数据可重置）；如确需保留数据，先按 CHANGELOG v1.12.1 的命令手工复制卷，并把 `.env` 旧值改成 `nest-article` 或重新从 `.env.example` 生成。
 - 文档站与三端走同一条链路：docs 改动随 release 分支由 Actions 构建镜像，`update.sh` 一并拉取
+- **nginx 配置生效**：`deploy/nginx/blog.conf` 是 bind mount，`git pull` 后内容变化不会触发 compose 重建；`update.sh` 会在 `up` 之后执行 `nginx -t` 校验并 `nginx -s reload`，校验失败则保留旧配置运行并在日志告警
 - 首次出现新容器/新配置：`docker compose up -d --no-build` 即可让 compose 应用变更
 
 发布节奏：日常在 dev 汇总 → 合并 master 发版（只跑质量门禁）→ 需要上线时把 master 合到 release 并推送，Actions 构建镜像并自动部署上线。

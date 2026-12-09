@@ -78,7 +78,8 @@ const releases: Release[] = [
       { version: 'v1.14.7', date: '2026-12-09', subject: '部署脚本加固：先拉镜像再迁移、迁移前确保辅助镜像、项目名对齐 COMPOSE_PROJECT_NAME、示例 redis123 轮换随机密码；后台创建用户校验邮箱格式、设置页邮箱不再回显用户名', anchor: 'v1-14-7' },
       { version: 'v1.14.8', date: '2026-12-09', subject: '账号身份收尾：登录名与邮箱绑定的账号拒绝改名、已注册邮箱申请注册验证码改发「账号已存在」提醒（防枚举不变）；发布说明补两条存量数据可选 SQL', anchor: 'v1-14-8' },
       { version: 'v1.14.9', date: '2026-12-09', subject: '密码重置与审计收尾：verify 加 IP 频控、发信重试失败不误删新请求冷却、操作日志响应体脱敏', anchor: 'v1-14-9' },
-      { version: 'v1.14.10', date: '2026-12-09', subject: '部署脚本瘦身：移除 v1.12 旧项目卷迁移与 .env 旧值更正，只保留补 Redis 密码 → 拉镜像 → 起栈（测试阶段数据可重置）', anchor: 'v1-14-10' }
+      { version: 'v1.14.10', date: '2026-12-09', subject: '部署脚本瘦身：移除 v1.12 旧项目卷迁移与 .env 旧值更正，只保留补 Redis 密码 → 拉镜像 → 起栈（测试阶段数据可重置）', anchor: 'v1-14-10' },
+      { version: 'v1.14.11', date: '2026-12-09', subject: '部署与本地工具收尾：博客 Referrer-Policy 放宽为浏览器默认、update.sh 更新后 reload nginx 让挂载配置生效、e2e 冒烟从 .env 读 Redis 密码', anchor: 'v1-14-11' }
     ]
   },
   {

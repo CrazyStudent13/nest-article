@@ -224,6 +224,22 @@ Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与�
 
 **无数据库/种子变更**。从 v1.12.0 及更早版本升级不再迁移旧数据卷；已在 v1.14.x 的服务器升级不受影响。`.env` 若仍有 `nest-acticle` 旧值需手工更正。
 
+#### v1.14.11
+
+**发布日期**：2026-12-09　**Git 标签**：`v1.14.11`
+
+部署与本地工具收尾（patch 版）：博客入口 `Referrer-Policy` 放宽为浏览器默认；`update.sh` 更新后 reload `blog-nginx` 让挂载配置生效；e2e 冒烟从 `.env` 读取 Redis 密码。无数据库/种子变更。
+
+##### 变更
+
+- **Referrer-Policy**：`blog.conf` 改为 `strict-origin-when-cross-origin`，恢复站外来源统计；令牌在 fragment 不进 `Referer`，重置页另有 `replaceState` 清地址栏。文档站镜像的原生 nginx 不再重复下发该头（`/manual/` 由外层 blog-nginx 统一设置，避免两个同名响应头）。
+- **update.sh reload nginx**：`blog.conf` 为 bind mount，内容变化不触发 compose 重建；脚本在 `up` 后 `nginx -t` + `nginx -s reload`，校验失败保留旧配置并告警。
+- **e2e 冒烟读 .env**：Redis 密码优先环境变量，其次仓库根 `.env`，最后示例值。
+
+##### 升级注意
+
+**无数据库/种子变更**，部署侧只有 `blog.conf` 与 `update.sh` 变化，脚本会自动 reload `blog-nginx`。
+
 </details>
 
 <details class="release-group">

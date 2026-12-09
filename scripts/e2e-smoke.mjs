@@ -3,7 +3,7 @@
 //
 // 前置（本机 compose 栈）：blog-nginx 8888 / blog-redis / blog-mysql 在跑
 //   · 注册验证码无条件生成，明文存栈内 Redis：docker exec blog-redis redis-cli -a "$REDIS_PASSWORD" --no-auth-warning get "captcha_codes:<uuid>"
-//     （值经 JSON 序列化带字面引号，需剥掉；图片是 SVG path 无法 OCR，Redis 是唯一取值通道）
+//     （密码优先取环境变量 REDIS_PASSWORD，其次读仓库根 .env；值经 JSON 序列化带字面引号，需剥掉；图片是 SVG path 无法 OCR）
 //   · 测试账号用户名用邮箱样式：前台登录弹窗强制邮箱格式校验
 //   · GET /api/getInfo 信封是平铺的（user/roles/permissions 在顶层，不在 data 下）
 //   · 清理范围：sys_user / sys_user_role / sys_logininfor / post_collection（注册同事务建的默认收藏夹）/ post_notify_read
@@ -12,10 +12,35 @@
 // 注意：注册有按 IP 的频控，短时间反复跑会撞限流（报「操作频繁」属预期，等窗口过去再跑）
 
 import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8888';
 const USERNAME = `smoke-${Date.now()}@qq.com`; // 邮箱样式：前台登录弹窗强制邮箱格式
 const PASSWORD = `Smoke${Date.now() % 100000}`; // 字母+数字两类，满足复杂度（≥6 位两类字符）
+
+/** 栈内 Redis 密码：环境变量 → 仓库根 .env（与 deploy/update.sh 同源）→ 示例值 */
+function resolveRedisPassword() {
+  if (process.env.REDIS_PASSWORD) return process.env.REDIS_PASSWORD;
+  try {
+    const envPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', '.env');
+    const line = readFileSync(envPath, 'utf8')
+      .split(/\r?\n/)
+      .reverse()
+      .find((item) => item.startsWith('REDIS_PASSWORD='));
+    if (line) {
+      const value = line
+        .slice('REDIS_PASSWORD='.length)
+        .trim()
+        .replace(/^['"]|['"]$/g, '');
+      if (value) return value;
+    }
+  } catch {
+    // 没有 .env（例如不在仓库根目录跑）时回落到示例值
+  }
+  return 'redis123';
+}
 
 let token = null;
 let step = 0;
@@ -79,7 +104,7 @@ try {
 
 // ── 2. 从栈内 Redis 读明文验证码（SVG 无法 OCR，值带 JSON 引号需剥掉）──────
 try {
-  const redisPassword = process.env.REDIS_PASSWORD || 'redis123';
+  const redisPassword = resolveRedisPassword();
   const raw = execSync(
     `docker exec blog-redis redis-cli -a "${redisPassword}" --no-auth-warning get "captcha_codes:${uuid}"`,
     { encoding: 'utf8' },
