@@ -390,7 +390,8 @@ export class AuthService {
 
   /**
    * 忘记密码：向账号绑定邮箱发送一次性重置链接
-   * 防账号枚举：邮箱未注册/已注销时同样返回成功文案，仅静默不发送
+   * 防账号枚举：邮箱未注册/已注销时返回相同的成功文案与状态，并执行等价的令牌清理操作
+   * 发信移出请求链路：SMTP 耗时与失败都不影响响应
    * 频率限制与注册发码同口径（冷却 / 邮箱小时上限 / IP 小时上限），发送失败不占用冷却
    */
   async forgotPassword(email: string, ipaddr: string) {
@@ -427,28 +428,53 @@ export class AuthService {
       select: ['userId', 'email', 'userName', 'delFlag'],
     });
     const okMsg = '如果该邮箱已注册，重置邮件已发送，请查收';
-    // 未注册 / 已注销：静默成功，不暴露账号是否存在
-    if (!user || user.delFlag === DelFlagEnum.DELETE) {
+    const deliverableUser = user && user.delFlag !== DelFlagEnum.DELETE ? user : null;
+
+    // 未注册 / 已注销也执行同样的令牌清理扫描：对齐耗时，避免响应快慢成为存在性信号
+    await this.revokeResetTokens(deliverableUser?.userId ?? 0);
+
+    if (!deliverableUser) {
       return ResultData.ok(null, okMsg);
     }
 
-    // 重新申请即作废旧令牌：同一账号任意时刻只有最新一封邮件里的链接有效
-    await this.revokeResetTokens(user.userId);
-
     const token = randomBytes(32).toString('hex');
     const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + token;
-    await this.redisService.set(tokenKey, { userId: user.userId, email: user.email }, PWD_RESET_TOKEN_EXPIRESIN);
+    await this.redisService.set(tokenKey, { userId: deliverableUser.userId, email: deliverableUser.email }, PWD_RESET_TOKEN_EXPIRESIN);
     const link = buildResetPasswordLink(clientBaseUrl, token);
-    try {
-      await this.mailService.sendPasswordResetEmail(user.email, link, PWD_RESET_TOKEN_EXPIRESIN / 1000 / 60);
-    } catch (error) {
-      this.logger.error(`密码重置邮件发送失败（userId=${user.userId}）：${error?.message ?? error}`);
-      await this.redisService.del(tokenKey);
-      // 发送失败不占用冷却，用户可立即重试
-      await this.redisService.del(CacheEnum.PWD_RESET_SEND_RATE_KEY + email);
-      throw new BusinessException(500, '重置邮件发送失败，请稍后重试');
-    }
+    this.dispatchResetPasswordEmail(deliverableUser.userId, deliverableUser.email, link, tokenKey, email);
     return ResultData.ok(null, okMsg);
+  }
+
+  /**
+   * 后台发送重置邮件：不阻塞响应；失败只记内部日志，并回收令牌与邮箱冷却
+   */
+  private dispatchResetPasswordEmail(userId: number, email: string, link: string, tokenKey: string, rateKeyEmail: string) {
+    setImmediate(() => {
+      this.sendResetPasswordEmail(userId, email, link, tokenKey, rateKeyEmail).catch((error) => {
+        this.logger.error(`密码重置邮件后台任务异常（userId=${userId}）：${error?.message ?? error}`);
+      });
+    });
+  }
+
+  private async sendResetPasswordEmail(
+    userId: number,
+    email: string,
+    link: string,
+    tokenKey: string,
+    rateKeyEmail: string,
+  ) {
+    try {
+      await this.mailService.sendPasswordResetEmail(email, link, PWD_RESET_TOKEN_EXPIRESIN / 1000 / 60);
+    } catch (error) {
+      this.logger.error(`密码重置邮件发送失败（userId=${userId}）：${error?.message ?? error}`);
+      try {
+        await this.redisService.del(tokenKey);
+        // 发送失败不占用冷却，用户可立即重试
+        await this.redisService.del(CacheEnum.PWD_RESET_SEND_RATE_KEY + rateKeyEmail);
+      } catch (cleanupError) {
+        this.logger.error(`密码重置失败清理异常（userId=${userId}）：${cleanupError?.message ?? cleanupError}`);
+      }
+    }
   }
 
   /**
