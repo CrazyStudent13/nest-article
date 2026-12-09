@@ -44,7 +44,7 @@ export enum CacheEnum {
   REGISTER_RATE_KEY = 'register_rate:',
 
   /**
-   * 注册邮箱验证码 redis key
+   * 注册邮箱验证码 redis key（值为验证码 SHA-256）
    */
   EMAIL_CODE_KEY = 'email_code:',
 
