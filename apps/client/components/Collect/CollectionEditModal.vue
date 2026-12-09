@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Collection } from '@nest-acticle/shared'
+import type { Collection } from '@nest-article/shared'
 
 const props = defineProps<{
   // 编辑时传入的行数据（预填表单），新建时为 null

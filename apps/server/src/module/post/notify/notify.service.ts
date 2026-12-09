@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
-import { PublishStatusEnum } from '@nest-acticle/shared';
+import { PublishStatusEnum } from '@nest-article/shared';
 import { NOTICE_READ_PREFIX, PostNotifyReadEntity } from './entities/notify-read.entity';
 import { PostCommentEntity } from '../comment/entities/comment.entity';
 import { PostLikeEntity } from '../like/entities/like.entity';

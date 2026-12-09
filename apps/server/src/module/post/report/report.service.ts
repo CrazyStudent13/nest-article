@@ -4,7 +4,7 @@ import { In, Not, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { PublishStatusEnum, ReportStatusEnum } from '@nest-acticle/shared';
+import { PublishStatusEnum, ReportStatusEnum } from '@nest-article/shared';
 import { PostReportEntity } from './entities/report.entity';
 import { CreateReportDto, HandleReportDto, ListReportDto, ReportHandleActionEnum, ReportTargetTypeEnum } from './dto/index';
 import { PostArticleEntity } from '../article/entities/article.entity';

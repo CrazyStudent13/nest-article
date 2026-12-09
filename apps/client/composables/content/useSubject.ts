@@ -1,7 +1,7 @@
 // 专栏：创作者中心的列表/新建/编辑/删除 + 公开（guest）列表/详情/订阅。
 // 列表走 /my/list（登录即可、服务端强制只查自己；member 无 post:subject:list，管理端 /list 调了会 403）；
 // 新建/编辑/删除要求登录态（服务端按创建者校验归属）；guest 列表/详情公开可看，订阅状态依赖 token
-import type { PageResult, Subject } from '@nest-acticle/shared'
+import type { PageResult, Subject } from '@nest-article/shared'
 
 export const useSubject = () => {
   // 专栏列表（登录接口）：服务端强制 userId=当前登录用户（不认 query.userId），标题模糊搜索 + 排序分页

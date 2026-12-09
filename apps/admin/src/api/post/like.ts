@@ -1,7 +1,7 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
-// 契约类型来自 @nest-acticle/shared（server DTO 的线格式镜像，与 client 同源）
-import type { LikeAdminItem, LikeQueryParams, PageResult } from '@nest-acticle/shared';
+// 契约类型来自 @nest-article/shared（server DTO 的线格式镜像，与 client 同源）
+import type { LikeAdminItem, LikeQueryParams, PageResult } from '@nest-article/shared';
 
 // 查询点赞列表（管理端，服务端联文章标题/封面与点赞人昵称）
 export function listLike(query: LikeQueryParams) {

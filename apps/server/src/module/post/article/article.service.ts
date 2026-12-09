@@ -4,7 +4,7 @@ import { Repository, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, assertContentOwnership, assertOwnership, attachUserInfo, hasPermission, isContentManager, paginate } from 'src/common/query';
-import { ReportStatusEnum } from '@nest-acticle/shared';
+import { ReportStatusEnum } from '@nest-article/shared';
 import { StatusEnum } from 'src/common/enum/index';
 import { PostArticleEntity } from './entities/article.entity';
 import {
@@ -26,8 +26,8 @@ import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity
 import { RedisService } from 'src/module/common/redis/redis.service';
 
 /**
- * 阅读上报防刷：同一 IP 对同一文章在窗口内只计一次
- * key 形如 read:dedup:{articleId}:{ip}；TTL 单位秒（SET EX），窗口 24 小时
+ * 阅读上报防刷：登录用户按 uid、游客按 IP，对同一文章在窗口内只计一次
+ * key 形如 read:dedup:{articleId}:uid:{userId} 或 read:dedup:{articleId}:ip:{ip}；TTL 单位秒（SET EX），窗口 24 小时
  */
 const READ_DEDUP_KEY_PREFIX = 'read:dedup:';
 const READ_DEDUP_EXPIRES_SECONDS = 24 * 60 * 60;
@@ -460,32 +460,49 @@ export class PostArticleService {
   /**
    * 记录一次阅读（游客端详情页打开时调用）
    * 仅已发布未删除文章可计；原子自增避免并发丢失，返回自增后的最新阅读数
-   * 防刷：同一 IP 对同一文章 24 小时内只计一次——先 SET NX EX 原子占键，占键成功才自增，
-   * 并发重复请求只有一个能占到键；占键失败即重复上报，静默返回 ok（不增量、不报错，客户端无感）。
-   * 文章不存在/未发布时首次仍照常报错，键随之占住，重复请求同样静默返回、不再查库
+   * 防刷：登录用户按 uid 维度、游客按 IP 维度，对同一文章 24 小时内只计一次——
+   * 先 SET NX EX 原子占键，占键成功才自增，并发重复请求只有一个能占到键；
+   * 占键失败即重复上报，静默返回 ok（不增量、不报错，客户端无感）。
+   * 登录态按用户去重而非 IP：同一出口 IP（NAT/公司网络）下多个账号的阅读互不吞计。
+   * 占键后落库失败（如 DB 瞬断）会补偿释放键，客户端重试仍可计入；文章不存在/未发布属确定性拒绝，
+   * 首次照常报错、键保留占住——重复请求静默返回、不再查库，避免随机 id 探测每次都打到数据库。
    * @param id 文章ID
-   * @param ip 客户端 IP（去重维度）
+   * @param ip 客户端 IP（游客去重维度）
+   * @param userId 登录用户ID（优先作为去重维度）
    */
-  async recordRead(id: number, ip: string) {
+  async recordRead(id: number, ip: string, userId?: number) {
     if (!Number.isInteger(id) || id <= 0) {
       throw new BusinessException(400, '文章ID不合法');
     }
 
+    const identity = userId ? `uid:${userId}` : `ip:${ip}`;
+    const dedupKey = `${READ_DEDUP_KEY_PREFIX}${id}:${identity}`;
     const acquired = await this.redisService
       .getClient()
-      .set(`${READ_DEDUP_KEY_PREFIX}${id}:${ip}`, 1, 'EX', READ_DEDUP_EXPIRES_SECONDS, 'NX');
+      .set(dedupKey, 1, 'EX', READ_DEDUP_EXPIRES_SECONDS, 'NX');
     if (!acquired) {
       return ResultData.ok();
     }
 
-    const updated = await this.postArticleRepository
-      .createQueryBuilder()
-      .update(PostArticleEntity)
-      .set({ readNum: () => 'read_num + 1' })
-      .where('id = :id', { id })
-      .andWhere('del_flag = :delFlag', { delFlag: '0' })
-      .andWhere('publish_status = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
-      .execute();
+    let updated: { affected?: number | null };
+    try {
+      updated = await this.postArticleRepository
+        .createQueryBuilder()
+        .update(PostArticleEntity)
+        .set({ readNum: () => 'read_num + 1' })
+        .where('id = :id', { id })
+        .andWhere('del_flag = :delFlag', { delFlag: '0' })
+        .andWhere('publish_status = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
+        .execute();
+    } catch (error) {
+      // 占键后落库异常（DB 瞬断等）：补偿释放键再抛错，否则这次阅读被锁死 24 小时，客户端重试也计不上；
+      // 释放失败不掩盖原始异常（键至多留到 TTL 过期）
+      await this.redisService
+        .getClient()
+        .del(dedupKey)
+        .catch(() => undefined);
+      throw error;
+    }
 
     if (!updated.affected) {
       throw new BusinessException(500, '文章不存在或未发布');

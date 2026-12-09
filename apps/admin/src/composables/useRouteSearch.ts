@@ -1,4 +1,4 @@
-import { isHttp } from '@nest-acticle/utils';
+import { isHttp } from '@nest-article/utils';
 import Fuse from 'fuse.js';
 
 import usePermissionStore from '@/store/modules/permission';

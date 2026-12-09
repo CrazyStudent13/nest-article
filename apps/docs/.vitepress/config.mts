@@ -2,8 +2,8 @@ import { defineConfig } from 'vitepress'
 
 export default defineConfig({
   base: '/manual/',
-  title: 'nest-acticle 文档',
-  description: 'nest-acticle 的部署与开发文档',
+  title: 'nest-article 文档',
+  description: 'nest-article 的部署与开发文档',
   // 历史审查/整合记录留档，不参与站点构建与死链检查
   srcExclude: ['archive/**'],
   themeConfig: {
@@ -43,9 +43,11 @@ export default defineConfig({
           items: [
             { text: '概览', link: '/client/overview' },
             { text: '开发约定', link: '/client/conventions' },
+            { text: '计数口径约定', link: '/client/counters' },
             { text: '关注模块约定', link: '/client/follow' },
             { text: '举报模块约定', link: '/client/report' },
             { text: '反馈模块约定', link: '/client/feedback' },
+            { text: '密码重置约定', link: '/client/password-reset' },
           ],
         },
       ],
@@ -61,7 +63,30 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
-            { text: 'v1.12.0 · 2026-12-06', link: '/releases#v1-12-0' },
+            {
+              text: 'v1.14.x · 2026-12-09',
+              link: '/releases#v1-14-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.14.1 · 2026-12-09', link: '/releases#v1-14-1' },
+                { text: 'v1.14.2 · 2026-12-09', link: '/releases#v1-14-2' },
+                { text: 'v1.14.3 · 2026-12-09', link: '/releases#v1-14-3' },
+                { text: 'v1.14.4 · 2026-12-09', link: '/releases#v1-14-4' }
+              ]
+            },
+            { text: 'v1.13.0 · 2026-12-09', link: '/releases#v1-13-0' },
+            {
+              text: 'v1.12.x · 2026-12-06',
+              link: '/releases#v1-12-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.12.1 · 2026-12-06', link: '/releases#v1-12-1' },
+                { text: 'v1.12.2 · 2026-12-06', link: '/releases#v1-12-2' },
+                { text: 'v1.12.3 · 2026-12-06', link: '/releases#v1-12-3' },
+                { text: 'v1.12.4 · 2026-12-07', link: '/releases#v1-12-4' },
+                { text: 'v1.12.5 · 2026-12-07', link: '/releases#v1-12-5' }
+              ]
+            },
             {
               text: 'v1.11.x · 2026-12-04',
               link: '/releases#v1-11-0',
@@ -144,7 +169,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/CrazyStudent13/nest-acticle' },
+      { icon: 'github', link: 'https://github.com/CrazyStudent13/nest-article' },
     ],
   },
 })

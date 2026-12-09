@@ -32,7 +32,7 @@ jobs:
       # shared/utils/markdown/editor/ui 的 types 指向 dist 构建产物，client typecheck 与 server/admin build 的模块解析都依赖它，必须先构建
       # ui 的 dist 被 gitignore 且无 prepare/postinstall 钩子，install 不会自动构建，漏掉会在干净 runner 上挂 admin/client 解析
       - name: 构建 workspace 共享包
-        run: pnpm --filter @nest-acticle/shared --filter @nest-acticle/utils --filter @nest-acticle/markdown --filter @nest-acticle/editor --filter @nest-acticle/ui build
+        run: pnpm --filter @nest-article/shared --filter @nest-article/utils --filter @nest-article/markdown --filter @nest-article/editor --filter @nest-article/ui build
 
       - name: lint（server + admin eslint）
         run: pnpm lint
@@ -40,8 +40,12 @@ jobs:
       - name: typecheck（client nuxt / admin vue-tsc）
         run: pnpm typecheck
 
-      - name: server test（jest，10 suites / 112 tests）
+      - name: server test（jest，16 suites / 189 tests）
         run: pnpm test
+
+      # 双端 HTTP 契约的分类纯函数（跑 shared 构建产物；共享包构建已在前面步骤完成）
+      - name: shared test（node:test，classifyHttpError 四形态）
+        run: pnpm --filter @nest-article/shared test
 
       # nest-cli.json 未启用 swc builder，nest build 即 tsc 编译检查，兼作 server 的类型关
       - name: server build

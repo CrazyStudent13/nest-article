@@ -64,8 +64,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate } from '@nest-acticle/utils'
-import type { Article, Subject } from '@nest-acticle/shared'
+import { formatDate } from '@nest-article/utils'
+import type { Article, Subject } from '@nest-article/shared'
 
 const props = defineProps<{
   /** 目标专栏（id 必填，title 用于标题展示） */

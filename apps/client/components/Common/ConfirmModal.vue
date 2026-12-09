@@ -1,4 +1,4 @@
-<!-- 全局确认弹窗：Element MessageBox 同款形态（标题/正文/取消/确定），配合 composables/useConfirm 的 confirmAction() 使用，挂载在 app.vue -->
+<!-- 全局确认弹窗：Element MessageBox 同款形态（标题/正文/取消/确定），配合 composables/common/useConfirm 的 confirmAction() 使用，挂载在 app.vue -->
 <template>
   <Teleport to="body">
     <div v-if="state.open" class="confirm-overlay" @click.self="handleCancel">

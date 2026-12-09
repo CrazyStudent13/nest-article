@@ -52,7 +52,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Subject } from '@nest-acticle/shared'
+import type { Subject } from '@nest-article/shared'
 
 useSeoMeta({
   title: `专栏 - ${SITE_NAME}`,

@@ -30,7 +30,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
-import type { DraftItem } from '~/composables/useDraftBox'
+import type { DraftItem } from '~/composables/content/useDraftBox'
 
 defineProps<{
   // 当前用户的草稿列表（useDraftBox.myDrafts）

@@ -66,7 +66,7 @@
 
 <script setup lang="ts">
 import { Search, Guide } from '@element-plus/icons-vue';
-import { isHttp } from '@nest-acticle/utils';
+import { isHttp } from '@nest-article/utils';
 import { useEventListener } from '@vueuse/core';
 import { useRouter } from 'vue-router';
 

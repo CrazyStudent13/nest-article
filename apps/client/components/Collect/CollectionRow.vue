@@ -30,8 +30,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatDate } from '@nest-acticle/utils'
-import type { Collection } from '@nest-acticle/shared'
+import { formatDate } from '@nest-article/utils'
+import type { Collection } from '@nest-article/shared'
 
 const props = withDefaults(
   defineProps<{

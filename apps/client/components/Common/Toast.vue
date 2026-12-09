@@ -1,4 +1,4 @@
-<!-- 全局轻提示：顶部居中，完全复刻 Element message 视觉——类型色浅底 + 实心圆图标 + 同色文字，配合 composables/useToast 使用，挂载在 app.vue -->
+<!-- 全局轻提示：顶部居中，完全复刻 Element message 视觉——类型色浅底 + 实心圆图标 + 同色文字，配合 composables/common/useToast 使用，挂载在 app.vue -->
 <template>
   <Teleport to="body">
     <Transition name="toast-fade" :duration="200">

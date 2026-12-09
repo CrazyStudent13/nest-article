@@ -1,7 +1,7 @@
 // 收藏集：列表/详情/集内文章/订阅列表（公开）+ 收藏集 CRUD、收藏/移出、订阅/退订、收到的收藏（登录）。
 // 收藏动作要求登录态且仅能操作自己的收藏集；guest 端点公开可看（个人空间收藏集栏对访客开放，
 // 本人可见自己的私密集），本人空间与他人空间共用 guest/list（userId 区分归属）
-import type { Collection, CollectionArticleItem, CollectionStatusItem, PageResult, ReceivedCollectItem } from '@nest-acticle/shared'
+import type { Collection, CollectionArticleItem, CollectionStatusItem, PageResult, ReceivedCollectItem } from '@nest-article/shared'
 
 export const useCollect = () => {
   // 指定用户的收藏集列表（个人空间收藏集栏，guest 接口可选登录：本人含私密集）

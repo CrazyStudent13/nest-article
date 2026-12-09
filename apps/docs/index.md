@@ -3,7 +3,7 @@
 layout: home
 
 hero:
-  name: "nest-acticle"
+  name: "nest-article"
   text: "博客平台 monorepo"
   tagline: NestJS + Vue3 管理端 + Nuxt4 博客前台 + VitePress 文档，一个仓库完整交付
   actions:

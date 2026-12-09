@@ -1,7 +1,7 @@
 // 通知中心数据：系统通知/公告列表 + 我发表的评论列表 + 通知分类清单。
 // 两个接口都按登录态过滤（未登录必 401），调用方须保证守卫先行（auth middleware / 组件级恢复）；
 // 已关闭（status='1'）的公告由服务端按 status 参数过滤，分页 total 与列表一致
-import type { MyCommentItem, PageResult } from '@nest-acticle/shared'
+import type { MyCommentItem, PageResult } from '@nest-article/shared'
 
 // 系统通知行数据（openapi 有对应 schema，shared 暂未沉淀线格式类型，先就地定义）
 // noticeType：1 通知 2 公告 3 举报反馈（定向私密通知，sys_notice.user_id 定向到人，列表按登录人过滤）

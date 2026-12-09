@@ -28,8 +28,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatDateTime } from '@nest-acticle/utils'
-import type { Subject } from '@nest-acticle/shared'
+import { formatDateTime } from '@nest-article/utils'
+import type { Subject } from '@nest-article/shared'
 
 const props = defineProps<{
   columnInfo: Subject

@@ -44,7 +44,7 @@ export enum CacheEnum {
   REGISTER_RATE_KEY = 'register_rate:',
 
   /**
-   * 注册邮箱验证码 redis key
+   * 注册邮箱验证码 redis key（值为验证码 SHA-256）
    */
   EMAIL_CODE_KEY = 'email_code:',
 
@@ -62,6 +62,36 @@ export enum CacheEnum {
    * 邮箱验证码发送频率（按 IP）redis key
    */
   EMAIL_SEND_IP_KEY = 'email_send_ip_rate:',
+
+  /**
+   * 密码重置令牌 redis key（一次性，值为 { userId, email }；key 后缀为令牌 SHA-256）
+   */
+  PWD_RESET_TOKEN_KEY = 'pwd_reset_token:',
+
+  /**
+   * 密码重置令牌索引（按 userId 的 Set，成员为令牌 SHA-256，用于快速作废该用户全部令牌）
+   */
+  PWD_RESET_TOKEN_INDEX_KEY = 'pwd_reset_token_index:',
+
+  /**
+   * 密码重置邮件发送冷却（按邮箱）redis key
+   */
+  PWD_RESET_SEND_RATE_KEY = 'pwd_reset_send_rate:',
+
+  /**
+   * 密码重置邮件每小时发送上限（按邮箱）redis key
+   */
+  PWD_RESET_SEND_HOURLY_KEY = 'pwd_reset_send_hourly:',
+
+  /**
+   * 密码重置邮件发送频率（按 IP）redis key
+   */
+  PWD_RESET_SEND_IP_KEY = 'pwd_reset_send_ip_rate:',
+
+  /**
+   * 密码重置提交频率（按 IP）redis key
+   */
+  PWD_RESET_IP_KEY = 'pwd_reset_ip_rate:',
 
   /**
    * 登录账户密码错误次数 redis key

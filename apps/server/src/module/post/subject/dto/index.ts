@@ -2,7 +2,7 @@ import { IsString, IsNumber, IsOptional, IsEnum, Length, IsDateString, IsInt, Mi
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
 import { Transform } from 'class-transformer';
-import { AuditStatusEnum, PublishStatusEnum } from '@nest-acticle/shared';
+import { AuditStatusEnum, PublishStatusEnum } from '@nest-article/shared';
 
 // 枚举取值定义收敛到共享契约包，保持与文章 dto 相同的单一来源
 export { AuditStatusEnum, PublishStatusEnum };

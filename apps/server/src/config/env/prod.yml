@@ -13,6 +13,9 @@
 app:
   port: 8080                    # 服务端口（SERVER_PORT 可覆盖）
   prefix: 'api'                 # API 访问前缀（monorepo 统一：博客/管理端均按 /api 访问）
+  # 站点对外地址（密码重置邮件链接前缀，如 https://your-domain），由 CLIENT_BASE_URL 覆盖；
+  # 留空时密码重置接口会拒绝发信——上线时务必在 .env 配置
+  clientBaseUrl: ''
   file:
     # storageType / serveRoot 无法被环境变量覆盖，必须在此固定为生产值
     storageType: 'local'        # 文件存储类型：minio | rustfs | local（docker 全家桶自包含，不依赖外部对象存储）
@@ -66,7 +69,7 @@ db:
 # redis 配置
 redis:
   host: ''                      # 由 REDIS_HOST 覆盖
-  password: ''                  # 由 REDIS_PASSWORD 覆盖
+  password: ''                  # 必填：由 REDIS_PASSWORD 覆盖，空值 Joi 校验拒绝启动
   port: 6379                    # 由 REDIS_PORT 覆盖
   db: 0                         # 由 REDIS_DB 覆盖
   keyPrefix: ''                 # Key 前缀

@@ -1,6 +1,6 @@
 <!-- 共享 Markdown 编辑器：textarea + 工具栏 + Ctrl+B/I 快捷键 + 字数/行数统计 + 左写右预览 + 粘贴/按钮图片上传。
      上传经 uploadImage 回调注入（裁剪/上传/地址补全是宿主业务，包不绑死任何 app 的体系）；
-     预览渲染走 @nest-acticle/markdown 的 createMarkdownRenderer，与前台文章页同源；
+     预览渲染走 @nest-article/markdown 的 createMarkdownRenderer，与前台文章页同源；
      工具栏/快捷键/字数统计逻辑自 client useMarkdownEditor 逐行迁入（集合不变）。 -->
 <template>
   <div
@@ -83,7 +83,7 @@
         @scroll="handleScrollSync"
       />
       <div v-if="preview" ref="previewRef" class="na-md-editor-preview">
-        <!-- 预览 HTML 由 @nest-acticle/markdown 产出（宿主需引入其 style.css），与文章详情页渲染同源；
+        <!-- 预览 HTML 由 @nest-article/markdown 产出（宿主需引入其 style.css），与文章详情页渲染同源；
              markdown 包全部样式命名空间在 .markdown-body 下，必须像两端 MdViewer 壳一样挂该类 -->
         <div class="markdown-body">
           <div v-html="previewHtml"></div>
@@ -139,7 +139,7 @@
 import ClipboardJS from 'clipboard';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-import { bindImageLightbox, createMarkdownRenderer, parseMarkdownFrontMatter, renderMermaidDiagrams } from '@nest-acticle/markdown';
+import { bindImageLightbox, createMarkdownRenderer, parseMarkdownFrontMatter, renderMermaidDiagrams } from '@nest-article/markdown';
 
 import { useMarkdownEditor } from './composables/useMarkdownEditor';
 
@@ -504,7 +504,7 @@ const handleScrollSync = () => {
 </script>
 
 <style lang="less">
-// 颜色走宿主 CSS 变量并提供回退默认值（参照 @nest-acticle/markdown 的做法）：client 深浅主题经
+// 颜色走宿主 CSS 变量并提供回退默认值（参照 @nest-article/markdown 的做法）：client 深浅主题经
 // tokens 切换生效；admin 无该变量体系，回退值即浅色主题。样式以 .na-md-editor 命名空间隔离。
 .na-md-editor {
   position: relative;

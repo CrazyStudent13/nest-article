@@ -48,3 +48,4 @@ apps/server/openApi.json
 # os
 .DS_Store
 Thumbs.db
+.workbuddy/

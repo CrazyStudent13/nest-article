@@ -11,6 +11,8 @@
 app:
   port: 8080                    # 服务端口
   prefix: 'api'                 # API访问前缀（monorepo 统一，勿改）
+  # 站点对外地址：密码重置邮件里链接的前缀（本地走 nginx 单入口 8888 或前端 dev 端口）
+  clientBaseUrl: 'http://localhost:8888'
   file:
     storageType: 'local'        # 文件存储类型：minio | rustfs | local
     location: './upload'        # 本地存储路径（相对 apps/server 运行目录）
@@ -76,7 +78,7 @@ db:
 # redis 配置
 redis:
   host: '127.0.0.1'
-  password: ''
+  password: 'redis123'          # 与 docker compose 的 REDIS_PASSWORD 保持一致
   port: 6379
   db: 2                         # Redis 数据库编号
   keyPrefix: ''

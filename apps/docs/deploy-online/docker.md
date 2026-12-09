@@ -18,7 +18,7 @@ outline: deep
         ▼
 push release 分支 → docker.yml（先过质量门禁）
         │
-        ├─ 构建 server / client / admin / docs 四个镜像 → ghcr.io/<owner>/nest-acticle-<app>:latest
+        ├─ 构建 server / client / admin / docs 四个镜像 → ghcr.io/<owner>/nest-article-<app>:latest
         ▼
 Actions SSH 触发服务器：git pull --ff-only && bash deploy/update.sh（pull 镜像 → 重建容器 → 清理旧镜像）
 ```
@@ -28,7 +28,7 @@ Actions SSH 触发服务器：git pull --ff-only && bash deploy/update.sh（pull
 | 服务 | 镜像来源 | 对外端口 | mem_limit | 说明 |
 |---|---|---|---|---|
 | `mysql` | `mysql:8.0` | `127.0.0.1:3306` | 640m | 首次启动自动导入 `apps/server/db/init.sql` |
-| `redis` | `redis:7-alpine` | `127.0.0.1:6379` | 128m | 缓存/限流/在线用户 |
+| `redis` | `redis:7-alpine` | `127.0.0.1:6379` | 128m | 缓存/限流/在线用户（`requirepass` 鉴权） |
 | `server` | `${IMAGE_PREFIX}-server:latest` | 无（容器内 8080） | 500m | 只经 blog-nginx / admin nginx 的 `/api` 可达 |
 | `client` | `${IMAGE_PREFIX}-client:latest` | 无（容器内 3000） | 350m | Nuxt SSR 博客前台 |
 | `blog-nginx` | `nginx:alpine` | `${BLOG_PORT:-8888}:80` | 64m | 博客入口：`/` → client，`/api` `/profile` `/uploads` → server，`/manual/` → docs |
@@ -59,14 +59,16 @@ cp .env.example .env
 | 变量 | 说明 |
 |---|---|
 | `JWT_SECRETKEY` | 生产必填，joi 非空校验，缺失拒绝启动；换成复杂随机值 |
+| `REDIS_PASSWORD` | Redis 访问密码（compose 的 `redis` 与 `server` 共用），compose 必填、缺失或为空直接报错；本地示例值 `redis123` 仅供开箱即用，生产务必换成随机强密码（如 `openssl rand -hex 32`）；server 侧 joi 同样非空校验 |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代的特殊部署才填 `http://<服务器IP或域名>:8888` |
-| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-acticle`（与 CI 推送前缀一致）；注意项目拼写是 nest-acticle，不是仓库名 nest-article |
+| `CLIENT_BASE_URL` | 站点对外地址（如 `https://你的域名`），密码重置邮件链接与「项目文档」菜单的相对路径都按它补全；生产必须配置，否则重置接口拒绝发信、项目文档菜单不可用 |
+| `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-article`（与 CI 推送前缀一致） |
 | `SWAGGER_ENABLE` | 公网部署保持 `false`；内网调试可临时开 |
 
 ### 3. 镜像包设为 public 并启动
 
-ghcr 的包默认私有。首次镜像构建完成后，在 GitHub 网页把四个包（`nest-acticle-server` / `-client` / `-admin` / `-docs`）逐个设为 public：包页面 → Package settings → Danger Zone → Change visibility → Public，之后服务器免登录拉取（公开包也不占私有免费额度，见「常见问题」）。
+ghcr 的包默认私有。首次镜像构建完成后，在 GitHub 网页把四个包（`nest-article-server` / `-client` / `-admin` / `-docs`）逐个设为 public：包页面 → Package settings → Danger Zone → Change visibility → Public，之后服务器免登录拉取（公开包也不占私有免费额度，见「常见问题」）。
 
 若坚持私有，则用 classic PAT（只勾 `read:packages`）登录：
 
@@ -149,6 +151,9 @@ ghcr 未登录或 PAT 缺 `read:packages`；或把对应包改为 public。
 
 **接口文档打不开**
 `/swagger-ui/` 页面能打开但为空，通常是服务端文档关闭：`SWAGGER_ENABLE=false` 时规格 404。内网调试临时设 `true` 并重启 server 容器。
+
+**管理端「项目文档」打开空白或指向 localhost**
+菜单 2014 的 `path` 是相对值 `/manual/`，由 server 按 `CLIENT_BASE_URL` 补全为 `https://你的域名/manual/`。确认 `.env` 配了 `CLIENT_BASE_URL` 并重建 server 容器；「菜单管理」里该行的 `path` 也应保持 `/manual/`，保存后菜单缓存会自动清除。
 
 **邮箱验证码不生效**
 `MAIL_ENABLED=true` 且 `MAIL_HOST`/`MAIL_USER`/`MAIL_PASS` 全部非空才启用，缺任意一项回落图形验证码。`MAIL_PASS` 填服务商提供的 SMTP 授权码，不是登录密码；465 端口对应 `MAIL_SECURE=true`，用 587 需改为 `false`。

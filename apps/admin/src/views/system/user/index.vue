@@ -116,7 +116,8 @@
           <el-row>
             <el-col :span="12">
               <el-form-item label="邮箱" prop="email">
-                <el-input v-model.trim="user.form.email" maxlength="50" placeholder="请输入邮箱" />
+                <!-- 邮箱是账号身份标识，仅新增时填写，编辑时不可修改 -->
+                <el-input v-model.trim="user.form.email" :disabled="user.form.userId !== undefined" maxlength="50" placeholder="请输入邮箱" />
               </el-form-item>
             </el-col>
             <el-col :span="12">

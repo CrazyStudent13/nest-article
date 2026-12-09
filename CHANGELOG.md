@@ -2,6 +2,184 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.4（2026-12-09）
+
+修复管理端「系统工具 → 项目文档」菜单地址（patch 版）：种子路径不再写死 `http://localhost:8888/manual/`，改为相对路径 `/manual/`，由服务端构建菜单时按 `CLIENT_BASE_URL` 补全为站点对外地址；全新库初始化并重建容器后，点击即打开正式文档站，不再出现 localhost 死链或空白页。
+
+### 修复
+
+- **项目文档菜单地址（server/db）**：`init.sql` 中菜单 2014 的 `path` 由 `http://localhost:8888/manual/` 改为 `/manual/`；`MenuService` 构建路由时对外链菜单（`is_frame=0`）的相对路径按 `app.clientBaseUrl`（环境变量 `CLIENT_BASE_URL`）补全，前端仍按外链新窗口打开。
+- **部署配置（docs）**：`.env.example`、Docker 部署文档与上线检查清单补充 `CLIENT_BASE_URL` 说明——它同时决定密码重置邮件链接与「项目文档」菜单地址，生产必填。
+
+> 升级提示：**无表结构变更**。全新库执行 `init.sql` 即为相对路径 `/manual/`；部署时在 `.env` 配置 `CLIENT_BASE_URL`（如 `https://你的域名`）并重建 server 容器，管理端「项目文档」即指向 `CLIENT_BASE_URL/manual/`，未配置时该菜单不可用。
+
+## v1.14.3（2026-12-09）
+
+Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与邮箱验证码在 Redis 中只存 SHA-256，原始值仅出现在邮件与用户输入侧；Redis 启用 `requirepass`，compose 的 redis 与 server 共用必填的 `REDIS_PASSWORD`（缺失或空值拒绝启动），避免缓存数据泄露后令牌被直接复用。
+
+### 安全
+
+- **一次性凭证不落明文（server）**：密码重置令牌的 Redis 键后缀与用户撤销索引成员改为 `SHA-256(token)`，`verify`/`reset` 仍接收原始令牌、服务端哈希后查询；邮箱验证码改为只存 `SHA-256(code)` 并按哈希比对。TTL、`GETDEL` 原子消费、按 `userId` 撤销索引、dummy 索引防时序探测均保持原逻辑。
+- **Redis 访问鉴权（deploy）**：compose 的 redis 启动加 `--requirepass`，healthcheck 带密码探活；server 通过 `REDIS_PASSWORD` 连接，启动时 Joi 校验非空。`REDIS_PASSWORD` 在 compose 中为必填（与 `JWT_SECRETKEY` 同口径），缺失或为空直接报错，避免生产静默回落到开发默认值。
+- **其它 Redis 明文排查（server）**：登录会话使用随机 uuid 作 key（非 JWT 明文）、图形验证码为反自动化用途、`sys_config` 缓存与 bcrypt 哈希为功能必需，评估后保持现状。
+
+### 变更
+
+- `.env.example`、server 各环境 yml 示例、Docker 部署文档与 e2e 冒烟脚本同步 Redis 密码配置；本地默认 `redis123` 仅供开箱即用，生产必须替换。
+
+> 升级提示：**Redis 开启 `requirepass` 属于部署变更**——升级前在服务器 `.env` 增加 `REDIS_PASSWORD=<随机强密码>`（如 `openssl rand -hex 32`），否则 `docker compose up` 会因缺少必填变量直接报错；随后重建 redis 与 server 容器。Redis 中已签发的旧明文重置令牌（≤30 分钟）会因查询改为哈希而失效，需重新申请。无数据库/种子变更。
+
+## v1.14.2（2026-12-09）
+
+邮箱归一化与唯一约束（patch 版）：注册、邮箱验证码、忘记密码与后台创建/编辑、Excel 导入全链路先 `trim + toLowerCase` 再查重与入库，大小写/首尾空格变体不再绕过重复校验与发信限流；`sys_user.email` 改为可空、空邮箱存 `NULL`，全新库 `init.sql` 与实体直接内置 `uniq_user_email` 唯一索引，并发注册/创建由数据库兜底。项目处于删档内测阶段，schema 按全新库设计，不提供存量库迁移脚本。
+
+### 安全
+
+- **邮箱归一化（server）**：`normalizeEmail`（`trim + toLowerCase`）统一用于注册、邮箱验证码、忘记密码、后台创建/编辑与 Excel 导入的入库、查重及 Redis 验证码/限流键，`Foo@Bar.com`、` Foo@bar.com ` 等变体不再注册出多个账号或绕过发码冷却与小时配额。
+- **邮箱唯一约束（server/db）**：注册、后台创建、Excel 导入新增邮箱占用查重（编辑排除自身、空邮箱不参与冲突），并发场景由 `uniq_user_email` 唯一索引兜底并映射为「邮箱已被使用」；`sys_user.email` 改为可空默认 `NULL`，MySQL 多个 `NULL` 不冲突。
+
+### 变更
+
+- `sys_user.email` 列由 `default ''` 改为 `default NULL`，未填邮箱的用户落 `NULL`。
+- Excel 导入的邮箱先归一化再校验入库；后台用户编辑保持邮箱不可修改，仅对提交值做重复校验。
+
+> 升级提示：**含表结构变更（`sys_user.email` 可空默认 `NULL` + `uniq_user_email` 唯一索引）；项目处于删档内测阶段、无存量库兼容需求，按全新库重新初始化即可，本版本不提供存量迁移脚本**。全新部署由 `init.sql` 自动生效；`init.sql` 会 drop 重建，勿在需要保留数据时重跑全量脚本。
+
+## v1.14.1（2026-12-09）
+
+密码重置安全加固（patch 版）：重置令牌从 URL 查询串迁到 fragment，预校验改为 POST；异常、操作与 nginx 日志全链路脱敏；忘记密码与注册验证码接口统一未注册/已注册/已注销的响应与状态，堵住账号枚举；重置令牌改为按用户索引存储，去掉全库 `KEYS` 扫描，后台发信补 3 次指数退避重试。无数据库/种子变更。
+
+### 安全
+
+- **重置令牌不再进入 URL 查询串与服务端日志（server/client/nginx）**：邮件链接由 `/reset-password?token=...` 改为 `/reset-password#token=...`（fragment 不随请求发送，不进 nginx 访问日志、Referer 与异常日志），前端读入后立即 `history.replaceState` 清除地址栏；删除原 `GET /api/resetPassword/verify`，改 `POST /api/resetPassword/verify` 仅在请求体传令牌。异常过滤器与操作日志对 `token`/`password` 等参数打码；nginx 三份配置访问日志不记录 query、Referer 去掉 query，并下发 `Referrer-Policy` 响应头。
+- **忘记密码防枚举（server）**：未注册/已注销邮箱与正常账号返回同一文案与状态；三条路径执行等价的索引清理与建令牌操作（未注册/已注销用不存在的 dummy userId），发信移出请求链路（`setImmediate` 异步），SMTP 耗时与失败不形成响应差异；本地实测已注册 vs 不存在中位耗时差约 0.1ms。
+- **重置令牌按用户索引管理（server）**：新增 `pwd_reset_token_index:<userId>`（Redis Set，TTL 31 分钟），重新申请时只按该用户索引作废旧令牌，删除全库 `KEYS pwd_reset_token:*` 扫描；改密提交 `GETDEL` 原子消费后 `SREM` 索引，索引过期或清理失败不影响改密。
+- **注册验证码防枚举（server）**：`POST /api/register/emailCode` 对已注册/未注册/已注销统一返回「验证码已发送，请查收邮件」；仅未注册邮箱实际写码发信，已注册静默成功（注册提交环节仍返回「邮箱已被使用」）；三层限流前置于账号查询，SMTP 失败也保持同一成功响应并清理验证码与冷却。
+- **重置邮件后台重试（server）**：发送失败按 500ms/1000ms 指数退避最多尝试 3 次（首次 + 2 次重试），全部失败后回收令牌与邮箱冷却并记内部错误日志，不影响已返回的接口响应。
+
+### 变更
+
+- 已注册邮箱申请注册验证码也会消耗 60 秒冷却与小时配额（原实现查库在限流之前），与未注册邮箱完全同口径。
+- 旧版 `?token` 重置链接与 `GET /resetPassword/verify` 接口移除；已发出的旧邮件链接失效，需重新申请。
+
+> 升级提示：**无数据库/种子变更，重置接口有小范围契约变化（GET verify → POST、链接改 fragment），client 与 server 须同批部署**——全新导入与存量库均无需任何 SQL；v1.14.0 已发出的旧重置邮件链接需重新申请。
+
+## v1.14.0（2026-12-09）
+
+密码重置改为「邮箱一次性链接」（minor 版）：client 端不再提供登录后的旧密码改密入口，统一向账号绑定邮箱发送 30 分钟有效、仅可使用一次的重置链接；服务端以 Redis 实现令牌（GETDEL 原子消费、防枚举、三层发信限流、重置后全端下线旧会话），不新增数据库表。无数据库/种子变更、无接口破坏性变化。
+
+### 新增
+
+- **邮箱链接重置密码（server）**：`POST /api/forgotPassword`（发信，未注册邮箱同样返回成功文案防枚举）、`GET /api/resetPassword/verify`（令牌只读预校验）、`POST /api/resetPassword`（校验并原子消费令牌 + 写新密码 + 失效该用户全部登录会话 + 清登录失败计数）；令牌存 Redis `pwd_reset_token:<token>`（64 位十六进制、30 分钟 TTL），重新申请即作废旧令牌；发信限流按邮箱 60 秒冷却 / 每小时 5 封、按 IP 每小时 10 封，提交按 IP 每小时 10 次
+- **重置邮件模板（server）**：`MailService.sendPasswordResetEmail`，链接指向 `{CLIENT_BASE_URL}/reset-password?token=...`，站点地址未配置时接口拒绝发信
+- **重置页面（client）**：`/reset-password`（未登录可访问，`ssr: false`）——无令牌为请求重置表单，有令牌加载即校验并展示新密码表单，成功引导去登录；登录弹窗「忘记密码」改为跳转该页
+- **技术文档**：`apps/docs/client/password-reset.md`（接口契约、Redis 数据、邮件流程、安全机制、配置与排查）
+
+### 变更
+
+- **设置页改密入口替换（client）**：「账号设置」由旧密码表单改为「发送重置邮件」按钮（展示脱敏邮箱、60 秒前端冷却）；未绑定邮箱的账号提示联系管理员；`useUser().updatePassword` 移除
+- **新增站点地址配置**：`app.clientBaseUrl`（环境变量 `CLIENT_BASE_URL` 优先），`docker-compose.yml` 与 `.env.example` 同步
+
+> 升级提示：无数据库/种子变更。**线上 `.env` 需新增 `CLIENT_BASE_URL`（如 `https://你的域名`）并重建 server 容器**，否则密码重置接口会拒绝发信；邮件功能依赖既有 `MAIL_*` 配置（`MAIL_ENABLED=true` 且 host/user/pass 齐全）。admin 端个人中心「修改密码」（旧密码 + 新密码）不受影响，`PUT /api/system/user/profile/updatePwd` 保留给管理端使用。
+
+## v1.13.0（2026-12-09）
+
+邮箱创建后不可修改（minor 版）：邮箱作为账号身份标识（登录/找回凭据）创建后即冻结，个人资料、管理端更新、Excel 导入三条更新路径全部收口。无数据库/种子变更、无接口破坏性变化。
+
+### 新增
+
+- **邮箱创建后不可修改，服务端兜底收口（server）**：`update()` 剥离 `email`、`updateProfile()` 允许字段移除 email、`UpdateProfileDto` 删除 email 字段（全局 `whitelist: true` 自动剥掉提交值）、Excel 导入更新已有用户时忽略邮箱列——此前仅 client 前端不传，直接调用 API 仍可修改；现两条更新路径与批量导入全部封死。实测（本地 dev server + 临时账号）：`PUT /system/user/profile` 与 `PUT /system/user` 携带 email 均返回 200 但库中邮箱不变，测试账号已清理。
+
+### 变更
+
+- **管理端邮箱改为只读（admin）**：用户编辑弹窗邮箱仅新增用户可填、编辑已有用户时禁用；个人中心资料页邮箱禁用仅展示。
+- **前台个人设置页邮箱只读展示（client）**：邮箱输入框改为 disabled 仅展示，保存资料不再提交 email，`updateProfile` 组合函数类型同步去掉 email。
+
+> 升级提示：无数据库/种子变更、无接口破坏性变化——全新导入与存量库均无需任何 SQL，更新 server / admin / client 镜像即生效。接口调用方如仍提交 email 会被静默忽略（不报错）；存量用户已有邮箱不受影响。
+
+## v1.12.5（2026-12-07）
+
+组合函数目录结构整理（patch 版）：client `composables/` 从 26 个文件平铺改为按领域分五组，admin 自动导入补子目录 glob 与 client 同口径。无功能变化、无接口契约变化。
+
+### 工程化
+
+- **client `composables/` 按领域分子目录（client）**：原 26 个组合函数全平铺，扫目录需逐个辨认归属。改为 `common/`（10：api / useDict / useToast / useConfirm / useTheme / useUpload / useImageCrop / usePagedList / useInfiniteList / useConfetti，通用基础设施与纯 UI 效果）、`auth/`（2：useUser / useAuthModal）、`content/`（6：useArticleFeed / useArticleManage / useSubject / useSubjectFeed / useDraftBox / usePublish）、`social/`（6：useComment / useNotice / useNotify / useCollect / useReport / useFeedback）、`user/`（2：useFollow / useLike）。命名用 `social` 而非 `interaction`——后者在英文技术语境偏「人机交互/UI 交互」，易与事件、点击混淆；`useFollow`/`useLike` 属用户间关系而非内容互动，单独成组不并入 `social`。文件内容零改动（26 个文件全为 git rename），另改 5 处显式 import 路径与 3 处注释里的路径描述。
+- **`nuxt.config.ts` 补 `imports.dirs` 登记子目录（client）**：unimport 的 `FileLookupPatterns` 是 `*.{ts,js}`（单层、无 `**`），Nuxt 也未覆盖它，默认只扫 `composables` 顶层——移动后 26 个文件的导出全部丢失（typecheck 报数百个 `Cannot find name`，清 `.nuxt` 缓存无效，非缓存问题）。补 `dirs: ['composables', 'composables/**']`；注意 Nuxt 对 dirs 走 `resolve(srcDir, resolveAlias(dir))`，`composables/*` 的 `*` 会被当字面路径吃掉（不生效），必须写 `**`。
+- **admin auto-import 补子目录 glob（admin）**：`vite/plugins/auto-import.ts` 的 `dirs` 原只写 `./src/composables`，子目录文件不进 `auto-imports.d.ts`——现有 `auth/useLogin`、`post/useArticle`、`post/useArticleEditor`、`post/useSubject` 四个文件全靠业务侧显式 import 才能用（已核实 4 处调用点均有 import，当前无 bug）。补 `./src/composables/**` 让子目录与顶层同口径，后续新增子目录不再需要显式 import。写法经实测确定：`joinGlobFilePattern` 只在 `basename === '*'` 时取 `dirname`，故 `composables/*` 仍被拼成单层 glob（不递归），必须写 `**`；以 unimport 6.5.0 `scanDirExports` 实跑三种写法，单层与 `*` 均 38 个导出、子目录命中 0，`**` 为 50 个、多出子目录 12 个。`auto-imports.d.ts` 随之重新生成（+24 行纯增量无删除，已核对无重名冲突），提交声明是必须的——`quality.yml` 的「校验自动导入声明未漂移」是 `git diff --exit-code`，不提交会红（v1.12.1 踩过）。admin 目录结构不动（仅 11 顶层 + 4 子目录，`useCrud`/`useRequest` 被大量页面依赖，重组风险高于收益）。
+
+> 升级提示：无数据库/种子变更、无接口契约变化、无功能行为变化——全新导入与存量库均无需任何 SQL，更新 client / admin 镜像即生效。
+
+## v1.12.4（2026-12-07）
+
+双端 HTTP 请求契约统一（patch 版）：`ApiError` 与错误分类下沉 shared 供 client/admin 共用，并修复 v1.12.3 ofetch 迁移遗留的两个线上功能回归。
+
+### 修复
+
+- **非 GET 请求的 `params` 被静默丢弃（admin）**：v1.12.3 `dab736b` 重写 `request()` 时仅在 `method === 'GET' && config.params` 时拼查询串，而 `fetchOpts` 不含 `query`，非 GET 的 `params` 既不进 URL 也不进 body（axios 时代拦截器只对 GET 手工拼串，其余方法由 axios 自己拼进 URL，ofetch 无等价行为）。改为不限方法拼串（url 已带 `?` 时用 `&` 续接），修复两处已坏功能：`updateAuthRole`（PUT + params，服务端 `@Query()` 只认 query，`query.roleIds.split` 抛 TypeError → 保存授权角色必 500）、`importData`（POST + params，`updateSupport` 恒为 `undefined` → 「更新已存在用户」勾选失效）。
+- **防重复提交去重键失效（admin）**：URL 比较写成 `s_url === sessionObj.url` 是自比较（恒真），URL 完全不参与去重键（迁移前是 `requestObj.url`），跨端点的请求互相误拦；去重键 url 由 `config.url` 改为拼好的完整 url（含查询串），同端点不同 params 不再被当作同一请求；新增 `fingerprintBody()`——`JSON.stringify(FormData)` 恒为 `'{}'` 导致所有上传请求指纹相同而互相误拦，改为按「字段名 + 文件名/大小/类型」取指纹；reject 物由裸 `Error` 改 `ApiError(0, msg)` 对齐双端契约（调用方可按 `error.code` 分支）。
+- **`classifyHttpError` 主动取消误判为网络错误（shared）**：ofetch `FetchError` 的 `error.name='FetchError'` 为真值导致短路，原始错误名 `AbortError` 在 `cause.name` 里从未被查到；改为 `error.name` 与 `cause.name` 双查且超时优先（`TimeoutError` 判定先于 `AbortError`），真实 ofetch 实测三形态分类全部正确。
+- **路由初始化错误形状适配（admin）**：`permission.ts` 的 `ElMessage.error(err)` 直接渲染 `ApiError`（Error 子类）不出文案（401 会话过期场景此前 reject 字符串能显示，统一形状后成为回归点），改取 `err?.message`。
+- **发文预览统计口径漂移（client/admin）**：`apiFetch` 恒附 token 会触发 `guest/list` 的「本人视角」把已下架文章计入统计，预览作者卡与详情页 `AuthorCard` 的匿名 `useFetch` 口径不一致；`apiFetch` 新增 `anonymous` 选项、admin 侧两处 `guest/list` 加 `isToken: false`，双端恢复公开口径。
+
+### 工程化
+
+- **双端统一 HTTP 错误契约，`ApiError` 下沉 shared**：新增 `types/http.ts`（`ApiError` 类本体 + 六场景处理规则表注释），client `api.ts` 本地定义换 re-export（import 路径零改动，调用方鸭子类型读 `error.code` 不受影响）；admin `processBizError` 四条 reject 形状统一 `ApiError`，并补 `data` 参数透传信封附带数据（HTTP 非 2xx 传 `classified.data`、HTTP 200 业务错误传 `data.data`）；主动取消由原样抛 ofetch `FetchError` 改为抛 `ApiError(0, '请求已取消')` 与 client 对齐（仍不弹提示）。
+- **错误分类与超时口径收口 shared**：`classifyHttpError` 四类（http/network/timeout/aborted，code 归一 `data.code ?? status ?? statusCode`）、`DEFAULT_TIMEOUT_MS=10s` 与 `UPLOAD_TIMEOUT_MS=60s`、网络/超时统一文案常量；client `apiFetch` 补 `retry: 0`（禁用 ofetch 默认失败重试——登录/评论/点赞非幂等 POST 静默重发有重复副作用风险）与默认超时 10s；admin `RequestConfig` 补 `signal` 透传（abort 静默失败不提示）；`errorCode` 移除 `default` 兜底条目，四条文案链终端兜底统一为「系统接口N异常」。已知限制「ofetch 1.5.1 传外部 `signal` 时内部 timeout 失效」写入契约文档（当前双端无组合调用方）。
+- **上传与长任务超时口径统一**：client 头像上传、admin 通用上传、admin 头像上传（api 层 `uploadAvatar`）统一 `UPLOAD_TIMEOUT_MS`；`DownloadConfig` 补 `timeout` 字段，`download()` 与 `importData` 默认走 60s（导出/下载属长任务，此前落 10s 会在传输中被掐）；`download().catch` 对 `ApiError` 不再弹第二次提示，避免「下载文件出现错误」盖掉请求层已提示的超时/网络文案；`editor.vue` 上传超时硬编码 `60000` 改用共享常量。
+- **`classifyHttpError` 四形态自动化测试**：node:test 零新依赖跑构建产物（http 双形态/timeout 双形态/aborted 回归/network/非 Error 兜底共 9 断言），防 ofetch 升级或包装层调整时分类失真；`quality.yml` 在 server test 后接 shared test 步骤并同步 `docker.yml` quality job（其文件头自我约束「步骤与 quality.yml 逐条一致，改一边须同步另一边」，只接一处会让 release 分支发布门禁绕过契约测试）。
+
+> 升级提示：无数据库/种子变更、无接口契约变化——全新导入与存量库均无需任何 SQL，更新 client / admin 镜像即生效。
+
+## v1.12.3（2026-12-06）
+
+admin HTTP 层去 axios 化（patch 版）：管理端请求层迁移 ofetch 与 client 同底层，顺带修复 CI 自动导入声明漂移。
+
+### 工程化
+
+- **admin HTTP 层 axios 迁移 ofetch 并摘除 axios 依赖**：useRequest 拦截器链改写为 ofetch 包装（token 注入/serializeQuery 拼串/防重复提交/信封处理/401 弹窗防重逐一对齐），导出面不变（`request`/`requestEnvelope`/`download`/`isRelogin`），`getInfo` 扁平结构透传保持，22 个调用文件零改动；显式 `retry: 0` 禁用 ofetch 默认失败重试（管理端 POST 多为非幂等操作）；URL 拼接对齐 axios combineURLs 语义（base 去尾斜杠 + url 补前导斜杠，download 无斜杠 url 场景 mock 手测发现修复）；网络/超时错误文案按 FetchError 形态重映射（AbortSignal 超时 →「系统接口请求超时」）；`package.json` axios → `ofetch@1.5.1`（复用 client Nuxt 树同版本，锁文件净减 8 包）。验证：typecheck / build:prod / 自动导入声明零漂移 + mock 手测登录/列表/上传/下载/401/超时全链路（admin 无单测，手测为等价验证）。
+- **CI 自动导入声明漂移修复**：v1.12.1 拼写修正批次误删 `components.d.ts` 四行声明（ElBreadcrumb/ElBreadcrumbItem/ElMenuItem/ElSubMenu——layout 面包屑与侧边栏菜单组件），quality-gate 新增的「自动导入声明漂移守卫」自首次实跑起即红（run 116-119 连续四条失败）；补回声明与构建产物对齐后复绿。
+
+> 升级提示：无数据库/种子变更、无接口契约变化——全新导入与存量库均无需任何 SQL，更新 admin 镜像即生效。
+
+## v1.12.2（2026-12-06）
+
+阅读计数口径修正 + server 去 axios 化（patch 版）：阅读去重从单 IP 维度改为登录身份双维度，server 端 IP 归属地查询迁移原生 fetch 并摘除 axios 依赖，文档站新增计数口径约定篇。
+
+### 新增
+
+- **阅读去重维度改按登录身份（server/client）**：登录按 uid、游客按 IP（24h 窗口不变），同出口 IP（NAT/公司网）多账号互不吞计；客户端 localStorage 持久去重改为会话内存 Set（旧键跨部署/重建库残留，文章 id 复用时把上报永久拦住且无请求可查），服务端占键后落库异常补偿释放键（防 DB 瞬断把这次阅读锁死 24h）；补 uid/IP 双维度、补偿释放重试可计、确定性拒绝保留键防探测等用例。
+
+### 工程化
+
+- **server IP 归属地查询迁移原生 fetch 并摘除 axios 依赖**：全仓唯一 axios 使用点收拢，`HttpService.axiosRef` 改 Node 内置 global fetch，对外 `getIpAddress` 签名与「失败落未知」契约不变；补 3s `AbortSignal` 超时（axios 默认无超时，第三方挂掉会拖住登录与操作日志两条主链路）、非 2xx 显式抛错；GBK 解码保留（arrayBuffer + iconv-lite）；`package.json` 删 `@nestjs/axios` 与 `axios`；新增 spec 覆盖 GBK 解码/非 2xx/请求拒绝/非法 JSON 四路径。
+- **`AxiosService` 更名 `IpLocationService`**：迁 fetch 后 Axios 名不副实；目录 `module/common/axios` → `ip-location`、类与模块名同步，common/auth/operlog 三模块引用与注入成员名同步，对外签名不变。
+- **CI server test 计数标签对齐**：10 suites/112 tests → 实跑 16/189——report/follow/feedback/workbench 等模块加用例时标签未同步；顺带 gitignore 掉 `.workbuddy/` 本地会话目录。
+
+### 文档
+
+- **docs 新增「计数口径约定」**：阅读/点赞/收藏/评论/粉丝五计数的存储与防刷口径一篇收拢（冗余列写时增减的共性原则、阅读 uid/IP 双维度去重与静默重复契约、收藏「关系条数」口径、GREATEST 保底与 SQL 原子增减等改动红线），侧栏 Client 端加入口。
+
+> 升级提示：无数据库/种子变更、无接口契约变化——全新导入与存量库均无需任何 SQL，更新镜像即生效。新旧版本混部仅阅读计数口径暂时偏保守（旧端按 IP 去重更严），不影响正确性。
+
+## v1.12.1（2026-12-06）
+
+拼写对齐版本（patch 版）：早期拼写错误 `nest-acticle`（少个 h）全仓更名 `nest-article`，与仓库名对齐；无功能变化、无接口契约变化、无库表变更。
+
+### 工程化
+
+- **全仓拼写修正 `nest-acticle` → `nest-article`**（145 个文件）：npm scope（`@nest-article/shared|utils|markdown|editor|ui|eslint-config`，import/package.json/vite/nuxt/eslint 配置/Dockerfile/CI filter 全同步）、根包名、Docker 镜像前缀（`ghcr.io/crazystudent13/nest-article-*`，CI 推送与本机 `.env`/`.env.example`/compose 默认值一致）、compose 项目名（`name: nest-article`）、README 与文档站（站名/描述/侧栏 GitHub 链接——旧链接指向不存在的 `nest-acticle` 仓库，现为真实仓库地址）；`pnpm-lock.yaml` 随 install 重算。无运行时代码变化、无接口契约变化、无库表变更。
+
+> 升级提示：**部署命名不兼容，存量部署升级前必须先迁数据卷**——compose 项目名变更使命名卷前缀从 `nest-acticle_*` 变为 `nest-article_*`，直接更新镜像会挂到空卷。停栈后复制两个卷再起（旧卷保留可作回滚，确认无误后自行删除）：
+>
+> ```bash
+> docker compose -p nest-acticle down
+> docker run --rm -v nest-acticle_mysql_data:/from -v nest-article_mysql_data:/to alpine sh -c 'cp -an /from/. /to/'
+> docker run --rm -v nest-acticle_redis_data:/from -v nest-article_redis_data:/to alpine sh -c 'cp -an /from/. /to/'
+> docker compose pull && docker compose up -d
+> ```
+>
+> 另需：服务器 `.env` 若显式设过 `IMAGE_PREFIX`（旧前缀）改为 `ghcr.io/crazystudent13/nest-article` 或删除该行走默认；本变更起 CI 只推送新前缀四镜像，旧 `nest-acticle-*` ghcr 包停止更新（可留可删），**四个新包首次推送后需重新设为 public**（见上线清单 B 节），否则服务器免登录拉取失败。本地栈同理：`docker compose -p nest-acticle down` 后按上面复制卷，再 `docker compose up -d --build`。
+
 ## v1.12.0（2026-12-06）
 
 通知模块整体打磨（中版本）：通知中心三列表行骨架统一与信息密度重构、系统通知按标题搜索、评论点击直达评论区定位、公共卡片容器组件、若干全局体验修复。
@@ -32,7 +210,7 @@
 
 ## v1.11.5（2026-12-06）
 
-正文表格自适应宽度：前台文章页、公告页、编辑器实时预览、发布前整页预览与后台公告/文章预览共用的 Markdown 渲染栈（`@nest-acticle/markdown`）调整表格版式——此前沿用 GitHub 基础样式的「按内容收缩」（`display:block + width:max-content`），内容少的表格只占正文一小块；现改为列宽由内容决定、不再压缩换行，放得下时表格撑满正文（多出宽度按各列内容比例分配），列宽合计超出正文时保持原列宽、在渲染器新增的 `.table-scroll` 容器内整体横向滚动。表头默认与同列内容左对齐（浏览器默认把 th 居中，列撑宽后表头会飘在列中间；`:---:`/`---:` 对齐标记落在行内样式，不受影响）；单元格内图片最宽 700px，避免大截图把表格撑得过宽。渲染产物 HTML 结构变化（每个表格外包一层滚动容器），前台与后台同构生效；无接口契约变化、无库表变更。
+正文表格自适应宽度：前台文章页、公告页、编辑器实时预览、发布前整页预览与后台公告/文章预览共用的 Markdown 渲染栈（`@nest-article/markdown`）调整表格版式——此前沿用 GitHub 基础样式的「按内容收缩」（`display:block + width:max-content`），内容少的表格只占正文一小块；现改为列宽由内容决定、不再压缩换行，放得下时表格撑满正文（多出宽度按各列内容比例分配），列宽合计超出正文时保持原列宽、在渲染器新增的 `.table-scroll` 容器内整体横向滚动。表头默认与同列内容左对齐（浏览器默认把 th 居中，列撑宽后表头会飘在列中间；`:---:`/`---:` 对齐标记落在行内样式，不受影响）；单元格内图片最宽 700px，避免大截图把表格撑得过宽。渲染产物 HTML 结构变化（每个表格外包一层滚动容器），前台与后台同构生效；无接口契约变化、无库表变更。
 
 > 升级提示：纯前端渲染样式调整，无数据库/种子变更——全新导入与存量库均无需任何 SQL，更新镜像即生效。
 
@@ -99,7 +277,7 @@
 
 ### 工程化
 
-- **登录提交锁收口为共享 composable（ui/admin/client）**：`@nest-acticle/ui` 新增 `useSubmitLock`（`busy` 绑到按钮的 loading / disabled，`run` 在调用的同一时刻同步上锁、任务成功或抛错都解锁、进行中再次调用直接忽略），admin 登录（`useLogin` 的 `loginLoading` 改为锁的 `busy`，登录处理改为 `runLogin(async 任务)`，顺序写「校验 → 登录请求 → 跳转」，不再需要回调式校验的标记交接）与 client 登录/注册弹窗（`handleSubmit = () => runSubmit(doSubmit)`）接入，两端行为不变；其余手写的提交锁未迁移——「先弹确认框、确认后才上锁」的删除类操作本就不该在确认期间锁住
+- **登录提交锁收口为共享 composable（ui/admin/client）**：`@nest-article/ui` 新增 `useSubmitLock`（`busy` 绑到按钮的 loading / disabled，`run` 在调用的同一时刻同步上锁、任务成功或抛错都解锁、进行中再次调用直接忽略），admin 登录（`useLogin` 的 `loginLoading` 改为锁的 `busy`，登录处理改为 `runLogin(async 任务)`，顺序写「校验 → 登录请求 → 跳转」，不再需要回调式校验的标记交接）与 client 登录/注册弹窗（`handleSubmit = () => runSubmit(doSubmit)`）接入，两端行为不变；其余手写的提交锁未迁移——「先弹确认框、确认后才上锁」的删除类操作本就不该在确认期间锁住
 - **登录与验证码请求不携带 token（admin）**：`isToken` 由写在 `headers` 下改为配置顶层（拦截器按顶层读取，此前写法不生效、有 token 时这两个请求仍会带 `Authorization`；服务端对免登录接口自带的 token 校验失败也放行，未造成故障）；`requestEnvelope` 入参类型补上拦截器识别的自定义字段（`EnvelopeRequestConfig`）
 
 ## v1.11.2（2026-12-05）
@@ -249,7 +427,7 @@
 
 ### 工程化
 
-- **server 上传目录改 bind mount（compose/部署）**：`server_upload` 命名卷改为直挂 `./apps/server/upload`，本地原生 server 与容器共用同一份上传文件（此前两边各存一份，原生端上传的文件在容器里 404）。**存量部署切换前必须把旧卷数据迁到宿主目录**，否则已有图片全部 404（迁移放在切新 compose 之前或之后均可，`blog-server` 容器存在期间执行）：`docker run --rm -v nest-acticle_server_upload:/from -v "$PWD/apps/server/upload":/to alpine sh -c 'cp -an /from/. /to/'`——卷名以 `docker volume ls` 实际为准（随 compose 项目名前缀），旧卷确认迁完后再自行删除
+- **server 上传目录改 bind mount（compose/部署）**：`server_upload` 命名卷改为直挂 `./apps/server/upload`，本地原生 server 与容器共用同一份上传文件（此前两边各存一份，原生端上传的文件在容器里 404）。**存量部署切换前必须把旧卷数据迁到宿主目录**，否则已有图片全部 404（迁移放在切新 compose 之前或之后均可，`blog-server` 容器存在期间执行）：`docker run --rm -v nest-article_server_upload:/from -v "$PWD/apps/server/upload":/to alpine sh -c 'cp -an /from/. /to/'`——卷名以 `docker volume ls` 实际为准（随 compose 项目名前缀），旧卷确认迁完后再自行删除
 
 ## v1.8.2（2026-11-30）
 
@@ -259,7 +437,7 @@
 
 ### 工程化
 
-- **admin 自动导入声明文件入库（admin/CI）**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件（unplugin `dts: true` 仅 dev/build 时生成），干净 runner 上 vue-tsc 缺自动导入声明，满屏 `TS2304 Cannot find name 'computed'/'ref'/'watch'`——quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红并触发 GitHub 失败通知邮件（v1.8.1 补 `@nest-acticle/ui` 构建后仍失败即此因）；现将两个声明随源码入库，自动导入/组件变化时由本地构建重新生成并提交
+- **admin 自动导入声明文件入库（admin/CI）**：`auto-imports.d.ts` / `components.d.ts` 原为 gitignore 的 vite 生成文件（unplugin `dts: true` 仅 dev/build 时生成），干净 runner 上 vue-tsc 缺自动导入声明，满屏 `TS2304 Cannot find name 'computed'/'ref'/'watch'`——quality-gate 自 admin typecheck 入 CI 起每次 dev/master 推送必红并触发 GitHub 失败通知邮件（v1.8.1 补 `@nest-article/ui` 构建后仍失败即此因）；现将两个声明随源码入库，自动导入/组件变化时由本地构建重新生成并提交
 - **自动导入声明漂移守卫（CI）**：`quality.yml` 与 `docker.yml` 的 admin `build:prod` 之后增加 `git diff --exit-code -- apps/admin/auto-imports.d.ts apps/admin/components.d.ts`——构建会按当前源码重写两个声明，diff 非空即说明改了组件/自动导入配置却漏提交生成文件；根目录新增 `.gitattributes` 将两者标记 `linguist-generated=true`，GitHub 上按生成物折叠 diff
 - **admin 鉴权链路 api TS 化（admin）**：`login.js` / `menu.js` 转 TS 并显式标注返回契约——`/login`、`/captchaImage`、`/getRouters` 走 `requestEnvelope<T>`，`/getInfo`（RuoYi 扁平结构，`user`/`roles`/`permissions` 与 `code`/`msg` 同级）单独标注 `UserInfoResponse`；`user`/`permission` store 与 `useLogin` 的验证码解包去掉手写 cast，补上鉴权链路最后的隐式 any 断点。system/monitor 其余 14 个 api 与 18 个 JS 视图维持现状（`allowJs: false` 刻意排除，随页面重写再 TS 化）
 
@@ -287,14 +465,14 @@
 - **专栏越权读的前台配套（client）**：`useSubject.fetchSubjects` 改走 `/post/subject/my/list`（服务端强制只查本人），创作者中心专栏页与文章页去掉自传的 `userId`；发布弹窗专栏下拉从「不传参拉全站」改为只拉自己的专栏（此前混入他人专栏，选中会被归属校验拒绝）
 - **窄屏站点信息入口回归（client）**：v1.7.1 移除全站页脚后，关于/用户协议/隐私政策/举报邮箱只剩首页右侧栏承载，≤1000px 下右栏被隐藏，手机与窄窗口访客在站内找不到协议与隐私政策。新增 `Common/SiteFooterLinks`（四个站点链接 + 版权行，`--color-*` 语义 token 随暗色模式）挂在 default 布局底部，组件内 media query 控制仅 ≤1000px 显示，桌面端维持 v1.7.1 的去页脚决策；文章与通知详情页经 `definePageMeta({ hideSiteFooter: true })` 页面级声明排除（取代旧的路径字符串开关），正文卡保持撑满视口
 - **sitemap 专栏改循环分页（client）**：此前专栏只请求一次 `pageSize=100`，超过 100 条静默漏掉；改为与文章同款的全量分页，后端不可达仍走 catch 兜底只出静态路由
-- **`vue-cropper` 不再打进 `@nest-acticle/ui` 产物（ui）**：`ImageCropDialog` 直引的是子路径 `vue-cropper/dist/...`，vite 的 external 精确字符串匹配不上，cropper 本体被内联进产物；external 改前缀正则后 `index.mjs` 55KB→7.7KB、`style.css` 5.9KB→2.8KB，由宿主经 pnpm 解析
+- **`vue-cropper` 不再打进 `@nest-article/ui` 产物（ui）**：`ImageCropDialog` 直引的是子路径 `vue-cropper/dist/...`，vite 的 external 精确字符串匹配不上，cropper 本体被内联进产物；external 改前缀正则后 `index.mjs` 55KB→7.7KB、`style.css` 5.9KB→2.8KB，由宿主经 pnpm 解析
 - **字典 `fresh=true` 接入 60 秒限频机制（server）**：`GET /system/dict/data/type/:id?fresh=true` 与 `/data/all?fresh=true` 复用既有 `rebuildIfStale`（60 秒限频 + 单飞兜底），窗口内重复 `fresh` 回落读 Redis 缓存、缓存缺失仍直接重建；游客分支维持完全忽略 `fresh`
 - **反馈与举报 24h 频控改为 Redis 原子计数（server）**：`feedback.service` 与 `report.service` 放弃 `count-then-insert` 非原子频控，改用 `redisService.incr(key, 24h)` 先占额后写库，阻断并发提交突破 10 条/24h 上限
 - **工作台已读与反馈/举报细节收口（server）**：`PostWorkbenchReadEntity` 补齐 `uk_user_source_record` 唯一索引装饰器；反馈通知标题摘要清洗换行与控制符并按 `Array.from` Unicode 码点截断防劈断 emoji；反馈处理事务内 `resolveTypeLabel` 异常捕获并回退「反馈」；反馈与举报物理删除同事务清理 `post_workbench_read` 孤儿已读行；修正 `PostFeedbackEntity` 频控索引注释
 
 ### 工程化
 
-- **CI 质量门禁补建 `@nest-acticle/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它（无 prepare 钩子），admin 与 client 都依赖它，干净 runner 上 typecheck 与 admin build 会解析失败；两处逐字同步追加 `--filter @nest-acticle/ui`
+- **CI 质量门禁补建 `@nest-article/ui`**：`quality.yml` 与 `docker.yml` 的「构建 workspace 共享包」步骤漏了 ui 包，而其 dist 不入库、`pnpm install` 也不构建它（无 prepare 钩子），admin 与 client 都依赖它，干净 runner 上 typecheck 与 admin build 会解析失败；两处逐字同步追加 `--filter @nest-article/ui`
 
 ## v1.8.0（2026-11-30）
 
@@ -347,7 +525,7 @@
 
 ### 工程化
 
-- **admin 全量类型清欠 + vue-tsc/typecheck 挂 CI（admin/shared）**：管理端 `api/post/*` 10 个接口（article/subject/comment/like/follow/collection/report/feedback/file/workbench）契约类型化，沿用 `import type ... from '@nest-acticle/shared'` 复用 server DTO 线格式镜像（与 client 同源，缺失的管理行/处理载荷契约按需补进 shared）；引入 `vue-tsc` devDep 与 `typecheck` 脚本后清掉全量类型错误——SFC 相对导入补 `.vue` 后缀修 TS2307 13 处、TagsView/Sidebar/权限路由链路对齐 `AppRouteRecordRaw`/`TagView` 契约、Crontab `dayRuleSup` 三态收敛、零散组件 props（App 字号/DictTag/分页/右工具栏）类型化；根 `typecheck` 合并为 `client && admin`，`quality.yml` 与 `docker.yml` 门禁步骤同步改为「typecheck（client nuxt / admin vue-tsc）」，完成“暂不挂 CI”的收尾；api/types 层零 `@ts-ignore`/`any` 压制
+- **admin 全量类型清欠 + vue-tsc/typecheck 挂 CI（admin/shared）**：管理端 `api/post/*` 10 个接口（article/subject/comment/like/follow/collection/report/feedback/file/workbench）契约类型化，沿用 `import type ... from '@nest-article/shared'` 复用 server DTO 线格式镜像（与 client 同源，缺失的管理行/处理载荷契约按需补进 shared）；引入 `vue-tsc` devDep 与 `typecheck` 脚本后清掉全量类型错误——SFC 相对导入补 `.vue` 后缀修 TS2307 13 处、TagsView/Sidebar/权限路由链路对齐 `AppRouteRecordRaw`/`TagView` 契约、Crontab `dayRuleSup` 三态收敛、零散组件 props（App 字号/DictTag/分页/右工具栏）类型化；根 `typecheck` 合并为 `client && admin`，`quality.yml` 与 `docker.yml` 门禁步骤同步改为「typecheck（client nuxt / admin vue-tsc）」，完成“暂不挂 CI”的收尾；api/types 层零 `@ts-ignore`/`any` 压制
 
 ## v1.7.3（2026-11-29）
 
@@ -357,18 +535,18 @@
 
 ### 变更
 
-- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-acticle/utils/src/validate.ts`，与 isString/isArray 类型守卫同类；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除——`isExternal/isHttp` 由 composables 目录 auto-import 注入的路径随目录扫描自动收敛、6 个显式导入消费方（permission/SearchModal/TopNav/useRouteSearch/Sidebar Link+Item）与 useRequest 全部改直连共享包
+- **校验工具收敛至共享包（admin/utils）**：`isValidBlob`（Blob 类型守卫——文件下载场景判断响应是文件流还是 JSON 错误信封）迁入 `@nest-article/utils/src/validate.ts`，与 isString/isArray 类型守卫同类；admin `useValidator.ts` 收敛为纯 re-export shim 后整体删除——`isExternal/isHttp` 由 composables 目录 auto-import 注入的路径随目录扫描自动收敛、6 个显式导入消费方（permission/SearchModal/TopNav/useRouteSearch/Sidebar Link+Item）与 useRequest 全部改直连共享包
 - **utils/image.ts 死代码清理（admin）**：移除零消费的 `getImageUrlList`/`parseImageUrlList`/`stringifyImageUrlList`（RuoYi 上游遗留，本仓对应场景走别的实现）；`isLocalImagePath`/`isExternalUrl` 收回为文件内私有（仅 getImageUrl 内部使用），122→82 行
 
 ## v1.7.2（2026-11-29）
 
-图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-acticle/ui`、压缩编码下沉 `@nest-acticle/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
+图片上传链路收敛与两端对齐（patch 版）：裁剪弹窗下沉共享包 `@nest-article/ui`、压缩编码下沉 `@nest-article/utils`、admin 裁剪实现收敛与头像流程同序、client 裁剪内核换 vue-cropper、全场景自动压缩；含无头像账号裁剪器空白等修复。
 
 > 升级提示：无种子变更——全新导入跑 init.sql 无需处理；存量库无需任何 SQL 或清理动作。
 
 ### 变更
 
-- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）与 client 裁剪弹窗收敛为共享 UI 包 `@nest-acticle/ui`（vite lib mode 构建对齐 editor 先例）——`ImageCropDialog` 组件 UI/交互与 client `Common/ImageCropModal` 逐一对齐（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，类名结构一致便于对照维护，VueCropper 全站唯一挂载点），纯 emit 契约不含宿主 UI 反馈（error 事件透出裁剪失败、confirm 携 fallback 标记编码回落，无 element-plus 依赖不污染 client），样式跟随宿主 `--color-*` 语义 token（client 暗色模式自动跟随、admin 落内置浅色兜底）；压缩编码先期已下沉 `@nest-acticle/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸）；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + 环境声明接管），两端 `ImageCropModal`/`ImageCropDialog` 各留薄壳（admin 显式导入 + style.css，client 只做 useImageCrop 状态接线与错误提示）；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
+- **图片上传链路收敛与两端对齐（admin/utils/client）**：admin 两套重复 VueCropper 裁剪实现（封面 `ImageUploadCover` 内嵌 808 行 + 头像 `userAvatar` 256 行）与 client 裁剪弹窗收敛为共享 UI 包 `@nest-article/ui`（vite lib mode 构建对齐 editor 先例）——`ImageCropDialog` 组件 UI/交互与 client `Common/ImageCropModal` 逐一对齐（单栏舞台 + 旋转缩放重置工具行 + 取消/确认裁剪，类名结构一致便于对照维护，VueCropper 全站唯一挂载点），纯 emit 契约不含宿主 UI 反馈（error 事件透出裁剪失败、confirm 携 fallback 标记编码回落，无 element-plus 依赖不污染 client），样式跟随宿主 `--color-*` 语义 token（client 暗色模式自动跟随、admin 落内置浅色兜底）；压缩编码先期已下沉 `@nest-article/utils/image.ts` 纯函数 `compressImage`（WebP q0.9 + 1600px 尺寸上限 + high 平滑——取 client 原裁剪导出口径，替换 admin 原 0.85 无尺寸上限，大图不再只转格式不降尺寸）；client 裁剪内核 cropperjs 换 vue-cropper 1.0.3（异步 chunk 不进 SSR/首屏 bundle；包 types 声明链拖入未带 d.ts 的原始 TS 源，直引编译产物子路径 + 环境声明接管），两端 `ImageCropModal`/`ImageCropDialog` 各留薄壳（admin 显式导入 + style.css，client 只做 useImageCrop 状态接线与错误提示）；`useUpload` 加统一压缩（非 WebP 原图自动编码、裁剪产物按类型跳过防二次有损、失败回落原图）——反馈截图等无裁剪直传链路补上压缩，头像上传首次接入压缩（原 PNG 直传）
 - **admin 头像流程与 client 同序 + 两处裁剪器空白根因修复**：头像流程改「点头像 → 选文件 → 裁剪选中的图」（原为弹窗先开、以当前头像为裁剪源，弹窗内重选按钮系绕行方案）；修复无头像账号裁剪器空白——`defAva` 构建资产 URL（/static/webp/...）被 `userAvatar` 再包一层 `getImageUrl` 错拼成 `/api/static/...` 指向后端 404（存量 bug），`isLocalImagePath` 纳入 /static/ 使 `getImageUrl` 幂等；修复被 404 掩盖的误诊——el-dialog 首次打开不触发 `opened` 事件（内容随首次渲染出现、Vue Transition 无 appear 不跑入场过渡），已回退据此加的 @opened 挂载门控改回 `v-if` 直接挂载
 
 ## v1.7.1（2026-11-29）
@@ -444,7 +622,7 @@ create table if not exists post_workbench_read (
 
 用户反馈模块 v1 全链路（新功能 minor 版）：登录用户右下角悬浮入口提交类型化反馈（支持截图附件），管理端查看/处理合一详情抽屉，处理结果走 sys_notice 定向通知闭环。
 
-> 升级提示：**含数据库与种子变更**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 执行（执行后删除 Redis `sys_dict:all`——DictService 全量字典缓存不感知 SQL 直改）。**发版前部署需重build server/client/admin 镜像**（本次含新模块与新页面；server 镜像构建已修复缺 @nest-acticle/utils 的问题）。
+> 升级提示：**含数据库与种子变更**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 执行（执行后删除 Redis `sys_dict:all`——DictService 全量字典缓存不感知 SQL 直改）。**发版前部署需重build server/client/admin 镜像**（本次含新模块与新页面；server 镜像构建已修复缺 @nest-article/utils 的问题）。
 
 **存量库增量 SQL**（按 init.sql 空闲段取 id；若占用请顺延）：
 
@@ -506,7 +684,7 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 
 ### 工程化
 
-- **server Dockerfile 补 `@nest-acticle/utils`**：server 依赖 utils 后镜像构建仍只拷 shared——`pnpm -r build` 报 TS2307（部署阻塞），builder/runner 两阶段补齐；本地重建三镜像实测通过
+- **server Dockerfile 补 `@nest-article/utils`**：server 依赖 utils 后镜像构建仍只拷 shared——`pnpm -r build` 报 TS2307（部署阻塞），builder/runner 两阶段补齐；本地重建三镜像实测通过
 
 ## v1.4.3（2026-11-28）
 
@@ -547,7 +725,7 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 
 - **openapi 契约收口**：补齐 fdf6f6f 以来的系统性滞后（MarkReadDto follow 枚举、/post/article/follow/list 与 /post/article/my/list、字典 isPublic/dictModule 等）；`gen:api` 前置新鲜度检查（openApi.json dump 早于 dist 构建即拒绝，根治"重生成跑在陈旧 dump 上"）
 - **E2E 冒烟固化入仓**：`scripts/e2e-smoke.mjs` 零依赖贯通注册→登录→getInfo→游客列表→清理（注册验证码从栈内 Redis 取明文；含 collation 对齐与 cmd.exe 引号坑注释）
-- **校验口径收口**：EMAIL_RE 与密码复杂度/强度纯函数迁入 `@nest-acticle/utils`，server 装饰器壳与 client 表单同源消费，消灭三端靠注释同步的双份实现
+- **校验口径收口**：EMAIL_RE 与密码复杂度/强度纯函数迁入 `@nest-article/utils`，server 装饰器壳与 client 表单同源消费，消灭三端靠注释同步的双份实现
 
 ## v1.4.1（2026-11-28）
 
@@ -581,8 +759,8 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 ### 新增
 
 - **关注 feed**：首页「关注」tab 接入我关注作者的已发布文章（publishTime DESC + id 倒序兜底，规避前端 orderByColumn 不生效）；未登录点击弹登录框、登录成功自动切入并加载；关注流缓存随登录态切换失效（退出/401 清空并回最新，换账号不残留）；服务端 `buildListQuery` 新增 followedBy 视角（innerJoin post_follow，唯一键不重复）与作者信息批查，补 3 条单测
-- **文章预览共享化**：`@nest-acticle/editor` 新增 `ArticlePreview`（内置作者卡/目录），client 写作预览与文章详情页改用共享组件，admin 列表行/修改抽屉/编辑器顶栏三处接入预览
-- **Markdown 拖入导入**：共享 `MarkdownEditor` 识别 .md/.markdown 拖入，剥离 YAML front matter 后按光标插入正文（前后补空行，单文件 1MB 上限），抛出 `markdown-import` 供宿主回填空标题（已有标题不覆盖）；`@nest-acticle/markdown` 新增 `parseMarkdownFrontMatter` / `stripMarkdownFrontMatter`（兼容 BOM/CRLF，纯 --- 分割线不误吞），预览渲染与目录提取统一忽略 front matter
+- **文章预览共享化**：`@nest-article/editor` 新增 `ArticlePreview`（内置作者卡/目录），client 写作预览与文章详情页改用共享组件，admin 列表行/修改抽屉/编辑器顶栏三处接入预览
+- **Markdown 拖入导入**：共享 `MarkdownEditor` 识别 .md/.markdown 拖入，剥离 YAML front matter 后按光标插入正文（前后补空行，单文件 1MB 上限），抛出 `markdown-import` 供宿主回填空标题（已有标题不覆盖）；`@nest-article/markdown` 新增 `parseMarkdownFrontMatter` / `stripMarkdownFrontMatter`（兼容 BOM/CRLF，纯 --- 分割线不误吞），预览渲染与目录提取统一忽略 front matter
 - **文章类型自选与展示**：`ArticleSourceEnum` 对齐字典 `post_article_source`（0 原创 / 1 转载 / 2 翻译 / 3 整理，服务端实体注释同步）；client 写作页与 admin 编辑器顶栏新增文章类型下拉（编辑按原值回填，随保存/发布提交），客户端信息流卡片标题前与详情页元信息行首展示类型标
 - **字典公开属性**：`sys_dict_type` 增 `is_public`，按类型查询接口改可选登录（`@NotRequireAuth`）——登录用户不限字典，游客仅可读公开字典、非公开返回 403（内部调用如举报理由不受影响）；公开类型白名单单独走 Redis 缓存并随字典缓存失效
 - **字典所属模块**：`sys_dict_type` 增 `dict_module`（仅管理端树分组展示，不参与任何接口读取；DTO 可选限长 50，导出列同步），现有字典按 系统管理/内容管理/社区互动 回填；新增 `sys_dict_public` 字典（公开/不公开，色调走 listClass），「是否公开」由 `sys_yes_no` 改用字典渲染
@@ -750,7 +928,7 @@ update sys_dict_type set dict_module = '社区互动' where dict_type in ('post_
 
 ### 新增
 
-- **共享包四件套**：`@nest-acticle/shared`（契约）/ `utils`（纯函数）/ `markdown`（渲染器 + KaTeX + mermaid）/ `editor`（Markdown 编辑器组件，vite lib mode + vue-tsc dts）
+- **共享包四件套**：`@nest-article/shared`（契约）/ `utils`（纯函数）/ `markdown`（渲染器 + KaTeX + mermaid）/ `editor`（Markdown 编辑器组件，vite lib mode + vue-tsc dts）
 - **编辑器统一**：client/admin 共用同一 MarkdownEditor——工具栏/快捷键（Ctrl+B·I / Tab 缩进 / Ctrl+S）/撤销栈保栈/链接插入弹窗/粘贴+拖拽上传/滚动同步/字数·阅读时长；md-editor-v3 全仓移除
 - **展示增强**：KaTeX 数学公式、mermaid 图表懒加载（无图表零加载成本）、lightbox 图片放大（三消费方同源）、外链新窗口、图片懒加载
 - **client**：发布前全屏预览遮罩（目录/作者卡/与详情页同构）、编辑模式本地草稿快照与恢复横幅、Ctrl+S 存草稿、通知中心"收到的赞"

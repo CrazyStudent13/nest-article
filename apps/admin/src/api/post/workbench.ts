@@ -1,6 +1,6 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
-import type { PageResult, PagingParams } from '@nest-acticle/shared';
+import type { PageResult, PagingParams } from '@nest-article/shared';
 
 /**
  * 工作台待办行（server UNION 归一化行：source/id/摘要/提交人/提交时间 + 已读态）

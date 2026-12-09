@@ -9,10 +9,13 @@ const configFileNameObj = {
   test: 'test',
 };
 
-// boot 校验：JWT 密钥所有环境必填非空（prod 由部署环境变量 JWT_SECRETKEY 注入，本地从 dev.example.yml 复制后填写）
+// boot 校验：JWT 密钥与 Redis 密码所有环境必填非空（prod 由部署环境变量注入，本地从 example 复制后填写）
 const configSchema = Joi.object({
   jwt: Joi.object({
     secretkey: Joi.string().trim().min(1).required(),
+  }).unknown(true),
+  redis: Joi.object({
+    password: Joi.string().trim().min(1).required(),
   }).unknown(true),
 }).unknown(true);
 
@@ -41,6 +44,8 @@ export default () => {
     app: {
       ...fileConfig.app,
       port: Number(process.env.SERVER_PORT || fileConfig.app?.port || 8080),
+      // 站点对外地址：密码重置邮件里的前端链接前缀（去掉尾部斜杠）；留空时重置接口直接报错，避免发出残缺链接
+      clientBaseUrl: (process.env.CLIENT_BASE_URL || fileConfig.app?.clientBaseUrl || '').replace(/\/+$/, ''),
     },
     db: {
       ...fileConfig.db,

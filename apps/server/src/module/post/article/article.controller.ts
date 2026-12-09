@@ -50,14 +50,14 @@ export class PostArticleController {
 
   /**
    * 记录一次阅读（游客可访问，详情页打开时上报，阅读数原子自增）
-   * 同一 IP 对同一文章 24 小时内重复上报静默返回、不计数
+   * 登录用户按用户维度 24 小时内去重；游客按 IP 维度去重（同 IP 多账号互不吞计）
    */
   @ApiOperation({ summary: '文章-游客-记录阅读' })
   @NotRequireAuth()
   @HttpCode(200)
   @Post('/guest/read/:id')
-  recordRead(@Param('id', ParseIntPipe) id: number, @Req() request: Request) {
-    return this.postArticleService.recordRead(id, GetClientIp(request));
+  recordRead(@Param('id', ParseIntPipe) id: number, @Req() request: Request, @User() user?: UserDto) {
+    return this.postArticleService.recordRead(id, GetClientIp(request), user?.userId);
   }
 
   /**

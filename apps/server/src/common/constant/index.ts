@@ -37,6 +37,60 @@ export const EMAIL_SEND_IP_LIMIT = 10;
 export const EMAIL_SEND_IP_EXPIRESIN = 1000 * 60 * 60;
 
 /**
+ * 密码重置令牌有效期（毫秒）：30 分钟
+ * 令牌存 Redis（一次性，提交即作废），过期后需重新申请
+ */
+export const PWD_RESET_TOKEN_EXPIRESIN = 1000 * 60 * 30;
+
+/**
+ * 密码重置令牌格式：32 字节随机数的十六进制串
+ */
+export const PWD_RESET_TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+
+/**
+ * 密码重置令牌索引有效期（毫秒）
+ * 比令牌多留 1 分钟：索引先写入、令牌后写入，避免索引先过期导致旧令牌无法被回收
+ */
+export const PWD_RESET_TOKEN_INDEX_EXPIRESIN = PWD_RESET_TOKEN_EXPIRESIN + 1000 * 60;
+
+/**
+ * 密码重置邮件后台发送最大尝试次数（含首次）
+ */
+export const PWD_RESET_MAIL_RETRY_LIMIT = 3;
+
+/**
+ * 密码重置邮件重试基础间隔（毫秒），按 1x / 2x 指数退避
+ */
+export const PWD_RESET_MAIL_RETRY_BASE_DELAY = 500;
+
+/**
+ * 密码重置邮件发送冷却
+ * 同一邮箱两次发送最小间隔（与注册验证码同口径）
+ */
+export const PWD_RESET_SEND_COOLDOWN = 1000 * 60;
+
+/**
+ * 密码重置邮件发送邮箱频率限制
+ * 同一邮箱每小时最多发送次数
+ */
+export const PWD_RESET_SEND_HOURLY_LIMIT = 5;
+export const PWD_RESET_SEND_HOURLY_EXPIRESIN = 1000 * 60 * 60;
+
+/**
+ * 密码重置邮件发送 IP 频率限制
+ * 同一 IP 每小时最多发送次数
+ */
+export const PWD_RESET_SEND_IP_LIMIT = 10;
+export const PWD_RESET_SEND_IP_EXPIRESIN = 1000 * 60 * 60;
+
+/**
+ * 密码重置提交 IP 频率限制
+ * 同一 IP 每小时最多提交次数（令牌为 256 位随机串，限流仅作纵深防御）
+ */
+export const PWD_RESET_IP_LIMIT = 10;
+export const PWD_RESET_IP_EXPIRESIN = 1000 * 60 * 60;
+
+/**
  * 注册用户默认角色（按 role_key 查询，避免各环境角色 ID 不一致）
  */
 export const REGISTER_DEFAULT_ROLE_KEY = 'member';

@@ -1,6 +1,6 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
-import type { PageResult } from '@nest-acticle/shared';
+import type { PageResult } from '@nest-article/shared';
 
 /**
  * 上传文件记录行（server SysUploadEntity 的 JSON 序列化形状 + BaseEntity 通用列）

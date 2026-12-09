@@ -64,11 +64,36 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.14.0',
+    date: '2026-12-09',
+    subject: '密码重置改为邮箱一次性链接：server 三个免登录接口 + Redis 一次性令牌（30 分钟）+ 防枚举/限流/重置即下线全部会话；client 设置页发送重置邮件并新增 /reset-password 页面',
+    anchor: 'v1-14-0',
+    patches: [
+      { version: 'v1.14.1', date: '2026-12-09', subject: '密码重置安全加固：链接改 #token + POST verify、异常/操作/nginx 日志脱敏、忘记密码/注册验证码防枚举、令牌按用户索引、发信 3 次退避重试', anchor: 'v1-14-1' },
+      { version: 'v1.14.2', date: '2026-12-09', subject: '邮箱归一化与唯一约束：注册/发码/忘记密码/后台创建编辑/Excel 导入统一 trim+lowercase 查重，email 可空存 NULL + 全新库内置 uniq_user_email 唯一索引（删档内测，无存量迁移）', anchor: 'v1-14-2' },
+      { version: 'v1.14.3', date: '2026-12-09', subject: 'Redis 凭证加固：重置令牌/邮箱验证码只存 SHA-256、撤销索引同步哈希；Redis requirepass + compose 必填 REDIS_PASSWORD（本地默认 redis123）', anchor: 'v1-14-3' },
+      { version: 'v1.14.4', date: '2026-12-09', subject: '项目文档菜单地址修复：种子改为相对路径 /manual/，由 CLIENT_BASE_URL 补全站点地址，不再指向 localhost 或打开空白页', anchor: 'v1-14-4' }
+    ]
+  },
+  {
+    version: 'v1.13.0',
+    date: '2026-12-09',
+    subject: '邮箱创建后不可修改：server 三条更新路径剥离 email（个人资料/管理端/Excel 导入）+ admin/client 表单只读展示',
+    anchor: 'v1-13-0',
+    patches: []
+  },
+  {
     version: 'v1.12.0',
     date: '2026-12-06',
     subject: '通知模块整体打磨：三列表行骨架统一、系统通知标题搜索、评论点击直达评论区定位、CommonPanelCard 公共卡片、滚动条槽位常驻',
     anchor: 'v1-12-0',
-    patches: []
+    patches: [
+      { version: 'v1.12.1', date: '2026-12-06', subject: '拼写对齐：nest-acticle → nest-article 全仓更名（包名/镜像前缀/compose 项目名/文档），存量部署需迁移数据卷', anchor: 'v1-12-1' },
+      { version: 'v1.12.2', date: '2026-12-06', subject: '阅读去重改登录身份双维度（uid/IP）+ server 归属地迁移原生 fetch 摘除 axios（含 3s 超时）+ docs 新增计数口径约定', anchor: 'v1-12-2' },
+      { version: 'v1.12.3', date: '2026-12-06', subject: 'admin HTTP 层 axios → ofetch 与 client 同底层（retry:0/导出面不变）+ CI 自动导入声明漂移修复', anchor: 'v1-12-3' },
+      { version: 'v1.12.4', date: '2026-12-07', subject: '双端 HTTP 契约统一（ApiError/classifyHttpError/超时下沉 shared）+ 修复 ofetch 迁移遗留两个线上回归（非 GET params 丢失、防重复提交去重键失效）', anchor: 'v1-12-4' },
+      { version: 'v1.12.5', date: '2026-12-07', subject: 'client composables 按领域分五组（common/auth/content/social/user）+ nuxt.config 补 imports.dirs + admin auto-import 补子目录 glob', anchor: 'v1-12-5' }
+    ]
   },
   {
     version: 'v1.11.0',

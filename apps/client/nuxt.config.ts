@@ -25,10 +25,18 @@ export default defineNuxtConfig({
     }
   },
   css: ['/assets/style/tokens.less', '/assets/style/base.less'],
+  // composables 按领域分子目录（common/auth/content/social/user）；Nuxt 的 unimport 默认只扫
+  // composables 顶层（FileLookupPatterns 为 `*.{ts,js}` 单层，无 **），子目录必须在此显式登记，
+  // 否则 auto-import 静默失效（typecheck 报 Cannot find name，运行时才炸）。
+  // 注意 Nuxt 对 imports.dirs 走 resolve(srcDir, resolveAlias(dir))，`composables/*` 的 * 会被
+  // 当字面路径吃掉（不生效），必须写成 **/ 结尾的 glob（配合 unimport 的 `**/*.{ts,js}` 展开）
+  imports: {
+    dirs: ['composables', 'composables/**']
+  },
   // workspace 共享包进入运行时 bundle（utils 的 formatDateTime/joinFileUrl 被组件实际调用；
   // shared 目前仅类型引用，提前登记以便将来引入运行时常量时不踩 nitro standalone 缺依赖的坑）
   build: {
-    transpile: ['@nest-acticle/utils', '@nest-acticle/shared']
+    transpile: ['@nest-article/utils', '@nest-article/shared']
   },
   routeRules: {
     // 首页即文章列表，旧列表地址重定向过去
@@ -36,6 +44,8 @@ export default defineNuxtConfig({
     // 个人中心 / 设置页依赖客户端 token 与登录态，关闭 SSR
     '/user/space': { ssr: false },
     '/user/settings': { ssr: false },
+    // 密码重置页：读 URL 令牌并调用接口，纯客户端流程，关闭 SSR
+    '/reset-password': { ssr: false },
     // 通知中心：依赖客户端 token 与登录态，关闭 SSR
     '/notification': { ssr: false },
     // 通知/公告详情：同上，且按 id 取数需登录态

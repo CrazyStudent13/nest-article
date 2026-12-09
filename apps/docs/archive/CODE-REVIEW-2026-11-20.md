@@ -1,4 +1,4 @@
-# nest-acticle 代码结构与质量审查报告
+# nest-article 代码结构与质量审查报告
 
 > 日期：2026-11-20（当晚复审更新，见第八节）· 分支：`dev` · 审查基线 `dc0c6bf`，现 HEAD `0a5fadf`（DeepSeek 新增 13 个提交）· 未推送
 > 范围：apps/server（NestJS）/ apps/admin（Vue3）/ apps/client（Nuxt4）/ packages/shared、utils、eslint-config / 工程化配置
@@ -465,7 +465,7 @@ grep 实际 **16 处**（报告第二节记 6 处不全——monitor loginlog/op
 ## 十四、实施进度记录 VI（2026-11-21，会话 L：渲染栈统一 + 总览复审收口）
 
 **会话 L（4 commits `208a16d..e215b00`）**：
-- 新建 `packages/markdown`（@nest-acticle/markdown，tsup 双格式 exports，渲染配置与 .markdown-body 样式自 client MdViewer 逐字迁入，copy 的 ClipboardJS 事件留组件壳）；
+- 新建 `packages/markdown`（@nest-article/markdown，tsup 双格式 exports，渲染配置与 .markdown-body 样式自 client MdViewer 逐字迁入，copy 的 ClipboardJS 事件留组件壳）；
 - client MdViewer 234→58 行薄壳（SSR 场景 ClipboardJS 绑定保持客户端守卫模式）；admin MdViewer 弃 MdPreview 换共享渲染器——**后台预览与前台呈现从此同源**（MdEditor 编辑组件仍用 md-editor-v3 不动）；
 - **16 样本（多语言代码块/表格/引用/图片/链接）HTML 等价性 diff 为空**；
 - quality.yml 共享包构建步骤补 markdown filter；client api.ts 过时注释"HTTP 恒 200"顺改。
@@ -485,7 +485,7 @@ grep 实际 **16 处**（报告第二节记 6 处不全——monitor loginlog/op
 
 **5 commits（`11f573a..9be1475`），已推 origin/dev（`dddb80a..9be1475`），分支同步。**
 
-- **`11f573a` 新建 packages/editor（@nest-acticle/editor）**：MarkdownEditor 组件（374 行，工具栏/快捷键/字数行数/预览/粘贴上传）；`uploadImage` 回调注入（不绑死任何 app 的上传体系，未传时粘贴静默忽略）；expose `insertText` 供裁剪回调定插位；预览复用 @nest-acticle/markdown 渲染栈；打包选型 **vite lib mode + vue-tsc dts**（tsup 仅支持 esbuild 插件无法挂 vue 插件——选型结论已写入包 README）。
+- **`11f573a` 新建 packages/editor（@nest-article/editor）**：MarkdownEditor 组件（374 行，工具栏/快捷键/字数行数/预览/粘贴上传）；`uploadImage` 回调注入（不绑死任何 app 的上传体系，未传时粘贴静默忽略）；expose `insertText` 供裁剪回调定插位；预览复用 @nest-article/markdown 渲染栈；打包选型 **vite lib mode + vue-tsc dts**（tsup 仅支持 esbuild 插件无法挂 vue 插件——选型结论已写入包 README）。
 - **`20f9771` client 接入**：editor/new.vue 工具栏/textarea/预览/状态栏整体移交共享包（-290 行），草稿提示经 `status-extra` 插槽并入共享状态栏；useDraftBox/usePublish/DraftPanel/PublishModal 不动；行为保真：草稿 key/格式/800ms 防抖、快捷键集合、发布校验顺序、先裁剪再上传链路与文案逐字。
 - **`cb94ee6` admin editor.vue + 公告抽屉替换**：文章编辑体验与前台写作对齐（同工具栏/快捷键/字数统计/同源预览）；uploadImage 走 useRequest + POST /common/upload（10MB 上限、放宽超时沿用原口径，失败 throw 防残缺内容插入）；**公告页顺带受益统一**（MdEditor 本就需替换）。
 - **`e76da5e` ArticleForm 收敛为元数据快速编辑**：移除 content 表单字段与预览页签，正文位放"请在编辑器中维护"引导（跳 /post/article-editor?id=）；payload 剥离 content（**repo.update 跳过 undefined 不动正文 + 避免列表快照回写旧正文**）；列表页"修改"入口不变。**admin 双轨正式收敛为单一内容编辑链路。**

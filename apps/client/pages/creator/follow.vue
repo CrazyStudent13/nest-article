@@ -51,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import type { FollowUserItem, RelationListResult, RelationSection, ViewerFollowState } from '@nest-acticle/shared'
+import type { FollowUserItem, RelationListResult, RelationSection, ViewerFollowState } from '@nest-article/shared'
 
 definePageMeta({
   layout: 'creator',

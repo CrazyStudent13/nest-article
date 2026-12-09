@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { RedisModule } from './redis/redis.module';
-import { AxiosModule } from './axios/axios.module';
+import { IpLocationModule } from './ip-location/ip-location.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { RedisClientOptions } from '@songkeys/nestjs-redis';
 import { DatabaseHealthService } from './database/database-health.service';
@@ -48,7 +48,7 @@ import { MailService } from './mail/mail.service';
       true,
     ),
 
-    AxiosModule,
+    IpLocationModule,
   ],
   providers: [DatabaseHealthService, MailService],
   exports: [MailService],

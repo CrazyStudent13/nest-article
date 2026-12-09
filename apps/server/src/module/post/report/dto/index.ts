@@ -2,7 +2,7 @@ import { IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Min } from 'class
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { PagingDto } from 'src/common/dto/index';
-import { ReportStatusEnum } from '@nest-acticle/shared';
+import { ReportStatusEnum } from '@nest-article/shared';
 
 /**
  * 举报目标类型（字典 post_report_target 的 dictValue）

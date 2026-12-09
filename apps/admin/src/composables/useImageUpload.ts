@@ -1,7 +1,8 @@
-// 图片统一上传：压缩编码（@nest-acticle/utils compressImage，WebP q0.9 + 1600px 上限）→ 按实际类型命名 → common/upload
+// 图片统一上传：压缩编码（@nest-article/utils compressImage，WebP q0.9 + 1600px 上限）→ 按实际类型命名 → common/upload
 // 供 ImageUploadCover（封面/头像外的通用封面）与 editor（正文插图）等场景共用；失败信封由 useRequest
 // 拦截器统一 message 提示并 throw，编码失败回落原图不阻塞上传
-import { compressImage } from '@nest-acticle/utils';
+import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
+import { compressImage } from '@nest-article/utils';
 
 import request from '@/composables/useRequest';
 
@@ -10,7 +11,7 @@ export interface UploadCommonImageOptions {
   path?: string;
   /** 目标文件名主干（不含扩展名）；缺省取原 File 名主干，Blob 源用 image */
   baseName?: string;
-  /** axios 超时 ms（大图上传放宽），默认 60000 */
+  /** 请求超时 ms（大图上传放宽），默认 60000 */
   timeout?: number;
 }
 
@@ -24,7 +25,7 @@ const extOf = (type: string) => (type === 'image/webp' ? 'webp' : type === 'imag
  * @returns 后端保存的地址（data.url || data.fileName）；空串表示未取到地址
  */
 export async function uploadCommonImage(source: Blob | File, options: UploadCommonImageOptions = {}): Promise<string> {
-  const { path, timeout = 60000 } = options;
+  const { path, timeout = UPLOAD_TIMEOUT_MS } = options;
 
   let payload: Blob = source;
   try {
@@ -45,7 +46,7 @@ export async function uploadCommonImage(source: Blob | File, options: UploadComm
     formData.append('path', path);
   }
 
-  // 默认 axios 超时 10s 对大图上传偏紧，单独放宽；失败信封由 useRequest 拦截器统一 message 提示并 throw
+  // 默认请求超时 10s 对大图上传偏紧，单独放宽；失败信封由 useRequest 统一 message 提示并 throw
   const res = await request({ url: '/common/upload', method: 'post', data: formData, timeout });
   return res?.data?.url || res?.data?.fileName || '';
 }

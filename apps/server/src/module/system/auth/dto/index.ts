@@ -1,6 +1,9 @@
-import { IsString, IsJSON, IsEnum, IsEmail, IsPhoneNumber, Min, IsOptional, IsBoolean, IsNumber, MinLength, MaxLength } from 'class-validator';
+import { IsString, IsJSON, IsEnum, IsEmail, IsPhoneNumber, Min, IsOptional, IsBoolean, IsNumber, MinLength, MaxLength, Matches } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
+import { normalizeEmail } from '@nest-article/utils';
 import { IsPasswordComplexEnough } from 'src/common/utils/password';
+import { PWD_RESET_TOKEN_PATTERN } from 'src/common/constant/index';
 
 export enum StatusEnum {
   STATIC = '0',
@@ -53,6 +56,7 @@ export class RegisterDto extends LoginDto {
     description: '邮箱，开启邮箱验证码注册时必填',
   })
   @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? normalizeEmail(value) : value))
   @IsEmail({}, { message: '邮箱格式不正确' })
   @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
   email?: string;
@@ -72,7 +76,39 @@ export class SendEmailCodeDto {
     required: true,
     description: '接收验证码的邮箱',
   })
+  @Transform(({ value }) => (typeof value === 'string' ? normalizeEmail(value) : value))
   @IsEmail({}, { message: '邮箱格式不正确' })
   @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
   email: string;
+}
+
+export class ForgotPasswordDto {
+  @ApiProperty({
+    required: true,
+    description: '账号绑定的注册邮箱，重置链接将发送到该邮箱',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? normalizeEmail(value) : value))
+  @IsEmail({}, { message: '邮箱格式不正确' })
+  @MaxLength(50, { message: '邮箱长度不能超过 50 个字符' })
+  email: string;
+}
+
+export class VerifyResetTokenDto {
+  @ApiProperty({
+    required: true,
+    description: '重置邮件链接中的一次性令牌（64 位十六进制）',
+  })
+  @IsString({ message: '重置令牌必须是字符串' })
+  @Matches(PWD_RESET_TOKEN_PATTERN, { message: '重置令牌格式不正确' })
+  token: string;
+}
+
+export class ResetPasswordDto extends VerifyResetTokenDto {
+  // 复杂度口径与注册一致（6-20 位 + 至少两类字符）
+  @ApiProperty({ required: true })
+  @IsString({ message: '密码必须是字符串' })
+  @MinLength(6, { message: '密码长度必须为 6 到 20 个字符' })
+  @MaxLength(20, { message: '密码长度必须为 20 个字符' })
+  @IsPasswordComplexEnough()
+  newPassword: string;
 }

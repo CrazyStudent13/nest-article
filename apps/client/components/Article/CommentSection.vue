@@ -136,8 +136,8 @@
 </template>
 
 <script setup lang="ts">
-import { formatRelativeTime } from '@nest-acticle/utils'
-import type { CommentItem } from '@nest-acticle/shared'
+import { formatRelativeTime } from '@nest-article/utils'
+import type { CommentItem } from '@nest-article/shared'
 
 const props = withDefaults(
   defineProps<{

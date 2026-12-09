@@ -55,7 +55,7 @@
                   @keydown="blockSpaceKey"
                   @blur="onBlur('password')"
                 />
-                <button v-if="mode === 'login'" class="forgot" type="button" @click="showToast('请联系管理员重置密码', 'info')">
+                <button v-if="mode === 'login'" class="forgot" type="button" @click="handleForgot">
                   忘记密码
                 </button>
               </div>
@@ -207,12 +207,18 @@
 <script setup lang="ts">
 // 登录/注册弹窗：登录与注册共用一个弹窗，通过 mode 切换
 import dayjs from 'dayjs'
-import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-acticle/shared'
-import { useSubmitLock } from '@nest-acticle/ui'
-import { EMAIL_RE } from '@nest-acticle/utils'
+import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-article/shared'
+import { useSubmitLock } from '@nest-article/ui'
+import { EMAIL_RE } from '@nest-article/utils'
 
 const { isOpen, mode, consumeRedirect, close } = useAuthModal()
 const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCode } = useUser()
+
+// 忘记密码：关闭弹窗进入重置页（页面未登录可访问：无令牌时展示「请求重置链接」，有令牌时展示「设置新密码」）
+const handleForgot = () => {
+  close()
+  navigateTo('/reset-password')
+}
 
 const title = computed(() => (mode.value === 'login' ? `登录${SITE_NAME}` : `注册${SITE_NAME}`))
 
@@ -236,7 +242,7 @@ const touched = reactive<Record<FormField, boolean>>({
 // 在弹窗内常驻展示，不用 toast（文案较长且需要申诉指引）
 const blocked = ref<{ time: string; reason: string } | null>(null)
 
-// 邮箱格式正则收口 @nest-acticle/utils（EMAIL_RE，三端单一事实来源）
+// 邮箱格式正则收口 @nest-article/utils（EMAIL_RE，三端单一事实来源）
 
 // 后端「账号已存在」按专属业务码识别（ACCOUNT_EXISTS_CODE，见提交分支）；
 // 下面的文案特征仅作兜底：服务端未带专属码的旧形态下仍能转成登录引导

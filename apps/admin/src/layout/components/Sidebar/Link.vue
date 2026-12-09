@@ -5,7 +5,7 @@
 </template>
 
 <script setup lang="ts">
-import { isExternal } from '@nest-acticle/utils';
+import { isExternal } from '@nest-article/utils';
 
 const props = defineProps({
   to: {

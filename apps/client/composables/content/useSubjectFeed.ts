@@ -1,7 +1,7 @@
 // 专栏信息流「加载更多」：专栏列表页（最新/订阅双 tab）共用
 // 第 1 页由页面提供（最新 tab SSR 直出，订阅 tab 客户端首屏拉取），这里负责后续页的追加；
 // filters（订阅栏的 userId）变化时清空追加区
-import type { PageResult, Subject } from '@nest-acticle/shared'
+import type { PageResult, Subject } from '@nest-article/shared'
 
 type FeedInitial = { data?: { list?: Subject[]; total?: number } | null }
 

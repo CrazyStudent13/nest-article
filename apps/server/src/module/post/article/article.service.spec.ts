@@ -1,13 +1,20 @@
 import { PostArticleService } from './article.service';
 
 /**
- * 阅读上报防刷：SET NX EX 占键成功才自增，重复上报静默返回
+ * 阅读上报防刷：SET NX EX 占键成功才自增，重复上报静默返回；登录按 uid、游客按 IP 去重
  */
 describe('PostArticleService.recordRead', () => {
   const redisSet = jest.fn();
+  const redisDel = jest.fn();
   const updateChain = { update: jest.fn(), set: jest.fn(), where: jest.fn(), andWhere: jest.fn(), execute: jest.fn() };
   const articleRepo = { createQueryBuilder: jest.fn(), findOne: jest.fn() };
   let service: PostArticleService;
+
+  // 用键集合模拟 Redis SET NX 语义：已存在返回 null，不存在则占键返回 OK——走真实的「占键/重复」两条分支
+  const mockNxStore = () => {
+    const store = new Set<string>();
+    redisSet.mockImplementation(async (key: string) => (store.has(key) ? null : (store.add(key), 'OK')));
+  };
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -16,8 +23,15 @@ describe('PostArticleService.recordRead', () => {
     for (const step of ['update', 'set', 'where', 'andWhere']) {
       updateChain[step].mockReturnValue(updateChain);
     }
+    redisDel.mockResolvedValue(1);
     // 第三参 reportRepo、第五参 subjectRepo：阅读上报用不到，占位空对象
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, { getClient: () => ({ set: redisSet }) } as any, {} as any);
+    service = new PostArticleService(
+      articleRepo as any,
+      {} as any,
+      {} as any,
+      { getClient: () => ({ set: redisSet, del: redisDel }) } as any,
+      {} as any,
+    );
   });
 
   it('首次上报：占键成功后原子自增并回读最新阅读数', async () => {
@@ -27,7 +41,7 @@ describe('PostArticleService.recordRead', () => {
 
     const res = await service.recordRead(7, '1.2.3.4');
 
-    expect(redisSet).toHaveBeenCalledWith('read:dedup:7:1.2.3.4', 1, 'EX', 86400, 'NX');
+    expect(redisSet).toHaveBeenCalledWith('read:dedup:7:ip:1.2.3.4', 1, 'EX', 86400, 'NX');
     // 占键先于自增：顺序反过来就会留下并发双计窗口
     expect(redisSet.mock.invocationCallOrder[0]).toBeLessThan(updateChain.execute.mock.invocationCallOrder[0]);
     expect(res.data).toEqual({ readNum: 41 });
@@ -45,24 +59,64 @@ describe('PostArticleService.recordRead', () => {
     expect(articleRepo.findOne).not.toHaveBeenCalled();
   });
 
-  it('去重维度为文章 + IP：不同 IP 上报互不影响', async () => {
-    redisSet.mockResolvedValue('OK');
+  it('去重维度：游客按 IP、登录用户按 uid——同 IP 多账号互不吞计，同账号换 IP 仍去重', async () => {
+    mockNxStore();
     updateChain.execute.mockResolvedValue({ affected: 1 });
     articleRepo.findOne.mockResolvedValue({ readNum: 1 });
 
-    await service.recordRead(7, '1.2.3.4');
-    await service.recordRead(7, '5.6.7.8');
+    await service.recordRead(7, '1.2.3.4'); // 游客首次：计
+    await service.recordRead(7, '1.2.3.4'); // 游客重复：去重
+    await service.recordRead(7, '1.2.3.4', 101); // 同 IP 账号 101：计
+    await service.recordRead(7, '5.6.7.8', 101); // 账号 101 换 IP：仍去重（登录以 uid 为准）
+    await service.recordRead(7, '1.2.3.4', 102); // 同 IP 另一账号：计
 
-    expect(redisSet.mock.calls.map((call) => call[0])).toEqual(['read:dedup:7:1.2.3.4', 'read:dedup:7:5.6.7.8']);
-    expect(updateChain.execute).toHaveBeenCalledTimes(2);
+    expect(redisSet.mock.calls.map((call) => call[0])).toEqual([
+      'read:dedup:7:ip:1.2.3.4',
+      'read:dedup:7:ip:1.2.3.4',
+      'read:dedup:7:uid:101',
+      'read:dedup:7:uid:101',
+      'read:dedup:7:uid:102',
+    ]);
+    // 只有游客、101、102 三次真正占到键，重复分支不查库不回读
+    expect(updateChain.execute).toHaveBeenCalledTimes(3);
+    expect(articleRepo.findOne).toHaveBeenCalledTimes(3);
   });
 
-  it('文章不存在或未发布：自增未命中时抛业务异常', async () => {
+  it('登录用户 24 小时内重复上报：换 IP 仍静默成功、不查库', async () => {
+    mockNxStore();
+    updateChain.execute.mockResolvedValue({ affected: 1 });
+    articleRepo.findOne.mockResolvedValue({ readNum: 10 });
+
+    const first = await service.recordRead(7, '1.2.3.4', 101);
+    const dup = await service.recordRead(7, '5.6.7.8', 101);
+
+    expect(first.data).toEqual({ readNum: 10 });
+    expect(dup.code).toBe(200);
+    expect(dup.data).toBeNull();
+    expect(updateChain.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('占键后落库异常：补偿释放去重键，客户端重试可重新计数', async () => {
+    redisSet.mockResolvedValue('OK');
+    updateChain.execute.mockRejectedValueOnce(new Error('db down')).mockResolvedValue({ affected: 1 });
+    articleRepo.findOne.mockResolvedValue({ readNum: 5 });
+
+    await expect(service.recordRead(7, '1.2.3.4')).rejects.toThrow('db down');
+    expect(redisDel).toHaveBeenCalledWith('read:dedup:7:ip:1.2.3.4');
+
+    // 键已被补偿释放，重试可正常占键并计入
+    const res = await service.recordRead(7, '1.2.3.4');
+    expect(res.data).toEqual({ readNum: 5 });
+    expect(redisDel).toHaveBeenCalledTimes(1);
+  });
+
+  it('文章不存在或未发布：自增未命中时抛业务异常，且不释放键（确定性拒绝，防随机 id 探测打库）', async () => {
     redisSet.mockResolvedValue('OK');
     updateChain.execute.mockResolvedValue({ affected: 0 });
 
     await expect(service.recordRead(7, '1.2.3.4')).rejects.toMatchObject({ code: 500, msg: '文章不存在或未发布' });
     expect(articleRepo.findOne).not.toHaveBeenCalled();
+    expect(redisDel).not.toHaveBeenCalled();
   });
 
   it('非法 ID：不触碰 Redis 直接拒绝', async () => {

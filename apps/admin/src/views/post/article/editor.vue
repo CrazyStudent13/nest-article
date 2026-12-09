@@ -91,10 +91,11 @@
 
 <script setup name="ArticleEditor">
 import { Expand, Fold } from '@element-plus/icons-vue';
-import { ArticlePreview, MarkdownEditor } from '@nest-acticle/editor';
-import '@nest-acticle/editor/style.css';
+import { ArticlePreview, MarkdownEditor } from '@nest-article/editor';
+import '@nest-article/editor/style.css';
 // 预览区 markdown-body 样式与前台文章页同源（组件包不重复打包渲染样式，由宿主引入）
-import '@nest-acticle/markdown/style.css';
+import '@nest-article/markdown/style.css';
+import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
 
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useArticleEditor } from '@/composables/post/useArticleEditor';
@@ -120,12 +121,15 @@ const previewPublishTime = computed(() => (articleData.publishTime ? String(arti
 const previewStats = ref(null);
 
 // 与前台作者卡同口径：guest 文章列表按 userId 过滤，total 即文章数，readNum/likeNum 求和
+// isToken: false 保持匿名公开口径——带 token 会触发服务端「本人视角」把已下架文章计入统计，
+// 预览就不再等于读者所见（前台 editor/new.vue 用 apiFetch 的 anonymous 选项处理同一问题）
 const loadPreviewStats = async (userId) => {
   try {
     const res = await request({
       url: '/post/article/guest/list',
       method: 'get',
-      params: { userId, pageNum: 1, pageSize: 100 }
+      params: { userId, pageNum: 1, pageSize: 100 },
+      isToken: false
     });
     const list = res?.data?.list || [];
     previewStats.value = {
@@ -171,7 +175,8 @@ const handleUploadImage = async (file) => {
   }
   // 统一上传：压缩编码（WebP q0.9 + 1600px 上限，失败回落原图不阻塞）+ common/upload；
   // 失败信封由 useRequest 拦截器统一 message 提示，这里把失败抛回组件，保证不往正文插入残缺内容
-  const url = await uploadCommonImage(file, { timeout: 60000 });
+  // 超时走共享常量（与 useImageUpload 默认值同源，避免字面量两处维护）
+  const url = await uploadCommonImage(file, { timeout: UPLOAD_TIMEOUT_MS });
   if (!url) {
     ElMessage.error('上传失败：未获取到图片地址');
     throw new Error('upload-empty');

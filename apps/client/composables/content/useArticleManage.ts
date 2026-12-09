@@ -1,7 +1,7 @@
 // 创作者文章管理：文章列表（登录接口，按 userId 过滤）、上下架、删除，另含指定用户的公开（guest）列表。
 // publishStatus/auditStatus 只能经专门端点流转、计数由服务端维护（服务端 DTO 已剥离这些可写字段），
 // 上下架走 PUT 补丁式更新（title/subjectId 为 DTO 必填）
-import type { Article, PageResult } from '@nest-acticle/shared'
+import type { Article, PageResult } from '@nest-article/shared'
 
 export const useArticleManage = () => {
   // 我的文章列表（创作者中心数据源）：走 /my/list（服务端强制只查当前登录人，不挂权限串）——

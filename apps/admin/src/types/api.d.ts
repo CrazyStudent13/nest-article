@@ -1,14 +1,14 @@
 /**
  * admin 通用 API 类型
  *
- * 契约类型（响应信封/分页/文章/专栏/状态枚举等）已收敛到 @nest-acticle/shared，
+ * 契约类型（响应信封/分页/文章/专栏/状态枚举等）已收敛到 @nest-article/shared，
  * 这里统一转发，既有 `from '@/types/api'` 的导入无需改动；
  * 仅 admin 专属的类型仍在本文件维护。
  */
-export * from '@nest-acticle/shared';
+export * from '@nest-article/shared';
 
 /** 审核参数：server AuditPostArticleDto 在 admin 侧的历史命名 */
-export type { ArticleAuditParams as AuditParams } from '@nest-acticle/shared';
+export type { ArticleAuditParams as AuditParams } from '@nest-article/shared';
 
 /**
  * 用户权限信息（/getInfo 返回）

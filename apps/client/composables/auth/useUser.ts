@@ -1,4 +1,6 @@
 // 用户登录态：token 存 cookie，用户信息存全局 state（刷新页面后靠 getInfo 恢复）
+import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared'
+
 export interface AuthUser {
   userId: number
   userName: string
@@ -139,8 +141,8 @@ export const useUser = () => {
     useNotify().resetUnread()
   }
 
-  // 修改个人资料：昵称/邮箱/性别/个性签名，成功后同步本地 state（头部昵称即时更新）
-  const updateProfile = async (payload: { nickName?: string; email?: string; sex?: string; signature?: string }) => {
+  // 修改个人资料：昵称/性别/个性签名，成功后同步本地 state（头部昵称即时更新）；邮箱仅展示，不开放修改
+  const updateProfile = async (payload: { nickName?: string; sex?: string; signature?: string }) => {
     await apiFetch('/api/system/user/profile', { method: 'PUT', body: payload })
     if (user.value) {
       user.value = { ...user.value, ...payload }
@@ -153,7 +155,8 @@ export const useUser = () => {
     form.append('avatarfile', file)
     const res = await apiFetch<{ imgUrl: string }>('/api/system/user/profile/avatar', {
       method: 'POST',
-      body: form
+      body: form,
+      timeout: UPLOAD_TIMEOUT_MS
     })
     const imgUrl = res.data?.imgUrl || ''
     if (user.value && imgUrl) {
@@ -162,9 +165,19 @@ export const useUser = () => {
     return imgUrl
   }
 
-  // 修改密码：旧密码 + 新密码（旧密码由后端 bcrypt 比对校验，参数顺序已修正）
-  const updatePassword = async (payload: { oldPassword: string; newPassword: string }) => {
-    await apiFetch('/api/system/user/profile/updatePwd', { method: 'PUT', body: payload })
+  // 忘记密码：向注册邮箱发送一次性重置链接（后端对未注册邮箱同样返回成功文案，防账号枚举）
+  const sendResetPasswordEmail = async (email: string) => {
+    await apiFetch('/api/forgotPassword', { method: 'POST', body: { email } })
+  }
+
+  // 校验重置令牌（改密页加载时预校验，只读不消费）；令牌放请求体，避免出现在 URL/日志
+  const verifyResetToken = async (token: string) => {
+    await apiFetch('/api/resetPassword/verify', { method: 'POST', body: { token } })
+  }
+
+  // 提交新密码：令牌一次性，成功后该账号全部旧会话失效，需用新密码重新登录
+  const resetPassword = async (payload: { token: string; newPassword: string }) => {
+    await apiFetch('/api/resetPassword', { method: 'POST', body: payload })
   }
 
   // 他人空间公开资料（guest 免登录，昵称/头像/账号状态，与文章列表携带的 userInfo 同口径）；
@@ -193,7 +206,9 @@ export const useUser = () => {
     logout,
     updateProfile,
     updateAvatar,
-    updatePassword,
+    sendResetPasswordEmail,
+    verifyResetToken,
+    resetPassword,
     fetchGuestProfile
   }
 }

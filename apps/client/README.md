@@ -1,4 +1,4 @@
-# nest-acticle client（前台）
+# nest-article client（前台）
 
 基于 Nuxt 4 的内容展示端（文章 / 专栏 / 收藏集 / 通知，SSR 渲染），monorepo 三应用之一（后端 `apps/server`、管理端 `apps/admin`）。
 
@@ -6,7 +6,7 @@
 
 - Nuxt 4 + Vue 3
 - Less（设计变量见 `assets/style/tokens.less`）
-- Markdown 渲染与编辑器为 monorepo 共享包：`@nest-acticle/markdown`（内含 markdown-it + highlight.js）、`@nest-acticle/editor`——前台/管理端/预览同源同效果
+- Markdown 渲染与编辑器为 monorepo 共享包：`@nest-article/markdown`（内含 markdown-it + highlight.js）、`@nest-article/editor`——前台/管理端/预览同源同效果
 - pnpm + Volta
 
 ## Version Policy

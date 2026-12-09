@@ -40,7 +40,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Subject } from '@nest-acticle/shared'
+import type { Subject } from '@nest-article/shared'
 
 definePageMeta({
   layout: 'creator',
@@ -49,7 +49,7 @@ definePageMeta({
   authRestoreFail: 'stay'
 })
 
-// 行数据契约见 @nest-acticle/shared 的 Subject（articleCount 为该专栏下文章数）
+// 行数据契约见 @nest-article/shared 的 Subject（articleCount 为该专栏下文章数）
 
 const { user, isLoggedIn } = useUser()
 const { fetchSubjects, deleteSubject } = useSubject()

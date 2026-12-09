@@ -1,4 +1,4 @@
-# @nest-acticle/shared
+# @nest-article/shared
 
 monorepo 契约共享包：响应信封、分页契约、状态枚举、文章/专栏线格式类型与业务常量。
 
@@ -19,7 +19,7 @@ monorepo 契约共享包：响应信封、分页契约、状态枚举、文章/�
 ## 使用
 
 ```ts
-import { ApiResponse, PublishStatusEnum, SUCCESS_CODE } from '@nest-acticle/shared';
+import { ApiResponse, PublishStatusEnum, SUCCESS_CODE } from '@nest-article/shared';
 ```
 
-开发期改共享包后运行 `pnpm --filter @nest-acticle/shared build`（根目录 `pnpm dev` 已内置 watch）。
+开发期改共享包后运行 `pnpm --filter @nest-article/shared build`（根目录 `pnpm dev` 已内置 watch）。
