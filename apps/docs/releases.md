@@ -117,6 +117,21 @@ Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与�
 
 **无表结构变更**。全新库执行 `init.sql` 即为相对路径 `/manual/`；部署时在 `.env` 配置 `CLIENT_BASE_URL`（如 `https://你的域名`）并重建 server 容器，「项目文档」即指向 `CLIENT_BASE_URL/manual/`，未配置时该菜单不可用。
 
+#### v1.14.5
+
+**发布日期**：2026-12-09　**Git 标签**：`v1.14.5`
+
+部署脚本自动初始化 Redis 密码（patch 版）：`deploy/update.sh` 在拉镜像前检查服务器 `.env` 的 `REDIS_PASSWORD`，缺失或为空时用 `openssl rand -hex 32` 生成并写入（已有非空值不覆盖，重复执行幂等，日志不打印密码），解决 v1.14.3 起 compose 必填该变量、旧部署 `.env` 未配置导致升级失败的问题；compose 与 server 的 fail-fast 校验保持不变。
+
+##### 修复
+
+- **部署自动生成 REDIS_PASSWORD**：`update.sh` 覆盖 `.env` 不存在、为空、`REDIS_PASSWORD=` 空值、引号空值与纯空白等情况；存在非空值时原样保留；写入后 `chmod 600 .env`，日志仅提示「已生成 REDIS_PASSWORD」。
+- **文档同步**：Docker 部署页、上线检查清单与 `.env.example` 说明首次部署自动生成、可预先自定义；`CLIENT_BASE_URL` 仍需按站点域名配置（密码重置链接用）。
+
+##### 升级注意
+
+**无数据库/种子变更**。已有服务器直接推 release 即可，更新脚本会自动补 `REDIS_PASSWORD` 并重建 redis/server；如需自定义密码，可预先在 `.env` 配置（已有非空值不会被覆盖）。Redis 重建保留数据卷。
+
 </details>
 
 <details class="release-group">
