@@ -567,9 +567,12 @@ const loadMyArticles = async () => {
   if (!userId) {
     return
   }
+  // 资料卡统计只取「无搜索词 + 默认时间倒序」的那一次列表：搜索命中的子集、以及超过一页时正序取到的
+  // 另一部分，都不是空间主人的整体数据。发请求前记下这次算不算，避免回包前搜索词已变导致误判
+  const forStats = !keyword.value.trim() && timeOrder.value === 'desc'
   // 过期（已被更晚的搜索/排序/空间切换取代）或失败：不落任何副作用
   const data = await articleList.load()
-  if (!data) {
+  if (!data || !forStats) {
     return
   }
   const list = data.list || []
