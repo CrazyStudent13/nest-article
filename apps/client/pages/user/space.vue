@@ -960,6 +960,10 @@ const goColumn = (item: any) => {
 
 .profile-panel {
   padding: 24px;
+
+  @media (max-width: 640px) {
+    padding: 16px;
+  }
 }
 
 .profile-head {
@@ -1102,6 +1106,20 @@ const goColumn = (item: any) => {
         border-color: var(--color-primary);
         color: var(--color-primary);
       }
+    }
+  }
+
+  // 窄屏：资料头允许换行——放不下时操作按钮整体换到下一行，而不是把昵称挤成竖排；账号信息改单列
+  @media (max-width: 640px) {
+    flex-wrap: wrap;
+    gap: 12px 16px;
+
+    .profile-info {
+      flex: 1 1 200px;
+    }
+
+    .profile-info .profile-fields {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 }
@@ -1287,9 +1305,44 @@ const goColumn = (item: any) => {
     }
   }
 
+  // 窄屏：tab 单行不折字（仍放不下时横向滚动），搜索/排序与新建按钮另起一行铺满。
+  // 此前 390px 下六个 tab 的文字被挤成竖排，搜索框与时间排序溢出后被卡片裁掉
   @media (max-width: 640px) {
-    .tab-bar .tab-tools .article-search {
-      width: 140px;
+    .tab-bar {
+      flex-wrap: wrap;
+      padding: 8px 12px 0;
+
+      .tab-items {
+        flex: 1 0 100%;
+        gap: 2px;
+        // 选中态下划线越界 2px 压在 tab 行边框上：滚动容器会裁掉越界部分，
+        // 留等量内边距承接、再用负外边距抵消，下划线位置与宽屏一致
+        padding-bottom: 2px;
+        margin-bottom: -2px;
+        overflow-x: auto;
+        scrollbar-width: none;
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
+      }
+
+      .tab-item {
+        flex-shrink: 0;
+        padding: 10px 8px 12px;
+        white-space: nowrap;
+      }
+
+      .tab-tools {
+        flex: 1 0 100%;
+        justify-content: flex-end;
+        margin-left: 0;
+        padding: 8px 0 12px;
+      }
+
+      .tab-tools .article-search {
+        width: 100%;
+      }
     }
   }
 
