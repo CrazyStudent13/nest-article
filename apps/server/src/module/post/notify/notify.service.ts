@@ -204,7 +204,6 @@ export class PostNotifyService {
     if (commentRead) {
       commentQb.andWhere('comment.createTime > :commentRead', { commentRead });
     }
-    const comment = await commentQb.getCount();
 
     const likeQb = this.receivedLikeQb(userId);
     const likeRead = readMap.get(NotifyCategory.LIKE);
@@ -216,21 +215,18 @@ export class PostNotifyService {
     if (likeRead) {
       commentLikeQb.andWhere('like.createTime > :commentLikeRead', { commentLikeRead: likeRead });
     }
-    const like = (await likeQb.getCount()) + (await commentLikeQb.getCount());
 
     const collectQb = this.receivedCollectQb(userId);
     const collectRead = readMap.get(NotifyCategory.COLLECT);
     if (collectRead) {
       collectQb.andWhere('relation.createTime > :collectRead', { collectRead });
     }
-    const collect = await collectQb.getCount();
 
     const followQb = this.receivedFollowQb(userId);
     const followRead = readMap.get(NotifyCategory.FOLLOW);
     if (followRead) {
       followQb.andWhere('follow.createTime > :followRead', { followRead });
     }
-    const follow = await followQb.getCount();
 
     const updateQb = this.receivedUpdateQb(userId);
     const updateRead = readMap.get(NotifyCategory.UPDATE);
@@ -239,9 +235,19 @@ export class PostNotifyService {
       // 同秒内新发布的文章按已读处理（窗口 ≤1s，避免毫秒水位把同秒文章永久排除）
       updateQb.andWhere("article.publishTime > DATE_FORMAT(:updateRead, '%Y-%m-%d %H:%i:%s')", { updateRead });
     }
-    const update = await updateQb.getCount();
 
-    const system = await this.receivedSystemQb(userId).getCount();
+    // 六路计数互不依赖，并发发出只等最慢的一条（角标每次页面加载都取，串行就是六次往返叠起来）；
+    // 各 builder 独立、参数各自绑定，并发不共享可变状态
+    const [comment, articleLike, commentLike, collect, follow, update, system] = await Promise.all([
+      commentQb.getCount(),
+      likeQb.getCount(),
+      commentLikeQb.getCount(),
+      collectQb.getCount(),
+      followQb.getCount(),
+      updateQb.getCount(),
+      this.receivedSystemQb(userId).getCount(),
+    ]);
+    const like = articleLike + commentLike;
 
     return ResultData.ok({ comment, like, collect, follow, update, system, total: comment + like + collect + follow + update + system });
   }
