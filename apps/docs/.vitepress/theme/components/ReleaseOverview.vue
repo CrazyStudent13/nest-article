@@ -80,7 +80,8 @@ const releases: Release[] = [
       { version: 'v1.14.9', date: '2026-12-09', subject: '密码重置与审计收尾：verify 加 IP 频控、发信重试失败不误删新请求冷却、操作日志响应体脱敏', anchor: 'v1-14-9' },
       { version: 'v1.14.10', date: '2026-12-09', subject: '部署脚本瘦身：移除 v1.12 旧项目卷迁移与 .env 旧值更正，只保留补 Redis 密码 → 拉镜像 → 起栈（测试阶段数据可重置）', anchor: 'v1-14-10' },
       { version: 'v1.14.11', date: '2026-12-09', subject: '部署与本地工具收尾：博客 Referrer-Policy 放宽为浏览器默认、update.sh 更新后 reload nginx 让挂载配置生效、e2e 冒烟从 .env 读 Redis 密码', anchor: 'v1-14-11' },
-      { version: 'v1.14.12', date: '2026-12-12', subject: '删除账号后同邮箱可重新注册：软删除同时释放 user_name 与 email 唯一索引（前台账号即邮箱），发布说明补存量清理 SQL', anchor: 'v1-14-12' }
+      { version: 'v1.14.12', date: '2026-12-12', subject: '删除账号后同邮箱可重新注册：软删除同时释放 user_name 与 email 唯一索引（前台账号即邮箱），发布说明补存量清理 SQL', anchor: 'v1-14-12' },
+      { version: 'v1.14.13', date: '2026-12-12', subject: '重置页交互打磨：密码规则拆两行；登录弹窗「忘记密码」把已填邮箱带到重置页并预填，未填/格式不对先就地提示', anchor: 'v1-14-13' }
     ]
   },
   {

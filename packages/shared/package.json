@@ -1,6 +1,6 @@
 {
   "name": "@nest-article/shared",
-  "version": "1.14.12",
+  "version": "1.14.13",
   "private": true,
   "description": "monorepo 契约共享包：响应信封/分页契约/状态枚举/文章·专栏类型（零运行时依赖）",
   "main": "./dist/index.js",
