@@ -41,6 +41,36 @@
       </div>
 
       <div class="right">
+        <!-- 暗色模式切换：浅色 / 深色一键互切（跟随系统等完整选项仍在个人设置页）。
+             当前主题只有客户端可知，包 ClientOnly 防水合差异，占位同尺寸防跳动；<=640px 收进菜单栏 -->
+        <ClientOnly>
+          <button
+            class="theme-btn"
+            type="button"
+            :aria-label="isDark ? '切换到浅色模式' : '切换到深色模式'"
+            :title="isDark ? '切换到浅色模式' : '切换到深色模式'"
+            @click="toggleTheme"
+          >
+            <svg v-if="isDark" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <line x1="12" y1="2" x2="12" y2="5" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+              <line x1="4.2" y1="4.2" x2="6.3" y2="6.3" />
+              <line x1="17.7" y1="17.7" x2="19.8" y2="19.8" />
+              <line x1="2" y1="12" x2="5" y2="12" />
+              <line x1="19" y1="12" x2="22" y2="12" />
+              <line x1="4.2" y1="19.8" x2="6.3" y2="17.7" />
+              <line x1="17.7" y1="6.3" x2="19.8" y2="4.2" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+          <template #placeholder>
+            <span class="theme-btn theme-btn--placeholder" aria-hidden="true" />
+          </template>
+        </ClientOnly>
+
         <form class="search" @submit.prevent="handleSearch">
           <button class="search-btn" type="submit" aria-label="搜索">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
@@ -127,6 +157,10 @@
       >
         {{ item.title }}
       </NuxtLink>
+      <div class="mobile-menu-row">
+        <span>深色模式</span>
+        <button class="mobile-menu-switch" type="button" @click="toggleTheme">{{ isDark ? '关闭' : '开启' }}</button>
+      </div>
     </div>
   </header>
 </template>
@@ -236,6 +270,13 @@ const handleSearch = () => {
 
 const { openLogin, openRegister } = useAuthModal()
 const { isLoggedIn } = useUser()
+
+// ---------- 暗色模式切换：浅色 / 深色互切（跟随系统等完整选项在个人设置页的通用设置） ----------
+const { isDark, setMode } = useTheme()
+
+const toggleTheme = () => {
+  setMode(isDark.value ? 'light' : 'dark')
+}
 
 // ---------- 创作者中心入口（悬停出面板，点击进 /creator，页面守卫负责登录拦截） ----------
 // 创作入口清单：未来扩展（沸点/笔记等）往数组加项即可
@@ -582,9 +623,11 @@ const closePanelSoon = () => {
     }
   }
 
-  // 顶栏图标钮（32×32）：窄屏菜单按钮与窄屏搜索触发共用同一套外观，各自默认隐藏、<=640px 才显示
+  // 顶栏图标钮（32×32）：暗色切换、窄屏菜单按钮、窄屏搜索触发共用同一套外观。
+  // 菜单与搜索钮默认隐藏、<=640px 才显示；暗色切换相反（<=640px 收进菜单栏）
   .menu-btn,
-  .mobile-search-btn {
+  .mobile-search-btn,
+  .theme-btn {
     display: none;
     align-items: center;
     justify-content: center;
@@ -604,6 +647,16 @@ const closePanelSoon = () => {
     &:hover {
       color: var(--color-primary);
       background-color: var(--color-primary-light);
+    }
+  }
+
+  .theme-btn {
+    display: flex;
+
+    // ClientOnly 占位：同尺寸占位，但不显示底色、不响应悬停，避免水合前出现一个空按钮
+    &.theme-btn--placeholder {
+      background-color: transparent;
+      pointer-events: none;
     }
   }
 
@@ -701,6 +754,33 @@ const closePanelSoon = () => {
         font-weight: 500;
       }
     }
+
+    // 暗色模式行：左标签 + 右侧描边小按钮（与顶栏「注册」按钮同一套描边样式）
+    .mobile-menu-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 6px;
+      padding: 8px 20px;
+      border-top: 1px solid var(--color-border-light);
+      font-size: 14px;
+      color: var(--color-text-2);
+    }
+
+    .mobile-menu-switch {
+      padding: 4px 12px;
+      border: 1px solid var(--color-primary);
+      border-radius: var(--radius-sm);
+      background-color: transparent;
+      font-size: 12px;
+      color: var(--color-primary);
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+
+      &:hover {
+        background-color: var(--color-primary-light);
+      }
+    }
   }
 
   // 通知/用户区（铃铛、头像昵称、退出）的样式在 CommonHeaderUser 内，主站与创作者中心共用
@@ -732,6 +812,11 @@ const closePanelSoon = () => {
 
     .mobile-menu {
       display: block;
+    }
+
+    // 暗色切换在窄屏收进菜单栏，不单独占位
+    .theme-btn {
+      display: none;
     }
 
     .right {
