@@ -101,9 +101,10 @@
             <div class="setting-row">
               <div class="row-info">
                 <span class="row-label">账号注销</span>
-                <span class="row-desc">注销后账号数据将无法恢复</span>
+                <!-- 与隐私政策「如需注销账号，请联系站长处理」同一口径：自助注销未开放，直接给出站务邮箱（桌面端设置页没有页脚，不能只写「见页脚」） -->
+                <span class="row-desc">暂未开放自助注销，如需注销账号请发邮件至 {{ SITE_EMAIL }} 联系站长</span>
               </div>
-              <button class="row-action" type="button" disabled title="暂未开放">注销</button>
+              <button class="row-action" type="button" disabled title="暂未开放，如需注销请联系站长">注销</button>
             </div>
           </div>
         </template>
