@@ -841,13 +841,25 @@ const removeComment = async (item: CommentItem) => {
         }
 
         // 操作行:时间 + 赞 + 回复 + 删除,置于内容下方（掘金布局；赞按钮自带样式，见 Article/CommentLikeButton）
+        // 放不下时整项换到下一行（行距 6px），各项不压缩、文字不折行——否则窄屏下「回复」会被挤成两行
         .comment-meta {
           margin-top: 8px;
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
-          gap: 16px;
+          gap: 6px 16px;
           font-size: 12px;
           color: var(--color-text-3);
+
+          > * {
+            flex-shrink: 0;
+            white-space: nowrap;
+          }
+
+          // 极窄屏收紧列间距：带「删除」的四项（时间 · 赞 · 回复 · 删除）多数还能留在一行
+          @media (max-width: 400px) {
+            gap: 6px 12px;
+          }
 
           .meta-btn {
             display: inline-flex;
