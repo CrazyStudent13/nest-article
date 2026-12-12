@@ -202,32 +202,33 @@ export class PostLikeService {
    * 两张表的主键各自自增会重号，所以行上带 likeType，删除按类型分流（/post/like/batch 与 /post/commentLike/batch）。
    */
   async findAdminList(query: ListLikeDto) {
-    // 两条分支共用的筛选：文章标题 / 点赞人 / 点赞时间
-    const conditions: string[] = [];
-    const values: unknown[] = [];
-    if (query.title) {
-      conditions.push('a.title LIKE ?');
-      values.push(`%${query.title}%`);
-    }
+    // 关键字一个入口同时搜「文章标题」和「被点赞评论的内容」：文章赞只有标题可比，评论赞标题或内容命中都算。
+    // 于是类型、关键字、点赞人、时间四个条件可以任意组合，不必先切到「评论」才能搜评论内容
+    const keyword = query.keyword?.trim();
+    const keywordValue = keyword ? `%${keyword}%` : '';
+
+    // 两条分支共用的筛选：点赞人 / 点赞时间（落在各自分支的表别名上，参数同名同序）
+    const sharedConditions: string[] = [];
+    const sharedValues: unknown[] = [];
     if (query.nickName) {
-      conditions.push('u.nick_name LIKE ?');
-      values.push(`%${query.nickName}%`);
+      sharedConditions.push('u.nick_name LIKE ?');
+      sharedValues.push(`%${query.nickName}%`);
     }
     if (query.params?.beginTime && query.params?.endTime) {
-      conditions.push('l.create_time BETWEEN ? AND ?');
-      values.push(query.params.beginTime, query.params.endTime);
+      sharedConditions.push('l.create_time BETWEEN ? AND ?');
+      sharedValues.push(query.params.beginTime, query.params.endTime);
     }
-    // 评论内容只有评论赞有：带上它时文章赞天然不命中，文章赞分支直接不出
-    const commentConditions = [...conditions];
-    const commentValues = [...values];
-    if (query.content) {
-      commentConditions.push('c.content LIKE ?');
-      commentValues.push(`%${query.content}%`);
-    }
+
+    // 文章赞分支：关键字只可能命中文章标题
+    const articleConditions = keyword ? ['a.title LIKE ?', ...sharedConditions] : sharedConditions;
+    const articleValues = keyword ? [keywordValue, ...sharedValues] : [...sharedValues];
+    // 评论赞分支：文章标题或评论本身命中都算
+    const commentConditions = keyword ? ['(c.content LIKE ? OR a.title LIKE ?)', ...sharedConditions] : sharedConditions;
+    const commentValues = keyword ? [keywordValue, keywordValue, ...sharedValues] : [...sharedValues];
 
     const branches: string[] = [];
     const params: unknown[] = [];
-    if (query.type !== 'comment' && !query.content) {
+    if (query.type !== 'comment') {
       branches.push(`
         SELECT 'article' AS like_type, l.id, l.user_id, l.create_time, l.article_id,
                a.title AS article_title, a.cover AS article_cover, u.nick_name,
@@ -236,8 +237,8 @@ export class PostLikeService {
           FROM post_like l
           LEFT JOIN post_article a ON a.id = l.article_id
           LEFT JOIN sys_user u ON u.user_id = l.user_id
-         ${whereSql(conditions)}`);
-      params.push(...values);
+         ${whereSql(articleConditions)}`);
+      params.push(...articleValues);
     }
     if (query.type !== 'article') {
       branches.push(`
@@ -255,11 +256,7 @@ export class PostLikeService {
       params.push(...commentValues);
     }
 
-    // 类型限定文章赞、又按评论内容筛选：两类都不可能命中
-    if (!branches.length) {
-      return ResultData.ok({ list: [], total: 0 });
-    }
-
+    // type 只可能是 all / article / comment，至少有一条分支；这里不加空结果短路
     const union = branches.map((sql) => `(${sql})`).join(' UNION ALL ');
     const pageSize = query.pageSize ?? 10;
     const offset = pageSize * ((query.pageNum ?? 1) - 1);

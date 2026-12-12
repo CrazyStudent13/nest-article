@@ -15,17 +15,11 @@ export class ListLikeDto extends PagingDto {
   @IsIn(['all', 'article', 'comment'])
   type?: 'all' | LikeType;
 
-  @ApiProperty({ required: false, description: '文章标题（模糊搜索，联 post_article）' })
-  @IsOptional()
-  @IsString()
-  @Length(0, 64)
-  title?: string;
-
-  @ApiProperty({ required: false, description: '被点赞评论的内容（模糊搜索，联 post_comment；文章赞不参与该筛选）' })
+  @ApiProperty({ required: false, description: '关键字（模糊搜索：文章标题 + 被点赞评论的内容，任一命中即出；文章赞只比标题）' })
   @IsOptional()
   @IsString()
   @Length(0, 100)
-  content?: string;
+  keyword?: string;
 
   @ApiProperty({ required: false, description: '点赞人昵称（模糊搜索，联 sys_user）' })
   @IsOptional()

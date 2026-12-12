@@ -62,10 +62,8 @@ export type LikeType = 'article' | 'comment';
 export interface LikeQueryParams extends PagingParams {
   /** 点赞类型：all 全部（文章赞 + 评论赞）/ article 文章赞 / comment 评论赞；缺省 all */
   type?: 'all' | LikeType;
-  /** 文章标题（模糊搜索，联 post_article） */
-  title?: string;
-  /** 被点赞评论的内容（模糊搜索，联 post_comment；文章赞不参与该筛选） */
-  content?: string;
+  /** 关键字（模糊搜索：文章标题 + 被点赞评论的内容，任一命中即出；文章赞只比标题） */
+  keyword?: string;
   /** 点赞人昵称（模糊搜索，联 sys_user） */
   nickName?: string;
 }

@@ -2,8 +2,9 @@ import { PostLikeService } from './like.service';
 
 /**
  * 点赞管理列表（文章赞 + 评论赞并成一条时间线）：
- * - 类型筛选决定出哪条分支；按评论内容筛选时文章赞分支不出
- * - 公共筛选落到两条分支各自的表别名上，参数全部占位符绑定
+ * - 类型筛选决定出哪条分支
+ * - 关键字一个入口同时搜文章标题与被点赞评论的内容：文章赞分支只比标题，评论赞分支标题或内容任一命中
+ * - 点赞人 / 点赞时间落到两条分支各自的表别名上，参数全部占位符绑定
  * - 合并后统一排序分页、总数按合并结果计；行拼平带 likeType
  * 列表走 Repository.query（手写 UNION ALL），mock 只认 SQL 文本与参数
  */
@@ -80,24 +81,28 @@ describe('PostLikeService', () => {
       expect(listSql).not.toContain('post_like l');
     });
 
-    it('公共筛选：文章标题 / 点赞人 / 点赞时间落到两条分支各自的表别名上，参数先文章赞后评论赞', async () => {
+    it('公共筛选：关键字 / 点赞人 / 点赞时间落到两条分支各自的表别名上，评论赞分支关键字多绑一次（标题或内容）', async () => {
       await service.findAdminList({
         pageNum: 1,
         pageSize: 10,
-        title: '上线',
+        keyword: '上线',
         nickName: '小明',
         params: { beginTime: '2026-12-01 00:00:00', endTime: '2026-12-12 23:59:59' },
       } as any);
 
-      const where = 'WHERE a.title LIKE ? AND u.nick_name LIKE ? AND l.create_time BETWEEN ? AND ?';
+      const shared = 'u.nick_name LIKE ? AND l.create_time BETWEEN ? AND ?';
       const [article, comment] = listSql.split(' UNION ALL ');
-      expect(article).toContain(where);
-      expect(comment).toContain(where);
+      // 文章赞只有标题可比
+      expect(article).toContain(`WHERE a.title LIKE ? AND ${shared}`);
+      expect(article).not.toContain('c.content');
+      // 评论赞标题或评论内容任一命中
+      expect(comment).toContain(`WHERE (c.content LIKE ? OR a.title LIKE ?) AND ${shared}`);
       expect(listParams).toEqual([
         '%上线%',
         '%小明%',
         '2026-12-01 00:00:00',
         '2026-12-12 23:59:59',
+        '%上线%',
         '%上线%',
         '%小明%',
         '2026-12-01 00:00:00',
@@ -107,27 +112,37 @@ describe('PostLikeService', () => {
       ]);
     });
 
-    it('按评论内容筛选：只进评论赞分支，且文章赞分支不出（文章赞不可能命中）', async () => {
-      await service.findAdminList({ pageNum: 1, pageSize: 10, content: '写得好' } as any);
+    it('只给关键字：两条分支都出，文章赞不因关键字被砍掉（标题可能命中）', async () => {
+      await service.findAdminList({ pageNum: 1, pageSize: 10, keyword: 'MySQL' } as any);
+
+      expect(listSql).toContain('UNION ALL');
+      expect(listParams).toEqual(['%MySQL%', '%MySQL%', '%MySQL%', 10, 0]);
+    });
+
+    it('type=comment 与关键字同时给：只出评论赞分支，关键字排在公共筛选之前', async () => {
+      await service.findAdminList({ pageNum: 1, pageSize: 10, type: 'comment', keyword: '写得好' } as any);
 
       expect(listSql).not.toContain('UNION ALL');
-      expect(listSql).toContain("SELECT 'comment' AS like_type");
-      expect(listSql).toContain('WHERE c.content LIKE ?');
+      expect(listSql).toContain('WHERE (c.content LIKE ? OR a.title LIKE ?)');
+      expect(listParams).toEqual(['%写得好%', '%写得好%', 10, 0]);
+    });
+
+    it('type=article 与关键字同时给：只出文章赞分支，关键字只比标题', async () => {
+      await service.findAdminList({ pageNum: 1, pageSize: 10, type: 'article', keyword: '写得好' } as any);
+
+      expect(listSql).not.toContain('UNION ALL');
+      expect(listSql).toContain("SELECT 'article' AS like_type");
+      expect(listSql).toContain('WHERE a.title LIKE ?');
+      expect(listSql).not.toContain('post_comment');
       expect(listParams).toEqual(['%写得好%', 10, 0]);
     });
 
-    it('type=comment 与评论内容同时给：评论内容排在公共筛选之后', async () => {
-      await service.findAdminList({ pageNum: 1, pageSize: 10, type: 'comment', title: '上线', content: '写得好' } as any);
+    it('关键字为空串/空白：不拼标题与内容条件（只有空白也当没填）', async () => {
+      await service.findAdminList({ pageNum: 1, pageSize: 10, keyword: '   ' } as any);
 
-      expect(listSql).toContain('WHERE a.title LIKE ? AND c.content LIKE ?');
-      expect(listParams).toEqual(['%上线%', '%写得好%', 10, 0]);
-    });
-
-    it('type=article 且按评论内容筛选：两类都不可能命中，直接返回空、不发查询', async () => {
-      const res = await service.findAdminList({ pageNum: 1, pageSize: 10, type: 'article', content: '写得好' } as any);
-
-      expect(res.data).toEqual({ list: [], total: 0 });
-      expect(likeRepo.query).not.toHaveBeenCalled();
+      expect(listSql).not.toContain('a.title LIKE');
+      expect(listSql).not.toContain('c.content LIKE');
+      expect(listParams).toEqual([10, 0]);
     });
 
     it('行拼平：带 likeType；评论已删 / 文章已删时降级 null；空昵称归一为 null', async () => {
