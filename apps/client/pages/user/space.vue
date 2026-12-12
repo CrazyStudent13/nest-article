@@ -30,7 +30,7 @@
           </div>
           <!-- 仅自己可见的账号信息；性别并入昵称行，昵称与名称重复不再展示；自己的文章数据未来走专门的个人数据入口 -->
           <dl v-if="isSelf" class="profile-fields">
-            <div class="field-row"><dt>昵称</dt><dd>{{ user?.userName }}</dd></div>
+            <div class="field-row"><dt>账号</dt><dd>{{ user?.userName }}</dd></div>
             <div class="field-row"><dt>注册时间</dt><dd>{{ registerTime }}</dd></div>
             <div class="field-row field-row--full"><dt>签名</dt><dd>{{ signature }}</dd></div>
           </dl>
