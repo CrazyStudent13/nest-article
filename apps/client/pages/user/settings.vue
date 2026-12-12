@@ -666,7 +666,41 @@ void registerTime
   }
 }
 
+// 窄屏：侧栏改为顶部横向菜单。200px 固定侧栏在手机上会把内容区挤到不足 150px（表单与保存按钮被裁出屏幕）
 @media (max-width: 768px) {
+  .settings-card {
+    flex-direction: column;
+  }
+
+  .side-column {
+    width: 100%;
+    padding: 10px 12px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-light);
+
+    .back-link {
+      margin-bottom: 8px;
+    }
+  }
+
+  .side-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px;
+
+    .menu-item {
+      flex: 1 0 auto;
+      width: auto;
+      justify-content: center;
+      padding: 10px 8px 12px;
+      text-align: center;
+    }
+  }
+
+  .content-panel {
+    padding: 20px 16px;
+  }
+
   .profile-layout {
     flex-direction: column-reverse;
 
