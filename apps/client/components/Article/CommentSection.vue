@@ -1,7 +1,8 @@
 <!-- 文章评论区组件:掘金式两级结构（根评论+缩进回复）。
-     服务端评论为平铺分页（最新在前，带 parentId/replyNickName），客户端沿 parentId 链向上归组成线程；
+     服务端评论为平铺分页（最新在前，带 parentId/replyNickName/likeCount），客户端沿 parentId 链向上归组成线程；
      父评论尚未加载的回复先按独立条目呈现，翻页加载到父评论后自动归位。
-     删除为服务端级联（含全部后代），客户端沿链同步移除并按实际条数回抛计数 -->
+     删除为服务端级联（含全部后代），客户端沿链同步移除并按实际条数回抛计数。
+     点赞按钮为 Article/CommentLikeButton：点赞数读时 COUNT 落在评论行上，已赞态由本组件批量查得的集合持有 -->
 <template>
   <div class="comment-section">
     <h3 class="comment-title">
@@ -57,6 +58,13 @@
             <p class="comment-content">{{ thread.root.content }}</p>
             <div class="comment-meta">
               <span class="comment-time">{{ formatRelativeTime(thread.root.createTime) }}</span>
+              <ArticleCommentLikeButton
+                :comment-id="thread.root.id"
+                :like-count="thread.root.likeCount ?? 0"
+                :liked="likedIds.has(thread.root.id)"
+                @change="onCommentLikeChange(thread.root, $event)"
+                @pending="onCommentLikePending(thread.root.id, $event)"
+              />
               <button class="meta-btn" type="button" @click="startReply(thread.root)">
                 <AppIcon name="comment" :size="14" />
                 回复
@@ -100,6 +108,13 @@
               </p>
               <div class="comment-meta">
                 <span class="comment-time">{{ formatRelativeTime(reply.createTime) }}</span>
+                <ArticleCommentLikeButton
+                  :comment-id="reply.id"
+                  :like-count="reply.likeCount ?? 0"
+                  :liked="likedIds.has(reply.id)"
+                  @change="onCommentLikeChange(reply, $event)"
+                  @pending="onCommentLikePending(reply.id, $event)"
+                />
                 <button class="meta-btn" type="button" @click="startReply(reply)">
                   <AppIcon name="comment" :size="14" />
                   回复
@@ -231,6 +246,8 @@ const loadComments = async (page = 1, locateCommentId?: number) => {
     rootTotal.value = data.rootTotal ?? 0
     // 带定位的请求：页码以服务端解析结果为准（目标线程可能不在第 1 页）
     commentPageNum.value = data.pageNum ?? page
+    // 已赞态随列表同步（游客不发请求；加载更多后对已加载的全部评论重查一次）
+    syncLikedState()
   } catch {
     if (seq === listSeq && page === 1) {
       comments.value = []
@@ -280,6 +297,67 @@ const locateComment = async (commentId: number) => {
 
 const loadMoreComments = () => loadComments(commentPageNum.value + 1)
 
+// ---------- 评论点赞：点赞数落在评论行对象上（服务端读时 COUNT），已赞态由本组件的集合持有 ----------
+const { fetchCommentLikeStatus } = useCommentLike()
+const likedIds = ref<Set<number>>(new Set())
+// 已赞态查询序号：切文章/换号/翻页时作废在飞响应，防止旧结果覆盖新的已赞态
+let likeStatusSeq = 0
+// 进行中的点赞动作所在评论：已赞态查询结果不覆盖它们（动作完成前到达的旧结果会把刚点的赞冲掉）
+const likePendingIds = new Set<number>()
+
+const syncLikedState = async () => {
+  const seq = ++likeStatusSeq
+  const articleId = props.articleId
+  // 未登录（含登录态尚未恢复、已退出）：不残留上一账号的已赞态
+  if (!isLoggedIn.value) {
+    likedIds.value = new Set()
+    return
+  }
+  const ids = comments.value.map((item) => item.id)
+  if (!ids.length) {
+    likedIds.value = new Set()
+    return
+  }
+  try {
+    const liked = await fetchCommentLikeStatus(ids)
+    if (seq !== likeStatusSeq || props.articleId !== articleId) {
+      return
+    }
+    const kept = [...likedIds.value].filter((id) => likePendingIds.has(id))
+    likedIds.value = new Set([...liked.filter((id) => !likePendingIds.has(id)), ...kept])
+  } catch {
+    /* 静默：保持未赞态 */
+  }
+}
+
+// 点赞按钮回抛（乐观 / 校准 / 回滚同一入口）：点赞数写回评论行，已赞集合同步
+const onCommentLikeChange = (item: CommentItem, payload: { liked: boolean; likeCount: number }) => {
+  item.likeCount = payload.likeCount
+  const next = new Set(likedIds.value)
+  if (payload.liked) {
+    next.add(item.id)
+  } else {
+    next.delete(item.id)
+  }
+  likedIds.value = next
+}
+
+const onCommentLikePending = (commentId: number, pending: boolean) => {
+  if (pending) {
+    likePendingIds.add(commentId)
+  } else {
+    likePendingIds.delete(commentId)
+  }
+}
+
+// 登录 / 退出 / 换号：按新账号重查已赞态（游客与退出态清空）
+watch(
+  () => user.value?.userId ?? null,
+  () => {
+    syncLikedState()
+  }
+)
+
 // 线程分页口径：已加载的根评论线程数 < 服务端线程总数时还有更多可拉
 const hasMoreThreads = computed(() => {
   const loadedRoots = comments.value.filter((item) => !item.parentId).length
@@ -306,6 +384,8 @@ watch(
       rootTotal.value = 0
       commentPageNum.value = 1
       expandedThreads.value = new Set()
+      // 已赞态同理：不在新文章的列表上沿用上一篇的
+      likedIds.value = new Set()
       loadComments(1)
     }
   }
@@ -760,7 +840,7 @@ const removeComment = async (item: CommentItem) => {
           }
         }
 
-        // 操作行:时间 + 回复 + 删除,置于内容下方（掘金布局）
+        // 操作行:时间 + 赞 + 回复 + 删除,置于内容下方（掘金布局；赞按钮自带样式，见 Article/CommentLikeButton）
         .comment-meta {
           margin-top: 8px;
           display: flex;
