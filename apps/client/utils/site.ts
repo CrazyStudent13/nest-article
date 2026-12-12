@@ -7,5 +7,5 @@ export const SITE_DESC = '专注分享游戏资讯，玩家攻略，游戏存档
 /** 站点关键词（SEO keywords） */
 export const SITE_KEYWORDS = '单机游戏,游戏资讯,游戏攻略,游戏评测'
 
-/** 站务联系邮箱（页脚与关于页展示） */
-export const SITE_EMAIL = 'contact@example.com'
+/** 站务联系邮箱（页脚与关于页展示）：同时是服务端发信账号；与 public/privacy.html、agreement.html 里的联系方式保持一致 */
+export const SITE_EMAIL = 'autosentry@foxmail.com'
