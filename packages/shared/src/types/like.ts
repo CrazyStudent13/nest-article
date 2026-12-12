@@ -29,49 +29,122 @@ export interface LikedArticleItem extends Article {
 }
 
 /**
- * 「收到的赞」通知行（通知中心赞和收藏栏）：他人点赞了我发布的文章
- * 文章已删除或下架时不出现在列表中，标题由文章表联查
+ * 通知中心「赞和收藏」行骨架：谁赞的 + 赞的是哪篇文章 + 时间
+ * 收到的赞（文章）与收到的评论赞两种行只有「被赞对象」不同，其余字段同形，抽这一层免得两边各写一遍
  */
-export interface ReceivedLikeItem {
+export interface ReceivedLikeBase {
   /** 点赞记录 id（列表 key） */
   id: number;
   /** 点赞人 userID（跳个人空间） */
   userId: number;
   nickName: string;
   avatar?: string | null;
-  /** 被点赞的文章 */
+  /** 被赞内容所属文章（已删除或下架时不出现在列表中） */
   articleId: number;
   articleTitle: string | null;
-  /** 文章简介（通知中心行展示用，文章表联查） */
-  articleDesc?: string | null;
+  /** 文章封面（通知中心行缩略图） */
   articleCover?: string | null;
   /** 点赞时间 */
   createTime: string;
 }
 
 /**
+ * 「收到的赞」通知行（通知中心赞和收藏栏）：他人点赞了我发布的文章
+ * 文章已删除或下架时不出现在列表中，标题由文章表联查
+ */
+export interface ReceivedLikeItem extends ReceivedLikeBase {
+  /** 文章简介（通知中心行展示用，文章表联查） */
+  articleDesc?: string | null;
+}
+
+/**
+ * 点赞类型：文章赞 / 评论赞（管理列表行上的 likeType）
+ * 两类点赞落在两张明细表、主键各自自增会重号，管理端删除按类型分流
+ */
+export type LikeType = 'article' | 'comment';
+
+/**
  * 点赞管理列表查询参数（对应 server ListLikeDto，管理端 /post/like/list）
+ * 文章赞与评论赞并成一条时间线，按 type 取全部或其中一类
  */
 export interface LikeQueryParams extends PagingParams {
-  /** 文章标题（模糊搜索，联 post_article） */
-  title?: string;
+  /** 点赞类型：all 全部（文章赞 + 评论赞）/ article 文章赞 / comment 评论赞；缺省 all */
+  type?: 'all' | LikeType;
+  /** 关键字（模糊搜索：文章标题 + 被点赞评论的内容，任一命中即出；文章赞只比标题） */
+  keyword?: string;
   /** 点赞人昵称（模糊搜索，联 sys_user） */
   nickName?: string;
 }
 
 /**
- * 点赞管理列表行（admin 端，服务端联文章标题/封面与点赞人昵称拼平）
+ * 点赞管理列表行（admin 端，服务端把文章赞与评论赞并成一条时间线后拼平）
+ * 评论相关列只有评论赞有，文章赞行恒为 null
  */
 export interface LikeAdminItem {
+  /** 点赞类型 */
+  likeType: LikeType;
+  /** 点赞记录 id（只在各自类型的明细表内唯一） */
   id: number;
-  articleId: number;
+  /** 被点赞的评论 id（文章赞为 null） */
+  commentId: number | null;
+  /** 被点赞评论的内容（评论已删时为 null；正常情况下删评论会级联清掉点赞记录） */
+  commentContent: string | null;
+  /** 评论人用户 ID */
+  commentUserId: number | null;
+  /** 评论人昵称（用户已删时为 null） */
+  commentNickName: string | null;
+  /** 被回复的评论 id（根评论为 null） */
+  parentId: number | null;
+  /** 被回复人的昵称（服务端联查，根评论/被回复人已删时为 null） */
+  replyNickName: string | null;
+  /** 被赞内容所属文章 id（评论赞且文章已删时为 null） */
+  articleId: number | null;
   /** 点赞人用户 ID */
   userId: number;
   createTime: string;
-  /** 文章标题（文章已删时为 null） */
+  /** 所属文章标题（文章已删时为 null） */
   articleTitle: string | null;
-  /** 文章封面（文章已删时为 null） */
+  /** 所属文章封面（文章已删时为 null） */
   articleCover: string | null;
   /** 点赞人昵称（用户已删时为 null） */
   nickName: string | null;
+}
+
+/**
+ * 评论点赞相关的线格式类型
+ *
+ * 契约来源（修改任一侧时必须同步）：
+ * - apps/server/src/module/post/comment-like/comment-like.service.ts（动作/状态/收到的赞返回载荷）
+ * - apps/server/src/module/post/comment-like/dto/index.ts（ListMyCommentLikeDto / CommentLikeStatusDto）
+ * - 管理列表并入文章点赞：/post/like/list（LikeQueryParams / LikeAdminItem，见上）
+ * - 数据库表 post_comment_like：一人对一条评论只有一条点赞记录（uk_comment_user），取消即物理删除；
+ *   点赞数不落冗余列，读时 COUNT（与粉丝数同口径）
+ */
+
+/**
+ * 评论点赞动作返回载荷（点赞/取消共用，返回动作后的最新状态与该评论的点赞总数）
+ */
+export interface CommentLikeActionResult {
+  /** 动作完成后当前用户是否处于已点赞状态 */
+  liked: boolean;
+  /** 动作完成后该评论的点赞总数（读时 COUNT） */
+  likeCount: number;
+}
+
+/**
+ * 批量点赞状态返回：当前用户在一批评论中已赞过的评论 id
+ */
+export interface CommentLikeStatusResult {
+  likedIds: number[];
+}
+
+/**
+ * 「收到的评论赞」通知行（通知中心赞和收藏栏）：他人点赞了我发表的评论
+ * 骨架同收到的赞，只多出被点赞的那条评论（点击带 commentId 直达评论区定位）
+ */
+export interface ReceivedCommentLikeItem extends ReceivedLikeBase {
+  /** 被点赞的评论 id（跳文章评论区定位用） */
+  commentId: number;
+  /** 被点赞的评论内容 */
+  commentContent: string;
 }

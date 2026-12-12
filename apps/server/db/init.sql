@@ -799,6 +799,7 @@ insert into sys_menu values ('202', '文件管理', '5', '3', 'file', 'post/file
 insert into sys_menu values ('203', '文件删除', '202', '1', '', '', '', '1', '0', 'F', '0', '0', 'post:file:remove', 'form', 'admin', sysdate(), '', null, '文件删除权限', '0');
 
 -- 交互管理目录（与内容管理同级；点赞管理为子菜单，授权默认仅管理员，其余角色经管理端角色管理按需分配）
+-- 点赞管理（204/205）同时管文章赞与评论赞：评论赞不另设菜单与权限串，列表并入 /post/like/list（type 取全部 / 文章 / 评论）
 insert into
   sys_menu
 values
@@ -6175,3 +6176,21 @@ create table
     -- 幂等：同一人对同一记录至多一行标记（INSERT IGNORE 防重复插入）
     unique key uk_user_source_record (user_id, source, source_id)
   ) engine = innodb comment = '工作台待办逐条已读库';
+
+-- ----------------------------
+-- 31、评论点赞库
+-- ----------------------------
+drop table if exists post_comment_like;
+
+create table
+  post_comment_like (
+    id int not null auto_increment comment '评论点赞 id',
+    comment_id int not null comment '被点赞的评论 id',
+    user_id int not null comment '点赞用户ID',
+    -- datetime(3)：互动通知未读水位按 create_time > read_time 比较（并入「赞」分类），秒级粒度会使 markRead 同秒互动永久漏红标；
+    -- 点赞数不落冗余列，展示时按 uk_comment_user 前缀读时 COUNT（同粉丝数口径）
+    create_time datetime(3) default current_timestamp(3) comment '点赞时间（毫秒粒度，互动通知水位比较列）',
+    primary key (id),
+    unique key uk_comment_user (comment_id, user_id),
+    key idx_user_id (user_id)
+  ) engine = innodb comment = '评论点赞库';

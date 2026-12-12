@@ -4,6 +4,7 @@
  * 契约来源（修改任一侧时必须同步）：
  * - apps/server/src/module/post/comment/comment.service.ts（guest 列表/创建返回载荷）
  * - apps/server/src/module/post/comment/dto/index.ts（ListCommentDto）
+ * - 点赞数 likeCount：读时 COUNT 自 post_comment_like（写路径在 post/comment-like 模块，不落冗余列）
  * - 数据库表 post_comment：平铺一层展示（回复以 parent_id/reply_user_id 标记，
  *   列表不嵌套，前端按「回复 @某人」呈现，同掘金）；删除为物理删除，
  *   删除带回复的评论时级联删除其全部后代并回减计数
@@ -37,6 +38,8 @@ export interface CommentItem {
   replyUserId?: number | null;
   /** 被回复人的昵称（服务端联查，展示用） */
   replyNickName?: string | null;
+  /** 点赞数（服务端读时 COUNT 自 post_comment_like；新建评论的返回载荷固定为 0） */
+  likeCount?: number;
 }
 
 /**
