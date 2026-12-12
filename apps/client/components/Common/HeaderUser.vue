@@ -379,4 +379,24 @@ const handleLogout = async () => {
     color: rgba(255, 255, 255, 0.65);
   }
 }
+
+// 窄屏（<=640px，与站头断点一致）：顶栏宽度紧张——昵称收起只留头像，「退出」不允许折成两行；
+// 昵称在个人空间页仍可见
+@media (max-width: 640px) {
+  .header-user {
+    gap: 8px;
+  }
+
+  .user-area {
+    gap: 8px;
+
+    .user-name {
+      display: none;
+    }
+
+    .logout-btn {
+      white-space: nowrap;
+    }
+  }
+}
 </style>

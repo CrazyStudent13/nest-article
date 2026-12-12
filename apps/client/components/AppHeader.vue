@@ -1,8 +1,23 @@
-<!-- 全站吸顶导航：品牌+栏目导航+文章搜索（回车跳首页带 title 参数）；已登录创作者中心入口悬停展开面板（250ms 延迟关闭防误消）、点击新窗口进 /creator；右侧用户区（通知铃铛+头像昵称+退出）由 CommonHeaderUser 提供，与创作者中心顶栏共用，未登录仅登录/注册按钮 -->
+<!-- 全站吸顶导航：品牌+栏目导航+文章搜索（回车跳首页带 title 参数）；已登录创作者中心入口悬停展开面板（250ms 延迟关闭防误消）、点击新窗口进 /creator；右侧用户区（通知铃铛+头像昵称+退出）由 CommonHeaderUser 提供，与创作者中心顶栏共用，未登录仅登录/注册按钮。<=640px 栏目导航收进菜单按钮、搜索收成图标，内联导航隐藏 -->
 <template>
   <header class="header">
     <div class="inner">
       <div class="left">
+        <!-- 窄屏菜单按钮：<=640px 显示，收纳栏目导航（内联导航在该断点隐藏） -->
+        <button
+          class="menu-btn"
+          type="button"
+          :aria-expanded="mobileMenuOpen"
+          aria-controls="mobile-menu"
+          :aria-label="mobileMenuOpen ? '收起菜单' : '展开菜单'"
+          @click="toggleMobileMenu"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
         <NuxtLink to="/" class="brand">
           <span class="brand-logo">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -99,6 +114,20 @@
         </button>
       </form>
     </div>
+
+    <!-- 窄屏菜单：<=640px 显示，栏目导航收在这里；点链接、点外、按 Esc 或路由变化后收起 -->
+    <div v-if="mobileMenuOpen" id="mobile-menu" class="mobile-menu">
+      <NuxtLink
+        v-for="item in navs"
+        :key="item.match"
+        :to="item.to"
+        class="mobile-menu-link"
+        :class="{ active: isActive(item.match) }"
+        @click="closeMobileMenu"
+      >
+        {{ item.title }}
+      </NuxtLink>
+    </div>
   </header>
 </template>
 
@@ -142,8 +171,62 @@ const closeMobileSearch = () => {
   mobileSearchOpen.value = false
 }
 
-// 路由切换时自动收起窄屏搜索栏
-watch(() => route.fullPath, closeMobileSearch)
+// ---------- 窄屏菜单（栏目导航收纳）：与下拉搜索栏互斥，同时只开一个 ----------
+const mobileMenuOpen = ref(false)
+
+const closeMobileMenu = () => {
+  mobileMenuOpen.value = false
+}
+
+const toggleMobileMenu = () => {
+  mobileMenuOpen.value = !mobileMenuOpen.value
+}
+
+watch(mobileMenuOpen, (open) => {
+  if (open) {
+    mobileSearchOpen.value = false
+  }
+})
+
+watch(mobileSearchOpen, (open) => {
+  if (open) {
+    closeMobileMenu()
+  }
+})
+
+// 点站头以外或按 Esc 收起
+const onMenuOutsideClick = (event: MouseEvent) => {
+  if (mobileMenuOpen.value && !(event.target as HTMLElement | null)?.closest('.header')) {
+    closeMobileMenu()
+  }
+}
+
+const onMenuKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    closeMobileMenu()
+  }
+}
+
+watch(mobileMenuOpen, (open) => {
+  if (open) {
+    document.addEventListener('click', onMenuOutsideClick)
+    document.addEventListener('keydown', onMenuKeydown)
+  } else {
+    document.removeEventListener('click', onMenuOutsideClick)
+    document.removeEventListener('keydown', onMenuKeydown)
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onMenuOutsideClick)
+  document.removeEventListener('keydown', onMenuKeydown)
+})
+
+// 路由切换时自动收起窄屏搜索栏与菜单
+watch(() => route.fullPath, () => {
+  closeMobileSearch()
+  closeMobileMenu()
+})
 
 const handleSearch = () => {
   const title = keyword.value.trim()
@@ -499,6 +582,8 @@ const closePanelSoon = () => {
     }
   }
 
+  // 顶栏图标钮（32×32）：窄屏菜单按钮与窄屏搜索触发共用同一套外观，各自默认隐藏、<=640px 才显示
+  .menu-btn,
   .mobile-search-btn {
     display: none;
     align-items: center;
@@ -589,6 +674,35 @@ const closePanelSoon = () => {
     }
   }
 
+  // 窄屏菜单栏：<=640px 显示，栏目导航竖排（容器样式与下拉搜索栏一致）
+  .mobile-menu {
+    display: none;
+    padding: 6px 0;
+    border-top: 1px solid var(--color-border-light);
+    background-color: var(--color-surface);
+
+    .mobile-menu-link {
+      display: block;
+      padding: 11px 20px;
+      font-size: 14px;
+      color: var(--color-text-2);
+      text-decoration: none;
+      transition:
+        color 0.2s ease,
+        background-color 0.2s ease;
+
+      &:hover {
+        color: var(--color-text-1);
+        background-color: var(--color-bg);
+      }
+
+      &.active {
+        color: var(--color-primary);
+        font-weight: 500;
+      }
+    }
+  }
+
   // 通知/用户区（铃铛、头像昵称、退出）的样式在 CommonHeaderUser 内，主站与创作者中心共用
 }
 
@@ -607,9 +721,17 @@ const closePanelSoon = () => {
       display: none;
     }
 
-    .nav-link {
-      padding: 5px 8px;
-      font-size: 13px;
+    // 内联栏目导航收进菜单按钮，给右侧用户区让出宽度
+    .nav {
+      display: none;
+    }
+
+    .menu-btn {
+      display: flex;
+    }
+
+    .mobile-menu {
+      display: block;
     }
 
     .right {
