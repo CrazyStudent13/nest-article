@@ -1,4 +1,4 @@
-<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex） -->
+<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex）；作者本人的草稿 / 已下架文章在登录态就绪后带 token 重查，可见「已下架」横幅 -->
 <template>
   <div class="detail">
     <!-- 悬浮工具栏与两个弹窗只在文章存在时渲染：空态页面上留着一条点了没反应的操作栏，收藏/举报还会带着空 id 发请求 -->
@@ -93,6 +93,8 @@
           @update:comment-num="onCommentNumChange"
         />
       </template>
+      <!-- 空态之前的过渡：匿名取数查无此文，正在带登录态重查（作者本人的非公开文章） -->
+      <CommonEmptyState v-else-if="ownerResolving">加载中…</CommonEmptyState>
       <CommonEmptyState v-else>文章不存在或已下架</CommonEmptyState>
 
       <!-- 右侧信息栏：作者卡 + 目录 + 相关推荐（吸顶跟随，窄屏隐藏） -->
@@ -123,7 +125,7 @@ const config = useRuntimeConfig()
 const route = useRoute()
 const articleId = computed(() => (route.query.id as string) || '')
 
-const { data } = await useFetch<{ data?: Article | null }>(
+const { data, status: detailStatus } = await useFetch<{ data?: Article | null }>(
   `${config.public.apiBase}/api/post/article/guest/detail`,
   {
     query: {
@@ -133,8 +135,17 @@ const { data } = await useFetch<{ data?: Article | null }>(
   }
 )
 
+// 带登录态重查的结果（按文章 id 存，只对当前地址有效）与「重查中」标记。
+// 首次取数（SSR 与客户端）不带 token，而服务端对非已发布文章只认作者本人与有编辑权限的后台角色，
+// 匿名请求一律按「不存在」处理——作者本人的草稿 / 已下架文章因此也显示成「文章不存在或已下架」，
+// 「已下架」横幅到不了（编辑器保存后跳详情、本人空间里点带「已下架」标的文章都会落空）。
+// 登录态就绪后带 token 再查一次，查到就用它渲染；逻辑见下方 resolveOwnerDetail
+const ownerDetail = ref<{ id: string; data: Article } | null>(null)
+const ownerResolving = ref(false)
+const ownerModel = computed(() => (ownerDetail.value?.id === articleId.value ? ownerDetail.value.data : null))
+
 const article = computed(() => {
-  const model = data.value?.data || {}
+  const model = ownerModel.value || data.value?.data || {}
 
   return {
     ...model,
@@ -150,8 +161,8 @@ const article = computed(() => {
 // 有无文章（查无此文 / 无权查看时 data 为空）：决定是否渲染内容与悬浮工具栏、是否按 404 响应
 const hasArticle = computed(() => !!article.value.id)
 
-// 服务端查无此文时响应 404 并声明 noindex，不再以 200 把死链当成正常页面
-useNotFoundStatus(() => !hasArticle.value)
+// 服务端查无此文时响应 404 并声明 noindex，不再以 200 把死链当成正常页面（带登录态重查期间先不下结论）
+useNotFoundStatus(() => !hasArticle.value && !ownerResolving.value)
 
 // 专栏信息：文章带有效 subjectId 时取标题做入口徽标；无归属专栏时不发请求（防 id= 触发后端 500）
 const subjectId = computed(() => {
@@ -233,6 +244,37 @@ onMounted(recordRead)
 // ---------- 点赞：登录态下查询/切换，未登录点击引导登录 ----------
 const { isLoggedIn } = useUser()
 const { openLogin } = useAuthModal()
+
+// ---------- 作者本人视角：登录态就绪后带 token 重查详情（原因见上方 ownerDetail 说明） ----------
+let ownerSeq = 0
+
+const resolveOwnerDetail = async () => {
+  const id = articleId.value
+  // 未登录、无 id、当前这篇已有数据，或匿名取数还在进行中：不查
+  if (!isLoggedIn.value || !id || ownerModel.value || data.value?.data?.id || detailStatus.value === 'pending') {
+    return
+  }
+  const seq = ++ownerSeq
+  ownerResolving.value = true
+  try {
+    const res = await apiFetch<Article>('/api/post/article/guest/detail', { query: { id } })
+    // 请求期间切到别的文章：这一篇的结果不落地
+    if (seq === ownerSeq && id === articleId.value) {
+      ownerDetail.value = res.data ? { id, data: res.data } : null
+    }
+  } catch {
+    /* 查不到（非本人文章 / 不存在）：页面保持空态 */
+  } finally {
+    if (seq === ownerSeq) {
+      ownerResolving.value = false
+    }
+  }
+}
+
+// 触发时机：登录态就绪、地址上的文章 id 变化、匿名取数出结果（查无此文，或切到下一篇）。
+// 取数状态也作为触发源：登录态可能在匿名取数进行中就绪，那次调用会被「进行中」挡掉，
+// 状态落定后必须再评估一次，否则作者视角的重查不会再发出
+watch([isLoggedIn, articleId, detailStatus, () => data.value?.data?.id], resolveOwnerDetail, { immediate: true })
 const { fetchLikeStatus, likeArticle, unlikeArticle } = useLike()
 const liked = ref(false)
 const likeBusy = ref(false)
