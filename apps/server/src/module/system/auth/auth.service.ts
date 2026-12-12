@@ -6,7 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import { randomInt, randomBytes, createHash } from 'crypto';
 import * as bcrypt from 'bcryptjs';
 import { ACCOUNT_DISABLED_CODE, ACCOUNT_EXISTS_CODE } from '@nest-article/shared';
-import { normalizeEmail } from '@nest-article/utils';
+import { EMAIL_RE, normalizeEmail } from '@nest-article/utils';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { GetNowDate, GenerateUUID } from 'src/common/utils/index';
 import { CacheEnum, DelFlagEnum, StatusEnum } from 'src/common/enum/index';
@@ -31,6 +31,8 @@ import {
   PWD_RESET_SEND_IP_EXPIRESIN,
   PWD_RESET_IP_LIMIT,
   PWD_RESET_IP_EXPIRESIN,
+  PWD_RESET_VERIFY_IP_LIMIT,
+  PWD_RESET_VERIFY_IP_EXPIRESIN,
   PWD_RESET_TOKEN_INDEX_EXPIRESIN,
   PWD_RESET_MAIL_RETRY_LIMIT,
   PWD_RESET_MAIL_RETRY_BASE_DELAY,
@@ -231,8 +233,11 @@ export class AuthService {
    * 注册
    */
   async register(user: RegisterDto, ipaddr: string) {
-    // 邮箱统一归一化后再做验证码校验、查重与入库，避免大小写/首尾空格变体绕过查重
-    const email = normalizeEmail(user.email);
+    // 邮箱统一归一化后再做验证码校验、查重与入库，避免大小写/首尾空格变体绕过查重。
+    // 图形验证码模式前台不传 email，但前台账号就是邮箱：省略 email 且 username 为邮箱格式时补存，
+    // 否则这批账号在邮箱冻结（v1.13）与改密只走邮箱（v1.14）之后没有任何自助找回通道。
+    const usernameEmail = normalizeEmail(user.username);
+    const email = normalizeEmail(user.email) || (EMAIL_RE.test(usernameEmail) ? usernameEmail : '');
     user.email = email || undefined;
     // 注册验证：已配置邮件服务走邮箱验证码，否则走图片验证码（不通过直接 throw）
     await this.validateRegisterVerification(user);
@@ -336,29 +341,19 @@ export class AuthService {
   }
 
   /**
-   * 检查账号是否已被注册（注册页实时校验用，注册提交时后端仍会兜底校验）
-   */
-  async checkUsername(username: string) {
-    const exist = await this.userRepo.findOne({
-      where: { userName: username },
-      select: ['userId'],
-    });
-    return ResultData.ok({ exists: !!exist });
-  }
-
-  /**
-   * 检查邮箱是否已被其他账号使用（注册发码实时校验用，注册提交时后端仍会兜底校验）
+   * 检查邮箱是否已被账号占用（注册发码用）
+   * active 区分未注销账号：软删除的历史行仍占着 uniq_user_email，需按发布说明的清理 SQL 释放
    */
   async checkEmailRegistered(email: string) {
     const normalizedEmail = normalizeEmail(email);
     if (!normalizedEmail) {
-      return ResultData.ok({ exists: false });
+      return ResultData.ok({ exists: false, active: false });
     }
     const exist = await this.userRepo.findOne({
       where: { email: normalizedEmail },
-      select: ['userId'],
+      select: ['userId', 'delFlag'],
     });
-    return ResultData.ok({ exists: !!exist });
+    return ResultData.ok({ exists: !!exist, active: !!exist && exist.delFlag !== DelFlagEnum.DELETE });
   }
 
   /**
@@ -394,9 +389,23 @@ export class AuthService {
     }
 
     const okMsg = '验证码已发送，请查收邮件';
-    // 已注册邮箱静默成功但不实际发码：注册提交环节仍会返回「邮箱已被使用」，需持有效验证码才能走到那一步
+    // 已注册邮箱不发验证码，但给邮箱主人发一封「账号已存在」提醒：接口响应文案与未注册完全一致（防枚举），
+    // 只静默成功会让用户拿不到码、永远卡在注册页，「邮箱已被使用」又要等到提交才看得到。
     const emailRes = await this.checkEmailRegistered(normalizedEmail);
     if (emailRes.data?.exists) {
+      if (emailRes.data.active) {
+        try {
+          await this.mailService.sendAccountExistsEmail(normalizedEmail);
+        } catch (error) {
+          console.error('发送账号已存在提醒邮件失败:', error);
+          // 发信失败不占用发码冷却，用户可立即重试（与未注册路径同口径）
+          try {
+            await this.redisService.del(CacheEnum.EMAIL_SEND_RATE_KEY + normalizedEmail);
+          } catch (cleanupError) {
+            console.error('发送账号已存在提醒失败清理异常:', cleanupError);
+          }
+        }
+      }
       return ResultData.ok(null, okMsg);
     }
     // 6 位数字验证码，Redis 只存 SHA-256 哈希，存 5 分钟，注册成功后才作废（失败可重试）
@@ -534,9 +543,13 @@ export class AuthService {
       `密码重置邮件重试 ${PWD_RESET_MAIL_RETRY_LIMIT} 次仍失败（userId=${userId}）：${lastError?.message ?? lastError}`,
     );
     try {
-      await this.redisService.del(tokenKey);
-      // 发送失败不占用冷却，用户可立即重试
-      await this.redisService.del(CacheEnum.PWD_RESET_SEND_RATE_KEY + rateKeyEmail);
+      // 先删令牌，只有确实删掉（说明本次令牌仍是最新）才释放邮箱冷却：
+      // 期间用户重新申请会作废旧令牌，此时冷却键属于新请求，删掉等于给新请求免冷却
+      const removed = await this.redisService.del(tokenKey);
+      if (removed > 0) {
+        // 发送失败不占用冷却，用户可立即重试
+        await this.redisService.del(CacheEnum.PWD_RESET_SEND_RATE_KEY + rateKeyEmail);
+      }
     } catch (cleanupError) {
       this.logger.error(`密码重置失败清理异常（userId=${userId}）：${cleanupError?.message ?? cleanupError}`);
     }
@@ -561,7 +574,12 @@ export class AuthService {
    * 校验重置令牌是否有效（改密页加载时预校验，避免用户填完密码才被告知链接过期）
    * 只读校验，不消费令牌；客户端提交原始令牌，这里先哈希再查 Redis
    */
-  async verifyResetToken(token: string) {
+  async verifyResetToken(token: string, ipaddr: string) {
+    // 只读接口也按 IP 限流：令牌本身不可猜，这里防的是无需任何凭证的刷接口成本
+    const ipCount = await this.redisService.incr(CacheEnum.PWD_RESET_VERIFY_IP_KEY + ipaddr, PWD_RESET_VERIFY_IP_EXPIRESIN);
+    if (ipCount > PWD_RESET_VERIFY_IP_LIMIT) {
+      throw new BusinessException(429, '操作过于频繁，请稍后再试');
+    }
     if (!PWD_RESET_TOKEN_PATTERN.test(token)) {
       throw new BusinessException(400, '重置令牌格式不正确');
     }

@@ -1,20 +1,20 @@
 import { UserService } from './user.service';
 
-describe('UserService 邮箱归一化与唯一性', () => {
-  const createService = () => {
-    const userRepo = { findOne: jest.fn() };
-    const dataSource = { transaction: jest.fn() };
-    const redisService = { del: jest.fn().mockResolvedValue(1) };
-    const service = Object.assign(Object.create(UserService.prototype), {
-      userRepo,
-      dataSource,
-      redisService,
-      redis: redisService,
-      logger: { warn: jest.fn() },
-    }) as UserService;
-    return { service, userRepo, dataSource };
-  };
+const createService = () => {
+  const userRepo = { findOne: jest.fn() };
+  const dataSource = { transaction: jest.fn() };
+  const redisService = { del: jest.fn().mockResolvedValue(1) };
+  const service = Object.assign(Object.create(UserService.prototype), {
+    userRepo,
+    dataSource,
+    redisService,
+    redis: redisService,
+    logger: { warn: jest.fn() },
+  }) as UserService;
+  return { service, userRepo, dataSource };
+};
 
+describe('UserService 邮箱归一化与唯一性', () => {
   it('后台创建用户时归一化邮箱、查重并以归一化值入库', async () => {
     const { service, userRepo, dataSource } = createService();
     userRepo.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
@@ -74,6 +74,21 @@ describe('UserService 邮箱归一化与唯一性', () => {
     );
   });
 
+  it('后台创建用户时校验邮箱格式，非法邮箱直接拒绝且不落库', async () => {
+    const { service, dataSource } = createService();
+
+    await expect(
+      service.create({
+        userName: 'bad-email',
+        nickName: '非法邮箱用户',
+        password: 'abc123',
+        email: 'not-an-email',
+      } as any),
+    ).rejects.toThrow(`新增用户'bad-email'失败，邮箱格式不正确`);
+
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
   it('编辑用户时邮箱查重排除自身，冲突则拒绝', async () => {
     const { service, userRepo, dataSource } = createService();
     userRepo.findOne.mockResolvedValueOnce({ userId: 9 });
@@ -101,5 +116,68 @@ describe('UserService 邮箱归一化与唯一性', () => {
       { userId: 10 },
       expect.not.objectContaining({ email: expect.anything() }),
     );
+  });
+});
+
+describe('UserService 登录名与邮箱解耦保护', () => {
+  it('登录名与邮箱一致的账号拒绝改名（避免找回邮件仍发旧邮箱）', async () => {
+    const { service, userRepo, dataSource } = createService();
+    userRepo.findOne.mockResolvedValueOnce({ userId: 10, userName: 'user@example.com', email: 'user@example.com' });
+
+    await expect(service.update({ userId: 10, userName: 'renamed' } as any, 1)).rejects.toThrow(
+      '不能单独修改登录名',
+    );
+
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('登录名与邮箱不一致的账号允许改名', async () => {
+    const { service, userRepo, dataSource } = createService();
+    userRepo.findOne.mockResolvedValueOnce({ userId: 10, userName: 'alice', email: 'alice@example.com' });
+    const manager = { delete: jest.fn(), insert: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 1 }) };
+    dataSource.transaction.mockImplementation(async (callback) => callback(manager));
+
+    await service.update({ userId: 10, userName: 'alice-new' } as any, 1);
+
+    expect(manager.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { userId: 10 },
+      expect.objectContaining({ userName: 'alice-new' }),
+    );
+  });
+});
+
+describe('UserService 删除用户释放邮箱', () => {
+  const createRemoveService = (targets: Array<{ userId: number }>) => {
+    const userRepo = {
+      find: jest.fn().mockResolvedValue(targets),
+      update: jest.fn().mockResolvedValue({ affected: targets.length }),
+    };
+    const service = Object.assign(Object.create(UserService.prototype), {
+      userRepo,
+      redisService: { keys: jest.fn().mockResolvedValue([]) },
+      logger: { warn: jest.fn() },
+    }) as UserService;
+    const kick = jest.spyOn(service, 'kickUserSessions').mockResolvedValue(undefined);
+    return { service, userRepo, kick };
+  };
+
+  it('软删除时置空 email 释放唯一索引，并踢掉该用户会话', async () => {
+    const { service, userRepo, kick } = createRemoveService([{ userId: 10 }]);
+
+    await service.remove([10]);
+
+    const [, patch] = userRepo.update.mock.calls[0];
+    expect(patch).toEqual(expect.objectContaining({ delFlag: '1', email: null }));
+    expect(kick).toHaveBeenCalledWith([10]);
+  });
+
+  it('系统用户等不可删除目标不触发更新', async () => {
+    const { service, userRepo, kick } = createRemoveService([]);
+
+    await service.remove([1]);
+
+    expect(userRepo.update).not.toHaveBeenCalled();
+    expect(kick).not.toHaveBeenCalled();
   });
 });

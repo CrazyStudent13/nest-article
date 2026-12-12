@@ -1,5 +1,5 @@
 import { Controller, Get, Post, Body, HttpCode, Res, Query } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBody, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto, LoginDto, SendEmailCodeDto, ForgotPasswordDto, ResetPasswordDto, VerifyResetTokenDto } from './dto/index';
 import { createMath } from 'src/common/utils/captcha';
@@ -65,24 +65,6 @@ export class AuthController {
   }
 
   @ApiOperation({
-    summary: '检查账号是否已被注册',
-  })
-  @ApiQuery({
-    name: 'username',
-    required: true,
-    description: '账号，2-50 个字符',
-  })
-  @NotRequireAuth()
-  @Get('/register/check')
-  async checkUsername(@Query('username') username: string) {
-    const name = (username || '').trim();
-    if (name.length < 2 || name.length > 50) {
-      throw new BusinessException(400, '账号长度必须为 2 到 50 个字符');
-    }
-    return await this.authService.checkUsername(name);
-  }
-
-  @ApiOperation({
     summary: '获取注册页配置（是否开启邮箱验证码注册）',
   })
   @NotRequireAuth()
@@ -129,8 +111,8 @@ export class AuthController {
   @NotRequireAuth()
   @Post('/resetPassword/verify')
   @HttpCode(200)
-  verifyResetToken(@Body() dto: VerifyResetTokenDto) {
-    return this.authService.verifyResetToken(dto.token);
+  verifyResetToken(@Body() dto: VerifyResetTokenDto, @ClientInfo() clientInfo: ClientInfoDto) {
+    return this.authService.verifyResetToken(dto.token, clientInfo.ipaddr);
   }
 
   @ApiOperation({

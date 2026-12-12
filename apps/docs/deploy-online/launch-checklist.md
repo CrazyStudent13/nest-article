@@ -27,7 +27,7 @@ outline: deep
 | 变量 | 要求 |
 |---|---|
 | `JWT_SECRETKEY` | 换成随机长串（32 位以上），缺失会拒绝启动 |
-| `REDIS_PASSWORD` | 可留空：首次部署由 `deploy/update.sh` 自动生成并写入 `.env`（已有非空值不覆盖）；如需自定义可预先填写随机强密码 |
+| `REDIS_PASSWORD` | 生产不要保留示例值 `redis123`：留空或填随机强密码；留空/示例值时 `deploy/update.sh` 会生成并替换为随机密码（其它非空值不覆盖） |
 | `MYSQL_ROOT_PASSWORD` / `MYSQL_PASSWORD` | 改掉默认 `root123` |
 | `IMAGE_PREFIX` | 保持默认 `ghcr.io/crazystudent13/nest-article`（与 CI 推送前缀一致） |
 | `NUXT_PUBLIC_API_BASE` | **留空**（同源相对路径，推荐）；只有不走 nginx 反代才填绝对地址 |
@@ -104,7 +104,7 @@ docker tag ghcr.io/crazystudent13/nest-article-docs:latest   ghcr.io/crazystuden
 ```
 
 - [ ] 更新：推 release 即自动部署（Actions SSH）；重大更新前先 `bash deploy/backup.sh`，手动兜底 `git pull && bash deploy/update.sh`
-- [ ] 旧项目名迁移：v1.12.0 及更早的 `nest-acticle` 项目首次升级时，`update.sh` 自动把 MySQL/Redis 数据卷复制到 `nest-article_*` 后以正确项目名启动（旧卷保留作回滚）；复制失败或新卷为空会中止且不启动新栈，按日志恢复旧容器后排查
+- [ ] v1.14.10 起不再自动迁移 v1.12 旧项目卷：从 v1.12.0 及更早版本升级等同全新部署（测试阶段数据可重置）；如确需保留数据，先按 CHANGELOG v1.12.1 手工复制卷并把 `.env` 旧值改成 `nest-article`
 - [ ] 回滚：把 `prev` 重新打成 `:latest` 后重建：
 
 ```bash

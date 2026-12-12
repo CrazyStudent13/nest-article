@@ -2,6 +2,107 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.11（2026-12-09）
+
+部署与本地工具收尾（patch 版）：博客入口 `Referrer-Policy` 放宽为浏览器默认（令牌已在 fragment，全站 `no-referrer` 无收益且丢来源统计），`update.sh` 在更新后 reload `blog-nginx` 让挂载配置生效，e2e 冒烟脚本改从 `.env` 读取 Redis 密码。无数据库/种子变更。
+
+### 变更
+
+- **Referrer-Policy（deploy）**：`deploy/nginx/blog.conf` 由 `no-referrer` 改为 `strict-origin-when-cross-origin`——同源带完整 URL、跨源只带 origin（无路径/查询串）、HTTPS→HTTP 降级不发，恢复站外来源统计；令牌在 URL fragment 本就不进 `Referer`，重置页另有 `history.replaceState` 清地址栏。文档站镜像的原生 nginx 不再重复下发该头（`/manual/` 经外层 blog-nginx 代理，统一由它设置，避免同一响应出现两个 `Referrer-Policy`）。
+- **update.sh reload nginx（deploy）**：`blog.conf` 是 bind mount，`git pull` 后内容变化不会触发 compose 重建（v1.14.1 的日志脱敏与本版 Referrer-Policy 都受影响）；`update.sh` 在 `up` 后执行 `nginx -t` 校验并 `nginx -s reload`，校验失败保留旧配置运行并告警。
+- **e2e 冒烟读 .env（scripts）**：`REDIS_PASSWORD` 优先取环境变量，其次从仓库根 `.env` 读取（取最后一条、去引号），都没有才用 `redis123`；`update.sh` 轮换密码后无需再手工 export。
+
+> 升级提示：**无数据库/种子变更**，部署侧只有 `blog.conf` 与 `update.sh` 变化；`update.sh` 会自动 reload `blog-nginx`（手动执行或 Actions 自动部署均如此）。本地跑 e2e 冒烟不再需要导出 Redis 密码。
+
+## v1.14.10（2026-12-09）
+
+部署脚本瘦身（patch 版）：`deploy/update.sh` 移除 v1.12 旧项目名（`nest-acticle`）的数据卷迁移与 `.env` 旧值更正，只保留「补 Redis 密码 → 拉镜像 → 起栈」；测试阶段数据可重置，从旧版本升级等同全新部署。无数据库/种子变更。
+
+### 变更
+
+- **update.sh 移除旧项目迁移（约 180 行）**：不再停旧容器、复制 MySQL/Redis 数据卷、写迁移标记或回滚旧栈，也不再自动更正 `.env` 的旧 `IMAGE_PREFIX` / `COMPOSE_PROJECT_NAME`。脚本现在只做 Redis 密码初始化（空值或示例 `redis123` 轮换）→ `docker compose pull` → `up -d --no-build` → `image prune`。
+- **文档**：Docker 部署页与上线清单去掉迁移说明，改为「从 v1.12 及更早版本升级等同全新部署；确需保留数据时先按 v1.12.1 的 CHANGELOG 手工复制卷并改 `.env`」。
+
+> 升级提示：**无数据库/种子变更**。从 v1.12.0 及更早版本升级不再迁移旧数据卷（测试阶段按全新部署重置）；已在 v1.14.x 的服务器升级不受影响。`.env` 若仍保留 `nest-acticle` 旧前缀/项目名，需手工改为 `nest-article` 或重新从 `.env.example` 生成。
+
+## v1.14.9（2026-12-09）
+
+密码重置与审计日志收尾（patch 版）：重置令牌预校验加 IP 频控；发信重试失败时不再误删新请求的邮箱冷却；操作日志的响应体同样脱敏。无数据库/种子变更。
+
+### 修复
+
+- **重置令牌预校验 IP 频控（server）**：`POST /resetPassword/verify` 无凭证即可调用，此前只按令牌查 Redis、不限制调用频率；现按 IP 每小时 120 次限流（超出 429）。令牌本身不可猜，限流属纵深防御。
+- **发信重试失败不再误删新请求冷却（server）**：后台发信三次重试仍失败时会释放邮箱冷却让用户立即重试，但若期间用户已重新申请，冷却键已属于新请求；现在先删令牌，只有删除成功（本次令牌仍是最新）才释放冷却。
+- **操作日志响应体脱敏（server）**：`sys_oper_log.json_result` 与请求参数同口径套 `maskSensitiveData`，token/password 等字段不再随响应体落库（当前 `@Operlog` 只覆盖个人资料与改密，属补齐口径）。
+
+### 变更
+
+- 文档同步：密码重置文档补 `verify` 频控、对应 Redis key 与 429 文案行。
+
+> 升级提示：**无数据库/种子变更、无接口破坏性变化**——全新导入与存量库均无需任何 SQL，更新 server 镜像即生效。
+
+## v1.14.8（2026-12-09）
+
+账号身份与注册引导收尾（patch 版）：登录名与邮箱绑定的账号拒绝单独改名；已注册邮箱申请注册验证码改为给邮箱主人发「账号已存在」提醒（接口文案不变，仍防枚举）；发布说明补两条存量数据可选 SQL（释放已注销账号占用的邮箱、给邮箱格式用户名补 email）。无数据库/种子变更。
+
+### 修复
+
+- **登录名与邮箱身份解耦保护（server）**：自助注册账号的 `user_name` 就是邮箱，而邮箱创建后不可修改。`PUT /system/user` 若把这类账号的登录名改成别的值，会造成「用新名字登录、找回邮件仍发旧邮箱」的身份错位；`update()` 现在检测到 `user_name === email` 且登录名发生变化时直接拒绝。管理端编辑弹窗本就不展示账号输入框，这里是接口层兜底。
+- **已注册邮箱申请注册验证码不再静默（server）**：此前只返回统一成功文案、不发信，用户拿不到验证码就永远过不了注册页，而「邮箱已被使用」要等提交才看得到。现在向邮箱主人发送「账号已存在，请直接登录或重置密码」提醒邮件；接口响应文案与未注册完全一致（防枚举），发信失败仍保持成功响应并释放冷却。已注销账号的历史行不发送该提醒（避免误导），其邮箱按下方 SQL 释放。
+
+### 变更
+
+- **发布说明补存量数据两条可选 SQL**：释放 v1.14.6 前软删除账号仍占用的邮箱、给「username 是邮箱格式但 email 为 NULL」的存量账号补 email；两条均幂等，冲突行由 `UPDATE IGNORE` 跳过。已本地 MySQL 用临时行验证：非冲突补录成功、冲突跳过、已注销行释放、非邮箱用户名不动。
+- 文档同步：`password-reset.md` 排查一节补「账号未绑定邮箱」的存量处理方式与 SQL 指针。
+
+> 升级提示：**无表结构与种子变更**，以下两条数据 SQL 可选、幂等，仅影响存量数据：
+>
+> ```sql
+> -- 1) 释放已注销账号占用的邮箱（v1.14.6 前软删除行仍留着 email，占着 uniq_user_email）
+> UPDATE sys_user SET email = NULL WHERE del_flag = '1' AND email IS NOT NULL;
+>
+> -- 2) 给 v1.14.6 前图形验证码注册、username 为邮箱格式的账号补 email（与已占用邮箱冲突的行自动跳过）
+> UPDATE IGNORE sys_user SET email = LOWER(TRIM(user_name))
+> WHERE del_flag = '0' AND email IS NULL
+>   AND user_name REGEXP '^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\\.)+[A-Za-z]{2,}$';
+> ```
+>
+> 建议至少执行第 1 条：否则历史上被删账号占用的邮箱仍无法重新注册。第 2 条只影响「无邮箱、无法自助重置密码」的老账号，未补上的账号仍可由管理员在「用户管理 → 重置密码」处理。新发生的删号与注册已由 v1.14.6 / 本版代码兜底，不依赖这两条 SQL。
+
+## v1.14.7（2026-12-09）
+
+部署脚本与账号边角修复（patch 版）：`update.sh` 先拉镜像再迁移、迁移前确保辅助镜像可用、项目名跟 `COMPOSE_PROJECT_NAME` 对齐，并把示例默认 Redis 口令 `redis123` 轮换为随机值；后台创建用户的邮箱补格式校验，前台设置页不再把用户名当邮箱回显。无数据库/种子变更。
+
+### 修复
+
+- **部署脚本加固（deploy）**：`update.sh` 改为先 `docker compose pull` 再执行旧项目卷迁移——拉取失败时旧栈仍在运行，不再让站点停在迁移中途；迁移前显式 `docker pull redis:7-alpine`（此前缺镜像会被 `volume_is_empty` 误判成「目标卷非空」而中止）；迁移目标项目名改从 `.env` 的 `COMPOSE_PROJECT_NAME` 读取（与 compose 实际项目名一致，未配置时回退 `nest-article`）；「目标卷非空」中止时补排查提示（旧卷可能只是回滚备份）。
+- **示例 Redis 口令轮换（deploy）**：服务器常照抄 `.env.example` 的 `redis123`，此前脚本只处理「空值」，示例值原样保留，v1.14.3 的弱口令防护对首次部署不生效。现在 `REDIS_PASSWORD` 为空**或等于 `redis123`** 时都会生成随机密码写回 `.env`（其它非空值不覆盖），日志只提示已替换、不打印密码。
+- **后台创建用户校验邮箱格式（server）**：`UserService.create` 在归一化后按与 client / Excel 导入相同的 `EMAIL_RE` 校验，非法邮箱直接拒绝且不落库；更新路径不校验（邮箱本身不可修改，避免存量非法邮箱阻塞编辑）。
+- **个人设置页邮箱不再回显用户名（client）**：无 email 的账号此前会把邮箱格式的 username 填进只读邮箱框，与「账号未绑定邮箱」的提示自相矛盾；现只显示真实 email，空值显示占位「未绑定邮箱」。
+
+### 变更
+
+- 文档：Docker 部署页补「存量库菜单 2014 需手工 UPDATE」的 SQL 与缓存说明；上线检查清单与 `.env.example` 的 Redis 口令口径统一为「生产不要保留 `redis123`，留空或示例值由脚本替换为随机密码」。
+
+> 升级提示：**无数据库/种子变更，无需任何 SQL**。Redis 口令若仍是示例 `redis123`，本次更新会将其替换为随机密码并重建 redis/server（Redis 数据与已登录会话保留，无需手工操作）；不想轮换请提前改成自定义随机值。`update.sh` 的拉取顺序调整只影响执行时序，从 v1.12.0 及更早版本升级的数据卷迁移能力不变。
+
+## v1.14.6（2026-12-09）
+
+账号邮箱闭环修复（patch 版）：删除用户时释放邮箱唯一索引，图形验证码注册补存邮箱，移除公开的账号存在性接口；同时把 v1.14.5 文档里写了、但 tag 里实际没有的旧项目卷迁移脚本随本版正式发布（v1.14.5 的已发布记录不再回写）。无数据库/种子变更。
+
+### 修复
+
+- **删除用户释放邮箱（server）**：`UserService.remove` 软删除时同时把 `email` 置 `NULL`，不再永久占用 `uniq_user_email`。此前删号后该邮箱无法再注册、也无法找回密码，管理员新建/Excel 导入还会报「邮箱已被使用」；删除动作本身有操作日志留痕。
+- **验证码注册补存邮箱（server/client）**：图形验证码模式下前台注册同样提交 `email`（前台账号本来就是邮箱）；服务端对省略 email、且 username 为邮箱格式的注册补存归一化后的邮箱，避免这批账号在「邮箱冻结（v1.13）+ 改密只走邮箱（v1.14）」之后没有任何自助找回通道。
+- **移除公开的账号存在性接口（server）**：删除 `GET /api/register/check`——前台早已不调用，而前台账号就是邮箱，该接口可被一次 GET 用来判断邮箱是否已注册，使 v1.14.1 的防枚举失效。
+- **旧项目卷迁移随版发布（deploy）**：v1.14.5 tag 中实际不含迁移脚本（发布记录误写）。本版 `update.sh` 正式带上 `nest-acticle → nest-article` 迁移：停旧容器（保留可回滚）、复制 MySQL/Redis 数据卷并校验 MySQL 数据目录非空、失败不启动新栈、旧卷保留作回滚；已有迁移标记或新栈运行则跳过，幂等。
+
+### 变更
+
+- CHANGELOG、`apps/docs/releases.md` 与发布一览把迁移条目从 v1.14.5 移回本版：已打 tag 的版本段不再回写，避免文档描述与 tag 内实际脚本不一致。
+
+> 升级提示：**无数据库/种子变更，无需任何 SQL**。删除用户后邮箱立即释放，可重新注册或找回；存量「无邮箱」账号（v1.14.6 前以图形验证码注册、或后台创建时未填邮箱）不做自动回填，仍无法自助重置密码，可由管理员在「用户管理 → 重置密码」处理或按需手工补 email。部署侧只有 `deploy/update.sh` 变化：服务器 `git pull` 后即生效，从 v1.12.0 及更早版本升级的服务器首次执行会复制旧项目数据卷（旧卷保留作回滚），不再需要手工迁移。
+
 ## v1.14.5（2026-12-09）
 
 部署脚本自动初始化 Redis 密码（patch 版）：`deploy/update.sh` 在拉镜像前检查服务器 `.env` 的 `REDIS_PASSWORD`，缺失或为空时用 `openssl rand -hex 32` 生成并写入（已有非空值不覆盖，重复执行幂等，日志不打印密码），解决 v1.14.3 起 compose 必填该变量、旧部署 `.env` 未配置导致升级失败的问题；compose 与 server 的 fail-fast 校验保持不变。
@@ -9,10 +110,9 @@
 ### 修复
 
 - **部署自动生成 REDIS_PASSWORD（deploy）**：`update.sh` 覆盖 `.env` 不存在、为空、`REDIS_PASSWORD=` 空值、引号空值与纯空白等情况；存在非空值时原样保留；写入后 `chmod 600 .env`，日志仅提示「已生成 REDIS_PASSWORD」。
-- **存量部署迁移（deploy）**：v1.12.0 及更早版本的 compose 项目名为旧拼写 `nest-acticle`（v1.12.1 起改为 `nest-article`）。首次升级时脚本检测旧项目与旧卷，停止旧容器（保留可回滚）、清理上次失败残留的空新卷，把 `nest-acticle_mysql_data/redis_data` 复制到 `nest-article_mysql_data/redis_data` 并校验 MySQL 数据目录非空，再下线旧容器、以正确项目名启动新栈；旧卷保留作回滚备份不删除。`.env` 中残留的旧 `IMAGE_PREFIX` 与 `COMPOSE_PROJECT_NAME` 原位更正为 `nest-article`。复制失败或新卷为空时中止且不启动新栈，尝试恢复旧容器；已迁移过（新栈运行或新卷带迁移标记）则跳过，全程幂等。
 - **文档同步（docs）**：Docker 部署页、上线检查清单与 `.env.example` 说明首次部署自动生成、可预先自定义；`CLIENT_BASE_URL` 仍需按站点域名配置（密码重置链接用）。
 
-> 升级提示：无数据库/种子变更。已有服务器直接推 release 即可，更新脚本会自动补 `REDIS_PASSWORD` 并重建 redis/server；如需自定义密码，可预先在 `.env` 配置（已有非空值不会被覆盖）。Redis 重建保留数据卷。从 v1.12.0 及更早版本升级的服务器无需手动迁移数据卷：脚本首次执行会把旧 `nest-acticle` 项目数据复制到 `nest-article`（旧卷保留作回滚），再以正确项目名启动新栈。
+> 升级提示：无数据库/种子变更。已有服务器直接推 release 即可，更新脚本会自动补 `REDIS_PASSWORD` 并重建 redis/server；如需自定义密码，可预先在 `.env` 配置（已有非空值不会被覆盖）。Redis 重建保留数据卷。
 
 ## v1.14.4（2026-12-09）
 

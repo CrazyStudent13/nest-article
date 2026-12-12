@@ -4,8 +4,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-# 首次部署或旧 .env 未配置时自动初始化 Redis 密码：compose 对该变量 fail-fast，缺失/空值会拒绝启动。
-# 已有非空值不覆盖，重复执行幂等；日志不输出密码本身。
+# Redis 密码初始化：compose 对该变量 fail-fast，缺失/空值会拒绝启动；
+# 仓库示例值 redis123 一并轮换，避免服务器照抄 .env.example 后保留弱口令。
+# 已有其它非空值不覆盖，重复执行幂等；日志不输出密码本身。
 ENV_FILE=".env"
 if [ ! -f "$ENV_FILE" ]; then
   : > "$ENV_FILE"
@@ -19,166 +20,40 @@ CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD%\"}"
 CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD#\'}"
 CURRENT_REDIS_PASSWORD="${CURRENT_REDIS_PASSWORD%\'}"
 
-if [ -z "${CURRENT_REDIS_PASSWORD//[[:space:]]/}" ]; then
+if [ -z "${CURRENT_REDIS_PASSWORD//[[:space:]]/}" ] || [ "$CURRENT_REDIS_PASSWORD" = "redis123" ]; then
   REDIS_PASSWORD="$(openssl rand -hex 32)"
   if grep -q '^REDIS_PASSWORD=' "$ENV_FILE"; then
     sed -i "s/^REDIS_PASSWORD=.*/REDIS_PASSWORD=${REDIS_PASSWORD}/" "$ENV_FILE"
   else
-    [ -s "$ENV_FILE" ] && printf '\n' >> "$ENV_FILE"
+    if [ -s "$ENV_FILE" ]; then
+      printf '\n' >> "$ENV_FILE"
+    fi
     printf 'REDIS_PASSWORD=%s\n' "$REDIS_PASSWORD" >> "$ENV_FILE"
   fi
-  echo "[update] 已生成 REDIS_PASSWORD 并写入 .env"
+  if [ "$CURRENT_REDIS_PASSWORD" = "redis123" ]; then
+    echo "[update] REDIS_PASSWORD 仍为示例默认值 redis123，已替换为随机密码"
+  else
+    echo "[update] 已生成 REDIS_PASSWORD 并写入 .env"
+  fi
 fi
 chmod 600 "$ENV_FILE"
 
-# v1.12.0 及更早版本使用旧拼写 nest-acticle（镜像前缀与 compose 项目名）；CI 只推新前缀镜像，
-# 项目名也要切到 nest-article。这里先把 .env 残留值原位更正，重复执行幂等。
-if grep -q '^IMAGE_PREFIX=.*nest-acticle' "$ENV_FILE"; then
-  sed -i '/^IMAGE_PREFIX=/s/nest-acticle/nest-article/' "$ENV_FILE"
-  echo "[update] 已更正旧镜像前缀 nest-acticle → nest-article"
-fi
-if grep -q '^COMPOSE_PROJECT_NAME=.*nest-acticle' "$ENV_FILE"; then
-  sed -i '/^COMPOSE_PROJECT_NAME=/s/nest-acticle/nest-article/' "$ENV_FILE"
-  echo "[update] 已更正旧 compose 项目名 nest-acticle → nest-article"
-fi
-
-LEGACY_PROJECT="nest-acticle"
-PROJECT_NAME="nest-article"
-LEGACY_MYSQL_VOLUME="${LEGACY_PROJECT}_mysql_data"
-LEGACY_REDIS_VOLUME="${LEGACY_PROJECT}_redis_data"
-MYSQL_VOLUME="${PROJECT_NAME}_mysql_data"
-REDIS_VOLUME="${PROJECT_NAME}_redis_data"
-MIGRATION_MARKER=".migrated-from-nest-acticle"
-MIGRATION_IMAGE="redis:7-alpine"
-
-project_containers() {
-  docker ps -aq --filter "label=com.docker.compose.project=$1" 2>/dev/null || true
-}
-
-volume_exists() {
-  docker volume inspect "$1" >/dev/null 2>&1
-}
-
-volume_is_empty() {
-  local first_entry
-  if ! first_entry="$(docker run --rm -v "$1:/vol:ro" "$MIGRATION_IMAGE" sh -c 'find /vol -mindepth 1 -maxdepth 1 -print -quit' 2>/dev/null)"; then
-    return 1
-  fi
-  [ -z "$first_entry" ]
-}
-
-volume_has_marker() {
-  docker run --rm -v "$1:/vol:ro" "$MIGRATION_IMAGE" sh -c 'test -f "/vol/$MIGRATION_MARKER"' >/dev/null 2>&1
-}
-
-mysql_volume_ready() {
-  docker run --rm -v "$1:/vol:ro" "$MIGRATION_IMAGE" sh -c 'test -d /vol/mysql' >/dev/null 2>&1
-}
-
-copy_volume() {
-  local src="$1"
-  local dst="$2"
-  docker run --rm \
-    -e "MIGRATION_MARKER=$MIGRATION_MARKER" \
-    -v "$src:/from:ro" \
-    -v "$dst:/to" \
-    "$MIGRATION_IMAGE" sh -c 'cp -a /from/. /to/ && touch "/to/$MIGRATION_MARKER"'
-}
-
-rollback_legacy_stack() {
-  if [ -n "$(project_containers "$LEGACY_PROJECT")" ]; then
-    echo "[update] 尝试恢复旧项目 ${LEGACY_PROJECT} 容器（旧数据卷未改动）" >&2
-    if ! docker compose -p "$LEGACY_PROJECT" start; then
-      echo "[update] 旧项目自动恢复失败，请登录服务器用 docker compose -p ${LEGACY_PROJECT} up -d 回滚" >&2
-    fi
-  fi
-}
-
-abort_migration() {
-  echo "[update] $1，未启动新栈；旧卷未改动" >&2
-  docker volume rm "$MYSQL_VOLUME" "$REDIS_VOLUME" >/dev/null 2>&1 || true
-  rollback_legacy_stack
-  exit 1
-}
-
-migrate_legacy_project() {
-  if ! volume_exists "$LEGACY_MYSQL_VOLUME"; then
-    # 无旧数据卷：若仍有旧项目容器，先下线，避免固定 container_name 冲突
-    if [ -n "$(project_containers "$LEGACY_PROJECT")" ] && [ -z "$(project_containers "$PROJECT_NAME")" ]; then
-      echo "[update] 检测到旧项目 ${LEGACY_PROJECT} 容器，先行下线"
-      docker compose -p "$LEGACY_PROJECT" down --remove-orphans
-    fi
-    return 0
-  fi
-
-  # 新项目已在运行：视为已迁移，不重复复制，避免覆盖上线后的新数据
-  if [ -n "$(project_containers "$PROJECT_NAME")" ]; then
-    return 0
-  fi
-
-  # 新卷已有迁移标记：复制完成但上次启动未成功，先清掉旧容器再继续
-  if volume_exists "$MYSQL_VOLUME" && volume_has_marker "$MYSQL_VOLUME"; then
-    if [ -n "$(project_containers "$LEGACY_PROJECT")" ]; then
-      docker compose -p "$LEGACY_PROJECT" down --remove-orphans
-    fi
-    return 0
-  fi
-
-  echo "[update] 检测到旧版项目 ${LEGACY_PROJECT} 数据卷，迁移到 ${PROJECT_NAME}（旧卷保留作回滚）"
-
-  # 清理上次失败残留的空新卷；非空且无迁移标记说明来源不明，停止迁移以免覆盖
-  for vol in "$MYSQL_VOLUME" "$REDIS_VOLUME"; do
-    if volume_exists "$vol"; then
-      if [ -z "$(docker ps -aq --filter "volume=$vol" 2>/dev/null)" ] && volume_is_empty "$vol"; then
-        docker volume rm "$vol" >/dev/null
-        echo "[update] 已清理失败残留的空卷 $vol"
-      else
-        echo "[update] 目标卷 $vol 已存在且非空（无迁移标记），停止迁移以免覆盖数据；请人工确认后重试" >&2
-        exit 1
-      fi
-    fi
-  done
-
-  # 先 stop 不删容器：复制失败时可直接 start 回滚，旧栈与旧卷保持原样
-  if [ -n "$(project_containers "$LEGACY_PROJECT")" ]; then
-    echo "[update] 停止旧项目容器（保留数据卷）"
-    docker compose -p "$LEGACY_PROJECT" stop
-  fi
-
-  docker volume create "$MYSQL_VOLUME" >/dev/null
-  docker volume create "$REDIS_VOLUME" >/dev/null
-
-  if ! copy_volume "$LEGACY_MYSQL_VOLUME" "$MYSQL_VOLUME"; then
-    abort_migration "MySQL 数据卷复制失败"
-  fi
-  if ! mysql_volume_ready "$MYSQL_VOLUME"; then
-    abort_migration "MySQL 数据卷复制后校验失败（缺少数据目录）"
-  fi
-  echo "[update] MySQL 数据卷复制完成"
-
-  if volume_exists "$LEGACY_REDIS_VOLUME"; then
-    if ! copy_volume "$LEGACY_REDIS_VOLUME" "$REDIS_VOLUME"; then
-      abort_migration "Redis 数据卷复制失败"
-    fi
-  else
-    docker run --rm -e "MIGRATION_MARKER=$MIGRATION_MARKER" -v "$REDIS_VOLUME:/to" "$MIGRATION_IMAGE" \
-      sh -c 'touch "/to/$MIGRATION_MARKER"'
-  fi
-  echo "[update] Redis 数据卷复制完成"
-
-  # 数据已安全写入新卷，再移除旧容器（旧卷保留，可回滚）
-  if [ -n "$(project_containers "$LEGACY_PROJECT")" ]; then
-    if ! docker compose -p "$LEGACY_PROJECT" down --remove-orphans; then
-      echo "[update] 旧项目容器下线失败，未启动新栈；旧卷与新卷均保留" >&2
-      rollback_legacy_stack
-      exit 1
-    fi
-  fi
-  echo "[update] 旧项目容器已下线，开始以 ${PROJECT_NAME} 启动新栈"
-}
-
-migrate_legacy_project
-
+# 先拉镜像再重建：拉取失败时旧容器仍在跑，站点不会停在新旧之间
 docker compose pull server client admin docs
 docker compose up -d --no-build
+
+# blog.conf 是 bind mount，git pull 后内容变化不会触发 compose 重建；显式校验并 reload 才能生效
+# （v1.14.1 的访问日志脱敏、v1.14.11 的 Referrer-Policy 都依赖这一步）
+if docker compose exec -T blog-nginx true >/dev/null 2>&1; then
+  if docker compose exec -T blog-nginx nginx -t >/dev/null 2>&1; then
+    if docker compose exec -T blog-nginx nginx -s reload >/dev/null 2>&1; then
+      echo "[update] 已 reload blog-nginx（应用挂载的 nginx 配置）"
+    else
+      echo "[update] blog-nginx reload 失败，请检查容器状态" >&2
+    fi
+  else
+    echo "[update] blog-nginx 配置校验失败，继续以旧配置运行；请修复后手动 reload" >&2
+  fi
+fi
+
 docker image prune -f

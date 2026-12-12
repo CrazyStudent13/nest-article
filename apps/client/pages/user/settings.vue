@@ -38,7 +38,7 @@
               </label>
               <label class="form-row">
                 <span class="form-label">邮箱</span>
-                <input :value="editForm.email" class="form-input" type="email" disabled />
+                <input :value="editForm.email" class="form-input" type="email" placeholder="未绑定邮箱" disabled />
               </label>
               <label class="form-row">
                 <span class="form-label">性别</span>
@@ -144,7 +144,6 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
-import { EMAIL_RE } from '@nest-article/utils'
 
 // 登录守卫走 auth middleware：未登录弹登录框并回首页，token 失效恢复失败同样回首页
 definePageMeta({
@@ -225,7 +224,7 @@ watch(
       return
     }
     editForm.nickName = val.nickName || ''
-    editForm.email = val.email || (EMAIL_RE.test(val.userName || '') ? val.userName : '')
+    editForm.email = val.email || ''
     editForm.sex = val.sex || ''
     editForm.signature = val.signature || ''
     loadedUserId.value = val.userId

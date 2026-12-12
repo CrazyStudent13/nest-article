@@ -8,7 +8,7 @@ import { Uniq } from 'src/common/utils/index';
 
 import { CacheEnum, DelFlagEnum, StatusEnum } from 'src/common/enum/index';
 import { SYS_USER_TYPE, LOGIN_TOKEN_EXPIRESIN } from 'src/common/constant/index';
-import { normalizeEmail } from '@nest-article/utils';
+import { EMAIL_RE, normalizeEmail } from '@nest-article/utils';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
@@ -47,6 +47,10 @@ export class UserService {
   async create(createUserDto: CreateUserDto) {
     // 邮箱统一归一化后再查重/入库；空邮箱存 NULL，不参与唯一性冲突
     const email = normalizeEmail(createUserDto.email);
+    // 邮箱是找回密码的唯一凭据，后台创建时校验格式（DTO 的 @IsEmail 未启用，避免编辑存量非法邮箱被拦）
+    if (email && !EMAIL_RE.test(email)) {
+      throw new BadRequestException(`新增用户'${createUserDto.userName}'失败，邮箱格式不正确`);
+    }
     // 检查用户账号是否已存在
     const existUser = await this.userRepo.findOne({
       where: {
@@ -205,6 +209,21 @@ export class UserService {
   async update(updateUserDto: UpdateUserDto, userId: number) {
     //不能修改超级管理员
     if (updateUserDto.userId === 1) throw new BadRequestException('非法操作！');
+
+    // 自助注册的账号以邮箱作为登录名（user_name === email），而邮箱创建后不可修改；
+    // 单独改登录名会造成「用新名字登录、找回邮件仍发旧邮箱」的身份错位，故二者绑定时拒绝改名。
+    const nextUserName = normalizeEmail(updateUserDto.userName);
+    if (nextUserName) {
+      const target = await this.userRepo.findOne({
+        where: { userId: updateUserDto.userId },
+        select: ['userId', 'userName', 'email'],
+      });
+      if (!target) throw new BadRequestException('用户不存在');
+      const currentUserName = normalizeEmail(target.userName);
+      if (nextUserName !== currentUserName && normalizeEmail(target.email) === currentUserName) {
+        throw new BadRequestException('该账号以邮箱作为登录名，邮箱创建后不可修改，不能单独修改登录名');
+      }
+    }
 
     // 邮箱创建后不可修改，但仍对提交值做查重（排除自身）：避免前端表单回填后误判，也挡住直接调接口的重复提交
     const email = normalizeEmail(updateUserDto.email);
@@ -425,6 +444,10 @@ export class UserService {
         { userId: In(targets.map((t) => t.userId)) },
         {
           delFlag: '1',
+          // 邮箱是 uniq_user_email 唯一索引且账号只做软删除：不置空会永久占用该邮箱，
+          // 导致同一邮箱无法再注册/找回密码（v1.14.2 唯一索引 + 软删除的副作用）。
+          // 删除动作本身有操作日志留痕，邮箱不必随行保留。
+          email: null,
         },
       );
       // 被删用户的在线会话立即失效，避免已登录会话继续操作
