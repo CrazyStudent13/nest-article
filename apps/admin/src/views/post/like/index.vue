@@ -24,7 +24,8 @@
         </el-form-item>
       </el-form>
       <el-row class="mb8">
-        <el-button v-hasPermi="['post:like:remove']" :disabled="like.multiple" :icon="Delete" plain type="danger" @click="handleDelete">删除</el-button>
+        <!-- 显式无参调用：直接绑 handleDelete 会把点击事件当成行传进去（handleDelete 里也按 id 兜了一层） -->
+        <el-button v-hasPermi="['post:like:remove']" :disabled="like.multiple" :icon="Delete" plain type="danger" @click="handleDelete()">删除</el-button>
         <right-toolbar v-model:show-search="like.showSearch" @query-table="like.getList" />
       </el-row>
       <el-table v-loading="like.loading" :data="like.list" @selection-change="handleSelectionChange">
@@ -124,8 +125,10 @@ const handleSelectionChange = (selection) => {
 };
 
 const handleDelete = (row) => {
-  pendingRows = row ? [row] : selectedRows.value;
-  like.handleDelete(row);
+  // 按行上的 id 判断是单行删除还是批量：工具栏按钮若被直接绑成 @click="handleDelete"，
+  // 传进来的是点击事件（真值但没有 id），不能当成行，否则批量删除会去删一条不存在的记录
+  pendingRows = row?.id ? [row] : selectedRows.value;
+  like.handleDelete(row?.id ? row : undefined);
 };
 
 // 切换类型：评论内容只对评论赞有意义，切到「文章」时清掉再查
