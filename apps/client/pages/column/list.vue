@@ -321,19 +321,22 @@ const handleRowClick = (item: Subject) => {
 </script>
 
 <style lang="less" scoped>
-// 头部 tabs：与首页同款文字 tab + 短圆条下划线
+// 头部 tabs：与首页同款文字 tab + 短圆条下划线（骑在头部边框线上——tab 组撑满 49px 头部高度，做法与原因见首页）
 .feed-header {
   padding-bottom: 0;
+  align-items: stretch;
 
   .feed-tabs {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 20px;
   }
 
   .feed-tab {
     position: relative;
-    padding: 0 2px 12px;
+    display: flex;
+    align-items: center;
+    padding: 0 2px;
     border: 0;
     background-color: transparent;
     font-size: 14px;
@@ -369,7 +372,8 @@ const handleRowClick = (item: Subject) => {
   }
 
   .feed-count {
-    padding-bottom: 12px;
+    display: flex;
+    align-items: center;
     font-size: 13px;
     color: var(--color-text-3);
   }

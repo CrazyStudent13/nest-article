@@ -302,19 +302,24 @@ const handleRowClick = (item: Article) => {
   }
 }
 
-// feed tabs（掘金式：文字 tab + 短圆条下划线，骑在头部边框线上）
+// feed tabs（掘金式：文字 tab + 短圆条下划线，骑在头部边框线上）。
+// 全站 .feed-header 是 49px 节奏、内容默认垂直居中：tab 组若整体居中，下划线会悬在边框线上方约 6px；
+// 所以让 tab 组与右侧文字撑满头部高度——文字仍居中，下划线落在边框线上（与个人空间 / 创作者中心的 tab 行同款）
 .feed-header {
   padding-bottom: 0;
+  align-items: stretch;
 
   .feed-tabs {
     display: flex;
-    align-items: center;
+    align-items: stretch;
     gap: 20px;
   }
 
   .feed-tab {
     position: relative;
-    padding: 0 2px 12px;
+    display: flex;
+    align-items: center;
+    padding: 0 2px;
     border: 0;
     background-color: transparent;
     font-size: 14px;
@@ -351,8 +356,9 @@ const handleRowClick = (item: Article) => {
   }
 
   .feed-more {
+    display: flex;
+    align-items: center;
     margin-left: auto;
-    padding-bottom: 12px;
   }
 }
 
