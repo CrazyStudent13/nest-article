@@ -224,7 +224,7 @@
       </CommonPanelCard>
 
       <!-- 赞和收藏：三子栏（收到的赞 / 收到的评论赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
-      <CommonPanelCard v-else-if="activeTab === 'like'" class="notice-panel-card">
+      <CommonPanelCard v-else-if="activeTab === 'like'" class="notice-panel-card notice-panel-card--like">
         <template #head-left>
           <button class="box-tab" :class="{ active: likeBox === 'like' }" type="button" @click="switchLikeBox('like')">收到的赞</button>
           <button class="box-tab" :class="{ active: likeBox === 'commentLike' }" type="button" @click="switchLikeBox('commentLike')">收到的评论赞</button>
@@ -1028,11 +1028,22 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
   }
+
+  // 赞和收藏栏：三个子栏 pill 在 320px 级宽度放不进一行，头部左区允许整组换行（pill 自身不折字，见 .box-tab）；
+  // 只挂在本栏，不改共享卡片的头部容器
+  &--like :deep(.panel-card-head-left) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
 }
 
 // 评论/赞和收藏栏子切换 pill：页头胶囊组，同左菜单 active 视觉（插槽内容属父作用域，页面级样式直接命中）
+// 标签不折行、pill 不压缩：窄屏放不下时整个 pill 换到下一行（否则「收到的评论赞」会被拆成「收到的评 / 论赞」）；
+// 极窄屏收紧内边距，360px 及以上三个 pill 仍同行
 .box-tab {
+  flex-shrink: 0;
   padding: 4px 12px;
+  white-space: nowrap;
   border: 0;
   border-radius: var(--radius-sm);
   background-color: transparent;
@@ -1042,6 +1053,10 @@ onMounted(() => {
   transition:
     color 0.2s ease,
     background-color 0.2s ease;
+
+  @media (max-width: 400px) {
+    padding: 4px 8px;
+  }
 
   &:hover {
     color: var(--color-text-1);
