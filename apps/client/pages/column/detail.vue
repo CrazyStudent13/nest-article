@@ -238,9 +238,17 @@ const refreshSubjectAuth = async () => {
   }
 }
 
-onMounted(async () => {
-  await ensureUserRestored()
-  refreshSubjectAuth()
+// 登录态就绪后带 token 重拉详情，拿到 isSubscribed（SSR 直出恒 false）；失败保持公开数据。
+// 用 watch 而不是只在挂载时刷一次：在页面内通过登录弹窗登录时组件不会重新挂载
+watch(isLoggedIn, (loggedIn) => {
+  if (loggedIn) {
+    refreshSubjectAuth()
+  }
+}, { immediate: true })
+
+// 页面刷新后恢复登录态：恢复成功由上面的 watch 接续刷新
+onMounted(() => {
+  ensureUserRestored()
 })
 
 // SPA 切换专栏：先清空旧数据避免串专栏；无效 id 直接停在错误态不发请求，有效 id 先查专栏再拉文章

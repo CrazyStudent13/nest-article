@@ -108,7 +108,7 @@ const config = useRuntimeConfig()
 const collectionId = computed(() => (route.query.id as string) || '')
 
 const { fetchCollectionDetail, fetchCollectionArticles, deleteCollection, uncollectArticle, subscribeCollection, unsubscribeCollection } = useCollect()
-const { user, ensureUserRestored } = useUser()
+const { user, isLoggedIn, ensureUserRestored } = useUser()
 
 // ---------- 收藏集详情：SSR 直出公开形状；本人/订阅标记依赖登录态，挂载后客户端刷新 ----------
 // watch: false——SPA 内切集（同路由改 ?id=）不走 useFetch 的自动重取：它不带 token（私密集只有本人带 token
@@ -174,13 +174,17 @@ const refreshDetail = async () => {
   }
 }
 
-onMounted(async () => {
-  // 登录态静默恢复后刷新归属/订阅标记（SSR 无 token，isMine/isSubscribed 恒为 false）
-  await ensureUserRestored()
-  if (!user.value) {
-    return
+// 登录态就绪后带登录态重拉归属/订阅标记（SSR 无 token，isMine/isSubscribed 恒为 false）。
+// 用 watch 而不是只在挂载时刷一次：在页面内通过登录弹窗登录时组件不会重新挂载，挂载时那一次刷新早已过去
+watch(isLoggedIn, (loggedIn) => {
+  if (loggedIn) {
+    refreshDetail()
   }
-  refreshDetail()
+}, { immediate: true })
+
+// 页面刷新后恢复登录态：恢复成功由上面的 watch 接续刷新
+onMounted(() => {
+  ensureUserRestored()
 })
 
 // SPA 内切换收藏集（同路由改 ?id=，如浏览器前进/后退）：URL 已指向新集，先把详情与列表清空
