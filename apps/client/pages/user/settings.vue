@@ -101,9 +101,10 @@
             <div class="setting-row">
               <div class="row-info">
                 <span class="row-label">账号注销</span>
-                <span class="row-desc">注销后账号数据将无法恢复</span>
+                <!-- 与隐私政策「如需注销账号，请联系站长处理」同一口径：自助注销未开放，直接给出站务邮箱（桌面端设置页没有页脚，不能只写「见页脚」） -->
+                <span class="row-desc">暂未开放自助注销，如需注销账号请发邮件至 {{ SITE_EMAIL }} 联系站长</span>
               </div>
-              <button class="row-action" type="button" disabled title="暂未开放">注销</button>
+              <button class="row-action" type="button" disabled title="暂未开放，如需注销请联系站长">注销</button>
             </div>
           </div>
         </template>
@@ -666,7 +667,41 @@ void registerTime
   }
 }
 
+// 窄屏：侧栏改为顶部横向菜单。200px 固定侧栏在手机上会把内容区挤到不足 150px（表单与保存按钮被裁出屏幕）
 @media (max-width: 768px) {
+  .settings-card {
+    flex-direction: column;
+  }
+
+  .side-column {
+    width: 100%;
+    padding: 10px 12px 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border-light);
+
+    .back-link {
+      margin-bottom: 8px;
+    }
+  }
+
+  .side-menu {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px;
+
+    .menu-item {
+      flex: 1 0 auto;
+      width: auto;
+      justify-content: center;
+      padding: 10px 8px 12px;
+      text-align: center;
+    }
+  }
+
+  .content-panel {
+    padding: 20px 16px;
+  }
+
   .profile-layout {
     flex-direction: column-reverse;
 

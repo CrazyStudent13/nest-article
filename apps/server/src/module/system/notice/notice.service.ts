@@ -62,6 +62,10 @@ export class NoticeService {
       entity.andWhere('entity.createTime BETWEEN :start AND :end', { start: query.params.beginTime, end: query.params.endTime });
     }
 
+    // 排序：最新的在前（创建时间倒序，同一时刻按 id 倒序兜底）。
+    // 此前没有任何排序，列表顺序由数据库返回顺序决定（通常即主键升序、最早的在前）——
+    // 通知中心的系统通知新公告沉到末页，详情页侧栏「更多通知」声称取最新几条，实际取到的是最旧的几条
+    entity.orderBy('entity.createTime', 'DESC').addOrderBy('entity.noticeId', 'DESC');
     entity.skip(query.pageSize * (query.pageNum - 1)).take(query.pageSize);
     const [list, total] = await entity.getManyAndCount();
 

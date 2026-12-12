@@ -287,15 +287,15 @@ export class PostArticleService {
     }
 
     // 排序（校验排序字段是否为文章实体的合法属性，防止 ORDER BY 注入）；游客版默认按发布时间倒序
-    // 关注 feed 固定 publishTime DESC + id DESC 兜底：发布时间的秒级同秒值在 skip/take 下会漏/重，
-    // id 作为稳定次序保证翻页不重不漏
+    // 各分支都以 id 作次级排序兜底：主排序键同值的行（发布时间精确到秒、阅读数并列）在 skip/take 下
+    // 没有确定先后，翻页会漏行或重行。此前只有关注 feed 加了兜底，首页、个人空间等列表仍是单键排序
     if (followedBy) {
       entity.orderBy('article.publishTime', 'DESC').addOrderBy('article.id', 'DESC');
     } else if (query.orderByColumn && query.isAsc && this.isArticleField(query.orderByColumn)) {
       const key = query.isAsc === 'ascending' ? 'ASC' : 'DESC';
-      entity.orderBy(`article.${query.orderByColumn}`, key);
+      entity.orderBy(`article.${query.orderByColumn}`, key).addOrderBy('article.id', key);
     } else if (guest) {
-      entity.orderBy('article.publishTime', 'DESC');
+      entity.orderBy('article.publishTime', 'DESC').addOrderBy('article.id', 'DESC');
     }
 
     // 分页

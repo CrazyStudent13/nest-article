@@ -41,8 +41,8 @@
         v-model:open="draft.open"
         :drafts="draft.myDrafts"
         :current-id="draft.currentDraftId"
-        @load="draft.loadDraft"
-        @remove="draft.removeDraft"
+        @load="onLoadDraft"
+        @remove="onRemoveDraft"
       />
 
       <button
@@ -98,6 +98,7 @@
 
 <script setup lang="ts">
 import type { Article } from '@nest-article/shared'
+import type { DraftItem } from '~/composables/content/useDraftBox'
 import dayjs from 'dayjs'
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
 import type { PreviewAuthorStats } from '@nest-article/editor'
@@ -201,6 +202,26 @@ const handleMarkdownImport = ({ title: importedTitle, fileName }: { title: strin
 
 // ---------- 草稿箱（localStorage 自动保存） ----------
 const draft = useDraftBox({ title, content, editId })
+
+// 草稿箱载入另一份草稿：发布设置（专栏/简介/封面）跟着回到初始态，不沿用上一篇的
+const onLoadDraft = (item: DraftItem) => {
+  draft.loadDraft(item)
+  publish.resetPublishForm()
+}
+
+// 删除草稿先确认（与创作者中心删除本地草稿同口径）：删除图标紧挨着行点击区，误触不该直接丢掉整份草稿
+const onRemoveDraft = async (item: DraftItem) => {
+  const ok = await confirmAction({
+    title: '删除草稿',
+    message: `确定删除草稿「${item.title || '无标题'}」吗？删除后不可恢复。`,
+    confirmText: '删除',
+    danger: true
+  })
+  if (!ok) {
+    return
+  }
+  draft.removeDraft(item)
+}
 
 // 编辑模式恢复横幅：载入线上文章后若存在该文章的本地快照则提示恢复/丢弃；
 // 用户一旦开始修改内容（偏离载入时的指纹）自动收起，不干扰正常编辑
@@ -333,7 +354,12 @@ const openPreview = async () => {
 }
 
 // ---------- 初始化：登录守卫已由 auth middleware 先行（未登录会原地弹登录框、token 失效已回首页） ----------
+// 是否已初始化过：会话过期（接口 401 清空登录态）后原地重登同样会让 user 从空变为有，那种情况不能重跑
+// initEditor——编辑模式会重新拉线上文章，把正在编辑的内容覆盖回服务端版本
+let editorInitialized = false
+
 const initEditor = () => {
+  editorInitialized = true
   if (route.query.id) {
     editId.value = String(route.query.id)
     loadArticle(editId.value)
@@ -375,11 +401,17 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
-// 弹窗登录成功 → user state 填充 → 触发初始化
+// 弹窗登录成功 → user state 填充 → 触发初始化。
+// 已初始化过（会话过期后原地重登）：只补存一次本地快照——无登录态期间自动保存被跳过，这段时间的输入还没落盘
 watch(user, (val, old) => {
-  if (val && !old) {
-    initEditor()
+  if (!val || old) {
+    return
   }
+  if (editorInitialized) {
+    draft.saveCurrentDraft()
+    return
+  }
+  initEditor()
 })
 
 // 编辑模式预填：guest detail 只放行已发布文章，草稿走本地草稿箱

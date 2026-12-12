@@ -3,7 +3,7 @@
   <Teleport to="body">
     <!-- 显式时长：不依赖 transitionend 事件，避免过渡卡在中间态（透明遮罩挡住全页） -->
     <Transition name="auth-modal" :duration="200">
-      <div v-if="isOpen" class="auth-mask" @click.self="handleMaskClick" @keydown.esc="close">
+      <div v-if="isOpen" class="auth-mask" @click.self="handleMaskClick" @keydown.esc="requestClose">
         <div class="auth-panel" role="dialog" aria-modal="true" :aria-label="title">
           <header class="panel-head">
             <h2 class="panel-title">{{ title }}</h2>
@@ -217,15 +217,11 @@ const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCod
 // 与重置页共享：登录框已填邮箱带到 /reset-password（不进 URL）
 const resetEmail = useState<string>('reset-email', () => '')
 
-// 忘记密码：把登录框已填邮箱带到重置页；未填或格式不对先就地提示
+// 忘记密码：把登录框已填邮箱带到重置页。多数人先点忘记密码再填邮箱，未填不拦，到重置页再填；
+// 只有已填但格式不对时才就地提示。未填时同样写入空串，冲掉上一次可能残留的预填值
 const handleForgot = () => {
   const email = form.email.trim()
-  if (!email) {
-    touched.email = true
-    showToast('请先填写邮箱，再点忘记密码', 'error')
-    return
-  }
-  if (!EMAIL_RE.test(email)) {
+  if (email && !EMAIL_RE.test(email)) {
     touched.email = true
     showToast('邮箱格式不正确', 'error')
     return
@@ -516,11 +512,15 @@ const switchMode = () => {
   }
 }
 
-// 点击遮罩关闭：仅登录模式允许；注册填到一半误触丢失内容太伤，点遮罩不关闭
-const handleMaskClick = () => {
+// 关闭请求：仅登录模式响应——注册填到一半，误触（点遮罩 / 按 Esc）丢失内容太伤，不关闭
+const requestClose = () => {
   if (mode.value === 'login') {
     close()
   }
+}
+
+const handleMaskClick = () => {
+  requestClose()
 }
 
 // 提交入口：锁在点击的同一时刻锁住按钮（「…中」+ 禁用），直到本次提交——校验、请求及其后的跳转——全部结束才解锁；
@@ -616,9 +616,10 @@ const doSubmit = async () => {
   }
 }
 
+// Esc 与点遮罩同一口径：注册模式不关闭，避免键盘用户填到一半误触后内容全丢
 const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape') {
-    close()
+    requestClose()
   }
 }
 

@@ -295,6 +295,54 @@ describe('PostArticleService.findFollowAll（关注 feed）', () => {
 });
 
 /**
+ * 列表排序的稳定次序：主排序键同值的行（同秒发布、阅读数并列）在 skip/take 下没有确定先后，
+ * 翻页会漏行或重行——除关注 feed 外的列表（首页、个人空间、管理端）同样以 id 作次级排序兜底
+ */
+describe('PostArticleService.findGuestAll（列表排序以 id 兜底）', () => {
+  const chain = {
+    select: jest.fn(),
+    where: jest.fn(),
+    andWhere: jest.fn(),
+    orderBy: jest.fn(),
+    addOrderBy: jest.fn(),
+    skip: jest.fn(),
+    take: jest.fn(),
+    getManyAndCount: jest.fn(),
+  };
+  // 指定排序字段时服务端会对照实体列校验（防 ORDER BY 注入），桩里给出 metadata.columns
+  const articleRepo = {
+    createQueryBuilder: jest.fn(),
+    metadata: { columns: [{ propertyName: 'createTime' }, { propertyName: 'readNum' }] },
+  };
+  const userRepo = { find: jest.fn() };
+  let service: PostArticleService;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.createQueryBuilder.mockReturnValue(chain);
+    for (const step of ['select', 'where', 'andWhere', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+      chain[step].mockReturnValue(chain);
+    }
+    chain.getManyAndCount.mockResolvedValue([[], 0]);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any);
+  });
+
+  it('游客默认排序：发布时间倒序 + id 倒序兜底', async () => {
+    await service.findGuestAll({ pageNum: 1, pageSize: 10 } as any);
+
+    expect(chain.orderBy).toHaveBeenCalledWith('article.publishTime', 'DESC');
+    expect(chain.addOrderBy).toHaveBeenCalledWith('article.id', 'DESC');
+  });
+
+  it('指定排序字段：id 兜底与主键同向（正序时 id 也正序）', async () => {
+    await service.findGuestAll({ pageNum: 1, pageSize: 10, orderByColumn: 'createTime', isAsc: 'ascending' } as any);
+
+    expect(chain.orderBy).toHaveBeenCalledWith('article.createTime', 'ASC');
+    expect(chain.addOrderBy).toHaveBeenCalledWith('article.id', 'ASC');
+  });
+});
+
+/**
  * 文章关联专栏存在性与归属校验（create / update）：
  * - subjectId 为空或 0（未归类）直接放行，不查专栏表
  * - 非 0 时要求专栏存在且 delFlag='0'，且 subject.userId === 文章作者 userId
