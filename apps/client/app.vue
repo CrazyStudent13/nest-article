@@ -13,3 +13,8 @@
   </ClientOnly>
   <CommonImageCropModal />
 </template>
+
+<script setup lang="ts">
+// 规范链接（canonical）与 og:url 全站只在这里声明一次（搜索结果页另加 noindex）；各页面只管标题与描述
+useCanonical()
+</script>
