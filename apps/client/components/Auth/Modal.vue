@@ -217,15 +217,11 @@ const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCod
 // 与重置页共享：登录框已填邮箱带到 /reset-password（不进 URL）
 const resetEmail = useState<string>('reset-email', () => '')
 
-// 忘记密码：把登录框已填邮箱带到重置页；未填或格式不对先就地提示
+// 忘记密码：把登录框已填邮箱带到重置页。多数人先点忘记密码再填邮箱，未填不拦，到重置页再填；
+// 只有已填但格式不对时才就地提示。未填时同样写入空串，冲掉上一次可能残留的预填值
 const handleForgot = () => {
   const email = form.email.trim()
-  if (!email) {
-    touched.email = true
-    showToast('请先填写邮箱，再点忘记密码', 'error')
-    return
-  }
-  if (!EMAIL_RE.test(email)) {
+  if (email && !EMAIL_RE.test(email)) {
     touched.email = true
     showToast('邮箱格式不正确', 'error')
     return
