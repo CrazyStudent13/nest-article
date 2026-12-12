@@ -192,6 +192,10 @@ const authorName = computed(() => article.value.userInfo?.nickName || article.va
 // 文章类型标（guest 详情已下发 source，位置见元信息行）
 const sourceLabel = computed(() => getArticleSourceLabel(article.value.source))
 const coverUrl = computed(() => toCoverUrl(config.public.apiBase, article.value.cover))
+// 分享抓取与结构化数据要求绝对地址：apiBase 为空（同源部署）时封面是 /profile/... 相对路径，
+// 页面里能正常显示，但 og:image 按协议必须是绝对地址，相对路径多数抓取方会直接丢弃
+const siteOrigin = useSiteOrigin()
+const absoluteCoverUrl = computed(() => toAbsoluteUrl(siteOrigin.value, coverUrl.value))
 // publishTime 常为 null，回退 createTime
 const publishLabel = computed(() => article.value.publishTime || article.value.createTime)
 // article 是 computed 拼装的普通对象，直接改它的字段不会触发视图更新；
@@ -521,7 +525,7 @@ useSeoMeta({
   ogType: 'article',
   articlePublishedTime: () => (article.value.isoTime as string | undefined) || undefined,
   description: () => article.value.desc || article.value.title || `${SITE_NAME}的文章详情页。`,
-  ogImage: () => coverUrl.value || undefined
+  ogImage: () => absoluteCoverUrl.value || undefined
 })
 
 // 结构化数据：搜索引擎富摘要
@@ -534,7 +538,7 @@ useHead(() => {
     '@type': 'Article',
     headline: article.value.title,
     description: article.value.desc || article.value.title,
-    image: coverUrl.value || undefined,
+    image: absoluteCoverUrl.value || undefined,
     datePublished: article.value.isoTime,
     dateModified: article.value.createTime || undefined,
     author: {
