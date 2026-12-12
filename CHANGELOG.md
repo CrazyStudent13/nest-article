@@ -2,6 +2,27 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.14.12（2026-12-12）
+
+删除账号后同邮箱无法重新注册修复（patch 版）：软删除同时释放 `user_name` 与 `email` 两个唯一索引——此前只清 email，而前台账号就是邮箱，重新注册仍会撞 `uniq_user_name`；发布说明补一条存量清理 SQL。无表结构/种子变更。
+
+### 修复
+
+- **删除账号释放登录名（server）**：`UserService.remove` 在置 `delFlag='1'`、`email=NULL` 的同时把 `user_name` 改成 `deleted_<秒级时间戳>_<userId>` 墓碑值（22–29 字符，30 列长内），原值不保留（删除动作有操作日志）。此前只清 email，而客户端注册把邮箱同时作为登录名，重新用同一邮箱注册会先命中 `checkUserNameUnique`（或数据库 `uniq_user_name`），前台把 `ACCOUNT_EXISTS_CODE` 统一展示成「该邮箱已注册」，看起来像邮箱没释放。
+- **存量已删账号清理**：v1.14.12 前的软删除行仍占着原 `user_name`（v1.14.6 前的还占着 email），需执行一次清理才能重新注册；新删除由代码自动释放。
+
+> 升级提示：**无表结构与种子变更**。存量库执行一次下面的清理 SQL（幂等，`UPDATE IGNORE` 跳过极端的墓碑名冲突；测试阶段也可直接重置数据库）：
+>
+> ```sql
+> UPDATE IGNORE sys_user
+> SET user_name = CONCAT('deleted_', UNIX_TIMESTAMP(), '_', user_id),
+>     email = NULL
+> WHERE del_flag = '1'
+>   AND (user_name NOT REGEXP '^deleted_[0-9]+_[0-9]+$' OR email IS NOT NULL);
+> ```
+>
+> 执行后可用 `SELECT user_id, user_name, email, del_flag FROM sys_user WHERE del_flag = '1';` 核对：`user_name` 应是 `deleted_<时间戳>_<id>` 形式、`email` 为 `NULL`。
+
 ## v1.14.11（2026-12-09）
 
 部署与本地工具收尾（patch 版）：博客入口 `Referrer-Policy` 放宽为浏览器默认（令牌已在 fragment，全站 `no-referrer` 无收益且丢来源统计），`update.sh` 在更新后 reload `blog-nginx` 让挂载配置生效，e2e 冒烟脚本改从 `.env` 读取 Redis 密码。无数据库/种子变更。

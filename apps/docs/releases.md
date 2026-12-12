@@ -240,6 +240,31 @@ Redis 敏感凭证与访问鉴权加固（patch 版）：密码重置令牌与�
 
 **无数据库/种子变更**，部署侧只有 `blog.conf` 与 `update.sh` 变化，脚本会自动 reload `blog-nginx`。
 
+#### v1.14.12
+
+**发布日期**：2026-12-12　**Git 标签**：`v1.14.12`
+
+删除账号后同邮箱无法重新注册修复（patch 版）：软删除同时释放 `user_name` 与 `email` 两个唯一索引；此前只清 email，而前台账号就是邮箱，重新注册仍会撞 `uniq_user_name`。发布说明补存量清理 SQL。无表结构/种子变更。
+
+##### 修复
+
+- **删除账号释放登录名**：`remove()` 置 `delFlag='1'`、`email=NULL` 的同时把 `user_name` 改为 `deleted_<时间戳>_<userId>` 墓碑值（22–29 字符，30 列长内）；此前只清 email，客户端注册把邮箱同时当登录名，同邮箱重新注册会命中用户名唯一约束，前台统一显示「该邮箱已注册」。
+- **存量已删账号清理 SQL**（见升级注意）：v1.14.12 前的软删除行仍占着原 `user_name`，需执行一次；v1.14.6 前的还占着 email。
+
+##### 升级注意
+
+**无表结构与种子变更**。存量库执行一次清理 SQL（幂等，`UPDATE IGNORE` 跳过极端墓碑名冲突；测试阶段也可重置数据库）：
+
+```sql
+UPDATE IGNORE sys_user
+SET user_name = CONCAT('deleted_', UNIX_TIMESTAMP(), '_', user_id),
+    email = NULL
+WHERE del_flag = '1'
+  AND (user_name NOT REGEXP '^deleted_[0-9]+_[0-9]+$' OR email IS NOT NULL);
+```
+
+新发生的删除由 v1.14.12 代码自动释放，无需再跑 SQL。
+
 </details>
 
 <details class="release-group">
