@@ -354,7 +354,12 @@ const openPreview = async () => {
 }
 
 // ---------- 初始化：登录守卫已由 auth middleware 先行（未登录会原地弹登录框、token 失效已回首页） ----------
+// 是否已初始化过：会话过期（接口 401 清空登录态）后原地重登同样会让 user 从空变为有，那种情况不能重跑
+// initEditor——编辑模式会重新拉线上文章，把正在编辑的内容覆盖回服务端版本
+let editorInitialized = false
+
 const initEditor = () => {
+  editorInitialized = true
   if (route.query.id) {
     editId.value = String(route.query.id)
     loadArticle(editId.value)
@@ -396,11 +401,17 @@ onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
-// 弹窗登录成功 → user state 填充 → 触发初始化
+// 弹窗登录成功 → user state 填充 → 触发初始化。
+// 已初始化过（会话过期后原地重登）：只补存一次本地快照——无登录态期间自动保存被跳过，这段时间的输入还没落盘
 watch(user, (val, old) => {
-  if (val && !old) {
-    initEditor()
+  if (!val || old) {
+    return
   }
+  if (editorInitialized) {
+    draft.saveCurrentDraft()
+    return
+  }
+  initEditor()
 })
 
 // 编辑模式预填：guest detail 只放行已发布文章，草稿走本地草稿箱
