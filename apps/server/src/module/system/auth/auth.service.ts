@@ -585,7 +585,7 @@ export class AuthService {
     }
     const data = await this.redisService.get(CacheEnum.PWD_RESET_TOKEN_KEY + this.sha256(token));
     if (!data) {
-      throw new BusinessException(400, '重置链接无效或已过期，请从邮件重新打开或联系管理员');
+      throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
     }
     return ResultData.ok({ valid: true });
   }
@@ -606,7 +606,7 @@ export class AuthService {
     const tokenKey = CacheEnum.PWD_RESET_TOKEN_KEY + tokenHash;
     const peek = await this.redisService.get(tokenKey);
     if (!peek) {
-      throw new BusinessException(400, '重置链接无效或已过期，请从邮件重新打开或联系管理员');
+      throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
     }
     const user = await this.userRepo.findOne({
       where: { userId: peek.userId },
@@ -622,7 +622,7 @@ export class AuthService {
     // 原子消费：并发提交同一令牌时只有一个请求能拿到值；随后从用户索引移除
     const raw = await this.redisService.getClient().getdel(tokenKey);
     if (!raw) {
-      throw new BusinessException(400, '重置链接无效或已过期，请从邮件重新打开或联系管理员');
+      throw new BusinessException(400, '重置链接无效或已过期，请重新申请');
     }
     await this.removeTokenFromIndex(peek.userId, tokenHash);
 

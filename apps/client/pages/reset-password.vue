@@ -1,15 +1,26 @@
-<!-- 密码重置页（未登录可访问）：只接受邮件里的 #token 专属链接；无令牌（含直接输入路由）只提示「邮件链接 / 管理员」两个渠道，不提供邮箱输入 -->
+<!-- 密码重置页（未登录可访问）：无 token 时为「请求重置链接」（从登录弹窗进入会带入已填邮箱），带 token 时加载即校验并展示「设置新密码」；重置成功会作废令牌并下线该账号全部旧会话 -->
 <template>
   <div class="reset-page">
     <div class="reset-card">
       <h1 class="card-title">重置密码</h1>
 
-      <!-- 无令牌：重置只能从邮件链接进入，不允许手动输入邮箱 -->
-      <template v-if="!token">
-        <p class="card-desc">重置密码只能通过邮件中的专属链接进行。请检查账号绑定邮箱（含垃圾邮件箱）里的重置邮件，直接点击其中链接。</p>
-        <p class="card-desc">如果链接已过期、收不到邮件，或账号未绑定邮箱，请联系管理员处理。</p>
-        <div class="result-block">
-          <button class="btn primary" type="button" @click="goLogin">去登录</button>
+      <!-- 请求重置链接 / 已发送 -->
+      <template v-if="phase === 'request' || phase === 'mail-sent'">
+        <template v-if="phase === 'request'">
+          <p class="card-desc">输入账号绑定的邮箱，我们会发送一封含重置链接的邮件，链接 30 分钟内有效。</p>
+          <form class="reset-form" novalidate @submit.prevent="handleRequest">
+            <label class="form-row">
+              <span class="form-label">邮箱</span>
+              <input v-model.trim="requestEmail" class="form-input" type="email" maxlength="50" placeholder="请输入注册邮箱" />
+            </label>
+            <button class="btn primary" type="submit" :disabled="sending">{{ sending ? '发送中…' : '发送重置邮件' }}</button>
+          </form>
+        </template>
+        <div v-else class="result-block">
+          <p class="result-text">如果该邮箱已注册，重置邮件已发送，请查收（若未收到请注意垃圾邮件箱）。</p>
+          <button class="btn primary" type="button" :disabled="sending || resendCooldown > 0" @click="handleRequest">
+            {{ resendCooldown > 0 ? `${resendCooldown}s 后可重新发送` : '重新发送' }}
+          </button>
         </div>
       </template>
 
@@ -18,8 +29,8 @@
 
       <!-- 链接无效 -->
       <div v-else-if="phase === 'invalid'" class="result-block">
-        <p class="result-text">重置链接无效或已过期。链接 30 分钟内有效且仅可使用一次；请回到邮件重新打开，或联系管理员获取新链接。</p>
-        <button class="btn primary" type="button" @click="goLogin">去登录</button>
+        <p class="result-text">重置链接无效或已过期。链接 30 分钟内有效且仅可使用一次，请重新申请。</p>
+        <button class="btn primary" type="button" @click="phase = 'request'">重新申请</button>
       </div>
 
       <!-- 设置新密码 -->
@@ -35,8 +46,7 @@
             <input v-model="confirmPwd" class="form-input" type="password" maxlength="20" placeholder="再次输入新密码" />
           </label>
           <div class="form-hint">
-            <span>6-20 位</span>
-            <span>需包含数字、字母、特殊字符中的至少两类</span>
+            <span v-for="line in passwordHintLines" :key="line">{{ line }}</span>
           </div>
           <button class="btn primary" type="submit" :disabled="submitting">{{ submitting ? '提交中…' : '确认重置' }}</button>
         </form>
@@ -56,15 +66,23 @@
 </template>
 
 <script setup lang="ts">
+import { EMAIL_RE } from '@nest-article/utils'
+
 useSeoMeta({
   title: `重置密码 - ${SITE_NAME}`
 })
 
-type Phase = 'verify' | 'invalid' | 'form' | 'done'
+// 密码规则与注册同源，按中文逗号拆成多行展示，避免重置页与注册弹窗文案漂移
+const passwordHintLines = PASSWORD_HINT.split('，')
+
+type Phase = 'request' | 'mail-sent' | 'verify' | 'invalid' | 'form' | 'done'
 
 const route = useRoute()
-const { verifyResetToken, resetPassword, clearLocalAuth } = useUser()
+const { sendResetPasswordEmail, verifyResetToken, resetPassword, clearLocalAuth } = useUser()
 const { openLogin } = useAuthModal()
+
+// 登录弹窗点「忘记密码」时通过 Nuxt 共享状态把已填邮箱带过来（不放进 URL，避免邮箱进地址栏/访问日志）
+const pendingResetEmail = useState<string>('reset-email', () => '')
 
 // 重置链接把令牌放在 #token（哈希不会发往服务端）
 const resolveToken = () => {
@@ -73,14 +91,17 @@ const resolveToken = () => {
 }
 
 const token = ref(resolveToken())
-const phase = ref<Phase>(token.value ? 'verify' : 'invalid')
+const phase = ref<Phase>(token.value ? 'verify' : 'request')
+const requestEmail = ref(pendingResetEmail.value)
+// 只预填一次，后续再进重置页不带上旧邮箱
+pendingResetEmail.value = ''
 
 if (import.meta.client && token.value) {
   // 令牌已读入内存，立即从地址栏移除，避免截屏、复制或后续跳转经 Referer 带出
   history.replaceState(history.state, '', route.path)
 }
 
-// 带令牌进入时先只读校验（不消费），无效提示回邮件重开或联系管理员
+// 带令牌进入时先只读校验（不消费），无效直接给「重新申请」入口
 onMounted(async () => {
   if (!token.value) return
   try {
@@ -90,6 +111,39 @@ onMounted(async () => {
     phase.value = 'invalid'
   }
 })
+
+// ---------- 请求重置链接 ----------
+const sending = ref(false)
+const resendCooldown = ref(0)
+let cooldownTimer: ReturnType<typeof setInterval> | null = null
+
+const startCooldown = () => {
+  if (cooldownTimer) clearInterval(cooldownTimer)
+  resendCooldown.value = 60
+  cooldownTimer = setInterval(() => {
+    resendCooldown.value -= 1
+    if (resendCooldown.value <= 0 && cooldownTimer) {
+      clearInterval(cooldownTimer)
+      cooldownTimer = null
+    }
+  }, 1000)
+}
+
+const handleRequest = async () => {
+  if (!EMAIL_RE.test(requestEmail.value)) {
+    return showToast('请输入正确的邮箱', 'error')
+  }
+  sending.value = true
+  try {
+    await sendResetPasswordEmail(requestEmail.value)
+    phase.value = 'mail-sent'
+    startCooldown()
+  } catch (error: any) {
+    showToast(error?.message || '发送失败，请稍后重试', 'error')
+  } finally {
+    sending.value = false
+  }
+}
 
 // ---------- 设置新密码 ----------
 const newPwd = ref('')
@@ -119,7 +173,7 @@ const handleReset = async () => {
     phase.value = 'done'
     showToast('密码重置成功，请使用新密码登录', 'success')
   } catch (error: any) {
-    // 400：令牌过期/已被使用，停止继续尝试，引导回邮件重开或联系管理员
+    // 400：令牌过期/已被使用，停止继续尝试，引导重新申请
     if (error?.code === 400) {
       phase.value = 'invalid'
     }
@@ -133,6 +187,10 @@ const goLogin = () => {
   navigateTo('/')
   openLogin()
 }
+
+onBeforeUnmount(() => {
+  if (cooldownTimer) clearInterval(cooldownTimer)
+})
 </script>
 
 <style lang="less" scoped>
