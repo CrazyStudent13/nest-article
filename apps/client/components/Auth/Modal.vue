@@ -214,7 +214,7 @@ import { EMAIL_RE } from '@nest-article/utils'
 const { isOpen, mode, consumeRedirect, close } = useAuthModal()
 const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCode } = useUser()
 
-// 忘记密码：关闭弹窗进入重置页（页面未登录可访问：无令牌时展示「请求重置链接」，有令牌时展示「设置新密码」）
+// 忘记密码：关闭弹窗进入重置页（页面未登录可访问：无令牌时提示「从邮件链接进入 / 联系管理员」，有令牌时展示「设置新密码」）
 const handleForgot = () => {
   close()
   navigateTo('/reset-password')
