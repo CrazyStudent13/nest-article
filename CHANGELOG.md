@@ -4,12 +4,14 @@
 
 ## 未发布（dev 分支，随下版本发布）
 
-评论点赞：前台每条评论可以点赞，评论作者在通知中心收到「收到的评论赞」，管理端可逐条追踪点赞指向哪条评论。
+评论点赞：前台每条评论可以点赞，评论作者在通知中心收到「收到的评论赞」，管理端在「点赞管理」页里逐条追踪点赞指向哪篇文章或哪条评论。
 
 ### 新增
 - **评论点赞（client / server）**：评论区操作行新增点赞按钮（「时间 · 赞 · 回复 · 删除」，窄屏放不下时整项换行），已赞为实心图标，数量为 0 时显示「赞」；登录用户可点赞 / 取消，重复操作幂等，游客点击弹登录框。点赞数读时 COUNT（`post_comment_like` 明细 + 唯一索引，不给 `post_comment` 加冗余列，与粉丝数同口径）；删评论时在同一事务里清掉它的点赞记录。
 - **收到的评论赞（client / server）**：通知中心「赞和收藏」栏新增第三个子栏「收到的评论赞」（子栏标签不折字，窄屏放不下时整组换行），行形态与收到的赞一致，引用行放被点赞的评论内容，点击直达该评论；未读并入「赞」分类（文章赞 + 评论赞共用一条已读水位），自己赞自己不算。
-- **评论点赞记录（admin）**：「交互管理」下新增「评论点赞」页，每行显示被点赞的评论、评论人、类型（评论 / 回复）、所属文章、点赞人与时间，可按文章标题 / 评论内容 / 点赞人搜索与时间范围过滤；删除记录后前台点赞数随之回落。
+
+### 变更
+- **点赞管理页并入评论赞（admin / server）**：「交互管理 → 点赞管理」的列表现在同时列出文章赞与评论赞（按点赞时间并成一条线，最新在前），新增「类型」列（文章 / 评论 / 回复 @某人）与「点赞类型」筛选（全部 / 文章 / 评论）。评论赞行显示被点赞的评论、评论人与回复对象，可按评论内容搜索；只看文章赞时这两列收起。删除按类型分别处理：文章赞回减文章点赞数，评论赞只清记录、前台点赞数自然回落。评论赞不另设菜单与权限，沿用点赞管理的 `post:like:list` / `post:like:remove`。
 
 ### 修复
 - **进通知中心后角标不再残留（client）**：带未读时硬加载或刷新通知中心（例如直达 `/notification?tab=like`），头部的未读数拉取与进栏的已读打点同时发出；未读数若在服务端算于打点之前、响应却晚一步到达，会把刚清掉的角标盖回来（实测约三成概率，五个互动分类都会中）。现在未读数响应如果在途期间遇到过已读打点，就丢弃这份可能过期的数据并重拉。
@@ -17,12 +19,12 @@
 ### 文档
 - 技术文档新增「评论点赞约定」页；开发约定与计数口径约定同步补评论点赞（读时 COUNT 作为冗余列模板的例外已写明）。
 
-> 升级提示：**含数据库与种子变更**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 执行。执行后管理员需**重新登录**才能看到新菜单（菜单路由按用户缓存在 Redis，30 分钟）。**发版前需重新构建 server / client / admin 镜像**（新模块与新页面）。接口无破坏性变化。
+> 升级提示：**含数据库变更（只新增一张表，没有菜单 / 权限变更）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 建表即可。**发版前需重新构建 server / client / admin 镜像**。接口变化：`GET /post/like/list` 新增可选参数 `type`（all / article / comment，缺省 all）与 `content`，返回行新增 `likeType` 与评论相关字段——不传 `type` 时返回两类点赞（此前只返回文章赞）；其余接口无变化。
 
-**存量库增量 SQL**（按 init.sql 空闲段取 id；若占用请顺延；容器内灌中文 SQL 先 `SET NAMES utf8mb4`）：
+**存量库增量 SQL**（容器内灌中文 SQL 先 `SET NAMES utf8mb4`）：
 
 ```sql
--- 1) 建表（31 号表；点赞数不落冗余列，读时 COUNT）
+-- 31 号表；点赞数不落冗余列，读时 COUNT
 create table if not exists post_comment_like (
   id int not null auto_increment comment '评论点赞 id',
   comment_id int not null comment '被点赞的评论 id',
@@ -32,13 +34,6 @@ create table if not exists post_comment_like (
   unique key uk_comment_user (comment_id, user_id),
   key idx_user_id (user_id)
 ) engine = innodb comment = '评论点赞库';
-
--- 2) 菜单（parent 6 交互管理）与 role 2 授权
-insert into sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag) values
-  (218, '评论点赞', '6', '7', 'commentLike', 'post/commentLike/index', '', '1', '0', 'C', '0', '0', 'post:commentLike:list', 'star', 'admin', now(), '', null, '评论点赞管理菜单', '0'),
-  (219, '评论点赞删除', '218', '1', '', '', '', '1', '0', 'F', '0', '0', 'post:commentLike:remove', 'form', 'admin', now(), '', null, '评论点赞删除权限', '0');
-
-insert into sys_role_menu (role_id, menu_id) values ('2', '218'), ('2', '219');
 ```
 
 ## v1.15.0（2026-12-12）
