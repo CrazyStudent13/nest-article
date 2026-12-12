@@ -1193,6 +1193,61 @@ values
     '0'
   );
 
+-- 评论点赞管理菜单：显式列名（同反馈管理口径）。记录「谁赞了哪条评论」，点赞数不落冗余列（读时 COUNT）
+insert into
+  sys_menu
+  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (
+    '218',
+    '评论点赞',
+    '6',
+    '7',
+    'commentLike',
+    'post/commentLike/index',
+    '',
+    '1',
+    '0',
+    'C',
+    '0',
+    '0',
+    'post:commentLike:list',
+    'star',
+    'admin',
+    sysdate(),
+    '',
+    null,
+    '评论点赞管理菜单',
+    '0'
+  );
+
+insert into
+  sys_menu
+  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (
+    '219',
+    '评论点赞删除',
+    '218',
+    '1',
+    '',
+    '',
+    '',
+    '1',
+    '0',
+    'F',
+    '0',
+    '0',
+    'post:commentLike:remove',
+    'form',
+    'admin',
+    sysdate(),
+    '',
+    null,
+    '评论点赞删除权限',
+    '0'
+  );
+
 insert into
   sys_menu
 values
@@ -3260,6 +3315,17 @@ insert into
   sys_role_menu
 values
   ('2', '217');
+
+-- 评论点赞菜单权限（普通角色）：218 评论点赞页（post:commentLike:list）、219 删除（post:commentLike:remove）
+insert into
+  sys_role_menu
+values
+  ('2', '218');
+
+insert into
+  sys_role_menu
+values
+  ('2', '219');
 
 -- 普通角色补充个人中心自助权限（个人中心接口改用独立权限串，不再被 system:user:query/edit 覆盖）
 insert into
@@ -6175,3 +6241,21 @@ create table
     -- 幂等：同一人对同一记录至多一行标记（INSERT IGNORE 防重复插入）
     unique key uk_user_source_record (user_id, source, source_id)
   ) engine = innodb comment = '工作台待办逐条已读库';
+
+-- ----------------------------
+-- 31、评论点赞库
+-- ----------------------------
+drop table if exists post_comment_like;
+
+create table
+  post_comment_like (
+    id int not null auto_increment comment '评论点赞 id',
+    comment_id int not null comment '被点赞的评论 id',
+    user_id int not null comment '点赞用户ID',
+    -- datetime(3)：互动通知未读水位按 create_time > read_time 比较（并入「赞」分类），秒级粒度会使 markRead 同秒互动永久漏红标；
+    -- 点赞数不落冗余列，展示时按 uk_comment_user 前缀读时 COUNT（同粉丝数口径）
+    create_time datetime(3) default current_timestamp(3) comment '点赞时间（毫秒粒度，互动通知水位比较列）',
+    primary key (id),
+    unique key uk_comment_user (comment_id, user_id),
+    key idx_user_id (user_id)
+  ) engine = innodb comment = '评论点赞库';
