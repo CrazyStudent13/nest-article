@@ -799,6 +799,7 @@ insert into sys_menu values ('202', '文件管理', '5', '3', 'file', 'post/file
 insert into sys_menu values ('203', '文件删除', '202', '1', '', '', '', '1', '0', 'F', '0', '0', 'post:file:remove', 'form', 'admin', sysdate(), '', null, '文件删除权限', '0');
 
 -- 交互管理目录（与内容管理同级；点赞管理为子菜单，授权默认仅管理员，其余角色经管理端角色管理按需分配）
+-- 点赞管理（204/205）同时管文章赞与评论赞：评论赞不另设菜单与权限串，列表并入 /post/like/list（type 取全部 / 文章 / 评论）
 insert into
   sys_menu
 values
@@ -1190,61 +1191,6 @@ values
     '',
     null,
     '反馈删除权限',
-    '0'
-  );
-
--- 评论点赞管理菜单：显式列名（同反馈管理口径）。记录「谁赞了哪条评论」，点赞数不落冗余列（读时 COUNT）
-insert into
-  sys_menu
-  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
-values
-  (
-    '218',
-    '评论点赞',
-    '6',
-    '7',
-    'commentLike',
-    'post/commentLike/index',
-    '',
-    '1',
-    '0',
-    'C',
-    '0',
-    '0',
-    'post:commentLike:list',
-    'star',
-    'admin',
-    sysdate(),
-    '',
-    null,
-    '评论点赞管理菜单',
-    '0'
-  );
-
-insert into
-  sys_menu
-  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
-values
-  (
-    '219',
-    '评论点赞删除',
-    '218',
-    '1',
-    '',
-    '',
-    '',
-    '1',
-    '0',
-    'F',
-    '0',
-    '0',
-    'post:commentLike:remove',
-    'form',
-    'admin',
-    sysdate(),
-    '',
-    null,
-    '评论点赞删除权限',
     '0'
   );
 
@@ -3315,17 +3261,6 @@ insert into
   sys_role_menu
 values
   ('2', '217');
-
--- 评论点赞菜单权限（普通角色）：218 评论点赞页（post:commentLike:list）、219 删除（post:commentLike:remove）
-insert into
-  sys_role_menu
-values
-  ('2', '218');
-
-insert into
-  sys_role_menu
-values
-  ('2', '219');
 
 -- 普通角色补充个人中心自助权限（个人中心接口改用独立权限串，不再被 system:user:query/edit 覆盖）
 insert into

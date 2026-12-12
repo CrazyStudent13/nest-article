@@ -1,34 +1,12 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { PagingDto } from 'src/common/dto/index';
 
 /**
- * 评论点赞管理列表查询 DTO（管理端）
- */
-export class ListCommentLikeDto extends PagingDto {
-  @ApiProperty({ required: false, description: '文章标题（模糊搜索，联 post_article）' })
-  @IsOptional()
-  @IsString()
-  @Length(0, 64)
-  title?: string;
-
-  @ApiProperty({ required: false, description: '被点赞评论的内容（模糊搜索，联 post_comment）' })
-  @IsOptional()
-  @IsString()
-  @Length(0, 100)
-  content?: string;
-
-  @ApiProperty({ required: false, description: '点赞人昵称（模糊搜索，联 sys_user）' })
-  @IsOptional()
-  @IsString()
-  @Length(0, 64)
-  nickName?: string;
-}
-
-/**
  * 收到的评论赞列表查询 DTO（通知中心「赞和收藏」栏）
  * 排序固定按点赞时间倒序，无额外筛选
+ * （管理端列表并入文章点赞的 ListLikeDto：/post/like/list 按 type 取全部 / 文章赞 / 评论赞）
  */
 export class ListMyCommentLikeDto extends PagingDto {}
 

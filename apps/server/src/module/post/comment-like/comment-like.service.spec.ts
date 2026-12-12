@@ -9,7 +9,8 @@ import { PublishStatusEnum } from '@nest-article/shared';
  * - 点赞前置校验（评论存在 + 所属文章已发布未删）、INSERT IGNORE 幂等、点赞数读时 COUNT
  * - 取消点赞不做前置校验（页面停留期间目标被删也应静默成功）
  * - 批量状态、批量计数（IN + GROUP BY，数字化转换）
- * - 收到的赞 / 管理列表的口径与 raw 拼平
+ * - 收到的赞的口径与 raw 拼平；管理删除纯删明细
+ * （管理列表已并入文章点赞的 like.service.findAdminList，用例见 like/like.service.spec.ts）
  * 查询构建器 mock 与 follow spec 同款：链式自返回 + 末端取数
  */
 describe('PostCommentLikeService', () => {
@@ -234,105 +235,6 @@ describe('PostCommentLikeService', () => {
         createTime: '2026-12-12 10:00:00.000',
       });
       expect(res.data.list[1]).toMatchObject({ nickName: '', avatar: null, articleTitle: null, articleCover: null });
-    });
-  });
-
-  describe('findAdminList', () => {
-    it('筛选：文章标题 / 评论内容 / 点赞人昵称模糊匹配，时间范围按点赞时间', async () => {
-      await service.findAdminList({
-        pageNum: 2,
-        pageSize: 10,
-        title: '上线',
-        content: '写得好',
-        nickName: '小明',
-        params: { beginTime: '2026-12-01 00:00:00', endTime: '2026-12-12 23:59:59' },
-      } as any);
-
-      expect(likeChain.andWhere).toHaveBeenCalledWith('article.title LIKE :article_title_kw', { article_title_kw: '%上线%' });
-      expect(likeChain.andWhere).toHaveBeenCalledWith('comment.content LIKE :comment_content_kw', { comment_content_kw: '%写得好%' });
-      expect(likeChain.andWhere).toHaveBeenCalledWith('user.nickName LIKE :user_nickName_kw', { user_nickName_kw: '%小明%' });
-      expect(likeChain.andWhere).toHaveBeenCalledWith('like.createTime BETWEEN :start AND :end', {
-        start: '2026-12-01 00:00:00',
-        end: '2026-12-12 23:59:59',
-      });
-      expect(likeChain.orderBy).toHaveBeenCalledWith('like.createTime', 'DESC');
-      expect(likeChain.skip).toHaveBeenCalledWith(10);
-      expect(likeChain.take).toHaveBeenCalledWith(10);
-    });
-
-    it('无筛选条件时不追加任何 where', async () => {
-      await service.findAdminList({ pageNum: 1, pageSize: 10 } as any);
-
-      expect(likeChain.andWhere).not.toHaveBeenCalled();
-    });
-
-    it('raw 拼平为管理行：带被点赞的评论、评论人与所属文章；评论已删时降级 null', async () => {
-      likeChain.getRawAndEntities.mockResolvedValue({
-        raw: [
-          {
-            like_id: 21,
-            like_user_id: 8,
-            like_comment_id: 3,
-            like_create_time: '2026-12-12 10:00:00.000',
-            comment_content: '回复',
-            comment_user_id: 6,
-            comment_parent_id: 2,
-            comment_reply_user_id: 5,
-            replyUser_nick_name: '楼主',
-            commentUser_nick_name: '路人',
-            article_id: 5,
-            article_title: '评论点赞上线',
-            user_nick_name: '小明',
-          },
-          {
-            like_id: 22,
-            like_user_id: 8,
-            like_comment_id: 99,
-            like_create_time: '2026-12-12 09:00:00.000',
-            comment_content: null,
-            comment_user_id: null,
-            comment_parent_id: null,
-            comment_reply_user_id: null,
-            replyUser_nick_name: null,
-            commentUser_nick_name: null,
-            article_id: null,
-            article_title: null,
-            user_nick_name: '小明',
-          },
-        ],
-        entities: [],
-      });
-
-      const res = await service.findAdminList({ pageNum: 1, pageSize: 10 } as any);
-
-      expect(res.data.list[0]).toEqual({
-        id: 21,
-        commentId: 3,
-        commentContent: '回复',
-        commentUserId: 6,
-        commentNickName: '路人',
-        parentId: 2,
-        replyNickName: '楼主',
-        articleId: 5,
-        articleTitle: '评论点赞上线',
-        userId: 8,
-        nickName: '小明',
-        createTime: '2026-12-12 10:00:00.000',
-      });
-      expect(res.data.list[1]).toEqual({
-        id: 22,
-        commentId: 99,
-        commentContent: null,
-        commentUserId: null,
-        commentNickName: null,
-        parentId: null,
-        replyNickName: null,
-        articleId: null,
-        articleTitle: null,
-        userId: 8,
-        nickName: '小明',
-        createTime: '2026-12-12 09:00:00.000',
-      });
     });
   });
 

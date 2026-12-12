@@ -3,13 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { applyLike, paginate } from 'src/common/query';
+import { paginate } from 'src/common/query';
 import { PublishStatusEnum } from '@nest-article/shared';
 import { PostCommentLikeEntity } from './entities/comment-like.entity';
 import { PostCommentEntity } from '../comment/entities/comment.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
-import { CommentLikeStatusDto, ListCommentLikeDto, ListMyCommentLikeDto } from './dto/index';
+import { CommentLikeStatusDto, ListMyCommentLikeDto } from './dto/index';
 
 /**
  * 评论点赞服务
@@ -137,69 +137,9 @@ export class PostCommentLikeService {
   }
 
   /**
-   * 评论点赞管理列表（管理端，联被点赞的评论、评论人与所属文章）
-   * 取数走 getRawAndEntities：like 实体 + join 出的评论/文章/用户展示列手动拼平
-   */
-  async findAdminList(query: ListCommentLikeDto) {
-    const entity = this.likeRepo.createQueryBuilder('like');
-    entity
-      .leftJoin(PostCommentEntity, 'comment', 'comment.id = like.commentId')
-      .leftJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
-      .leftJoin(UserEntity, 'user', 'user.userId = like.userId')
-      .leftJoin(UserEntity, 'commentUser', 'commentUser.userId = comment.userId')
-      .leftJoin(UserEntity, 'replyUser', 'replyUser.userId = comment.replyUserId')
-      .addSelect([
-        'comment.content',
-        'comment.userId',
-        'comment.parentId',
-        'comment.replyUserId',
-        'article.id',
-        'article.title',
-        'user.nickName',
-        'commentUser.nickName',
-        'replyUser.nickName',
-      ])
-      .where('1 = 1');
-
-    applyLike(entity, 'article.title', query.title);
-    applyLike(entity, 'comment.content', query.content);
-    applyLike(entity, 'user.nickName', query.nickName);
-
-    if (query.params?.beginTime && query.params?.endTime) {
-      entity.andWhere('like.createTime BETWEEN :start AND :end', {
-        start: query.params.beginTime,
-        end: query.params.endTime,
-      });
-    }
-
-    paginate(entity, query);
-
-    entity.orderBy('like.createTime', 'DESC');
-
-    const { raw } = await entity.getRawAndEntities();
-    const total = await entity.getCount();
-
-    // raw 键格式为「别名_数据库列名」（非实体属性名）；评论已删时 comment_* 键为 null（正常情况删评论会级联清掉点赞）
-    const list = raw.map((row: Record<string, any>) => ({
-      id: row.like_id,
-      commentId: row.like_comment_id,
-      commentContent: row.comment_content ?? null,
-      commentUserId: row.comment_user_id ?? null,
-      commentNickName: row.commentUser_nick_name ?? null,
-      parentId: row.comment_parent_id ?? null,
-      replyNickName: row.replyUser_nick_name || null,
-      articleId: row.article_id ?? null,
-      articleTitle: row.article_title ?? null,
-      userId: row.like_user_id,
-      nickName: row.user_nick_name,
-      createTime: row.like_create_time,
-    }));
-
-    return ResultData.ok({ list, total });
-  }
-
-  /**
-   * 管理端批量删除点赞记录：纯删明细，读时 COUNT 的点赞数随之回落，没有计数列要回减
+   * 管理端批量删除点赞记录：纯删明细，读时 COUNT 的点赞数随之回落，没有计数列要回减。
+   * 管理列表并入 /post/like/list（文章赞 + 评论赞一条时间线，行带 likeType）；
+   * 两张明细表的主键各自自增会重号，所以删除按类型分流、仍走本接口
    */
   async removeByIds(ids: number[]) {
     const removed = await this.likeRepo.delete({ id: In(ids) });
