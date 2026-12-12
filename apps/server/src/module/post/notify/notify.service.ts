@@ -6,6 +6,7 @@ import { PublishStatusEnum } from '@nest-article/shared';
 import { NOTICE_READ_PREFIX, PostNotifyReadEntity } from './entities/notify-read.entity';
 import { PostCommentEntity } from '../comment/entities/comment.entity';
 import { PostLikeEntity } from '../like/entities/like.entity';
+import { PostCommentLikeEntity } from '../comment-like/entities/comment-like.entity';
 import { PostCollectionArticleEntity } from '../collection/entities/collection-article.entity';
 import { PostCollectionEntity } from '../collection/entities/collection.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
@@ -19,6 +20,7 @@ import { UpdateListDto } from './dto/index';
 /**
  * 互动通知分类（与 post_notify_read.category 对应；
  * 新增私信等分类上线时在此扩列，init.sql 的 varchar(16) 足够容纳。
+ * like（赞）= 他人赞我的文章 + 他人赞我的评论两路合计，共用一条水位——通知中心「赞和收藏」栏进栏一并清。
  * 系统通知（sys_notice，含举报反馈定向通知）**不走分类水位**：它是逐条已读模型——
  * post_notify_read 以 category='n:<noticeId>' 记「该用户已读过的通知」，未读数 =
  * 可见公告中无已读标记的条数（见 receivedSystemQb / readNotices），
@@ -49,6 +51,8 @@ export class PostNotifyService {
     private readonly commentRepo: Repository<PostCommentEntity>,
     @InjectRepository(PostLikeEntity)
     private readonly likeRepo: Repository<PostLikeEntity>,
+    @InjectRepository(PostCommentLikeEntity)
+    private readonly commentLikeRepo: Repository<PostCommentLikeEntity>,
     @InjectRepository(PostCollectionArticleEntity)
     private readonly collectRepo: Repository<PostCollectionArticleEntity>,
     @InjectRepository(PostCollectionEntity)
@@ -84,6 +88,21 @@ export class PostNotifyService {
       .createQueryBuilder('like')
       .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
       .where('article.userId = :userId', { userId })
+      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
+      .andWhere('like.userId <> :userId', { userId });
+  }
+
+  /**
+   * 收到的评论赞未读条件：他人点赞我发表的、挂在已发布未删文章下的评论（自赞不计），
+   * 与 comment-like.service.findReceivedList 的口径严格一致——角标数必须能被列表清掉
+   */
+  private receivedCommentLikeQb(userId: number) {
+    return this.commentLikeRepo
+      .createQueryBuilder('like')
+      .innerJoin(PostCommentEntity, 'comment', 'comment.id = like.commentId')
+      .innerJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
+      .where('comment.userId = :userId', { userId })
       .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
       .andWhere('like.userId <> :userId', { userId });
@@ -202,7 +221,12 @@ export class PostNotifyService {
     if (likeRead) {
       likeQb.andWhere('like.createTime > :likeRead', { likeRead });
     }
-    const like = await likeQb.getCount();
+    // 「赞」= 文章赞 + 评论赞两路合计，共用同一条 like 水位（参数名各自独立，不依赖 builder 级共享）
+    const commentLikeQb = this.receivedCommentLikeQb(userId);
+    if (likeRead) {
+      commentLikeQb.andWhere('like.createTime > :commentLikeRead', { commentLikeRead: likeRead });
+    }
+    const like = (await likeQb.getCount()) + (await commentLikeQb.getCount());
 
     const collectQb = this.receivedCollectQb(userId);
     const collectRead = readMap.get(NotifyCategory.COLLECT);

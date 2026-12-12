@@ -1,9 +1,12 @@
 import { PostNotifyService } from './notify.service';
+import { PostCommentEntity } from '../comment/entities/comment.entity';
+import { PostArticleEntity } from '../article/entities/article.entity';
 
 /**
  * 通知已读水位（铃铛角标）：
  * - markRead 把互动分类水位推至当前（原子 upsert），缺省推平全部互动分类、带 category 只推该分类
- * - unreadCount：互动五分类（comment/like/collect/follow/update）按 create_time 严格比较；system（sys_notice）走**逐条已读**——
+ * - unreadCount：互动五分类（comment/like/collect/follow/update）按 create_time 严格比较；like = 文章赞 + 评论赞两路合计；
+ *   system（sys_notice）走**逐条已读**——
  *   NOT EXISTS post_notify_read(category='n:<noticeId>') 标记，无水位比较（见 notify.service 注释）
  * - 水位与互动列均为 datetime(3) 毫秒粒度，服务层只需保证毫秒精度的 Date 原样透传（不截断到秒）
  */
@@ -22,6 +25,7 @@ describe('PostNotifyService（已读水位）', () => {
   };
   const commentChain = makeChain();
   const likeChain = makeChain();
+  const commentLikeChain = makeChain();
   const collectChain = makeChain();
   const followChain = makeChain();
   const updateChain = makeChain();
@@ -34,6 +38,7 @@ describe('PostNotifyService（已读水位）', () => {
   const repos = {
     commentRepo: { createQueryBuilder: jest.fn().mockReturnValue(commentChain) },
     likeRepo: { createQueryBuilder: jest.fn().mockReturnValue(likeChain) },
+    commentLikeRepo: { createQueryBuilder: jest.fn().mockReturnValue(commentLikeChain) },
     collectRepo: { createQueryBuilder: jest.fn().mockReturnValue(collectChain) },
     collectionRepo: {},
     articleRepo: { createQueryBuilder: jest.fn().mockReturnValue(updateChain) },
@@ -47,11 +52,12 @@ describe('PostNotifyService（已读水位）', () => {
     // resetAllMocks 会清掉 mockReturnValue，重建 qb 路由
     repos.commentRepo.createQueryBuilder.mockReturnValue(commentChain);
     repos.likeRepo.createQueryBuilder.mockReturnValue(likeChain);
+    repos.commentLikeRepo.createQueryBuilder.mockReturnValue(commentLikeChain);
     repos.collectRepo.createQueryBuilder.mockReturnValue(collectChain);
     repos.articleRepo.createQueryBuilder.mockReturnValue(updateChain);
     repos.followRepo.createQueryBuilder.mockReturnValue(followChain);
     repos.noticeRepo.createQueryBuilder.mockReturnValue(systemChain);
-    for (const chain of [commentChain, likeChain, collectChain, followChain, updateChain, systemChain]) {
+    for (const chain of [commentChain, likeChain, commentLikeChain, collectChain, followChain, updateChain, systemChain]) {
       for (const step of ['where', 'andWhere', 'innerJoin', 'leftJoin', 'select', 'addSelect', 'orderBy', 'addOrderBy', 'skip', 'take']) {
         chain[step].mockReturnValue(chain);
       }
@@ -60,7 +66,7 @@ describe('PostNotifyService（已读水位）', () => {
     }
     // transaction 直接以 mock manager 执行回调
     readRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb({ query: jest.fn() }));
-    service = new PostNotifyService(readRepo as any, repos.commentRepo as any, repos.likeRepo as any, repos.collectRepo as any, repos.collectionRepo as any, repos.articleRepo as any, repos.followRepo as any, repos.noticeRepo as any);
+    service = new PostNotifyService(readRepo as any, repos.commentRepo as any, repos.likeRepo as any, repos.commentLikeRepo as any, repos.collectRepo as any, repos.collectionRepo as any, repos.articleRepo as any, repos.followRepo as any, repos.noticeRepo as any);
   });
 
   describe('markRead', () => {
@@ -145,7 +151,40 @@ describe('PostNotifyService（已读水位）', () => {
       expect(createTimeFilters(systemChain)).toHaveLength(0);
       const notExistsFilters = systemChain.andWhere.mock.calls.filter((call) => String(call[0]).includes('NOT EXISTS'));
       expect(notExistsFilters).toHaveLength(1);
+      // 评论赞并入 like：同一条水位也挂到评论赞链上（进「赞和收藏」栏一次清两路）
+      expect(commentLikeChain.andWhere).toHaveBeenCalledWith('like.createTime > :commentLikeRead', { commentLikeRead: WATERMARK });
       expect(res.data).toEqual({ comment: 3, like: 2, collect: 0, follow: 1, update: 5, system: 4, total: 15 });
+    });
+
+    it('like = 文章赞 + 评论赞两路合计；评论赞口径排除自赞并限定已发布未删文章（与列表口径一致，角标才清得掉）', async () => {
+      readRepo.find.mockResolvedValue([{ category: 'like', readTime: WATERMARK }]);
+      likeChain.getCount.mockResolvedValue(2);
+      commentLikeChain.getCount.mockResolvedValue(1);
+
+      const res = await service.unreadCount(7);
+
+      expect(commentLikeChain.innerJoin).toHaveBeenCalledWith(PostCommentEntity, 'comment', 'comment.id = like.commentId');
+      expect(commentLikeChain.innerJoin).toHaveBeenCalledWith(PostArticleEntity, 'article', 'article.id = comment.articleId');
+      expect(commentLikeChain.where).toHaveBeenCalledWith('comment.userId = :userId', { userId: 7 });
+      const conditions = commentLikeChain.andWhere.mock.calls.map((call) => String(call[0]));
+      expect(conditions).toContain('like.userId <> :userId');
+      expect(conditions).toContain('article.delFlag = :delFlag');
+      expect(conditions).toContain('article.publishStatus = :publishStatus');
+      expect(res.data).toMatchObject({ like: 3 });
+      expect(res.data.total).toBe(3);
+    });
+
+    it('无 like 水位时两路赞都不挂时间过滤，全部计为未读', async () => {
+      readRepo.find.mockResolvedValue([]);
+      likeChain.getCount.mockResolvedValue(2);
+      commentLikeChain.getCount.mockResolvedValue(1);
+
+      const res = await service.unreadCount(7);
+
+      const createTimeFilters = (chain: Record<string, jest.Mock>) => chain.andWhere.mock.calls.filter((call) => String(call[0]).includes('createTime >'));
+      expect(createTimeFilters(likeChain)).toHaveLength(0);
+      expect(createTimeFilters(commentLikeChain)).toHaveLength(0);
+      expect(res.data).toMatchObject({ like: 3, total: 3 });
     });
 
     it('update：有水位时按 publish_time 秒级截断比较，并保留订阅/关注时间基线', async () => {
