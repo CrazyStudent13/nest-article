@@ -41,7 +41,7 @@
         v-model:open="draft.open"
         :drafts="draft.myDrafts"
         :current-id="draft.currentDraftId"
-        @load="draft.loadDraft"
+        @load="onLoadDraft"
         @remove="draft.removeDraft"
       />
 
@@ -98,6 +98,7 @@
 
 <script setup lang="ts">
 import type { Article } from '@nest-article/shared'
+import type { DraftItem } from '~/composables/content/useDraftBox'
 import dayjs from 'dayjs'
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
 import type { PreviewAuthorStats } from '@nest-article/editor'
@@ -201,6 +202,12 @@ const handleMarkdownImport = ({ title: importedTitle, fileName }: { title: strin
 
 // ---------- 草稿箱（localStorage 自动保存） ----------
 const draft = useDraftBox({ title, content, editId })
+
+// 草稿箱载入另一份草稿：发布设置（专栏/简介/封面）跟着回到初始态，不沿用上一篇的
+const onLoadDraft = (item: DraftItem) => {
+  draft.loadDraft(item)
+  publish.resetPublishForm()
+}
 
 // 编辑模式恢复横幅：载入线上文章后若存在该文章的本地快照则提示恢复/丢弃；
 // 用户一旦开始修改内容（偏离载入时的指纹）自动收起，不干扰正常编辑

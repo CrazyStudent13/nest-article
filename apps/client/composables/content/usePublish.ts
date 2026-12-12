@@ -66,6 +66,11 @@ export const usePublish = (options: PublishOptions) => {
     }
   }
 
+  // 新建模式的发布设置只在首次打开发布弹窗时初始化；之后重开（取消、点遮罩回去改正文再发布）
+  // 保留已选的专栏与手写的简介，简介仍是自动摘要时跟随正文更新。换草稿由页面调用 resetPublishForm
+  let newFormInitialized = false
+  let lastAutoDesc = ''
+
   const openPublish = () => {
     if (!title.value.trim()) {
       setTopTip('请先输入文章标题')
@@ -76,13 +81,30 @@ export const usePublish = (options: PublishOptions) => {
       return
     }
     publishTip.value = ''
-    // 编辑模式保留已预填的专栏/封面/简介，仅新建时重置
+    // 编辑模式保留已预填的专栏/封面/简介
     if (!editId.value) {
-      publishForm.subjectId = ''
-      publishForm.desc = autoDesc()
+      const nextAutoDesc = autoDesc()
+      if (!newFormInitialized) {
+        newFormInitialized = true
+        publishForm.subjectId = ''
+        publishForm.desc = nextAutoDesc
+      } else if (publishForm.desc === lastAutoDesc) {
+        publishForm.desc = nextAutoDesc
+      }
+      lastAutoDesc = nextAutoDesc
     }
     open.value = true
     fetchSubjects()
+  }
+
+  // 新建模式换草稿：发布设置回到初始态，不沿用上一篇的专栏/简介/封面
+  const resetPublishForm = () => {
+    newFormInitialized = false
+    lastAutoDesc = ''
+    publishForm.subjectId = ''
+    publishForm.desc = ''
+    publishForm.cover = ''
+    publishTip.value = ''
   }
 
   // 悬浮移除封面（原为弹窗模板内联赋值 publishForm.cover = ''）
@@ -186,6 +208,7 @@ export const usePublish = (options: PublishOptions) => {
     coverPreview,
     fetchSubjects,
     openPublish,
+    resetPublishForm,
     removeCover,
     handleCoverChange,
     confirmPublish
