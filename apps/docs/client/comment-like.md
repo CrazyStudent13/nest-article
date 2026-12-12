@@ -34,7 +34,9 @@
 - 评论赞并入 `like` 分类：未读「赞」= 文章赞 + 评论赞两路合计，共用一条 `like` 水位，不新增分类值（`NotifyCategory`、DTO 白名单、client 联合类型三处字面量都不用动）
 - 通知中心「赞和收藏」栏三子栏：收到的赞 / **收到的评论赞** / 收到的收藏；进栏一次清 like + collect 两水位（既有逻辑）
 - 「收到的评论赞」行骨架与收到的赞一致（昵称 赞了你的评论 + 文章标题 + 时间），引用行放被点赞的评论内容（单行省略、溢出可展开），点击带 `commentId` 直达该评论（复用评论定位机制）
-- 未读计数与 received 列表口径严格一致（我发表的评论 + 他人点赞 + 文章已发布未删）——角标数必须能被列表清掉
+- 未读计数与 received 列表口径严格一致（我发表的评论 + 他人点赞 + 文章已发布未删）——角标数必须能被列表清掉。
+  两处共用 `comment-like.service.scopeReceivedCommentLike`（文章赞对应 `like.service.scopeReceivedArticleLike`）：
+  过滤条件只写一份，`notify.service` 的角标查询与列表查询拼的是同一段 joins + where，不再靠注释对齐
 
 ## 管理端
 

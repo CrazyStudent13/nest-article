@@ -34,10 +34,8 @@
         <el-table-column type="selection" width="55" />
         <el-table-column label="类型" width="90">
           <template #default="{ row }">
-            <el-tag v-if="row.likeType === 'article'" size="small" type="success">文章</el-tag>
-            <!-- parentId 非空即对已有评论的回复，回复对象在「被点赞的评论」列里紧贴内容展示 -->
-            <el-tag v-else-if="row.parentId" size="small" type="warning">回复</el-tag>
-            <el-tag v-else size="small" type="primary">评论</el-tag>
+            <!-- 三种口径（文章 / 回复 / 评论）由 typeTagOf 一处判定，模板只负责渲染 -->
+            <el-tag :type="typeTagOf(row).type" size="small">{{ typeTagOf(row).label }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="文章标题" min-width="200" prop="articleTitle" show-overflow-tooltip>
@@ -84,22 +82,32 @@ import { useCrud } from '@/composables/useCrud';
 
 const dateRange = ref([]);
 
-// 点赞类型筛选项：两类点赞并成一条时间线，缺省全部
+// 类型口径集中一处：筛选项与行上「类型」标签同源（文章 / 回复 / 评论），模板只查表
 const typeOptions = [
   { label: '全部', value: 'all' },
   { label: '文章', value: 'article' },
   { label: '评论', value: 'comment' }
 ];
+const LIKE_TAGS = {
+  article: { label: '文章', type: 'success' },
+  reply: { label: '回复', type: 'warning' },
+  comment: { label: '评论', type: 'primary' }
+};
+// 行 → 类型：文章赞看 likeType，评论赞里 parentId 非空就是对已有评论的回复
+const typeTagOf = (row) => LIKE_TAGS[row.likeType === 'article' ? 'article' : row.parentId ? 'reply' : 'comment'];
 
-// 待删除的行：useCrud 的删除只把主键交给 api.del，而两张明细表的主键会重号，
-// 所以由页面把本次要删的行先记下来，删除时按 likeType 分组
-let pendingRows = [];
+// 待删除的行：useCrud 的删除只把主键交给 api.del，而两张明细表的主键各自自增会重号、删除要走不同接口，
+// 所以由页面记下「本次要删的行」。两个来源：表格勾选（selectedRows）与行内单删（singleRow），
+// 统一经 rowsToDelete 读取——不再用模块级可变变量在两个回调之间传递
 const selectedRows = ref([]);
+let singleRow = null;
+const rowsToDelete = () => (singleRow ? [singleRow] : selectedRows.value);
 
 // 按类型分组删除：文章赞回减文章点赞数，评论赞只清点赞记录，两组各发一次请求
 const removeByType = async () => {
-  const articleIds = pendingRows.filter((row) => row.likeType === 'article').map((row) => row.id);
-  const commentIds = pendingRows.filter((row) => row.likeType === 'comment').map((row) => row.id);
+  const idsOf = (type) => rowsToDelete().filter((row) => row.likeType === type).map((row) => row.id);
+  const articleIds = idsOf('article');
+  const commentIds = idsOf('comment');
   await Promise.all([articleIds.length ? delLike(articleIds) : null, commentIds.length ? delCommentLike(commentIds) : null]);
 };
 
@@ -113,24 +121,26 @@ const like = useCrud({
   name: '点赞记录',
   query: { type: 'all', keyword: '', nickName: '' },
   texts: {
-    // 单行删除与批量删除都按页面记下的行数提示
-    deleteConfirm: () => `确认删除选中的 ${pendingRows.length} 条点赞记录吗？文章赞删除后对应文章的点赞数同步回减，评论赞删除后对应评论的点赞数同步回落`
+    // 单行删除与批量删除都按本次待删的行数提示
+    deleteConfirm: () => `确认删除选中的 ${rowsToDelete().length} 条点赞记录吗？文章赞删除后对应文章的点赞数同步回减，评论赞删除后对应评论的点赞数同步回落`
   }
 });
 
 // 评论内容、评论人两列只有评论赞有：只看文章赞时收起
 const showCommentColumns = computed(() => like.queryParams.type !== 'article');
 
-const handleSelectionChange = (selection) => {
-  selectedRows.value = selection;
-  like.handleSelectionChange(selection);
+const handleSelectionChange = (rows) => {
+  selectedRows.value = rows;
+  // 勾选一变就作废上一次单行删除的目标（删除成功后列表重载也会走到这里）
+  singleRow = null;
+  like.handleSelectionChange(rows);
 };
 
 const handleDelete = (row) => {
-  // 按行上的 id 判断是单行删除还是批量：工具栏按钮若被直接绑成 @click="handleDelete"，
-  // 传进来的是点击事件（真值但没有 id），不能当成行，否则批量删除会去删一条不存在的记录
-  pendingRows = row?.id ? [row] : selectedRows.value;
-  like.handleDelete(row?.id ? row : undefined);
+  // 工具栏按钮显式无参调用；万一被直接绑成 @click="handleDelete"，传进来的是点击事件（真值但没有 id），
+  // 既不能当成待删的行，也不能顶掉已勾选的行——只有带 id 的行才按单行删除处理
+  singleRow = row?.id ? row : null;
+  like.handleDelete(singleRow ?? undefined);
 };
 
 // 切换类型：关键字对两类都生效（文章赞比标题、评论赞比标题或内容），说明文字与列显隐交给模板，直接按第 1 页重查

@@ -29,24 +29,32 @@ export interface LikedArticleItem extends Article {
 }
 
 /**
- * 「收到的赞」通知行（通知中心赞和收藏栏）：他人点赞了我发布的文章
- * 文章已删除或下架时不出现在列表中，标题由文章表联查
+ * 通知中心「赞和收藏」行骨架：谁赞的 + 赞的是哪篇文章 + 时间
+ * 收到的赞（文章）与收到的评论赞两种行只有「被赞对象」不同，其余字段同形，抽这一层免得两边各写一遍
  */
-export interface ReceivedLikeItem {
+export interface ReceivedLikeBase {
   /** 点赞记录 id（列表 key） */
   id: number;
   /** 点赞人 userID（跳个人空间） */
   userId: number;
   nickName: string;
   avatar?: string | null;
-  /** 被点赞的文章 */
+  /** 被赞内容所属文章（已删除或下架时不出现在列表中） */
   articleId: number;
   articleTitle: string | null;
-  /** 文章简介（通知中心行展示用，文章表联查） */
-  articleDesc?: string | null;
+  /** 文章封面（通知中心行缩略图） */
   articleCover?: string | null;
   /** 点赞时间 */
   createTime: string;
+}
+
+/**
+ * 「收到的赞」通知行（通知中心赞和收藏栏）：他人点赞了我发布的文章
+ * 文章已删除或下架时不出现在列表中，标题由文章表联查
+ */
+export interface ReceivedLikeItem extends ReceivedLikeBase {
+  /** 文章简介（通知中心行展示用，文章表联查） */
+  articleDesc?: string | null;
 }
 
 /**
@@ -132,24 +140,11 @@ export interface CommentLikeStatusResult {
 
 /**
  * 「收到的评论赞」通知行（通知中心赞和收藏栏）：他人点赞了我发表的评论
- * 所属文章已删除或下架时不出现在列表中，文章标题由文章表联查
+ * 骨架同收到的赞，只多出被点赞的那条评论（点击带 commentId 直达评论区定位）
  */
-export interface ReceivedCommentLikeItem {
-  /** 点赞记录 id（列表 key） */
-  id: number;
-  /** 点赞人 userID（跳个人空间） */
-  userId: number;
-  nickName: string;
-  avatar?: string | null;
+export interface ReceivedCommentLikeItem extends ReceivedLikeBase {
   /** 被点赞的评论 id（跳文章评论区定位用） */
   commentId: number;
   /** 被点赞的评论内容 */
   commentContent: string;
-  /** 所属文章 */
-  articleId: number;
-  articleTitle: string | null;
-  /** 文章封面（通知中心行缩略图） */
-  articleCover?: string | null;
-  /** 点赞时间 */
-  createTime: string;
 }

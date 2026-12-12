@@ -1,5 +1,5 @@
 import { In } from 'typeorm';
-import { PostCommentLikeService } from './comment-like.service';
+import { PostCommentLikeService, scopeReceivedCommentLike } from './comment-like.service';
 import { PostCommentEntity } from '../comment/entities/comment.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PublishStatusEnum } from '@nest-article/shared';
@@ -235,6 +235,24 @@ describe('PostCommentLikeService', () => {
         createTime: '2026-12-12 10:00:00.000',
       });
       expect(res.data.list[1]).toMatchObject({ nickName: '', avatar: null, articleTitle: null, articleCover: null });
+    });
+  });
+
+  describe('scopeReceivedCommentLike（收到的评论赞口径：列表与通知角标共用同一个出口）', () => {
+    it('联评论与文章，按「我发表的评论 + 已发布未删文章 + 非自赞」过滤', () => {
+      const chain = makeChain();
+
+      expect(scopeReceivedCommentLike(chain as any, 7)).toBe(chain);
+
+      expect(chain.innerJoin).toHaveBeenNthCalledWith(1, PostCommentEntity, 'comment', 'comment.id = like.commentId');
+      expect(chain.innerJoin).toHaveBeenNthCalledWith(2, PostArticleEntity, 'article', 'article.id = comment.articleId');
+      expect(chain.where).toHaveBeenCalledWith('comment.userId = :userId', { userId: 7 });
+      expect(chain.andWhere.mock.calls).toEqual([
+        ['article.delFlag = :delFlag', { delFlag: '0' }],
+        ['article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED }],
+        // 自赞不计：角标与列表都不该把「赞自己的评论」算进来
+        ['like.userId <> :userId', { userId: 7 }],
+      ]);
     });
   });
 

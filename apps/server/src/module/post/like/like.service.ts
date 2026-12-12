@@ -1,18 +1,61 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { PublishStatusEnum, SortRuleEnum } from '@nest-article/shared';
+import { PublishStatusEnum, SortRuleEnum, type LikeType } from '@nest-article/shared';
 import { PostLikeEntity } from './entities/like.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { ListLikeDto, ListMyLikeDto } from './dto/index';
-import type { LikeType } from './dto/index';
 
 /** 把条件片段拼成 WHERE 子句；没有条件时返回空串 */
 const whereSql = (conditions: string[]) => (conditions.length ? `WHERE ${conditions.join(' AND ')}` : '');
+
+/**
+ * 点赞管理列表的两条分支（UNION ALL 的两半）：
+ * 列的顺序必须完全一致——合并结果的列名取自第一条分支，行拼平也按这个顺序读；
+ * 文章赞分支把评论相关列补 NULL，评论赞分支把评论内容 / 评论人 / 被回复人一并联出来。
+ * 列序只在这里维护一处，方法体只负责条件与分页，改列时两条分支不容易错位
+ */
+const articleLikeBranch = (where: string) => `
+        SELECT 'article' AS like_type, l.id, l.user_id, l.create_time, l.article_id,
+               a.title AS article_title, a.cover AS article_cover, u.nick_name,
+               NULL AS comment_id, NULL AS comment_content, NULL AS comment_user_id,
+               NULL AS parent_id, NULL AS reply_nick_name, NULL AS comment_nick_name
+          FROM post_like l
+          LEFT JOIN post_article a ON a.id = l.article_id
+          LEFT JOIN sys_user u ON u.user_id = l.user_id
+         ${where}`;
+
+const commentLikeBranch = (where: string) => `
+        SELECT 'comment' AS like_type, l.id, l.user_id, l.create_time, a.id AS article_id,
+               a.title AS article_title, a.cover AS article_cover, u.nick_name,
+               l.comment_id, c.content AS comment_content, c.user_id AS comment_user_id,
+               c.parent_id, ru.nick_name AS reply_nick_name, cu.nick_name AS comment_nick_name
+          FROM post_comment_like l
+          LEFT JOIN post_comment c ON c.id = l.comment_id
+          LEFT JOIN post_article a ON a.id = c.article_id
+          LEFT JOIN sys_user u ON u.user_id = l.user_id
+          LEFT JOIN sys_user cu ON cu.user_id = c.user_id
+          LEFT JOIN sys_user ru ON ru.user_id = c.reply_user_id
+         ${where}`;
+
+/**
+ * 「收到的赞」口径：他人点赞我发布的、已发布未删的文章，自赞不计（别名约定：点赞明细 like / 文章 article）。
+ * 通知角标（notify.service）与列表（findReceivedList）共用这一个出口——角标数必须能被这条列表清掉，
+ * 口径写两份迟早会漂移
+ */
+export function scopeReceivedArticleLike<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, userId: number) {
+  return qb
+    .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
+    .where('article.userId = :userId', { userId })
+    .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+    .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
+    // 显式传第二参注册 userId：不依赖同 builder 内其他 where 挂载的同名参数（builder 级共享能跑但脆弱）
+    .andWhere('like.userId <> :userId', { userId });
+}
 
 /**
  * 点赞服务
@@ -161,15 +204,10 @@ export class PostLikeService {
    */
   async findReceivedList(userId: number, query: ListMyLikeDto) {
     const entity = this.likeRepo.createQueryBuilder('like');
-    entity
-      .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
+    // 口径与通知角标共用 scopeReceivedArticleLike（自赞不计、只取已发布未删文章）
+    scopeReceivedArticleLike(entity, userId)
       .leftJoin(UserEntity, 'liker', 'liker.userId = like.userId')
-      .addSelect(['article.id', 'article.title', 'article.desc', 'article.cover', 'liker.nickName', 'liker.avatar'])
-      .where('article.userId = :userId', { userId })
-      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
-      // 显式传第二参注册 userId：不依赖同 builder 内其他 where 挂载的同名参数（builder 级共享能跑但脆弱）
-      .andWhere('like.userId <> :userId', { userId });
+      .addSelect(['article.id', 'article.title', 'article.desc', 'article.cover', 'liker.nickName', 'liker.avatar']);
 
     paginate(entity, query);
 
@@ -229,30 +267,11 @@ export class PostLikeService {
     const branches: string[] = [];
     const params: unknown[] = [];
     if (query.type !== 'comment') {
-      branches.push(`
-        SELECT 'article' AS like_type, l.id, l.user_id, l.create_time, l.article_id,
-               a.title AS article_title, a.cover AS article_cover, u.nick_name,
-               NULL AS comment_id, NULL AS comment_content, NULL AS comment_user_id,
-               NULL AS parent_id, NULL AS reply_nick_name, NULL AS comment_nick_name
-          FROM post_like l
-          LEFT JOIN post_article a ON a.id = l.article_id
-          LEFT JOIN sys_user u ON u.user_id = l.user_id
-         ${whereSql(articleConditions)}`);
+      branches.push(articleLikeBranch(whereSql(articleConditions)));
       params.push(...articleValues);
     }
     if (query.type !== 'article') {
-      branches.push(`
-        SELECT 'comment' AS like_type, l.id, l.user_id, l.create_time, a.id AS article_id,
-               a.title AS article_title, a.cover AS article_cover, u.nick_name,
-               l.comment_id, c.content AS comment_content, c.user_id AS comment_user_id,
-               c.parent_id, ru.nick_name AS reply_nick_name, cu.nick_name AS comment_nick_name
-          FROM post_comment_like l
-          LEFT JOIN post_comment c ON c.id = l.comment_id
-          LEFT JOIN post_article a ON a.id = c.article_id
-          LEFT JOIN sys_user u ON u.user_id = l.user_id
-          LEFT JOIN sys_user cu ON cu.user_id = c.user_id
-          LEFT JOIN sys_user ru ON ru.user_id = c.reply_user_id
-         ${whereSql(commentConditions)}`);
+      branches.push(commentLikeBranch(whereSql(commentConditions)));
       params.push(...commentValues);
     }
 

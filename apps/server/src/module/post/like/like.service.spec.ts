@@ -1,4 +1,6 @@
-import { PostLikeService } from './like.service';
+import { PostLikeService, scopeReceivedArticleLike } from './like.service';
+import { PostArticleEntity } from '../article/entities/article.entity';
+import { PublishStatusEnum } from '@nest-article/shared';
 
 /**
  * 点赞管理列表（文章赞 + 评论赞并成一条时间线）：
@@ -220,6 +222,26 @@ describe('PostLikeService', () => {
         nickName: '小明',
         createTime: '2026-12-12 10:00:00.000',
       });
+    });
+  });
+
+  describe('scopeReceivedArticleLike（收到的赞口径：列表与通知角标共用同一个出口）', () => {
+    it('联文章，按「我的文章 + 已发布未删 + 非自赞」过滤', () => {
+      const chain: Record<string, jest.Mock> = {};
+      for (const step of ['innerJoin', 'where', 'andWhere']) {
+        chain[step] = jest.fn().mockReturnValue(chain);
+      }
+
+      expect(scopeReceivedArticleLike(chain as any, 7)).toBe(chain);
+
+      expect(chain.innerJoin).toHaveBeenCalledWith(PostArticleEntity, 'article', 'article.id = like.articleId');
+      expect(chain.where).toHaveBeenCalledWith('article.userId = :userId', { userId: 7 });
+      expect(chain.andWhere.mock.calls).toEqual([
+        ['article.delFlag = :delFlag', { delFlag: '0' }],
+        ['article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED }],
+        // 自赞不计：角标与列表都不该把「赞自己的文章」算进来
+        ['like.userId <> :userId', { userId: 7 }],
+      ]);
     });
   });
 });

@@ -6,7 +6,9 @@ import { PublishStatusEnum } from '@nest-article/shared';
 import { NOTICE_READ_PREFIX, PostNotifyReadEntity } from './entities/notify-read.entity';
 import { PostCommentEntity } from '../comment/entities/comment.entity';
 import { PostLikeEntity } from '../like/entities/like.entity';
+import { scopeReceivedArticleLike } from '../like/like.service';
 import { PostCommentLikeEntity } from '../comment-like/entities/comment-like.entity';
+import { scopeReceivedCommentLike } from '../comment-like/comment-like.service';
 import { PostCollectionArticleEntity } from '../collection/entities/collection-article.entity';
 import { PostCollectionEntity } from '../collection/entities/collection.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
@@ -81,31 +83,19 @@ export class PostNotifyService {
   }
 
   /**
-   * 收到的赞未读条件：他人点赞我发布的已发布文章，与 like.service.findReceivedList 口径一致
+   * 收到的赞未读条件：他人点赞我发布的已发布文章
+   * 口径直接取 like.service.scopeReceivedArticleLike —— 与「收到的赞」列表同一个出口，不再是两份实现
    */
   private receivedLikeQb(userId: number) {
-    return this.likeRepo
-      .createQueryBuilder('like')
-      .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
-      .where('article.userId = :userId', { userId })
-      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
-      .andWhere('like.userId <> :userId', { userId });
+    return scopeReceivedArticleLike(this.likeRepo.createQueryBuilder('like'), userId);
   }
 
   /**
-   * 收到的评论赞未读条件：他人点赞我发表的、挂在已发布未删文章下的评论（自赞不计），
-   * 与 comment-like.service.findReceivedList 的口径严格一致——角标数必须能被列表清掉
+   * 收到的评论赞未读条件：他人点赞我发表的、挂在已发布未删文章下的评论（自赞不计）
+   * 口径直接取 comment-like.service.scopeReceivedCommentLike —— 与「收到的评论赞」列表同一个出口
    */
   private receivedCommentLikeQb(userId: number) {
-    return this.commentLikeRepo
-      .createQueryBuilder('like')
-      .innerJoin(PostCommentEntity, 'comment', 'comment.id = like.commentId')
-      .innerJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
-      .where('comment.userId = :userId', { userId })
-      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
-      .andWhere('like.userId <> :userId', { userId });
+    return scopeReceivedCommentLike(this.commentLikeRepo.createQueryBuilder('like'), userId);
   }
 
   /**

@@ -2,12 +2,11 @@ import { IsIn, IsOptional, IsString, IsNumber, Length, Min } from 'class-validat
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { PagingDto } from 'src/common/dto/index';
-
-/** 点赞记录的类型（管理列表行上的 likeType）：文章赞 / 评论赞 */
-export type LikeType = 'article' | 'comment';
+import type { LikeType } from '@nest-article/shared';
 
 /**
  * 点赞管理列表查询 DTO（管理端）：文章赞与评论赞并成一条时间线
+ * 类型字面量统一来自 shared 的 LikeType（管理端 LikeQueryParams / LikeAdminItem 同源），不在 server 再抄一份
  */
 export class ListLikeDto extends PagingDto {
   @ApiProperty({ required: false, description: '点赞类型：all 全部（文章赞 + 评论赞）/ article 文章赞 / comment 评论赞，缺省 all' })

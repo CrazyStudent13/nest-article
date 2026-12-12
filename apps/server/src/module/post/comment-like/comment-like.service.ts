@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { paginate } from 'src/common/query';
@@ -10,6 +10,22 @@ import { PostCommentEntity } from '../comment/entities/comment.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { CommentLikeStatusDto, ListMyCommentLikeDto } from './dto/index';
+
+/**
+ * 「收到的评论赞」口径：他人点赞我发表的、挂在已发布未删文章下的评论，自赞不计
+ * （别名约定：点赞明细 like / 评论 comment / 文章 article）。
+ * 通知角标（notify.service）与列表（findReceivedList）共用这一个出口——角标数必须能被这条列表清掉，
+ * 口径写两份迟早会漂移
+ */
+export function scopeReceivedCommentLike<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, userId: number) {
+  return qb
+    .innerJoin(PostCommentEntity, 'comment', 'comment.id = like.commentId')
+    .innerJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
+    .where('comment.userId = :userId', { userId })
+    .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+    .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
+    .andWhere('like.userId <> :userId', { userId });
+}
 
 /**
  * 评论点赞服务
@@ -101,16 +117,10 @@ export class PostCommentLikeService {
    */
   async findReceivedList(userId: number, query: ListMyCommentLikeDto) {
     const entity = this.likeRepo.createQueryBuilder('like');
-    entity
-      .innerJoin(PostCommentEntity, 'comment', 'comment.id = like.commentId')
-      .innerJoin(PostArticleEntity, 'article', 'article.id = comment.articleId')
+    // 口径与通知角标共用 scopeReceivedCommentLike（自赞不计、只取已发布未删文章下的评论）
+    scopeReceivedCommentLike(entity, userId)
       .leftJoin(UserEntity, 'liker', 'liker.userId = like.userId')
-      .addSelect(['comment.content', 'article.id', 'article.title', 'article.cover', 'liker.nickName', 'liker.avatar'])
-      .where('comment.userId = :userId', { userId })
-      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
-      // 显式传第二参注册 userId：不依赖同 builder 内其他 where 挂载的同名参数（同文章点赞的收到的赞）
-      .andWhere('like.userId <> :userId', { userId });
+      .addSelect(['comment.content', 'article.id', 'article.title', 'article.cover', 'liker.nickName', 'liker.avatar']);
 
     paginate(entity, query);
 
