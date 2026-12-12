@@ -1,4 +1,4 @@
-<!-- 密码重置页（未登录可访问）：无 token 时为「请求重置链接」（输入注册邮箱），带 token 时加载即校验并展示「设置新密码」；重置成功会作废令牌并下线该账号全部旧会话 -->
+<!-- 密码重置页（未登录可访问）：无 token 时为「请求重置链接」（从登录弹窗进入会带入已填邮箱），带 token 时加载即校验并展示「设置新密码」；重置成功会作废令牌并下线该账号全部旧会话 -->
 <template>
   <div class="reset-page">
     <div class="reset-card">
@@ -45,7 +45,9 @@
             <span class="form-label">确认新密码</span>
             <input v-model="confirmPwd" class="form-input" type="password" maxlength="20" placeholder="再次输入新密码" />
           </label>
-          <p class="form-hint">{{ PASSWORD_HINT }}</p>
+          <div class="form-hint">
+            <span v-for="line in passwordHintLines" :key="line">{{ line }}</span>
+          </div>
           <button class="btn primary" type="submit" :disabled="submitting">{{ submitting ? '提交中…' : '确认重置' }}</button>
         </form>
       </template>
@@ -70,11 +72,17 @@ useSeoMeta({
   title: `重置密码 - ${SITE_NAME}`
 })
 
+// 密码规则与注册同源，按中文逗号拆成多行展示，避免重置页与注册弹窗文案漂移
+const passwordHintLines = PASSWORD_HINT.split('，')
+
 type Phase = 'request' | 'mail-sent' | 'verify' | 'invalid' | 'form' | 'done'
 
 const route = useRoute()
 const { sendResetPasswordEmail, verifyResetToken, resetPassword, clearLocalAuth } = useUser()
 const { openLogin } = useAuthModal()
+
+// 登录弹窗点「忘记密码」时通过 Nuxt 共享状态把已填邮箱带过来（不放进 URL，避免邮箱进地址栏/访问日志）
+const pendingResetEmail = useState<string>('reset-email', () => '')
 
 // 重置链接把令牌放在 #token（哈希不会发往服务端）
 const resolveToken = () => {
@@ -84,6 +92,9 @@ const resolveToken = () => {
 
 const token = ref(resolveToken())
 const phase = ref<Phase>(token.value ? 'verify' : 'request')
+const requestEmail = ref(pendingResetEmail.value)
+// 只预填一次，后续再进重置页不带上旧邮箱
+pendingResetEmail.value = ''
 
 if (import.meta.client && token.value) {
   // 令牌已读入内存，立即从地址栏移除，避免截屏、复制或后续跳转经 Referer 带出
@@ -102,7 +113,6 @@ onMounted(async () => {
 })
 
 // ---------- 请求重置链接 ----------
-const requestEmail = ref('')
 const sending = ref(false)
 const resendCooldown = ref(0)
 let cooldownTimer: ReturnType<typeof setInterval> | null = null
@@ -247,8 +257,12 @@ onBeforeUnmount(() => {
   }
 
   .form-hint {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
     margin: 0 0 16px 96px;
     font-size: 12px;
+    line-height: 18px;
     color: var(--color-text-3);
   }
 

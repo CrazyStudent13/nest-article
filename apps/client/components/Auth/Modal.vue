@@ -214,8 +214,23 @@ import { EMAIL_RE } from '@nest-article/utils'
 const { isOpen, mode, consumeRedirect, close } = useAuthModal()
 const { login, register, fetchCaptcha, fetchRegisterConfig, sendRegisterEmailCode } = useUser()
 
-// 忘记密码：关闭弹窗进入重置页（页面未登录可访问：无令牌时展示「请求重置链接」，有令牌时展示「设置新密码」）
+// 与重置页共享：登录框已填邮箱带到 /reset-password（不进 URL）
+const resetEmail = useState<string>('reset-email', () => '')
+
+// 忘记密码：把登录框已填邮箱带到重置页；未填或格式不对先就地提示
 const handleForgot = () => {
+  const email = form.email.trim()
+  if (!email) {
+    touched.email = true
+    showToast('请先填写邮箱，再点忘记密码', 'error')
+    return
+  }
+  if (!EMAIL_RE.test(email)) {
+    touched.email = true
+    showToast('邮箱格式不正确', 'error')
+    return
+  }
+  resetEmail.value = email
   close()
   navigateTo('/reset-password')
 }
