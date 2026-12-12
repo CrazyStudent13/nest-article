@@ -75,3 +75,94 @@ export interface LikeAdminItem {
   /** 点赞人昵称（用户已删时为 null） */
   nickName: string | null;
 }
+
+/**
+ * 评论点赞相关的线格式类型
+ *
+ * 契约来源（修改任一侧时必须同步）：
+ * - apps/server/src/module/post/comment-like/comment-like.service.ts（动作/状态/收到的赞/管理列表返回载荷）
+ * - apps/server/src/module/post/comment-like/dto/index.ts（ListCommentLikeDto / ListMyCommentLikeDto / CommentLikeStatusDto）
+ * - 数据库表 post_comment_like：一人对一条评论只有一条点赞记录（uk_comment_user），取消即物理删除；
+ *   点赞数不落冗余列，读时 COUNT（与粉丝数同口径）
+ */
+
+/**
+ * 评论点赞动作返回载荷（点赞/取消共用，返回动作后的最新状态与该评论的点赞总数）
+ */
+export interface CommentLikeActionResult {
+  /** 动作完成后当前用户是否处于已点赞状态 */
+  liked: boolean;
+  /** 动作完成后该评论的点赞总数（读时 COUNT） */
+  likeCount: number;
+}
+
+/**
+ * 批量点赞状态返回：当前用户在一批评论中已赞过的评论 id
+ */
+export interface CommentLikeStatusResult {
+  likedIds: number[];
+}
+
+/**
+ * 「收到的评论赞」通知行（通知中心赞和收藏栏）：他人点赞了我发表的评论
+ * 所属文章已删除或下架时不出现在列表中，文章标题由文章表联查
+ */
+export interface ReceivedCommentLikeItem {
+  /** 点赞记录 id（列表 key） */
+  id: number;
+  /** 点赞人 userID（跳个人空间） */
+  userId: number;
+  nickName: string;
+  avatar?: string | null;
+  /** 被点赞的评论 id（跳文章评论区定位用） */
+  commentId: number;
+  /** 被点赞的评论内容 */
+  commentContent: string;
+  /** 所属文章 */
+  articleId: number;
+  articleTitle: string | null;
+  /** 文章封面（通知中心行缩略图） */
+  articleCover?: string | null;
+  /** 点赞时间 */
+  createTime: string;
+}
+
+/**
+ * 评论点赞管理列表查询参数（对应 server ListCommentLikeDto，管理端 /post/commentLike/list）
+ */
+export interface CommentLikeQueryParams extends PagingParams {
+  /** 所属文章标题（模糊搜索，联 post_article） */
+  title?: string;
+  /** 被点赞评论的内容（模糊搜索，联 post_comment） */
+  content?: string;
+  /** 点赞人昵称（模糊搜索，联 sys_user） */
+  nickName?: string;
+}
+
+/**
+ * 评论点赞管理列表行（admin 端，服务端联评论内容/评论人与文章标题、点赞人昵称拼平）
+ */
+export interface CommentLikeAdminItem {
+  id: number;
+  /** 被点赞的评论 id */
+  commentId: number;
+  /** 被点赞评论的内容（评论已删时为 null；正常情况下删评论会级联清掉点赞记录） */
+  commentContent: string | null;
+  /** 评论人用户 ID */
+  commentUserId: number | null;
+  /** 评论人昵称（用户已删时为 null） */
+  commentNickName: string | null;
+  /** 被回复的评论 id（根评论为 null） */
+  parentId: number | null;
+  /** 被回复人的昵称（服务端联查，根评论/被回复人已删时为 null） */
+  replyNickName: string | null;
+  /** 所属文章 id */
+  articleId: number | null;
+  /** 所属文章标题（文章已删时为 null） */
+  articleTitle: string | null;
+  /** 点赞人用户 ID */
+  userId: number;
+  /** 点赞人昵称（用户已删时为 null） */
+  nickName: string | null;
+  createTime: string;
+}
