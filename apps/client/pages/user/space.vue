@@ -1,4 +1,4 @@
-<!-- 个人空间页：带 ?id= 看他人空间（公开资料接口取昵称/头像+文章统计+点赞栏，零文章用户同样能解析出资料），否则自己的空间（完整账号信息+编辑资料入口）；文章 tab 标题搜索+时间正/倒序（400ms 防抖），专栏 tab 我创建的/我订阅的子栏复用 ColumnCard，点赞 tab 展示空间主人点赞过的文章（公开），关注/粉丝 tab 展示空间主人的关注与粉丝列表（公开，条目带访问者视角三态关注按钮） -->
+<!-- 个人空间页：带 ?id= 看他人空间（公开资料接口取昵称/头像+文章统计+点赞栏，零文章用户同样能解析出资料），否则自己的空间（完整账号信息+编辑资料入口）；文章 tab 标题搜索+时间正/倒序（400ms 防抖），专栏 tab 我创建的/我订阅的子栏复用 ColumnCard，点赞 tab 展示空间主人点赞过的文章（公开），关注/粉丝 tab 展示空间主人的关注与粉丝列表（公开，条目带访问者视角三态关注按钮）；各列表接口失败显示失败态与重试，不伪装成「还没有」 -->
 <template>
   <div class="space-page">
     <!-- 无效 ?id= 或公开资料查无此人：游客与登录用户统一显示占位态，不静默回落自己空间也不展示「用户 null」 -->
@@ -22,8 +22,8 @@
             <!-- 账号被举报处置停用：昵称右侧对外可见的状态标识，内容仍可浏览 -->
             <span v-if="spaceStopped" class="profile-stopped">该用户已被停用</span>
           </h2>
-          <!-- 他人空间：公开统计（自己/他人同一套展示） -->
-          <div v-if="!isSelf" class="profile-stats">
+          <!-- 他人空间：公开统计（自己/他人同一套展示）；首次成功加载前不渲染，加载失败时不显示误导性的 0 -->
+          <div v-if="!isSelf && spaceStats" class="profile-stats">
             <span class="stat"><b>{{ spaceStats.total }}</b> 文章</span>
             <span class="stat"><b>{{ spaceStats.reads }}</b> 阅读</span>
             <span class="stat"><b>{{ spaceStats.likes }}</b> 获赞</span>
@@ -106,6 +106,10 @@
           />
         </template>
         <CommonEmptyState v-else-if="articlesLoading" text="加载中…" />
+        <CommonEmptyState v-else-if="articlesError">
+          文章加载失败
+          <button class="btn primary empty-action" type="button" @click="loadMyArticles()">重试</button>
+        </CommonEmptyState>
         <CommonEmptyState v-else-if="keyword">
           未找到与“{{ keyword }}”相关的文章
         </CommonEmptyState>
@@ -145,6 +149,10 @@
           />
         </div>
         <CommonEmptyState v-else-if="subjectLoading" text="加载中…" />
+        <CommonEmptyState v-else-if="currentSubjectsError">
+          专栏加载失败
+          <button class="btn primary empty-action" type="button" @click="retryCurrentSubjects">重试</button>
+        </CommonEmptyState>
         <CommonEmptyState v-else-if="subjectBox === 'created'">
           {{ isSelf ? '还没有创建专栏' : 'TA 还没有创建专栏' }}
         </CommonEmptyState>
@@ -170,6 +178,10 @@
           />
         </template>
         <CommonEmptyState v-else-if="likedLoading" text="加载中…" />
+        <CommonEmptyState v-else-if="likedError">
+          文章加载失败
+          <button class="btn primary empty-action" type="button" @click="loadLikedArticles()">重试</button>
+        </CommonEmptyState>
         <CommonEmptyState v-else-if="keyword">
           未找到与“{{ keyword }}”相关的文章
         </CommonEmptyState>
@@ -196,6 +208,10 @@
           />
         </div>
         <CommonEmptyState v-else-if="followList.loading.value" text="加载中…" />
+        <CommonEmptyState v-else-if="followError">
+          关注列表加载失败
+          <button class="btn primary empty-action" type="button" @click="loadFollowUsers()">重试</button>
+        </CommonEmptyState>
         <CommonEmptyState v-else>
           {{ isSelf ? '还没有关注任何人，去文章页发现感兴趣的作者吧' : 'TA 还没有关注任何人' }}
         </CommonEmptyState>
@@ -219,6 +235,10 @@
           />
         </div>
         <CommonEmptyState v-else-if="fansLoading" text="加载中…" />
+        <CommonEmptyState v-else-if="fansError">
+          粉丝列表加载失败
+          <button class="btn primary empty-action" type="button" @click="loadFansUsers()">重试</button>
+        </CommonEmptyState>
         <CommonEmptyState v-else>
           {{ isSelf ? '还没有粉丝，持续输出优质内容就会有人关注你' : 'TA 还没有粉丝' }}
         </CommonEmptyState>
@@ -258,6 +278,10 @@
             />
           </div>
           <CommonEmptyState v-else-if="collectLoading" text="加载中…" />
+          <CommonEmptyState v-else-if="createdCollectionsError">
+            收藏集加载失败
+            <button class="btn primary empty-action" type="button" @click="loadCreatedCollections()">重试</button>
+          </CommonEmptyState>
           <CommonEmptyState v-else>
             {{ isSelf ? '还没有收藏集，点击右上角新建一个吧' : 'TA 还没有创建收藏集' }}
           </CommonEmptyState>
@@ -292,6 +316,13 @@
             v-if="!subscribedSubjects.length && !subscribedCollections.length && (collectLoading || subjectLoading)"
             text="加载中…"
           />
+          <!-- 两段来源都为空且任一段失败：给失败态与重试（重试只重拉失败的那段） -->
+          <CommonEmptyState
+            v-else-if="!subscribedSubjects.length && !subscribedCollections.length && (subscribedCollectionsError || subscribedSubjectsError)"
+          >
+            订阅内容加载失败
+            <button class="btn primary empty-action" type="button" @click="retrySubscribed">重试</button>
+          </CommonEmptyState>
           <CommonEmptyState v-else-if="!subscribedSubjects.length && !subscribedCollections.length">
             {{ isSelf ? '还没有订阅内容，去专栏或收藏集页订阅吧' : 'TA 还没有订阅内容' }}
           </CommonEmptyState>
@@ -368,7 +399,8 @@ const isSelf = computed(() => !invalidQueryId.value && !!user.value?.userId && u
 // 他人资料：公开资料接口取昵称头像（不依赖文章行捎带——零文章用户的空间此前
 // 只能显示占位名）；接口返回空时标记 guestNotFound，渲染「用户不存在」占位态
 const spaceProfile = ref<{ nickName?: string; avatar?: string; status?: string }>({})
-const spaceStats = ref({ total: 0, reads: 0, likes: 0 })
+// 文章 / 阅读 / 获赞统计：首次成功加载前为 null（资料卡不渲染统计行）
+const spaceStats = ref<{ total: number; reads: number; likes: number } | null>(null)
 const guestNotFound = ref(false)
 const userNotFound = computed(() => invalidQueryId.value || (!isSelf.value && guestNotFound.value))
 let profileSeq = 0
@@ -405,7 +437,7 @@ const initSpace = () => {
   profileSeq++
   guestNotFound.value = false
   spaceProfile.value = {}
-  spaceStats.value = { total: 0, reads: 0, likes: 0 }
+  spaceStats.value = null
   articleList.reset()
   likedList.reset()
   createdSubjectList.reset()
@@ -560,7 +592,7 @@ const articleList = usePagedList<Article>(
     }),
   { pageSize: 50, initialLoading: true }
 )
-const { list: articles, loading: articlesLoading } = articleList
+const { list: articles, loading: articlesLoading, error: articlesError } = articleList
 
 const loadMyArticles = async () => {
   const userId = targetUserId.value
@@ -607,17 +639,30 @@ const subjectBox = ref<'created' | 'subscribed'>('created')
 const createdSubjectList = usePagedList<Subject>((params) => fetchGuestSubjects({ userId: userIdForList(), ...params }), {
   pageSize: SUBJECT_PAGE_SIZE
 })
-const { total: createdSubjectTotal, list: createdSubjects } = createdSubjectList
+const { total: createdSubjectTotal, list: createdSubjects, error: createdSubjectsError } = createdSubjectList
 const createdSubjectsLoaded = ref(false)
 
 const subscribedSubjectList = usePagedList<Subject>((params) => fetchSubscribedSubjects({ userId: userIdForList(), ...params }), {
   pageSize: SUBJECT_PAGE_SIZE
 })
-const { total: subscribedSubjectTotal, list: subscribedSubjects } = subscribedSubjectList
+const { total: subscribedSubjectTotal, list: subscribedSubjects, error: subscribedSubjectsError } = subscribedSubjectList
 const subscribedSubjectsLoaded = ref(false)
 
 const currentSubjects = computed(() => (subjectBox.value === 'created' ? createdSubjects.value : subscribedSubjects.value))
 const subjectLoading = computed(() => createdSubjectList.loading.value || subscribedSubjectList.loading.value)
+
+// 当前子栏的失败态与重试（各子栏各看各的）：失败后「已加载过」标记已置位，重试直接调加载函数
+const currentSubjectsError = computed(() =>
+  subjectBox.value === 'created' ? createdSubjectsError.value : subscribedSubjectsError.value
+)
+
+const retryCurrentSubjects = () => {
+  if (subjectBox.value === 'created') {
+    loadCreatedSubjects()
+  } else {
+    loadSubscribedSubjects()
+  }
+}
 
 // 无论成败都标记「已加载过」（切走再切回不重拉）
 const loadCreatedSubjects = () => {
@@ -700,7 +745,7 @@ const likedList = usePagedList<LikedArticleItem>(
     }),
   { pageSize: LIKED_PAGE_SIZE }
 )
-const { page: likedPage, total: likedTotal, list: likedArticles, loading: likedLoading } = likedList
+const { page: likedPage, total: likedTotal, list: likedArticles, loading: likedLoading, error: likedError } = likedList
 
 // 不传页码 = 回第一页重拉（搜索/排序变化、切 tab、切空间）；分页器翻页传目标页
 const loadLikedArticles = (page = 1) => {
@@ -721,7 +766,7 @@ const FOLLOW_PAGE_SIZE = 10
 const followList = usePagedList<FollowUserItem>((params) => fetchUserFollows(userIdForList(), 'following', params), {
   pageSize: FOLLOW_PAGE_SIZE
 })
-const { page: followPage, total: followTotal, list: followUsers, loading: followLoading } = followList
+const { page: followPage, total: followTotal, list: followUsers, loading: followLoading, error: followError } = followList
 const followLoaded = ref(false)
 
 const loadFollowUsers = (page = 1) => {
@@ -740,7 +785,7 @@ const onFollowPageChange = (page: number) => {
 const fansList = usePagedList<FollowUserItem>((params) => fetchUserFollows(userIdForList(), 'fans', params), {
   pageSize: FOLLOW_PAGE_SIZE
 })
-const { page: fansPage, total: fansTotal, list: fansUsers, loading: fansLoading } = fansList
+const { page: fansPage, total: fansTotal, list: fansUsers, loading: fansLoading, error: fansError } = fansList
 const fansLoaded = ref(false)
 
 const loadFansUsers = (page = 1) => {
@@ -794,13 +839,13 @@ const collectBox = ref<'created' | 'subscribed'>('created')
 const createdList = usePagedList<Collection>((params) => fetchGuestCollections(userIdForList(), params), {
   pageSize: COLLECT_PAGE_SIZE
 })
-const { page: createdPage, total: createdTotal, list: createdCollections } = createdList
+const { page: createdPage, total: createdTotal, list: createdCollections, error: createdCollectionsError } = createdList
 const createdLoaded = ref(false)
 
 const subscribedList = usePagedList<Collection>((params) => fetchGuestSubscribed(userIdForList(), params), {
   pageSize: COLLECT_PAGE_SIZE
 })
-const { page: subscribedPage, total: subscribedTotal, list: subscribedCollections } = subscribedList
+const { page: subscribedPage, total: subscribedTotal, list: subscribedCollections, error: subscribedCollectionsError } = subscribedList
 const subscribedLoaded = ref(false)
 
 // 两子栏共用一个加载态：任一子栏在拉，当前子栏没数据时显示「加载中」
@@ -823,6 +868,16 @@ const loadSubscribedCollections = (page = 1) => {
   return subscribedList.load(page).finally(() => {
     subscribedLoaded.value = true
   })
+}
+
+// 「我订阅的」子栏失败重试：订阅的收藏集 / 订阅的专栏两段来源，哪段失败就重拉哪段
+const retrySubscribed = () => {
+  if (subscribedCollectionsError.value) {
+    loadSubscribedCollections()
+  }
+  if (subscribedSubjectsError.value) {
+    loadSubscribedSubjects()
+  }
 }
 
 // 收藏集 tab 的「我订阅的」pill 计数含订阅的收藏集：进入该 tab 时确保订阅收藏集已拉取（计数随首页一起到位）
@@ -1354,6 +1409,12 @@ const goColumn = (item: any) => {
     display: flex;
     align-items: center;
     justify-content: center;
+  }
+
+  // 失败态里的重试按钮：与首页 / 专栏列表页的空态动作钮同一形态（全局 .btn.primary，居中）
+  .empty-action {
+    display: block;
+    margin: 12px auto 0;
   }
 }
 </style>
