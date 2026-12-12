@@ -42,7 +42,7 @@
         :drafts="draft.myDrafts"
         :current-id="draft.currentDraftId"
         @load="onLoadDraft"
-        @remove="draft.removeDraft"
+        @remove="onRemoveDraft"
       />
 
       <button
@@ -207,6 +207,20 @@ const draft = useDraftBox({ title, content, editId })
 const onLoadDraft = (item: DraftItem) => {
   draft.loadDraft(item)
   publish.resetPublishForm()
+}
+
+// 删除草稿先确认（与创作者中心删除本地草稿同口径）：删除图标紧挨着行点击区，误触不该直接丢掉整份草稿
+const onRemoveDraft = async (item: DraftItem) => {
+  const ok = await confirmAction({
+    title: '删除草稿',
+    message: `确定删除草稿「${item.title || '无标题'}」吗？删除后不可恢复。`,
+    confirmText: '删除',
+    danger: true
+  })
+  if (!ok) {
+    return
+  }
+  draft.removeDraft(item)
 }
 
 // 编辑模式恢复横幅：载入线上文章后若存在该文章的本地快照则提示恢复/丢弃；
