@@ -9,6 +9,10 @@ import { PostLikeEntity } from './entities/like.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { ListLikeDto, ListMyLikeDto } from './dto/index';
+import type { LikeType } from './dto/index';
+
+/** 把条件片段拼成 WHERE 子句；没有条件时返回空串 */
+const whereSql = (conditions: string[]) => (conditions.length ? `WHERE ${conditions.join(' AND ')}` : '');
 
 /**
  * 点赞服务
@@ -191,46 +195,100 @@ export class PostLikeService {
   }
 
   /**
-   * 点赞管理列表（管理端，联文章标题与点赞人昵称）
-   * 取数走 getRawAndEntities：like 实体 + join 出的文章/用户展示列手动拼平
+   * 点赞管理列表（管理端）：文章赞与评论赞并成一条时间线，最新在前
+   * 两类点赞落在两张明细表（post_like / post_comment_like），用 UNION ALL 合并后统一排序分页——
+   * 查询构建器的 union 不好控制分页与总数，这里手写两条同构的 SELECT，列的顺序保持一致（结果列名取自第一条分支）。
+   * 筛选项在两条分支里落到各自的表别名上（l 点赞明细 / a 文章 / u 点赞人），参数全部用占位符绑定。
+   * 两张表的主键各自自增会重号，所以行上带 likeType，删除按类型分流（/post/like/batch 与 /post/commentLike/batch）。
    */
   async findAdminList(query: ListLikeDto) {
-    const entity = this.likeRepo.createQueryBuilder('like');
-    entity
-      .leftJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
-      .leftJoin(UserEntity, 'user', 'user.userId = like.userId')
-      .addSelect(['article.title', 'article.cover', 'user.nickName'])
-      .where('1 = 1');
-
-    applyLike(entity, 'article.title', query.title);
-    applyLike(entity, 'user.nickName', query.nickName);
-
+    // 两条分支共用的筛选：文章标题 / 点赞人 / 点赞时间
+    const conditions: string[] = [];
+    const values: unknown[] = [];
+    if (query.title) {
+      conditions.push('a.title LIKE ?');
+      values.push(`%${query.title}%`);
+    }
+    if (query.nickName) {
+      conditions.push('u.nick_name LIKE ?');
+      values.push(`%${query.nickName}%`);
+    }
     if (query.params?.beginTime && query.params?.endTime) {
-      entity.andWhere('like.createTime BETWEEN :start AND :end', {
-        start: query.params.beginTime,
-        end: query.params.endTime,
-      });
+      conditions.push('l.create_time BETWEEN ? AND ?');
+      values.push(query.params.beginTime, query.params.endTime);
+    }
+    // 评论内容只有评论赞有：带上它时文章赞天然不命中，文章赞分支直接不出
+    const commentConditions = [...conditions];
+    const commentValues = [...values];
+    if (query.content) {
+      commentConditions.push('c.content LIKE ?');
+      commentValues.push(`%${query.content}%`);
     }
 
-    paginate(entity, query);
+    const branches: string[] = [];
+    const params: unknown[] = [];
+    if (query.type !== 'comment' && !query.content) {
+      branches.push(`
+        SELECT 'article' AS like_type, l.id, l.user_id, l.create_time, l.article_id,
+               a.title AS article_title, a.cover AS article_cover, u.nick_name,
+               NULL AS comment_id, NULL AS comment_content, NULL AS comment_user_id,
+               NULL AS parent_id, NULL AS reply_nick_name, NULL AS comment_nick_name
+          FROM post_like l
+          LEFT JOIN post_article a ON a.id = l.article_id
+          LEFT JOIN sys_user u ON u.user_id = l.user_id
+         ${whereSql(conditions)}`);
+      params.push(...values);
+    }
+    if (query.type !== 'article') {
+      branches.push(`
+        SELECT 'comment' AS like_type, l.id, l.user_id, l.create_time, a.id AS article_id,
+               a.title AS article_title, a.cover AS article_cover, u.nick_name,
+               l.comment_id, c.content AS comment_content, c.user_id AS comment_user_id,
+               c.parent_id, ru.nick_name AS reply_nick_name, cu.nick_name AS comment_nick_name
+          FROM post_comment_like l
+          LEFT JOIN post_comment c ON c.id = l.comment_id
+          LEFT JOIN post_article a ON a.id = c.article_id
+          LEFT JOIN sys_user u ON u.user_id = l.user_id
+          LEFT JOIN sys_user cu ON cu.user_id = c.user_id
+          LEFT JOIN sys_user ru ON ru.user_id = c.reply_user_id
+         ${whereSql(commentConditions)}`);
+      params.push(...commentValues);
+    }
 
-    entity.orderBy('like.createTime', 'DESC');
+    // 类型限定文章赞、又按评论内容筛选：两类都不可能命中
+    if (!branches.length) {
+      return ResultData.ok({ list: [], total: 0 });
+    }
 
-    const { raw } = await entity.getRawAndEntities();
-    const total = await entity.getCount();
+    const union = branches.map((sql) => `(${sql})`).join(' UNION ALL ');
+    const pageSize = query.pageSize ?? 10;
+    const offset = pageSize * ((query.pageNum ?? 1) - 1);
+    // 同一毫秒里可能有两类点赞：先按类型再按 id 定序，保证翻页稳定
+    const rows: Record<string, any>[] = await this.likeRepo.query(
+      `SELECT * FROM (${union}) t ORDER BY t.create_time DESC, t.like_type, t.id DESC LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset],
+    );
+    const counts: Array<{ total: number | string }> = await this.likeRepo.query(`SELECT COUNT(*) AS total FROM (${union}) t`, params);
 
-    // raw 键格式为「别名_数据库列名」（非实体属性名）
-    const list = raw.map((row: Record<string, any>) => ({
-      id: row.like_id,
-      articleId: row.like_article_id,
-      userId: row.like_user_id,
-      createTime: row.like_create_time,
-      articleTitle: row.article_title,
-      articleCover: row.article_cover,
-      nickName: row.user_nick_name,
+    // 评论已删时 comment_* 为 null（正常情况删评论会级联清掉点赞）；文章赞行的评论相关列恒为 null
+    const list = rows.map((row) => ({
+      likeType: row.like_type as LikeType,
+      id: row.id,
+      commentId: row.comment_id ?? null,
+      commentContent: row.comment_content ?? null,
+      commentUserId: row.comment_user_id ?? null,
+      commentNickName: row.comment_nick_name ?? null,
+      parentId: row.parent_id ?? null,
+      replyNickName: row.reply_nick_name || null,
+      articleId: row.article_id ?? null,
+      articleTitle: row.article_title ?? null,
+      articleCover: row.article_cover ?? null,
+      userId: row.user_id,
+      nickName: row.nick_name ?? null,
+      createTime: row.create_time,
     }));
 
-    return ResultData.ok({ list, total });
+    return ResultData.ok({ list, total: Number(counts[0]?.total ?? 0) });
   }
 
   /**

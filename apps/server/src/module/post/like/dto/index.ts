@@ -1,17 +1,31 @@
-import { IsOptional, IsString, IsNumber, Length, Min } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsNumber, Length, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { PagingDto } from 'src/common/dto/index';
 
+/** 点赞记录的类型（管理列表行上的 likeType）：文章赞 / 评论赞 */
+export type LikeType = 'article' | 'comment';
+
 /**
- * 点赞管理列表查询 DTO（管理端）
+ * 点赞管理列表查询 DTO（管理端）：文章赞与评论赞并成一条时间线
  */
 export class ListLikeDto extends PagingDto {
+  @ApiProperty({ required: false, description: '点赞类型：all 全部（文章赞 + 评论赞）/ article 文章赞 / comment 评论赞，缺省 all' })
+  @IsOptional()
+  @IsIn(['all', 'article', 'comment'])
+  type?: 'all' | LikeType;
+
   @ApiProperty({ required: false, description: '文章标题（模糊搜索，联 post_article）' })
   @IsOptional()
   @IsString()
   @Length(0, 64)
   title?: string;
+
+  @ApiProperty({ required: false, description: '被点赞评论的内容（模糊搜索，联 post_comment；文章赞不参与该筛选）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 100)
+  content?: string;
 
   @ApiProperty({ required: false, description: '点赞人昵称（模糊搜索，联 sys_user）' })
   @IsOptional()
