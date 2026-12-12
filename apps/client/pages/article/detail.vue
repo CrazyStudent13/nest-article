@@ -1,4 +1,4 @@
-<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态 -->
+<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex） -->
 <template>
   <div class="detail">
     <!-- 左侧悬浮工具栏：fixed 挂视口，不占布局宽度 -->
@@ -143,6 +143,12 @@ const article = computed(() => {
     isoTime: (model.publishTime || model.createTime) || undefined
   }
 })
+
+// 有无文章（查无此文 / 无权查看时 data 为空）：决定是否渲染内容与悬浮工具栏、是否按 404 响应
+const hasArticle = computed(() => !!article.value.id)
+
+// 服务端查无此文时响应 404 并声明 noindex，不再以 200 把死链当成正常页面
+useNotFoundStatus(() => !hasArticle.value)
 
 // 专栏信息：文章带有效 subjectId 时取标题做入口徽标；无归属专栏时不发请求（防 id= 触发后端 500）
 const subjectId = computed(() => {

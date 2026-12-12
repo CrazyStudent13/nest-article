@@ -1,4 +1,4 @@
-<!-- 专栏详情页：顶部专栏信息卡（封面/标题/简介/文章数；作者本人看时作者名后带「本人」标）+专栏文章列表（首屏 10 条，"加载更多"手动翻页，到底提示"已经到底了"）；专栏下无文章时空态 -->
+<!-- 专栏详情页：顶部专栏信息卡（封面/标题/简介/文章数；作者本人看时作者名后带「本人」标）+专栏文章列表（首屏 10 条，"加载更多"手动翻页，到底提示"已经到底了"）；专栏下无文章时空态；专栏不存在时服务端渲染按 404 响应并 noindex -->
 <template>
   <div class="column">
     <template v-if="hasSubject">
@@ -125,6 +125,9 @@ const { data: subjectRes, refresh: refreshSubject, status: subjectStatus } = awa
 
 const subject = computed(() => subjectRes.value?.data || {})
 const hasSubject = computed(() => validSubjectId.value > 0 && !!subjectRes.value?.data?.id)
+
+// 专栏不存在 / id 无效时服务端渲染按 404 响应并声明 noindex；请求进行中不算「不存在」
+useNotFoundStatus(() => !hasSubject.value && subjectStatus.value !== 'pending')
 
 useSeoMeta({
   title: () => (subject.value.title ? `《${subject.value.title}》 - 专栏 - ${SITE_NAME}` : `专栏详情 - ${SITE_NAME}`),

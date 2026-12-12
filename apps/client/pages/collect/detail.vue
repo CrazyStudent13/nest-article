@@ -1,6 +1,6 @@
 <!-- 收藏集详情页：顶部收藏集信息卡（名称/私密锁/简介/创建者/统计）+ 收藏文章列表（首屏 10 条，
      "加载更多"手动翻页）；操作区按身份分流——非本人可订阅公开集，本人可编辑/删除收藏集与移出文章；
-     私密集仅创建者可见（guest 接口按登录态识别，SSR 直出公开形状，本人标记由客户端登录态刷新） -->
+     私密集仅创建者可见（guest 接口按登录态识别，SSR 直出公开形状，本人标记由客户端登录态刷新）；查无此集时服务端渲染按 404 响应并 noindex -->
 <template>
   <div class="collect">
     <!-- 收藏集不存在/私密集非本人访问：对齐文章详情页的空态口径；SPA 切集重拉期间显示加载中 -->
@@ -127,6 +127,9 @@ const detail = ref<(Collection & { isMine?: boolean; isSubscribed?: boolean }) |
 
 // 重拉详情期间为 true：详情为空时空态显示「加载中…」而不是「收藏集不存在」。初值 false 与 SSR 直出一致
 const detailLoading = ref(false)
+
+// 查无此集（或私密集对非本人）时服务端渲染按 404 响应并声明 noindex；重拉期间详情先置空，不算「不存在」
+useNotFoundStatus(() => !detail.value && !detailLoading.value)
 // 最新一轮详情请求的序号：切集/再次刷新后，迟到的旧响应一律丢弃
 let detailSeq = 0
 
