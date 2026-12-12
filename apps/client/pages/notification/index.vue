@@ -299,18 +299,18 @@
                     <NuxtLink
                       class="notify-desc"
                       :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.commentId) } }"
-                      :class="{ 'is-expanded': rowExpandMap[row.id] }"
-                      :data-rid="row.id"
+                      :class="{ 'is-expanded': rowExpandMap[commentLikeRowKey(row.id)] }"
+                      :data-rid="commentLikeRowKey(row.id)"
                       >{{ row.commentContent }}</NuxtLink
                     >
                     <button
-                      v-if="rowOverflowMap[row.id]"
+                      v-if="rowOverflowMap[commentLikeRowKey(row.id)]"
                       class="notice-toggle"
                       type="button"
-                      @click="toggleRowExpand(row.id)"
+                      @click="toggleRowExpand(commentLikeRowKey(row.id))"
                     >
-                      {{ rowExpandMap[row.id] ? '收起' : '展开' }}
-                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: rowExpandMap[row.id] }" aria-hidden="true">
+                      {{ rowExpandMap[commentLikeRowKey(row.id)] ? '收起' : '展开' }}
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: rowExpandMap[commentLikeRowKey(row.id)] }" aria-hidden="true">
                         <polyline points="6 9 12 15 18 9" />
                       </svg>
                     </button>
@@ -677,24 +677,28 @@ const loadMyComments = async (target?: number) => {
   await myCommentList.load(target)
 }
 
-// ---------- 通知行内容展开/收起（收到的评论行与我发表行共用）：默认单行省略，渲染后量
-// scrollWidth，「展开」按钮只在内容单行放不下时出现；展开状态按行 id 保留（两子栏 id 同源不冲突）
-const rowExpandMap = ref<Record<number, boolean>>({})
-const rowOverflowMap = ref<Record<number, boolean>>({})
+// ---------- 通知行内容展开/收起（收到的评论行 / 我发表行 / 收到的评论赞行共用）：默认单行省略，渲染后量
+// scrollWidth，「展开」按钮只在内容单行放不下时出现；展开状态按行 key 保留。
+// 评论行与我发表行用评论 id，两子栏同源、可共用展开态；收到的评论赞是另一张表（post_comment_like）的主键，
+// 与评论 id 会重号，所以加前缀区分——否则在一栏展开的行，切到另一栏遇到同号行会无故处于展开态
+const rowExpandMap = ref<Record<string, boolean>>({})
+const rowOverflowMap = ref<Record<string, boolean>>({})
+
+const commentLikeRowKey = (likeId: number) => `cl-${likeId}`
 
 const measureRowOverflow = () => {
-  const map: Record<number, boolean> = {}
+  const map: Record<string, boolean> = {}
   document.querySelectorAll<HTMLElement>('.notify-desc[data-rid]').forEach((el) => {
-    const rid = Number(el.dataset.rid)
-    if (Number.isFinite(rid)) {
+    const rid = el.dataset.rid
+    if (rid) {
       map[rid] = el.scrollWidth > el.clientWidth + 1
     }
   })
   rowOverflowMap.value = map
 }
 
-const toggleRowExpand = (id: number) => {
-  rowExpandMap.value = { ...rowExpandMap.value, [id]: !rowExpandMap.value[id] }
+const toggleRowExpand = (key: string | number) => {
+  rowExpandMap.value = { ...rowExpandMap.value, [key]: !rowExpandMap.value[key] }
 }
 
 // 列表引用变化（翻页/重拉/切子栏回切/删除后重拉）后等渲染完成再量
