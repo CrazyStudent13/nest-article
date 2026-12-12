@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.15.0',
+    date: '2026-12-12',
+    subject: 'client 收尾：真实站务邮箱、登录弹窗与重置页交互、编辑器草稿/发布弹窗与会话过期处理、窄屏顶栏/设置页/空间页适配、不存在页面按 404 响应、SEO 元信息补全（canonical/og:url/og:image）；server 通知按最新在前、文章列表翻页补 id 次级排序键；博客入口 nginx 透传外层协议头',
+    anchor: 'v1-15-0',
+    patches: []
+  },
+  {
     version: 'v1.14.0',
     date: '2026-12-09',
     subject: '密码重置改为邮箱一次性链接：server 三个免登录接口 + Redis 一次性令牌（30 分钟）+ 防枚举/限流/重置即下线全部会话；client 设置页发送重置邮件并新增 /reset-password 页面',
