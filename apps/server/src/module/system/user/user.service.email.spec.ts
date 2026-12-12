@@ -162,13 +162,16 @@ describe('UserService 删除用户释放邮箱', () => {
     return { service, userRepo, kick };
   };
 
-  it('软删除时置空 email 释放唯一索引，并踢掉该用户会话', async () => {
+  it('软删除时释放邮箱与登录名唯一索引，并踢掉该用户会话', async () => {
     const { service, userRepo, kick } = createRemoveService([{ userId: 10 }]);
 
     await service.remove([10]);
 
     const [, patch] = userRepo.update.mock.calls[0];
     expect(patch).toEqual(expect.objectContaining({ delFlag: '1', email: null }));
+    // 登录名同样要释放：前台账号即邮箱，只清 email 的话同邮箱仍会撞 uniq_user_name
+    expect(typeof patch.userName).toBe('function');
+    expect(patch.userName()).toBe("CONCAT('deleted_', UNIX_TIMESTAMP(), '_', user_id)");
     expect(kick).toHaveBeenCalledWith([10]);
   });
 
