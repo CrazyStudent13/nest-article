@@ -1,4 +1,4 @@
-<!-- 首页（即文章列表）：掘金式信息流——最新（SSR 直出，createTime 倒序）与关注（登录后懒加载，publishTime 倒序）双 tab，无限滚动；?title= 标题搜索；被拦下的关注 tab 在登录成功后自动切入 -->
+<!-- 首页（即文章列表）：掘金式信息流——最新（SSR 直出，createTime 倒序）与关注（登录后懒加载，publishTime 倒序）双 tab，无限滚动；?title= 标题搜索；被拦下的关注 tab 在登录成功后自动切入；首屏请求失败显示失败态与重试 -->
 <template>
   <div class="home-layout">
     <div class="feed-panel">
@@ -29,6 +29,14 @@
           <button class="btn primary empty-action" type="button" @click="switchTab('new')">去看看最新文章</button>
         </CommonEmptyState>
       </template>
+
+      <!-- 最新 tab 首屏：加载中 / 失败 / 空态（首屏由 SSR 直出，搜索改写与重试走同一个 useFetch）。
+           此前首屏请求失败时 data 落回默认的空列表，页面显示「暂无文章 / 未找到相关文章」，把故障说成了没有内容 -->
+      <CommonEmptyState v-else-if="latestStatus === 'pending'">加载中…</CommonEmptyState>
+      <CommonEmptyState v-else-if="latestStatus === 'error'">
+        文章加载失败
+        <button class="btn primary empty-action" type="button" @click="retryLatest">重试</button>
+      </CommonEmptyState>
 
       <!-- 最新 tab 空态 -->
       <CommonEmptyState v-else>
@@ -80,10 +88,14 @@ const queryParams = computed(() => ({
   ...(searchTitle.value ? { title: searchTitle.value } : {})
 }))
 
-const { data } = await useFetch<{ data?: { list?: Article[]; total?: number } }>(`${config.public.apiBase}/api/post/article/guest/list`, {
-  query: queryParams,
-  default: () => ({ data: { list: [], total: 0 } })
-})
+// status 区分首屏请求的结果：请求中 / 失败 / 成功且为空，模板据此给加载、失败、空态
+const { data, status: latestStatus, refresh: refreshLatest } = await useFetch<{ data?: { list?: Article[]; total?: number } }>(
+  `${config.public.apiBase}/api/post/article/guest/list`,
+  {
+    query: queryParams,
+    default: () => ({ data: { list: [], total: 0 } })
+  }
+)
 
 const {
   articles: newArticles,
@@ -230,7 +242,14 @@ watch(authModalOpen, (open) => {
   }
 })
 
-// 失败重试：第 1 页失败走 ensureFollowLoaded，后续分页失败走各自 feed 的 loadMore
+// 最新 tab 首屏失败重试：重拉第 1 页，成功后视口若仍有余量接着触发无限滚动
+const retryLatest = async () => {
+  await refreshLatest()
+  await nextTick()
+  maybeLoadMore()
+}
+
+// 其余失败重试：关注流第 1 页失败走 ensureFollowLoaded，后续分页失败走各自 feed 的 loadMore
 const retryCurrent = async () => {
   if (feedTab.value === 'follow' && !followLoaded.value) {
     await ensureFollowLoaded()
