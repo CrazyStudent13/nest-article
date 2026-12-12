@@ -1,9 +1,9 @@
-<!-- 全站吸顶导航：品牌+栏目导航+文章搜索（回车跳首页带 title 参数）；已登录创作者中心入口悬停展开面板（250ms 延迟关闭防误消）、点击新窗口进 /creator；右侧用户区（通知铃铛+头像昵称+退出）由 CommonHeaderUser 提供，与创作者中心顶栏共用，未登录仅登录/注册按钮。<=640px 栏目导航收进菜单按钮、搜索收成图标，内联导航隐藏 -->
+<!-- 全站吸顶导航：品牌+栏目导航+文章搜索（回车跳首页带 title 参数）；已登录创作者中心入口悬停展开面板（250ms 延迟关闭防误消）、点击新窗口进 /creator；右侧用户区（通知铃铛+头像昵称+退出）由 CommonHeaderUser 提供，与创作者中心顶栏共用，未登录仅登录/注册按钮。<=768px（手机与平板/小窗口）栏目导航收进菜单按钮、搜索收成图标、暗色切换收进菜单；<=640px 再收紧内边距、站点名与按钮 -->
 <template>
   <header class="header">
     <div class="inner">
       <div class="left">
-        <!-- 窄屏菜单按钮：<=640px 显示，收纳栏目导航（内联导航在该断点隐藏） -->
+        <!-- 窄屏菜单按钮：<=768px 显示，收纳栏目导航（内联导航在该断点隐藏） -->
         <button
           class="menu-btn"
           type="button"
@@ -42,7 +42,7 @@
 
       <div class="right">
         <!-- 暗色模式切换：浅色 / 深色一键互切（跟随系统等完整选项仍在个人设置页）。
-             当前主题只有客户端可知，包 ClientOnly 防水合差异，占位同尺寸防跳动；<=640px 收进菜单栏 -->
+             当前主题只有客户端可知，包 ClientOnly 防水合差异，占位同尺寸防跳动；<=768px 收进菜单栏 -->
         <ClientOnly>
           <button
             class="theme-btn"
@@ -82,7 +82,7 @@
           <input v-model="keyword" type="search" placeholder="搜索文章" />
         </form>
 
-        <!-- 窄屏搜索触发按钮：<=640px 显示，点击展开下拉搜索栏 -->
+        <!-- 窄屏搜索触发按钮：<=768px 显示，点击展开下拉搜索栏 -->
         <button
           class="mobile-search-btn"
           type="button"
@@ -126,7 +126,7 @@
       </div>
     </div>
 
-    <!-- 窄屏下拉搜索栏：<=640px 显示，提交搜索或点外/路由变化后收起 -->
+    <!-- 窄屏下拉搜索栏：<=768px 显示，提交搜索、点关闭按钮、打开菜单或路由变化后收起（点站头外与 Esc 目前不收起） -->
     <div v-if="mobileSearchOpen" class="mobile-search">
       <form class="mobile-search-form" @submit.prevent="handleSearch">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
@@ -145,7 +145,7 @@
       </form>
     </div>
 
-    <!-- 窄屏菜单：<=640px 显示，栏目导航收在这里；点链接、点外、按 Esc 或路由变化后收起 -->
+    <!-- 窄屏菜单：<=768px 显示，栏目导航与暗色开关收在这里；点链接、点外、按 Esc 或路由变化后收起 -->
     <div v-if="mobileMenuOpen" id="mobile-menu" class="mobile-menu">
       <NuxtLink
         v-for="item in navs"
@@ -350,11 +350,12 @@ const closePanelSoon = () => {
     gap: 16px;
   }
 
+  // 品牌与导航不参与压缩：宽度不够时由右侧搜索框让位，左右两组不会叠在一起
   .left {
     display: flex;
     align-items: center;
     gap: 24px;
-    min-width: 0;
+    flex-shrink: 0;
   }
 
   .brand {
@@ -415,13 +416,16 @@ const closePanelSoon = () => {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
   }
 
+  // 桌面顶栏里唯一可收缩的一项：其余都是固定宽度且不折行，空间不足时只会挤搜索框（下限 120px）
   .search {
     display: flex;
     align-items: center;
     gap: 6px;
     width: 180px;
+    min-width: 120px;
     // 上下内边距与创作者中心/登录按钮一致（5px）
     padding: 5px 8px 5px 12px;
     border-radius: var(--radius-sm);
@@ -500,6 +504,7 @@ const closePanelSoon = () => {
   // 显隐由 JS（mouseenter/mouseleave + 关闭延迟）驱动 .open 类，配透明桥解决按钮与面板间空隙的 hover 断链
   .creator-entry {
     position: relative;
+    flex-shrink: 0;
 
     .creator-btn {
       display: flex;
@@ -624,7 +629,7 @@ const closePanelSoon = () => {
   }
 
   // 顶栏图标钮（32×32）：暗色切换、窄屏菜单按钮、窄屏搜索触发共用同一套外观。
-  // 菜单与搜索钮默认隐藏、<=640px 才显示；暗色切换相反（<=640px 收进菜单栏）
+  // 菜单与搜索钮默认隐藏、<=768px 才显示；暗色切换相反（<=768px 收进菜单栏）
   .menu-btn,
   .mobile-search-btn,
   .theme-btn {
@@ -727,7 +732,7 @@ const closePanelSoon = () => {
     }
   }
 
-  // 窄屏菜单栏：<=640px 显示，栏目导航竖排（容器样式与下拉搜索栏一致）
+  // 窄屏菜单栏：<=768px 显示，栏目导航竖排（容器样式与下拉搜索栏一致）
   .mobile-menu {
     display: none;
     padding: 6px 0;
@@ -786,19 +791,13 @@ const closePanelSoon = () => {
   // 通知/用户区（铃铛、头像昵称、退出）的样式在 CommonHeaderUser 内，主站与创作者中心共用
 }
 
-@media (max-width: 640px) {
+// 窄屏断点 768px：已登录的完整顶栏（导航 + 暗色切换 + 搜索框 + 创作者中心 + 通知 + 头像 + 退出）
+// 在这个宽度以下放不下，栏目导航收进菜单按钮、搜索收成图标、暗色切换收进菜单栏。
+// 641–768px 保留站点名与常规按钮尺寸；手机（<=640px）再由下方规则收紧
+@media (max-width: 768px) {
   .header {
-    .inner {
-      padding: 0 10px;
-      gap: 8px;
-    }
-
     .left {
-      gap: 8px;
-    }
-
-    .brand .brand-name {
-      display: none;
+      gap: 12px;
     }
 
     // 内联栏目导航收进菜单按钮，给右侧用户区让出宽度
@@ -819,10 +818,6 @@ const closePanelSoon = () => {
       display: none;
     }
 
-    .right {
-      gap: 6px;
-    }
-
     .search {
       display: none;
     }
@@ -833,6 +828,28 @@ const closePanelSoon = () => {
 
     .mobile-search {
       display: block;
+    }
+  }
+}
+
+// 手机：进一步收紧内边距，站点名隐藏，创作者中心文案与登录/注册按钮改紧凑尺寸
+@media (max-width: 640px) {
+  .header {
+    .inner {
+      padding: 0 10px;
+      gap: 8px;
+    }
+
+    .left {
+      gap: 8px;
+    }
+
+    .brand .brand-name {
+      display: none;
+    }
+
+    .right {
+      gap: 6px;
     }
 
     .creator-entry .creator-btn {

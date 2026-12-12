@@ -172,6 +172,7 @@ const handleLogout = async () => {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-shrink: 0;
 }
 
 // 通知入口：铃铛圆角钮 + 悬停下拉分类面板（交互与创作者中心面板一致）
@@ -328,12 +329,14 @@ const handleLogout = async () => {
     color: var(--color-text-1);
   }
 
+  // 「退出」任何宽度都不折行：被挤窄时会竖排成两行
   .logout-btn {
     padding: 0;
     border: 0;
     background-color: transparent;
     font-size: 13px;
     color: var(--color-text-3);
+    white-space: nowrap;
     cursor: pointer;
     transition: color 0.2s ease;
 
@@ -380,8 +383,15 @@ const handleLogout = async () => {
   }
 }
 
-// 窄屏（<=640px，与站头断点一致）：顶栏宽度紧张——昵称收起只留头像，「退出」不允许折成两行；
-// 昵称在个人空间页仍可见
+// 窄屏（<=900px）：桌面顶栏在已登录状态下 900px 以下带着昵称放不下，昵称收起只留头像
+// （悬停浮层与个人空间页仍能看到昵称）；断点与站头 768px 之上还留了余量，长昵称也不会挤到搜索框
+@media (max-width: 900px) {
+  .user-area .user-name {
+    display: none;
+  }
+}
+
+// 手机（<=640px，与站头手机断点一致）：间距收紧
 @media (max-width: 640px) {
   .header-user {
     gap: 8px;
@@ -389,14 +399,6 @@ const handleLogout = async () => {
 
   .user-area {
     gap: 8px;
-
-    .user-name {
-      display: none;
-    }
-
-    .logout-btn {
-      white-space: nowrap;
-    }
   }
 }
 </style>
