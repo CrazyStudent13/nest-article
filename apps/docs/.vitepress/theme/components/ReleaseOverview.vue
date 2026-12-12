@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.16.0',
+    date: '2026-12-13',
+    subject: '评论点赞：评论区点赞按钮与「收到的评论赞」通知子栏；管理端点赞管理并入评论赞（类型列与筛选、关键字搜索、按类型分流删除，去掉独立评论点赞页）；点赞数读时 COUNT（新表 post_comment_like），无菜单/权限变更',
+    anchor: 'v1-16-0',
+    patches: []
+  },
+  {
     version: 'v1.15.0',
     date: '2026-12-12',
     subject: 'client 收尾：真实站务邮箱、登录弹窗与重置页交互、编辑器草稿/发布弹窗与会话过期处理、窄屏顶栏/设置页/空间页适配、不存在页面按 404 响应、SEO 元信息补全（canonical/og:url/og:image）；server 通知按最新在前、文章列表翻页补 id 次级排序键；博客入口 nginx 透传外层协议头',
