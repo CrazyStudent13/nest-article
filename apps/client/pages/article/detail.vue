@@ -1,37 +1,40 @@
 <!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex） -->
 <template>
   <div class="detail">
-    <!-- 左侧悬浮工具栏：fixed 挂视口，不占布局宽度 -->
-    <ArticleActionBar
-      :liked="liked"
-      :like-num="likeCount"
-      :comment-num="commentCount"
-      :collected="collected"
-      :collect-num="collectCount"
-      :can-report="canReport"
-      :reported="reported"
-      @like="onLike"
-      @comment="scrollToComments"
-      @collect="onCollect"
-      @report="onReport"
-    />
-    <!-- 收藏弹窗：勾选收藏集（含行内新建），确认后回抛高亮与计数变化；部分失败时同步已落地变更 -->
-    <CollectModal
-      v-if="collectOpen"
-      :article-id="article.id || ''"
-      @close="collectOpen = false"
-      @sync="onCollectSync"
-      @done="onCollectDone"
-    />
-    <!-- 举报弹窗：文章/用户共用组件（post 口径），理由选项走字典；提交成功回写已举报置灰态 -->
-    <ReportDialog
-      v-if="reportOpen"
-      target-type="post"
-      :target-id="article.id || ''"
-      :target-label="article.title"
-      @close="reportOpen = false"
-      @done="onReportDone"
-    />
+    <!-- 悬浮工具栏与两个弹窗只在文章存在时渲染：空态页面上留着一条点了没反应的操作栏，收藏/举报还会带着空 id 发请求 -->
+    <template v-if="hasArticle">
+      <!-- 左侧悬浮工具栏：fixed 挂视口，不占布局宽度 -->
+      <ArticleActionBar
+        :liked="liked"
+        :like-num="likeCount"
+        :comment-num="commentCount"
+        :collected="collected"
+        :collect-num="collectCount"
+        :can-report="canReport"
+        :reported="reported"
+        @like="onLike"
+        @comment="scrollToComments"
+        @collect="onCollect"
+        @report="onReport"
+      />
+      <!-- 收藏弹窗：勾选收藏集（含行内新建），确认后回抛高亮与计数变化；部分失败时同步已落地变更 -->
+      <CollectModal
+        v-if="collectOpen"
+        :article-id="article.id || ''"
+        @close="collectOpen = false"
+        @sync="onCollectSync"
+        @done="onCollectDone"
+      />
+      <!-- 举报弹窗：文章/用户共用组件（post 口径），理由选项走字典；提交成功回写已举报置灰态 -->
+      <ReportDialog
+        v-if="reportOpen"
+        target-type="post"
+        :target-id="article.id || ''"
+        :target-label="article.title"
+        @close="reportOpen = false"
+        @done="onReportDone"
+      />
+    </template>
     <CommonReadingLayout :flush="!(article.title || article.content)">
       <template v-if="article.title || article.content">
         <!-- 已下架提示：仅作者本人与后台角色能到达这里（服务端对其他访客仍返回不存在） -->
