@@ -296,6 +296,7 @@
 
 ## 七、已知问题与未决事项
 
+- **图片审核（本期只做流程兜底）**：AI 只审文字、不审图片。正文含图片的审核记录在「通过并发布」前必须由审核人勾选「已人工查看正文图片」，前端未勾选禁用按钮，服务端 `review` 接口也校验 `imagesReviewed`（未声明直接 400），驳回不受限制。图片内容审核（专用内容安全 API / 多模态模型）与图片私有化都未做——当前上传即公开 URL；站长表示图片存储未来可能统一用 RustFS 管理，届时再评估私有读，这两件事先不排期。
 - **DeepSeek 关闭思考模式的参数**：已核对官方文档（<https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/>）：OpenAI 格式用 `{"thinking":{"type":"enabled/disabled"}}`，Anthropic 格式用 `{"reasoning":{"effort":"none/low/high/max"}}`（`none` 关闭）；`deepseek-flash` 与 `deepseek-v4-pro` 在两者都不设时默认开思考。所以 `.env.example` 里 `AI_AUDIT_EXTRA_BODY='{"thinking":{"type":"disabled"}}'` 的默认值是对的。
 - **真实的 AI 调用没有验证过**：没有 API Key，模块 3 只靠 mock `fetch` 的单测覆盖。
 - **发版**：本需求属于新增业务功能模块，按惯例取 minor 版本，用仓库的发版流程处理。
