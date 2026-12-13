@@ -259,6 +259,8 @@ export interface PreviewAuditRulePayload {
  */
 export interface AuditAiRuntime {
   enabled: boolean;
+  /** 配置来源：db = 管理端「AI 接入」里保存的配置；env = 服务端环境变量；none = 未配置 */
+  source: 'db' | 'env' | 'none';
   /** 接入厂商展示名（如 DeepSeek / OpenAI 兼容；服务端按当前配置推导，前端只展示不参与判断） */
   provider: string;
   model: string;
@@ -266,6 +268,62 @@ export interface AuditAiRuntime {
   baseUrl: string;
   /** 接口协议：目前只有 OpenAI 兼容 chat/completions，为将来接入其它厂商预留 */
   apiFormat: string;
+}
+
+/**
+ * AI 接入配置（管理端只读视图，GET /post/article/audit-rule/ai）：
+ * 密钥只回显掩码，永不返回明文；「数据库未配置」时回显环境变量兜底值
+ */
+export interface AuditAiConfigView {
+  /** 配置来源：db = 管理端保存；env = 仅环境变量；none = 未配置 */
+  source: 'db' | 'env' | 'none';
+  /** 是否启用（数据库前缀 + 环境变量兜底后的最终状态） */
+  enabled: boolean;
+  /** 数据库里是否有保存的启用开关（用于区分「数据库配置」与「仅环境变量」） */
+  dbConfigured: boolean;
+  provider: string;
+  baseUrl: string;
+  model: string;
+  /** 密钥是否已配置（明文永不返回） */
+  apiKeyConfigured: boolean;
+  /** 密钥掩码，如 sk-****abcd；未配置为空串 */
+  apiKeyMasked: string;
+  timeoutMs: number;
+  extraBody: string;
+  maxInputChars: number;
+  pollMs: number;
+  updateBy: string;
+  updateTime: string;
+}
+
+/** 保存 AI 接入配置（PUT /post/article/audit-rule/ai）：apiKey 留空表示不改动已保存的密钥 */
+export interface SaveAuditAiConfigPayload {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  apiKey?: string;
+  /** 勾选后清除已保存的密钥（与 apiKey 互斥） */
+  clearApiKey?: boolean;
+  timeoutMs?: number;
+  extraBody?: string;
+  maxInputChars?: number;
+  pollMs?: number;
+}
+
+/** 测试 AI 接入连接（POST /post/article/audit-rule/ai/test）：字段留空时用当前生效配置 */
+export interface TestAuditAiConfigPayload {
+  baseUrl?: string;
+  model?: string;
+  apiKey?: string;
+  extraBody?: string;
+}
+
+export interface TestAuditAiConfigResult {
+  ok: boolean;
+  /** 毫秒耗时 */
+  latencyMs: number;
+  /** 失败原因或成功说明（敏感信息已脱敏） */
+  message: string;
 }
 
 /**
