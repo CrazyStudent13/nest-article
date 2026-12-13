@@ -1,4 +1,7 @@
-<!-- 创作者中心文章管理行卡：纯文字行（状态徽标+标题 | meta | 操作按钮），区别于 C 端信息流卡片 -->
+<!-- 创作者中心文章管理行卡：纯文字行（状态徽标+标题 | meta | 操作按钮），区别于 C 端信息流卡片。
+     状态与操作按文章审核状态机展示（交接文档模块 5 的状态表）：
+     待提交审核（编辑/提交审核）、未通过审核（编辑/重新提交）、审核中（撤回）、修改审核中（撤回，线上仍是旧内容）、
+     修改未通过（编辑/重新提交）、已下架（可重新上架）；审核中锁定内容且不能删除 -->
 <template>
   <article class="article-row">
     <div class="main">
@@ -6,8 +9,8 @@
         <span class="status-badge" :class="badge.cls">{{ badge.label }}</span>
         <h3 class="title" :title="rowTitle">{{ article.title }}</h3>
       </div>
-      <!-- 审核拒绝原因内联展示：触屏设备无法 hover title，轻量小字保证桌面/移动端均可见 -->
-      <p v-if="rejectReason" class="reject-reason">拒绝原因：{{ rejectReason }}</p>
+      <!-- 未通过原因 / 审核中提示：触屏设备无法 hover title，轻量小字保证桌面/移动端均可见 -->
+      <p v-if="hint" class="audit-hint" :class="{ 'is-reject': !!rejectReason }">{{ hint }}</p>
       <div class="meta">
         <span v-if="subjectName">专栏：{{ subjectName }}</span>
         <span>{{ timeLabel }} {{ timeText }}</span>
@@ -20,9 +23,11 @@
     </div>
 
     <div class="actions">
-      <button v-if="canEdit" class="act-btn primary" type="button" @click="emit('edit')">编辑</button>
-      <button v-if="status === '2' || status === '3'" class="act-btn" type="button" @click="emit('toggle')">{{ status === '2' ? '下架' : '发布' }}</button>
-      <button class="act-btn danger" type="button" @click="emit('remove')">删除</button>
+      <button v-if="actions.edit" class="act-btn primary" type="button" @click="emit('edit')">编辑</button>
+      <button v-if="actions.submit" class="act-btn primary" type="button" @click="emit('submit')">{{ actions.submitLabel }}</button>
+      <button v-if="actions.withdraw" class="act-btn" type="button" @click="emit('withdraw')">撤回</button>
+      <button v-if="actions.toggle" class="act-btn" type="button" @click="emit('toggle')">{{ actions.toggleLabel }}</button>
+      <button v-if="actions.remove" class="act-btn danger" type="button" @click="emit('remove')">删除</button>
     </div>
   </article>
 </template>
@@ -50,41 +55,95 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'edit'): void
+  (e: 'submit'): void
+  (e: 'withdraw'): void
   (e: 'toggle'): void
   (e: 'remove'): void
 }>()
 
 const status = computed(() => props.article.publishStatus || '0')
+// 待审核记录 id：列表接口 /my/list 回填，非空即该文章有审核中的提交（首次发布或修改）
+const isPending = computed(() => !props.local && !!props.article.pendingAuditId)
 
-// 徽标：审核状态优先展示（审核中/审核失败），其余按发布状态；本地草稿单独标注
+// 徽标：审核状态优先展示（审核中/修改审核中/未通过），其余按发布状态；本地草稿单独标注
 const badge = computed(() => {
   if (props.local) {
     return { label: '本地草稿', cls: 'status-0' }
   }
-  if (props.article.auditStatus === '1') {
-    return { label: '审核中', cls: 'audit-auditing' }
+  if (isPending.value) {
+    // 已发布文章的修改稿审核中：线上仍是旧内容
+    return status.value === '2' ? { label: '修改审核中', cls: 'audit-auditing' } : { label: '审核中', cls: 'audit-auditing' }
   }
   if (props.article.auditStatus === '3') {
-    return { label: '审核失败', cls: 'audit-rejected' }
+    // 已发布文章挂了未通过的修改稿：文章本身仍在线
+    return status.value === '2' ? { label: '修改未通过', cls: 'audit-rejected' } : { label: '未通过审核', cls: 'audit-rejected' }
+  }
+  if (status.value === '0') {
+    // 草稿且从未提交过审核：等作者补改后提交
+    return props.article.auditStatus === '0' ? { label: '待提交审核', cls: 'status-0' } : { label: STATUS_MAP[status.value], cls: `status-${status.value}` }
   }
   const label = STATUS_MAP[status.value] || '草稿'
   return { label, cls: `status-${status.value}` }
 })
 
-// 编辑入口：guest 详情只放行已发布文章，非已发布不给编辑；本地草稿直接回编辑器
-const canEdit = computed(() => props.local || status.value === '2')
-
-// 审核拒绝理由：供标题下方轻量内联展示（移动端可见）与悬停 tooltip 共用
+// 未通过原因：标题下方内联展示（移动端可见）与悬停 tooltip 共用；审核拒绝时才有
 const rejectReason = computed(() =>
-  !props.local && props.article.auditStatus === '3' ? (props.article.auditRemark || '').trim() : ''
+  !props.local && props.article.auditStatus === '3' && !isPending.value ? (props.article.auditRemark || '').trim() : ''
 )
 
-// 悬停标题可见完整标题；审核失败时同时展示拒绝理由
+// 状态补充说明：未通过展示原因；修改审核中提示线上仍是旧内容；未过审的已下架文章提示需重新提交
+const hint = computed(() => {
+  if (props.local) {
+    return ''
+  }
+  if (rejectReason.value) {
+    return `未通过原因：${rejectReason.value}`
+  }
+  if (isPending.value && status.value === '2') {
+    return '线上仍是原内容，审核通过后更新'
+  }
+  if (status.value === '3' && !props.article.canRepublish && props.article.auditStatus !== '1') {
+    return '内容尚未通过审核，需编辑后重新提交'
+  }
+  return ''
+})
+
+// 悬停标题可见完整标题；审核未通过时同时展示原因
 const rowTitle = computed(() => {
   if (rejectReason.value) {
     return `${props.article.title}（${rejectReason.value}）`
   }
   return props.article.title
+})
+
+// 操作矩阵（交接文档模块 5 的状态表）：
+// - 审核中：只能撤回（服务端同时锁定内容修改与删除）
+// - 草稿/已下架未过审：编辑 + 提交审核/重新提交（草稿未提交过为「提交审核」，被驳回为「重新提交」）
+// - 已发布：编辑（内容修改走修改稿审核）+ 下架；修改稿未通过时额外给「重新提交」（进编辑器改完再提交）
+// - 已下架且内容已过审：可直接重新上架
+const actions = computed(() => {
+  if (props.local) {
+    return { edit: true, submit: false, submitLabel: '', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+  }
+  if (isPending.value) {
+    return { edit: false, submit: false, submitLabel: '', withdraw: true, toggle: false, toggleLabel: '', remove: false }
+  }
+  if (status.value === '0') {
+    // 草稿：从未提交过为首次提交，被驳回为重新提交（保留原文逻辑，编辑入口始终给）
+    const rejected = props.article.auditStatus === '3'
+    return { edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+  }
+  if (status.value === '2') {
+    // 已发布：可编辑（修改稿审核）/下架；修改稿未通过时给「重新提交」直达编辑器补改
+    const rejected = props.article.auditStatus === '3'
+    return { edit: true, submit: rejected, submitLabel: '重新提交', withdraw: false, toggle: true, toggleLabel: '下架', remove: true }
+  }
+  // 已下架：内容已有通过结论可直接重新上架；否则需编辑后重新提交审核（服务端对未过审内容上架会 403）
+  if (props.article.canRepublish) {
+    return { edit: false, submit: false, submitLabel: '', withdraw: false, toggle: true, toggleLabel: '重新上架', remove: true }
+  }
+  const rejected = props.article.auditStatus === '3'
+  return { edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', withdraw: false, toggle: false, toggleLabel: '', remove: true }
 })
 
 const timeLabel = computed(() => (props.local ? '保存于' : status.value === '2' ? '发布于' : '创建于'))
@@ -164,12 +223,17 @@ const timeText = computed(() => {
     text-overflow: ellipsis;
   }
 
-  .reject-reason {
+  // 审核补充说明：未通过为错误色，其余（修改审核中/未过审提示）为提示色
+  .audit-hint {
     margin: 4px 0 0;
     font-size: 12px;
     line-height: 18px;
-    color: #d1242f;
+    color: var(--color-text-3);
     overflow-wrap: anywhere;
+
+    &.is-reject {
+      color: #d1242f;
+    }
   }
 
   .meta {

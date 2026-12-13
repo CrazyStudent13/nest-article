@@ -108,4 +108,10 @@ export class PostArticleEntity extends DeleteStatusEntity {
   @ApiProperty({ type: Number, description: '排序', required: false })
   @Column({ type: 'int', name: 'sort', nullable: true, comment: '排序' })
   public sort: number;
+
+  /** 待审核的审核记录 id（非表列：我的文章列表回填，没有待审核记录为 null） */
+  public pendingAuditId?: number | null;
+
+  /** 已下架文章能否由作者直接重新上架（非表列：当前内容已有通过结论时为 true） */
+  public canRepublish?: boolean;
 }

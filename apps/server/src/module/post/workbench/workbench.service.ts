@@ -5,17 +5,41 @@ import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { hasPermission } from 'src/common/query';
 import { UserDto } from 'src/module/system/user/user.decorator';
-import { ReportStatusEnum, FeedbackStatusEnum } from '@nest-article/shared';
+import { ReportStatusEnum, FeedbackStatusEnum, AuditChannelEnum, AuditRecordStatusEnum } from '@nest-article/shared';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { ListTodoDto, MarkTodoReadDto, WorkbenchTodoTabEnum } from './dto/index';
 import { attachWorkbenchReadState, PostWorkbenchReadEntity } from './entities/workbench-read.entity';
 import { PostReportService } from '../report/report.service';
 import { PostFeedbackService } from '../feedback/feedback.service';
+import { PostAuditService } from '../audit/audit.service';
 
 /**
- * 待办源分支定义：UNION 归一化的表/列映射 + 两 tab 的 status 条件与参数 + 服务端管理权限串
- * report 摘要 = 举报时快照（文章标题+简介/用户昵称），历史/直插数据无快照时用举报理由内容兜底（COALESCE 空串也算空）；
- * 新增待办源（文章审核等）在此加一条定义 + 各业务服务补 countPending/countDone，聚合层零改动
+ * 待办源 tab 的谓词：status 条件与参数
+ */
+interface TodoStatusMatcher {
+  cond: string;
+  params: string[];
+}
+
+/**
+ * 待办源定义：UNION 归一化的表/列映射 + 两 tab 的谓词 + 可选的固定条件 + 服务端管理权限串
+ */
+interface TodoSourceDef {
+  table: string;
+  summary: string;
+  submitter: string;
+  finishTime: string;
+  /** 固定条件：两个 tab 都追加（如审核只统计作者提交走人工的记录） */
+  fixed?: TodoStatusMatcher;
+  pending: TodoStatusMatcher;
+  done: TodoStatusMatcher;
+  listPerm: string;
+}
+
+/**
+ * 待办源分支定义：report 摘要 = 举报时快照（文章标题+简介/用户昵称），历史/直插数据无快照时用举报理由内容兜底
+ * （COALESCE 空串也算空）；audit 只统计作者提交走人工的记录（channel='0'），管理直发与存量迁入不算待办，
+ * 该限定由 fixed 承载而非在拼 SQL 时特判；新增待办源在此加一条定义 + 各业务服务补 countPending/countDone，聚合层零改动
  */
 const TODO_SOURCE_DEFS = {
   report: {
@@ -36,9 +60,25 @@ const TODO_SOURCE_DEFS = {
     done: { cond: 'status IN (?, ?)', params: [FeedbackStatusEnum.REPLIED, FeedbackStatusEnum.CLOSED] },
     listPerm: 'post:feedback:list',
   },
-} as const;
+  audit: {
+    table: 'post_article_audit',
+    summary: 'title',
+    submitter: 'user_id',
+    finishTime: 'finish_time',
+    fixed: { cond: 'channel = ?', params: [AuditChannelEnum.MANUAL] },
+    pending: { cond: 'status = ?', params: [AuditRecordStatusEnum.PENDING] },
+    done: { cond: 'status IN (?, ?)', params: [AuditRecordStatusEnum.APPROVED, AuditRecordStatusEnum.REJECTED] },
+    listPerm: 'post:article:audit',
+  },
+} satisfies Record<string, TodoSourceDef>;
 
 type TodoSourceKey = keyof typeof TODO_SOURCE_DEFS;
+
+/** 待办源计数服务：各业务服务自管 countPending / countDone，聚合层按来源取对应服务 */
+type TodoCounterService = {
+  countPending: () => Promise<number>;
+  countDone: () => Promise<number>;
+};
 
 /**
  * 工作台服务：管理端首页统一待办队列（待办/已办双 tab）
@@ -49,14 +89,20 @@ type TodoSourceKey = keyof typeof TODO_SOURCE_DEFS;
  */
 @Injectable()
 export class WorkbenchService {
+  /** 待办源 → 计数服务：summary 与 tab 徽标共用，新增待办源在这里登记 */
+  private readonly counters: Record<TodoSourceKey, TodoCounterService>;
+
   constructor(
     private readonly reportService: PostReportService,
     private readonly feedbackService: PostFeedbackService,
+    private readonly auditService: PostAuditService,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
     @InjectRepository(PostWorkbenchReadEntity)
     private readonly readRepo: Repository<PostWorkbenchReadEntity>,
-  ) {}
+  ) {
+    this.counters = { report: this.reportService, feedback: this.feedbackService, audit: this.auditService };
+  }
 
   /**
    * 待办汇总：按权限逐项过滤后的待处理计数列表（key + count）
@@ -64,10 +110,7 @@ export class WorkbenchService {
    */
   async summary(user: UserDto) {
     const sources = this.permittedSources(user);
-    const entries: Array<[string, Promise<number>]> = sources.map((source) => [
-      source,
-      source === 'report' ? this.reportService.countPending() : this.feedbackService.countPending(),
-    ]);
+    const entries = sources.map((source) => [source, this.counters[source].countPending()] as const);
 
     const counts = await Promise.all(entries.map(([, count]) => count));
     return ResultData.ok({ items: entries.map(([key], index) => ({ key, count: counts[index] })) });
@@ -95,10 +138,15 @@ export class WorkbenchService {
     const branches: string[] = [];
     const params: string[] = [];
     for (const source of sources) {
-      const def = TODO_SOURCE_DEFS[source];
+      const def: TodoSourceDef = TODO_SOURCE_DEFS[source];
       const statusDef = tab === WorkbenchTodoTabEnum.DONE ? def.done : def.pending;
       let branch = `SELECT '${source}' AS source, id, ${def.summary} AS summary, ${def.submitter} AS submitter_id, create_time AS submit_time, ${def.finishTime} AS finish_time FROM ${def.table} WHERE ${statusDef.cond}`;
       params.push(...statusDef.params);
+      // 固定条件两个 tab 都带上（如审核只统计作者提交走人工的记录）；不在这里按来源写特判分支
+      if (def.fixed) {
+        branch += ` AND ${def.fixed.cond}`;
+        params.push(...def.fixed.params);
+      }
       if (beginTime && endTime) {
         branch += ' AND create_time BETWEEN ? AND ?';
         params.push(beginTime, endTime);
@@ -134,9 +182,7 @@ export class WorkbenchService {
 
     // tab 徽标计数：有权源全局计数并行相加（与列表查询解耦，切筛选徽标不动）
     const countAcrossSources = async (method: 'countPending' | 'countDone') => {
-      const counts = await Promise.all(
-        permitted.map((source) => (source === 'report' ? this.reportService[method]() : this.feedbackService[method]())),
-      );
+      const counts = await Promise.all(permitted.map((source) => this.counters[source][method]()));
       return counts.reduce((sum, count) => sum + count, 0);
     };
     const [pending, done] = await Promise.all([countAcrossSources('countPending'), countAcrossSources('countDone')]);
@@ -183,7 +229,7 @@ export class WorkbenchService {
   }
 
   /**
-   * 批量回填提交人昵称：举报人与反馈提交人都是 sys_user，一次 IN 批查替代逐行查（消 N+1）
+   * 批量回填提交人昵称：举报人 / 反馈提交人 / 审核提交人（作者）都是 sys_user，一次 IN 批查替代逐行查（消 N+1）
    * 不过滤 delFlag——与举报/反馈管理列表的 leftJoin 口径一致，注销账号的待办行仍显示昵称
    */
   private async attachSubmitterNames(list: Array<{ submitterId: number; submitterName: string | null }>) {

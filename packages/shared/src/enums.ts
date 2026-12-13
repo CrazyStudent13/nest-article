@@ -82,6 +82,97 @@ export enum FeedbackStatusEnum {
 }
 
 /**
+ * 文章审核记录状态：0 待审核 1 已通过 2 未通过 3 已撤回（与 post_article_audit.status 保持一致）
+ * 每次提交一行审核记录，待审核只能走向其余三种终态之一
+ */
+export enum AuditRecordStatusEnum {
+  PENDING = '0',
+  APPROVED = '1',
+  REJECTED = '2',
+  WITHDRAWN = '3',
+}
+
+/**
+ * 文章审核记录类型：0 首次发布 1 修改已发布文章（与 post_article_audit.kind 保持一致）
+ */
+export enum AuditRecordKindEnum {
+  FIRST = '0',
+  REVISION = '1',
+}
+
+/**
+ * 文章审核记录来源：0 作者提交（走人工） 1 管理角色直发（自动通过） 2 存量文章迁入（视为已通过）
+ * 与 post_article_audit.channel 保持一致
+ */
+export enum AuditChannelEnum {
+  MANUAL = '0',
+  MANAGER = '1',
+  LEGACY = '2',
+}
+
+/**
+ * 审核记录的 AI 分析状态：0 排队 1 分析中 2 完成 3 失败 4 未启用（与 post_article_audit.ai_status 保持一致）
+ * AI 结论只是给审核人的参考，失败不影响人工审核
+ */
+export enum AuditAiStatusEnum {
+  PENDING = '0',
+  RUNNING = '1',
+  DONE = '2',
+  FAILED = '3',
+  DISABLED = '4',
+}
+
+/**
+ * AI 风险等级：0 无 1 低 2 中 3 高（与 post_article_audit.risk_level 保持一致；未出结论为 null）
+ * 审核队列按等级降序展示，高风险排在前面
+ */
+export enum AuditRiskLevelEnum {
+  NONE = '0',
+  LOW = '1',
+  MEDIUM = '2',
+  HIGH = '3',
+}
+
+/**
+ * 人工审核动作（ReviewArticleAuditPayload.action）
+ */
+export enum AuditReviewActionEnum {
+  APPROVE = 'approve',
+  REJECT = 'reject',
+}
+
+/** 文章审核记录状态展示文案 */
+export const AUDIT_RECORD_STATUS_LABELS: Record<AuditRecordStatusEnum, string> = {
+  [AuditRecordStatusEnum.PENDING]: '待审核',
+  [AuditRecordStatusEnum.APPROVED]: '已通过',
+  [AuditRecordStatusEnum.REJECTED]: '未通过',
+  [AuditRecordStatusEnum.WITHDRAWN]: '已撤回',
+};
+
+/** 文章审核记录类型展示文案 */
+export const AUDIT_RECORD_KIND_LABELS: Record<AuditRecordKindEnum, string> = {
+  [AuditRecordKindEnum.FIRST]: '首次发布',
+  [AuditRecordKindEnum.REVISION]: '修改已发布文章',
+};
+
+/** 审核记录 AI 分析状态展示文案 */
+export const AUDIT_AI_STATUS_LABELS: Record<AuditAiStatusEnum, string> = {
+  [AuditAiStatusEnum.PENDING]: '排队中',
+  [AuditAiStatusEnum.RUNNING]: '分析中',
+  [AuditAiStatusEnum.DONE]: '已完成',
+  [AuditAiStatusEnum.FAILED]: '分析失败',
+  [AuditAiStatusEnum.DISABLED]: '未启用',
+};
+
+/** AI 风险等级展示文案 */
+export const AUDIT_RISK_LEVEL_LABELS: Record<AuditRiskLevelEnum, string> = {
+  [AuditRiskLevelEnum.NONE]: '无风险',
+  [AuditRiskLevelEnum.LOW]: '低风险',
+  [AuditRiskLevelEnum.MEDIUM]: '中风险',
+  [AuditRiskLevelEnum.HIGH]: '高风险',
+};
+
+/**
  * 排序规则：与 server PagingDto.isAsc 的取值约定一致
  */
 export enum SortRuleEnum {

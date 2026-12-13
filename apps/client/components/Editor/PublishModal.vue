@@ -1,14 +1,18 @@
 <!-- 编辑器发布/保存弹窗：封面 16:9 裁剪上传（悬浮移除）/选专栏（无已发布专栏整行隐藏）/简介/提交。
      状态与动作来自页面侧 usePublish() 的同一 reactive store 实例（publish prop），显隐 v-model；
-     编辑模式（editId）下标题与按钮文案切换为"编辑文章/保存修改" -->
+     标题与按钮文案由 store 按角色给出：会员为「提交审核/提交修改」并注明通过后才会公开，
+     管理角色编辑模式（editId）下为「编辑文章/保存修改」 -->
 <template>
   <Teleport to="body">
     <div v-if="open" class="publish-overlay" @click.self="open = false">
       <div class="publish-modal">
         <div class="modal-head">
-          <h2>{{ editId ? '编辑文章' : '发布文章' }}</h2>
+          <h2>{{ publish.publishTitle }}</h2>
           <button class="modal-close" type="button" @click="open = false">×</button>
         </div>
+
+        <!-- 会员审核说明：提交后不立即公开，修改已发布文章时通过前对外仍是原内容 -->
+        <p v-if="publish.auditNotice" class="audit-note">{{ publish.auditNotice }}</p>
 
         <label class="modal-row">
           <span class="row-label">封面</span>
@@ -77,7 +81,7 @@
             :disabled="publish.publishing || publish.subjectsLoading || publish.coverUploading"
             @click="publish.confirmPublish"
           >
-            {{ publish.publishing ? (editId ? '保存中…' : '发布中…') : editId ? '保存修改' : '确认发布' }}
+            {{ publish.publishing ? publish.confirmBusyLabel : publish.confirmLabel }}
           </button>
         </div>
       </div>
@@ -199,6 +203,17 @@ const coverInput = ref<HTMLInputElement | null>(null)
           }
         }
       }
+    }
+
+    // 会员审核说明：浅色提示条，与表单行留出间距
+    .audit-note {
+      margin: -6px 0 14px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      background-color: var(--color-primary-light);
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--color-primary);
     }
 
     // 封面上传限制的前置提示：与输入区左缘对齐

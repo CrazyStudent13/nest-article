@@ -33,6 +33,21 @@ mail:
   pass: ''
   from: ''
 
+# AI 辅助审核配置（可选）
+# apiKey 留空即不启用，注册会员提交的文章照常走人工审核；默认接 DeepSeek（走 OpenAI 兼容的 chat/completions 接口）。
+# 换本地部署的模型时改 baseUrl / model / extraBody 三项；启用后文章正文（转纯文本后）会发送给该模型服务。
+# 真实密钥也可用环境变量覆盖（AI_AUDIT_API_KEY / AI_AUDIT_BASE_URL / AI_AUDIT_MODEL / AI_AUDIT_TIMEOUT_MS /
+# AI_AUDIT_EXTRA_BODY / AI_AUDIT_MAX_INPUT_CHARS / AI_AUDIT_POLL_MS），变量名与默认值见根目录 .env.example
+aiAudit:
+  apiKey: ''
+  baseUrl: 'https://api.deepseek.com'
+  model: 'deepseek-flash'
+  timeoutMs: 60000              # 单次请求超时（毫秒）
+  # 附加请求体（JSON 对象，合并进请求体）：默认关闭 DeepSeek 的思考模式，审核场景更快更省
+  extraBody: '{"thinking":{"type":"disabled"}}'
+  maxInputChars: 20000          # 送审正文上限（字符数），超出截断
+  pollMs: 15000                 # 后台轮询间隔（毫秒）
+
 # MinIO 对象存储配置（保留兼容）
 minio:
   endPoint: ''

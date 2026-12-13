@@ -12,9 +12,13 @@
         <div class="meta-line">
           <span class="meta-author">{{ notice.createBy || '系统' }}</span>
           <time class="meta-time">{{ formatTime(notice.createTime) }}</time>
-          <span class="notice-badge" :class="notice.noticeType === '2' ? 'is-announce' : 'is-info'">
-            {{ notice.noticeType === '2' ? '公告' : '通知' }}
+          <span class="notice-badge" :class="badge.cls">
+            {{ badge.label }}
           </span>
+          <!-- 审核结果通知（type=5）：正文里的站内文章链接提取成显式入口，直达对应文章 -->
+          <NuxtLink v-if="auditArticleId" class="meta-audit-link" :to="{ path: '/article/detail', query: { id: auditArticleId } }">
+            查看文章
+          </NuxtLink>
           <NuxtLink class="meta-back" to="/notification">返回通知中心</NuxtLink>
         </div>
 
@@ -55,7 +59,7 @@
           <h2 class="card-title">更多通知</h2>
           <ul class="more-list">
             <li v-for="item in moreNotices" :key="item.noticeId" class="more-item">
-              <i class="more-dot" :class="{ 'is-announce': item.noticeType === '2' }" />
+              <i class="more-dot" :class="{ 'is-announce': item.noticeType === '2', 'is-audit': item.noticeType === '5' }" />
               <NuxtLink class="more-link" :to="{ path: '/notice/detail', query: { id: String(item.noticeId) } }">
                 {{ item.noticeTitle || '系统消息' }}
               </NuxtLink>
@@ -91,6 +95,24 @@ const notice = ref<NoticeItem | null>(null)
 const moreNotices = ref<NoticeItem[]>([])
 const loading = ref(true)
 const errorMsg = ref('')
+
+// 通知类型徽标：2 公告（橙）/ 3 举报反馈（红）/ 4 反馈回复（绿）/ 5 审核结果（紫）/ 其余=通知（蓝），
+// 与通知中心列表的徽标同源文案（类型含义见 useNotice 的 NoticeItem 注释）
+const NOTICE_TYPE_BADGES: Record<string, { label: string; cls: string }> = {
+  '2': { label: '公告', cls: 'is-announce' },
+  '3': { label: '举报反馈', cls: 'is-report' },
+  '4': { label: '反馈回复', cls: 'is-feedback' },
+  '5': { label: '审核结果', cls: 'is-audit' }
+}
+const badge = computed(() => NOTICE_TYPE_BADGES[notice.value?.noticeType || ''] || { label: '通知', cls: 'is-info' })
+
+// 审核结果通知（type=5）正文里带站内文章链接（服务端未回传结构化文章 id）：取出文章 id 给「查看文章」入口
+const auditArticleId = computed(() => {
+  if (notice.value?.noticeType !== '5') {
+    return ''
+  }
+  return (notice.value.noticeContent || '').match(/\/article\/detail\?id=(\d+)/)?.[1] || ''
+})
 
 const loadNotice = async () => {
   if (!noticeId.value) {
@@ -196,6 +218,17 @@ onMounted(() => {
       color: var(--color-primary);
     }
   }
+
+  // 审核结果通知的「查看文章」入口：与元信息行同类链接，主色强调（返回入口靠右，此链接跟随其后）
+  .meta-audit-link {
+    color: var(--color-primary);
+    transition: color 0.2s ease;
+
+    &:hover {
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+  }
 }
 
 .notice-badge {
@@ -213,6 +246,24 @@ onMounted(() => {
   &.is-announce {
     background-color: rgba(230, 132, 41, 0.12);
     color: #e68429;
+  }
+
+  // 举报反馈（noticeType=3 定向私密通知）：红色浅底
+  &.is-report {
+    background-color: rgba(240, 65, 66, 0.1);
+    color: #f04142;
+  }
+
+  // 反馈回复（noticeType=4 定向私密通知）：绿色浅底
+  &.is-feedback {
+    background-color: rgba(82, 196, 26, 0.12);
+    color: #52c41a;
+  }
+
+  // 审核结果（noticeType=5 定向私密通知）：紫色浅底，与互动类通知区分
+  &.is-audit {
+    background-color: rgba(114, 46, 209, 0.12);
+    color: #722ed1;
   }
 }
 
@@ -302,7 +353,7 @@ onMounted(() => {
     font-size: 13px;
   }
 
-  // 类型小圆点：通知=品牌蓝，公告=橙色（与正文徽标同色系）
+  // 类型小圆点：通知=品牌蓝，公告=橙色，审核结果=紫色（与正文徽标同色系）
   .more-dot {
     flex-shrink: 0;
     width: 6px;
@@ -312,6 +363,10 @@ onMounted(() => {
 
     &.is-announce {
       background-color: #e68429;
+    }
+
+    &.is-audit {
+      background-color: #722ed1;
     }
   }
 

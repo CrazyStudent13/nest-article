@@ -9,6 +9,7 @@ import { PostReportEntity } from '../report/entities/report.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { RedisModule } from 'src/module/common/redis/redis.module';
+import { PostAuditModule } from '../audit/audit.module';
 
 /**
  * 文章模块
@@ -17,11 +18,13 @@ import { RedisModule } from 'src/module/common/redis/redis.module';
  * PostFollowEntity 经 forFeature 注册（关注 feed 的 inner join 目标）
  * PostSubjectEntity 经 forFeature 注册（create/update 校验 subjectId 存在性与归属）
  * RedisModule 显式依赖：RedisService 用于阅读上报防刷去重
+ * PostAuditModule：发布与审核状态由审核记录驱动（自动通过记录、发布把关、内容锁定、列表回填）
  */
 @Module({
   imports: [
     TypeOrmModule.forFeature([PostArticleEntity, UserEntity, PostReportEntity, PostFollowEntity, PostSubjectEntity]),
     RedisModule,
+    PostAuditModule,
   ],
   controllers: [PostArticleController],
   providers: [PostArticleService],

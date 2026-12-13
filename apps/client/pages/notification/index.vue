@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（行骨架与收到的评论行统一：回复行动作句后带被回复原评论摘要、内容单行省略可展开、点击带 commentId 直达评论区定位，支持删除）；赞和收藏栏三子栏——「收到的赞」接 /api/post/like/received/list、「收到的评论赞」接 /api/post/commentLike/received/list（他人点赞我发表的评论：首行骨架与收到的赞一致，引用行放被点赞的评论内容并带 commentId 直达该评论；未读并入「赞」水位，进栏一并清）、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+﻿<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab；审核结果是 type=5 定向私密通知（文章审核通过/驳回），紫色「审核结果」徽标，行点击直达对应文章并补标已读）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（行骨架与收到的评论行统一：回复行动作句后带被回复原评论摘要、内容单行省略可展开、点击带 commentId 直达评论区定位，支持删除）；赞和收藏栏三子栏——「收到的赞」接 /api/post/like/received/list、「收到的评论赞」接 /api/post/commentLike/received/list（他人点赞我发表的评论：首行骨架与收到的赞一致，引用行放被点赞的评论内容并带 commentId 直达该评论；未读并入「赞」水位，进栏一并清）、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -36,7 +36,8 @@
               v-for="item in notices"
               :key="item.noticeId"
               class="notice-item notice-item--compact notice-item--clickable"
-              :to="{ path: '/notice/detail', query: { id: String(item.noticeId) } }"
+              :to="noticeTarget(item)"
+              @click="onNoticeClick(item)"
             >
               <div class="notice-head">
                 <span class="notice-badge" :class="badgeClass(item.noticeType)">
@@ -532,8 +533,9 @@ const switchCat = (key: NoticeTab) => {
 
 // ---------- 系统通知列表：分页拉取，服务端按 status='0' 过滤已关闭公告；403 等业务错误降级为空态提示 ----------
 const { fetchNotices, fetchMyComments } = useNotice()
-// markNoticesRead 不在本页使用：系统通知严格逐条已读，仅详情页标单条（notice/detail.vue）；本页「全部已读」走 markAllNoticesRead
-const { unread, markRead, markAllNoticesRead, refreshBadge, fetchReceivedComments, fetchUpdates } = useNotify()
+// markNoticesRead 不在本页用于普通读取：系统通知严格逐条已读，仅详情页标单条（notice/detail.vue）；
+// 审核结果行直达文章时在本页补标该条（见 onNoticeClick），本页「全部已读」走 markAllNoticesRead
+const { unread, markRead, markAllNoticesRead, markNoticesRead, refreshBadge, fetchReceivedComments, fetchUpdates } = useNotify()
 const { user } = useUser()
 
 // 当前登录人 id：收到的评论行判定「回复了我的评论」用
@@ -916,9 +918,30 @@ const formatTime = (value?: string | null) => {
   return formatted === 'Invalid Date' ? '' : formatted
 }
 
-// 系统通知徽标：3 举报反馈（红）/ 4 反馈回复（绿，用户反馈的处理结果通知）/ 2 公告（橙）/ 其余=通知（蓝）
-const badgeClass = (noticeType: string) => (noticeType === '3' ? 'is-report' : noticeType === '4' ? 'is-feedback' : noticeType === '2' ? 'is-announce' : 'is-info')
-const badgeLabel = (noticeType: string) => (noticeType === '3' ? '举报反馈' : noticeType === '4' ? '反馈回复' : noticeType === '2' ? '公告' : '通知')
+// 系统通知徽标：3 举报反馈（红）/ 4 反馈回复（绿）/ 5 审核结果（紫）/ 2 公告（橙）/ 其余=通知（蓝）
+const badgeClass = (noticeType: string) =>
+  noticeType === '3' ? 'is-report' : noticeType === '4' ? 'is-feedback' : noticeType === '5' ? 'is-audit' : noticeType === '2' ? 'is-announce' : 'is-info'
+const badgeLabel = (noticeType: string) =>
+  noticeType === '3' ? '举报反馈' : noticeType === '4' ? '反馈回复' : noticeType === '5' ? '审核结果' : noticeType === '2' ? '公告' : '通知'
+
+// 审核结果通知（type=5）：正文里带站内文章链接（服务端未回传结构化文章 id），行点击直达对应文章；
+// 取不到链接（老通知/文章已删）时退回通知详情，不丢「未通过原因」等正文
+const AUDIT_ARTICLE_ID_RE = /\/article\/detail\?id=(\d+)/
+const auditArticleId = (item: NoticeItem) =>
+  item.noticeType === '5' ? (item.noticeContent || '').match(AUDIT_ARTICLE_ID_RE)?.[1] || '' : ''
+const noticeTarget = (item: NoticeItem) => {
+  const articleId = auditArticleId(item)
+  return articleId
+    ? { path: '/article/detail', query: { id: articleId } }
+    : { path: '/notice/detail', query: { id: String(item.noticeId) } }
+}
+
+// 直达文章时补标该条已读（普通路径进通知详情才标），避免列表红点残留
+const onNoticeClick = (item: NoticeItem) => {
+  if (auditArticleId(item)) {
+    markNoticesRead([item.noticeId]).then(refreshBadge).catch(() => {})
+  }
+}
 
 // ---------- 首屏加载：登录守卫已由 auth middleware 先行（未登录不会到达这里），避免发一轮必然 401 的请求 ----------
 onMounted(() => {
@@ -1436,6 +1459,12 @@ onMounted(() => {
   &.is-feedback {
     background-color: rgba(82, 196, 26, 0.12);
     color: #52c41a;
+  }
+
+  // 审核结果（noticeType=5 定向私密通知，文章审核通过/驳回）：紫色浅底，与互动类通知区分
+  &.is-audit {
+    background-color: rgba(114, 46, 209, 0.12);
+    color: #722ed1;
   }
 }
 

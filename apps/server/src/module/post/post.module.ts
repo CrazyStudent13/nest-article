@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+﻿import { Module } from '@nestjs/common';
 import { PostArticleModule } from './article/article.module';
+import { PostAuditModule } from './audit/audit.module';
 import { PostSubjectModule } from './subject/subject.module';
 import { PostLikeModule } from './like/like.module';
 import { PostCommentModule } from './comment/comment.module';
@@ -12,10 +13,37 @@ import { PostFeedbackModule } from './feedback/feedback.module';
 import { PostWorkbenchModule } from './workbench/workbench.module';
 
 /**
- * Post 模块（文章、专栏、点赞、评论、评论点赞、互动通知、收藏集、关注、举报、用户反馈和工作台）
+ * Post 模块（文章、文章审核、专栏、点赞、评论、评论点赞、互动通知、收藏集、关注、举报、用户反馈和工作台）
  */
 @Module({
-  imports: [PostArticleModule, PostSubjectModule, PostLikeModule, PostCommentModule, PostCommentLikeModule, PostNotifyModule, PostCollectionModule, PostFollowModule, PostReportModule, PostFeedbackModule, PostWorkbenchModule],
-  exports: [PostArticleModule, PostSubjectModule, PostLikeModule, PostCommentModule, PostCommentLikeModule, PostNotifyModule, PostCollectionModule, PostFollowModule, PostReportModule, PostFeedbackModule, PostWorkbenchModule],
+  imports: [
+    PostArticleModule,
+    PostAuditModule,
+    PostSubjectModule,
+    PostLikeModule,
+    PostCommentModule,
+    PostCommentLikeModule,
+    PostNotifyModule,
+    PostCollectionModule,
+    PostFollowModule,
+    PostReportModule,
+    PostFeedbackModule,
+    PostWorkbenchModule,
+  ],
+  exports: [
+    PostArticleModule,
+    PostAuditModule,
+    PostSubjectModule,
+    PostLikeModule,
+    PostCommentModule,
+    PostCommentLikeModule,
+    PostNotifyModule,
+    PostCollectionModule,
+    PostFollowModule,
+    PostReportModule,
+    PostFeedbackModule,
+    PostWorkbenchModule,
+  ],
 })
 export class PostModule {}
+
