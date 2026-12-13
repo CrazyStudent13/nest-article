@@ -2,14 +2,14 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import type { AuditAiConfigView, SaveAuditAiConfigPayload, TestAuditAiConfigPayload, TestAuditAiConfigResult } from '@nest-article/shared';
+import type { AuditAiConfigItem, SaveAuditAiConfigPayload, TestAuditAiConfigPayload, TestAuditAiConfigResult } from '@nest-article/shared';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { PostAiAuditConfigEntity } from '../entities/ai-config.entity';
 import { decryptSecret, encryptSecret, maskSecret } from './ai-config.crypto';
 
 /**
  * 运行时真正生效的 AI 接入配置（密钥为明文，只在服务端内存里用，不对外返回）
- * AI 配置只在管理端维护（数据库单行表），不再读取环境变量；未配置时默认关闭。
+ * AI 配置只在管理端维护（多行表，取「使用中」那一行），不再读取环境变量；没有使用中的行就是未启用。
  */
 export interface EffectiveAiAuditConfig {
   enabled: boolean;
@@ -69,9 +69,6 @@ export class AiAuditConfigService implements OnModuleInit {
   /** 运行时缓存：启动时与保存后刷新；未刷新前按「未配置」处理（进程刚起时的安全默认） */
   private cache: EffectiveAiAuditConfig | null = null;
 
-  /** 当前数据库里的配置行（用于回显 updateBy / updateTime 与判断「是否配置过」） */
-  private dbRow: PostAiAuditConfigEntity | null = null;
-
   constructor(
     private readonly nestConfigService: ConfigService,
     @InjectRepository(PostAiAuditConfigEntity)
@@ -84,46 +81,128 @@ export class AiAuditConfigService implements OnModuleInit {
 
   /**
    * 同步读取当前生效配置：Provider / Analyzer / Worker / 审核服务都走这里。
-   * 缓存由 onModuleInit 与保存接口维护，因此热更新不需要重启。
+   * 缓存由 onModuleInit 与配置维护接口维护，因此热更新不需要重启。
    */
   getSync(): EffectiveAiAuditConfig {
     return this.cache ?? this.disabledConfig();
   }
 
-  /** 重新加载数据库配置（启动、保存、清除、后台轮询时调用） */
+  /** 重新加载「使用中」的配置行（启动、保存、启停、删除、后台轮询时调用） */
   async refresh(): Promise<EffectiveAiAuditConfig> {
     let row: PostAiAuditConfigEntity | null = null;
     try {
-      row = await this.configRepo.findOne({ where: { id: 1 } });
+      // 正常同一时间只有一行使用中；数据被手工改乱时以最后修改的一行为准
+      row = await this.configRepo.findOne({ where: { enabled: '1' }, order: { updateTime: 'DESC', id: 'DESC' } });
     } catch (error) {
       // 读库失败不阻塞审核链路：按未配置处理，只记日志（不输出密钥）
       this.logger.error(`读取 AI 接入配置失败，按未配置处理：${(error as Error)?.message ?? error}`);
-      this.dbRow = null;
       this.cache = this.disabledConfig();
       return this.cache;
     }
-    this.dbRow = row;
     this.cache = row ? this.fromRow(row) : this.disabledConfig();
     return this.cache;
   }
 
-  /** 保存配置：apiKey 留空表示沿用已保存的密钥；勾选清除则清空。保存后立即热生效 */
-  async save(dto: SaveAuditAiConfigPayload, username: string): Promise<AuditAiConfigView> {
-    const enabled = Boolean(dto.enabled);
+  /** 管理端表格：全部配置行（密钥只给掩码），使用中的排最前 */
+  async list(): Promise<AuditAiConfigItem[]> {
+    const rows = await this.configRepo.find({ order: { enabled: 'DESC', updateTime: 'DESC', id: 'DESC' } });
+    return rows.map((row) => this.toItemView(row));
+  }
+
+  /** 新建配置；enabled=true 时其它行自动停用，立即热生效 */
+  async create(dto: SaveAuditAiConfigPayload, username: string): Promise<AuditAiConfigItem> {
+    const data = this.prepareInput(dto, null);
+    if (data.enabled) {
+      await this.configRepo.update({ enabled: '1' }, { enabled: '0' });
+    }
+    const row = this.configRepo.create({
+      name: data.name,
+      enabled: data.enabled ? '1' : '0',
+      baseUrl: data.baseUrl,
+      model: data.model,
+      apiKeyCipher: data.apiKeyCipher,
+      apiKeyLast4: data.apiKeyLast4,
+      timeoutMs: data.timeoutMs,
+      extraBody: data.extraBody,
+      maxInputChars: data.maxInputChars,
+      pollMs: data.pollMs,
+      updateBy: username || '',
+    });
+    const saved = await this.configRepo.save(row);
+    await this.refresh();
+    return this.toItemView(saved);
+  }
+
+  /** 编辑配置：apiKey 留空沿用旧密钥；enabled=true 时其它行自动停用 */
+  async update(id: number, dto: SaveAuditAiConfigPayload, username: string): Promise<AuditAiConfigItem> {
+    const existing = await this.findRowOrFail(id);
+    const data = this.prepareInput(dto, existing);
+    if (data.enabled && existing.enabled !== '1') {
+      await this.configRepo.update({ enabled: '1' }, { enabled: '0' });
+    }
+    Object.assign(existing, {
+      name: data.name,
+      enabled: data.enabled ? '1' : '0',
+      baseUrl: data.baseUrl,
+      model: data.model,
+      apiKeyCipher: data.apiKeyCipher,
+      apiKeyLast4: data.apiKeyLast4,
+      timeoutMs: data.timeoutMs,
+      extraBody: data.extraBody,
+      maxInputChars: data.maxInputChars,
+      pollMs: data.pollMs,
+      updateBy: username || '',
+    });
+    const saved = await this.configRepo.save(existing);
+    await this.refresh();
+    return this.toItemView(saved);
+  }
+
+  /** 切换「使用中」：启用一行会停用其它行；停用后没有使用中的行时 AI 关闭 */
+  async setEnabled(id: number, enabled: boolean, username: string): Promise<AuditAiConfigItem> {
+    const row = await this.findRowOrFail(id);
+    if (enabled) {
+      this.assertKeyUsable(row.apiKeyCipher, false);
+      await this.configRepo.update({ enabled: '1' }, { enabled: '0' });
+    }
+    row.enabled = enabled ? '1' : '0';
+    row.updateBy = username || '';
+    const saved = await this.configRepo.save(row);
+    await this.refresh();
+    return this.toItemView(saved);
+  }
+
+  /** 删除配置行（删掉使用中的那行时 AI 关闭） */
+  async remove(id: number): Promise<void> {
+    await this.findRowOrFail(id);
+    await this.configRepo.delete({ id });
+    await this.refresh();
+  }
+
+  /** 校验并归一化新建 / 编辑入参；existing 为空表示新建 */
+  private prepareInput(dto: SaveAuditAiConfigPayload, existing: PostAiAuditConfigEntity | null) {
+    const name = String(dto.name ?? '').trim();
+    if (!name) {
+      throw new BusinessException(400, '请填写配置名称');
+    }
+    if (name.length > 30) {
+      throw new BusinessException(400, '配置名称最多 30 个字');
+    }
     const baseUrl = normalizeBaseUrl(String(dto.baseUrl ?? ''));
     const model = String(dto.model ?? '').trim();
-    if (enabled && (!baseUrl || !model)) {
-      throw new BusinessException(400, '启用 AI 辅助审核前需要填写接口地址与模型');
+    if (!baseUrl || !model) {
+      throw new BusinessException(400, '接口地址与模型都要填写');
     }
     const extraBody = normalizeExtraBody(dto.extraBody);
     const timeoutMs = clampNumber(dto.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 300000);
     const maxInputChars = clampNumber(dto.maxInputChars, DEFAULT_MAX_INPUT_CHARS, 1000, 100000);
     const pollMs = clampNumber(dto.pollMs, DEFAULT_POLL_MS, 5000, 3600000);
 
-    const existing = await this.configRepo.findOne({ where: { id: 1 } });
+    // 启停以列表行操作为准：编辑时不传 enabled 保持原状态；新建不传默认停用
+    const enabled = dto.enabled === undefined ? existing?.enabled === '1' : Boolean(dto.enabled);
+    const submittedKey = String(dto.apiKey ?? '').trim();
     let apiKeyCipher = existing?.apiKeyCipher ?? '';
     let apiKeyLast4 = existing?.apiKeyLast4 ?? '';
-    const submittedKey = String(dto.apiKey ?? '').trim();
     if (dto.clearApiKey) {
       apiKeyCipher = '';
       apiKeyLast4 = '';
@@ -131,90 +210,107 @@ export class AiAuditConfigService implements OnModuleInit {
       apiKeyCipher = encryptSecret(submittedKey, this.encryptionSecret());
       apiKeyLast4 = submittedKey.slice(-4);
     }
-    // 启用时校验已保存的密钥能否解开（例如轮换过 JWT_SECRETKEY 之后旧密文失效），避免「填了启用但实际没生效」
-    if (enabled && !submittedKey && !dto.clearApiKey && apiKeyCipher) {
+    if (enabled) {
+      this.assertKeyUsable(apiKeyCipher, !!submittedKey && !dto.clearApiKey);
+    }
+    return { name, enabled, baseUrl, model, apiKeyCipher, apiKeyLast4, timeoutMs, extraBody, maxInputChars, pollMs };
+  }
+
+  /**
+   * 启用前校验密钥可用：必须有密钥；沿用旧密文时先解密试一次
+   * （例如轮换过 JWT_SECRETKEY 之后旧密文失效），避免「启用了但实际没生效」
+   */
+  private assertKeyUsable(apiKeyCipher: string, reentered: boolean): void {
+    if (!apiKeyCipher) {
+      throw new BusinessException(400, '启用配置前需要填写 API Key');
+    }
+    if (reentered) {
+      return;
+    }
+    try {
+      decryptSecret(apiKeyCipher, this.encryptionSecret());
+    } catch {
+      throw new BusinessException(400, '已保存的 API Key 无法解密（服务端密钥可能轮换过），请重新填写 API Key 后再启用');
+    }
+  }
+
+  private async findRowOrFail(id: number): Promise<PostAiAuditConfigEntity> {
+    const row = await this.configRepo.findOne({ where: { id } });
+    if (!row) {
+      throw new BusinessException(400, '配置不存在或已被删除');
+    }
+    return row;
+  }
+
+  /** 管理端表格行：密钥只给掩码（解不开按未配置处理，不回显密文、不抛错） */
+  private toItemView(row: PostAiAuditConfigEntity): AuditAiConfigItem {
+    let apiKey = '';
+    if (row.apiKeyCipher) {
       try {
-        decryptSecret(apiKeyCipher, this.encryptionSecret());
+        apiKey = decryptSecret(row.apiKeyCipher, this.encryptionSecret());
       } catch {
-        throw new BusinessException(400, '已保存的 API Key 无法解密（服务端密钥可能轮换过），请重新填写 API Key 后再启用');
+        apiKey = '';
       }
     }
-    if (enabled && !apiKeyCipher && !apiKeyLast4) {
-      throw new BusinessException(400, '启用 AI 辅助审核需要填写 API Key（或先保存密钥再启用）');
-    }
-
-    const row: PostAiAuditConfigEntity = {
-      id: 1,
-      enabled: enabled ? '1' : '0',
-      baseUrl,
-      model,
-      apiKeyCipher,
-      apiKeyLast4,
-      timeoutMs,
-      extraBody,
-      maxInputChars,
-      pollMs,
-      updateBy: username || '',
-      updateTime: new Date(),
-    } as PostAiAuditConfigEntity;
-    await this.configRepo.save(row);
-    await this.refresh();
-    return this.getView();
-  }
-
-  /** 清除数据库配置（AI 变为未配置，后台任务停止分析直到重新保存） */
-  async reset(): Promise<AuditAiConfigView> {
-    await this.configRepo.delete({ id: 1 });
-    await this.refresh();
-    return this.getView();
-  }
-
-  /** 管理端只读视图：密钥只给掩码 */
-  getView(): AuditAiConfigView {
-    const effective = this.getSync();
     return {
-      source: effective.source,
-      enabled: effective.enabled,
-      dbConfigured: !!this.dbRow,
-      provider: this.providerLabel(effective.baseUrl),
-      baseUrl: effective.baseUrl,
-      model: effective.model,
-      apiKeyConfigured: !!effective.apiKey,
-      apiKeyMasked: maskSecret(effective.apiKey),
-      timeoutMs: effective.timeoutMs,
-      extraBody: effective.extraBody,
-      maxInputChars: effective.maxInputChars,
-      pollMs: effective.pollMs,
-      updateBy: this.dbRow?.updateBy ?? '',
-      updateTime: this.dbRow?.updateTime ? new Date(this.dbRow.updateTime).toISOString() : '',
+      id: row.id,
+      name: row.name || '',
+      enabled: row.enabled === '1',
+      provider: this.providerLabel(row.baseUrl),
+      baseUrl: row.baseUrl || '',
+      model: row.model || '',
+      apiKeyConfigured: !!apiKey,
+      apiKeyMasked: maskSecret(apiKey),
+      timeoutMs: clampNumber(row.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 300000),
+      extraBody: row.extraBody ?? '',
+      maxInputChars: clampNumber(row.maxInputChars, DEFAULT_MAX_INPUT_CHARS, 1000, 100000),
+      pollMs: clampNumber(row.pollMs, DEFAULT_POLL_MS, 5000, 3600000),
+      updateBy: row.updateBy || '',
+      updateTime: row.updateTime ? new Date(row.updateTime).toISOString() : '',
     };
   }
 
-  /** 测试连接：入参留空时用当前生效配置；只发一次最小请求，错误信息脱敏 */
+  /** 测试连接：字段优先级 入参 > 指定行（id）> 当前使用中配置；只发一次最小请求，错误信息脱敏 */
   async test(input: TestAuditAiConfigPayload = {}): Promise<TestAuditAiConfigResult> {
+    const inputId = Number(input.id) > 0 ? Number(input.id) : null;
+    const sourceRow = inputId ? await this.configRepo.findOne({ where: { id: inputId } }) : null;
     const effective = this.getSync();
-    const apiKey = String(input.apiKey ?? '').trim() || effective.apiKey;
+
+    let apiKey = String(input.apiKey ?? '').trim();
+    if (!apiKey && sourceRow?.apiKeyCipher) {
+      try {
+        apiKey = decryptSecret(sourceRow.apiKeyCipher, this.encryptionSecret());
+      } catch {
+        apiKey = '';
+      }
+    }
+    apiKey = apiKey || effective.apiKey;
     if (!apiKey) {
       return { ok: false, latencyMs: 0, message: '未配置 API Key，无法测试' };
     }
     let baseUrl = '';
     try {
-      baseUrl = normalizeBaseUrl(input.baseUrl || effective.baseUrl);
+      baseUrl = normalizeBaseUrl(String(input.baseUrl ?? '').trim() || sourceRow?.baseUrl || effective.baseUrl);
     } catch (error) {
       return { ok: false, latencyMs: 0, message: (error as BusinessException)?.message || '接口地址不合法' };
     }
-    const model = String(input.model ?? '').trim() || effective.model;
+    const model = String(input.model ?? '').trim() || sourceRow?.model || effective.model;
     if (!baseUrl || !model) {
       return { ok: false, latencyMs: 0, message: '接口地址与模型都要填写后才能测试' };
     }
     let extraBody: Record<string, unknown> = {};
     try {
-      const extraText = normalizeExtraBody(input.extraBody ?? effective.extraBody);
+      const extraText = input.extraBody !== undefined && input.extraBody !== null
+        ? normalizeExtraBody(input.extraBody)
+        : normalizeExtraBody(sourceRow?.extraBody ?? effective.extraBody);
       extraBody = extraText ? JSON.parse(extraText) : {};
     } catch (error) {
       return { ok: false, latencyMs: 0, message: (error as BusinessException)?.message || '附加请求体不合法' };
     }
-    const timeoutMs = Math.min(effective.timeoutMs || DEFAULT_TIMEOUT_MS, TEST_TIMEOUT_CAP_MS);
+    const timeoutMs = Math.min(
+      clampNumber(sourceRow?.timeoutMs ?? effective.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 300000),
+      TEST_TIMEOUT_CAP_MS,
+    );
     const startedAt = Date.now();
     try {
       const response = await fetch(`${baseUrl}/chat/completions`, {

@@ -6375,9 +6375,10 @@ drop table if exists post_ai_audit_config;
 
 create table
   post_ai_audit_config (
-    id int not null comment '固定 1（单行配置）',
-    -- 管理端保存的接入配置（优先级高于环境变量）；密钥加密后落库，只回显掩码
-    enabled char(1) default '0' comment '是否启用（0 否 1 是）',
+    id int not null auto_increment comment '配置ID',
+    name varchar(30) not null default '' comment '配置名称',
+    -- 管理端维护的多行接入配置；每行一套接口地址 / 模型 / 密钥，同一时间只有一行「使用中」
+    enabled char(1) default '0' comment '是否使用中（0 否 1 是，同一时间只有一行）',
     base_url varchar(255) default '' comment 'OpenAI 兼容接口地址',
     model varchar(64) default '' comment '模型名',
     api_key_cipher varchar(1024) default '' comment '加密后的 API Key（AES-256-GCM）',
@@ -6389,7 +6390,7 @@ create table
     update_by varchar(64) default '' comment '最后修改人',
     update_time datetime default current_timestamp on update current_timestamp comment '最后修改时间',
     primary key (id)
-  ) engine = innodb comment = 'AI 辅助审核接入配置库（单行）';
+  ) engine = innodb comment = 'AI 辅助审核接入配置（多行，同一时间一行使用中）';
 
   -- 初始审核规则（版本 1，生效中）：通用的审核标准 + 6 个基础风险分类，站长在管理端「审核规则」页按需修改，
 -- 每次保存生成新版本；AI 结论里的分类只能取自这里的 key

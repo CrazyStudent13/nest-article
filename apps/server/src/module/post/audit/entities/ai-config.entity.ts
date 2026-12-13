@@ -1,23 +1,27 @@
-import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import { Column, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
 import { ApiProperty } from '@nestjs/swagger';
 
 /**
- * AI 辅助审核接入配置实体（单行表，id 固定 1）
+ * AI 辅助审核接入配置实体（多行表：每行一套接口地址 / 模型 / 密钥，同一时间只有一行「使用中」）
  * 对应数据库表：post_ai_audit_config
  *
  * 密钥加密后落库（AES-256-GCM，密钥由 JWT_SECRETKEY 派生），
  * 接口只回显掩码；AI 配置只在管理端维护，不再读取环境变量。
  */
 @Entity('post_ai_audit_config', {
-  comment: 'AI 辅助审核接入配置库（单行）',
+  comment: 'AI 辅助审核接入配置（多行，同一时间一行使用中）',
 })
 export class PostAiAuditConfigEntity {
-  @ApiProperty({ type: Number, description: '配置ID（固定 1）' })
-  @PrimaryColumn({ type: 'int', name: 'id', comment: '固定 1（单行配置）' })
+  @ApiProperty({ type: Number, description: '配置ID' })
+  @PrimaryGeneratedColumn({ type: 'int', name: 'id', comment: '配置ID' })
   public id: number;
 
-  @ApiProperty({ type: String, description: '是否启用（0 否 1 是）' })
-  @Column({ type: 'char', name: 'enabled', length: 1, default: '0', comment: '是否启用（0 否 1 是）' })
+  @ApiProperty({ type: String, description: '配置名称' })
+  @Column({ type: 'varchar', name: 'name', length: 30, default: '', comment: '配置名称' })
+  public name: string;
+
+  @ApiProperty({ type: String, description: '是否使用中（0 否 1 是）' })
+  @Column({ type: 'char', name: 'enabled', length: 1, default: '0', comment: '是否使用中（0 否 1 是，同一时间只有一行）' })
   public enabled: string;
 
   @ApiProperty({ type: String, description: '接口地址' })

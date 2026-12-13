@@ -5,7 +5,7 @@ import { ResultData } from 'src/common/utils/result';
 import { User, UserDto } from 'src/module/system/user/user.decorator';
 import { PostAuditRuleService } from './audit-rule.service';
 import { AiAuditConfigService } from './ai/ai-config.service';
-import { PreviewAuditRuleDto, SaveAiAuditConfigDto, SaveAuditRuleDto, TestAiAuditConfigDto } from './dto/index';
+import { PreviewAuditRuleDto, SaveAiAuditConfigDto, SaveAuditRuleDto, SetAiAuditEnabledDto, TestAiAuditConfigDto } from './dto/index';
 
 /**
  * 审核规则控制器（管理端）
@@ -77,40 +77,61 @@ export class PostAuditRuleController {
   }
 
   /**
-   * AI 接入配置（只读视图：密钥只回显掩码；未配置时返回空配置）
+   * AI 接入配置列表（管理端表格：密钥只回显掩码，使用中的排最前）
    */
-  @ApiOperation({ summary: 'AI 接入配置-查看' })
+  @ApiOperation({ summary: 'AI 接入配置-列表' })
   @RequirePermission('post:auditRule:list')
   @Get('/ai')
-  async findAiConfig() {
-    await this.aiConfigService.refresh();
-    // 与规则接口同口径返回 ResultData（管理端 requestEnvelope 按 { code, data } 取 data）
-    return ResultData.ok(this.aiConfigService.getView());
+  findAiConfigList() {
+    return this.aiConfigService.list().then((items) => ResultData.ok(items));
   }
 
   /**
-   * 保存 AI 接入配置（管理端填写密钥，加密落库；保存后立即热生效，不需要重启）
+   * 新建 AI 接入配置（密钥加密落库；勾选使用中会停用其它行，立即热生效）
    */
-  @ApiOperation({ summary: 'AI 接入配置-保存' })
+  @ApiOperation({ summary: 'AI 接入配置-新建' })
   @ApiBody({ type: SaveAiAuditConfigDto, required: true })
   @RequirePermission('post:auditRule:edit')
-  @Put('/ai')
-  saveAiConfig(@Body() dto: SaveAiAuditConfigDto, @User() user: UserDto) {
-    return this.aiConfigService.save(dto, user.username).then((view) => ResultData.ok(view));
+  @HttpCode(200)
+  @Post('/ai')
+  createAiConfig(@Body() dto: SaveAiAuditConfigDto, @User() user: UserDto) {
+    return this.aiConfigService.create(dto, user.username).then((item) => ResultData.ok(item));
   }
 
   /**
-   * 清除数据库里的 AI 接入配置（AI 变为未配置）
+   * 编辑 AI 接入配置（apiKey 留空沿用旧密钥；勾选使用中会停用其它行）
    */
-  @ApiOperation({ summary: 'AI 接入配置-清除' })
+  @ApiOperation({ summary: 'AI 接入配置-编辑' })
+  @ApiBody({ type: SaveAiAuditConfigDto, required: true })
   @RequirePermission('post:auditRule:edit')
-  @Delete('/ai')
-  resetAiConfig() {
-    return this.aiConfigService.reset().then((view) => ResultData.ok(view));
+  @Put('/ai/:id')
+  updateAiConfig(@Param('id', ParseIntPipe) id: number, @Body() dto: SaveAiAuditConfigDto, @User() user: UserDto) {
+    return this.aiConfigService.update(id, dto, user.username).then((item) => ResultData.ok(item));
   }
 
   /**
-   * 测试 AI 接入连接：字段留空时用当前生效配置，返回成功/失败与耗时（错误信息脱敏）
+   * 切换某行配置是否使用中（启用一行会停用其它行；停用最后一行后 AI 关闭）
+   */
+  @ApiOperation({ summary: 'AI 接入配置-启停' })
+  @ApiBody({ type: SetAiAuditEnabledDto, required: true })
+  @RequirePermission('post:auditRule:edit')
+  @Put('/ai/:id/enabled')
+  setAiConfigEnabled(@Param('id', ParseIntPipe) id: number, @Body() dto: SetAiAuditEnabledDto, @User() user: UserDto) {
+    return this.aiConfigService.setEnabled(id, dto.enabled, user.username).then((item) => ResultData.ok(item));
+  }
+
+  /**
+   * 删除 AI 接入配置（删掉使用中的那行时 AI 关闭）
+   */
+  @ApiOperation({ summary: 'AI 接入配置-删除' })
+  @RequirePermission('post:auditRule:edit')
+  @Delete('/ai/:id')
+  removeAiConfig(@Param('id', ParseIntPipe) id: number) {
+    return this.aiConfigService.remove(id).then(() => ResultData.ok(true));
+  }
+
+  /**
+   * 测试 AI 接入连接：优先用入参字段，带 id 时用该行已保存的密钥，都没有用当前使用中配置
    */
   @ApiOperation({ summary: 'AI 接入配置-测试连接' })
   @ApiBody({ type: TestAiAuditConfigDto, required: false })

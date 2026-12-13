@@ -38,8 +38,8 @@ describe('AI 接入密钥加解密', () => {
     expect(deriveKey(secret)).toHaveLength(32);
   });
 
-  it('掩码保留前缀与末四位；过短的密钥整体打码', () => {
-    expect(maskSecret(apiKey)).toBe('sk-****cdef');
+  it('掩码保留前 8 位与末四位；过短的密钥整体打码', () => {
+    expect(maskSecret(apiKey)).toBe('sk-12345*****cdef');
     expect(maskSecret('short')).toBe('****');
     expect(maskSecret('')).toBe('');
   });

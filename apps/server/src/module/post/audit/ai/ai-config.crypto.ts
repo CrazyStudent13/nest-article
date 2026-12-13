@@ -49,9 +49,9 @@ export const decryptSecret = (encoded: string, secret: string): string => {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
 };
 
-/** 密钥掩码：保留前缀与末四位，如 sk-****abcd；过短的密钥整体打码 */
+/** 密钥掩码：保留前 8 位与末四位（与 DeepSeek 控制台的展示方式一致），如 sk-12345*****abcd；过短的密钥整体打码 */
 export const maskSecret = (key: string): string => {
   if (!key) return '';
-  if (key.length <= 8) return '****';
-  return `${key.slice(0, 3)}****${key.slice(-4)}`;
+  if (key.length <= 12) return '****';
+  return `${key.slice(0, 8)}*****${key.slice(-4)}`;
 };

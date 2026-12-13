@@ -191,13 +191,19 @@ export class PreviewAuditRuleDto {
 }
 
 /**
- * 保存 AI 接入配置 DTO（管理端）
- * apiKey 留空表示不改已保存的密钥；clearApiKey 勾选后清空密钥
+ * 新建 / 编辑 AI 接入配置 DTO（管理端，多行配置）
+ * apiKey 留空表示不改已保存的密钥；clearApiKey 勾选后清空密钥；enabled 表示「使用中」
  */
 export class SaveAiAuditConfigDto {
-  @ApiProperty({ required: true, description: '是否启用 AI 辅助审核' })
+  @ApiProperty({ required: true, description: '配置名称' })
+  @IsString()
+  @Length(1, 30)
+  name: string;
+
+  @ApiProperty({ required: false, description: '是否使用中（同一时间只有一行使用中）' })
+  @IsOptional()
   @IsBoolean()
-  enabled: boolean;
+  enabled?: boolean;
 
   @ApiProperty({ required: true, description: 'OpenAI 兼容接口地址' })
   @IsString()
@@ -249,16 +255,31 @@ export class SaveAiAuditConfigDto {
 }
 
 /**
- * 测试 AI 接入连接 DTO：字段留空时用当前生效配置
+ * 切换某行配置是否「使用中」
+ */
+export class SetAiAuditEnabledDto {
+  @ApiProperty({ required: true, description: '是否使用中（启用一行会停用其它行）' })
+  @IsBoolean()
+  enabled: boolean;
+}
+
+/**
+ * 测试 AI 接入连接 DTO：优先用入参字段；带 id 时用该行已保存的密钥；都没有用当前使用中配置
  */
 export class TestAiAuditConfigDto {
-  @ApiProperty({ required: false, description: '接口地址（留空用当前配置）' })
+  @ApiProperty({ required: false, description: '配置ID（带上用它已保存的密钥）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  id?: number;
+
+  @ApiProperty({ required: false, description: '接口地址（留空用配置里的）' })
   @IsOptional()
   @IsString()
   @Length(0, 255)
   baseUrl?: string;
 
-  @ApiProperty({ required: false, description: '模型名（留空用当前配置）' })
+  @ApiProperty({ required: false, description: '模型名（留空用配置里的）' })
   @IsOptional()
   @IsString()
   @Length(0, 64)
@@ -270,7 +291,7 @@ export class TestAiAuditConfigDto {
   @Length(0, 200)
   apiKey?: string;
 
-  @ApiProperty({ required: false, description: '附加请求体（留空用当前配置）' })
+  @ApiProperty({ required: false, description: '附加请求体（留空用配置里的）' })
   @IsOptional()
   @IsString()
   @Length(0, 500)
