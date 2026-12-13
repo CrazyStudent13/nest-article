@@ -3,6 +3,39 @@
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
 
+## 未发布（dev 分支，随下版本发布）
+
+AI 接入管理端化（中版本）：AI 辅助审核的接口地址、模型、API Key 等从「只能改服务端 .env」改为在管理端「审核规则 → AI 接入」里配置——密钥加密落库、界面只回显掩码、支持测试连接，保存即热生效；环境变量保留为部署侧兜底（数据库配置优先，清除后回退 env）。
+
+### 新增
+
+- **AI 接入管理端配置（server/admin）**：新增单行配置表 `post_ai_audit_config` 与 `GET/PUT/DELETE /post/article/audit-rule/ai`、`POST /post/article/audit-rule/ai/test` 接口；密钥用 AES-256-GCM 加密存库（加密密钥由 `JWT_SECRETKEY` 派生，可用 `AI_AUDIT_SECRET` 覆盖），接口只返回掩码、明文永不返回；保存后热生效（后台轮询下个周期读取新配置，不需要重启）；「测试连接」用当前填写值发一次最小请求验证密钥/地址/模型。数据库配置优先，清除后回退 `AI_AUDIT_*` 环境变量；轮换 `JWT_SECRETKEY` 后已保存的密钥会解不开，需要在管理端重新填写一次。
+
+### 升级提示
+
+> **含数据库变更（新增一张表）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 建表即可。**server 与 admin 需要重建/同批更新**（server 新增接口与表，admin 新增表单）；client 无变化。
+
+**存量库增量 SQL**（容器内灌中文 SQL 先 `SET NAMES utf8mb4`）：
+
+```sql
+-- 34 号表：AI 辅助审核接入配置（单行，id 固定 1；密钥加密后落库）
+create table if not exists post_ai_audit_config (
+  id int not null comment '固定 1（单行配置）',
+  enabled char(1) default '0' comment '是否启用（0 否 1 是）',
+  base_url varchar(255) default '' comment 'OpenAI 兼容接口地址',
+  model varchar(64) default '' comment '模型名',
+  api_key_cipher varchar(1024) default '' comment '加密后的 API Key（AES-256-GCM）',
+  api_key_last4 varchar(8) default '' comment 'API Key 末四位（掩码展示）',
+  timeout_ms int default 60000 comment '单次请求超时（毫秒）',
+  extra_body varchar(500) default '' comment '附加请求体（JSON 字符串）',
+  max_input_chars int default 20000 comment '送审正文上限（字符数）',
+  poll_ms int default 15000 comment '后台分析轮询间隔（毫秒）',
+  update_by varchar(64) default '' comment '最后修改人',
+  update_time datetime default current_timestamp on update current_timestamp comment '最后修改时间',
+  primary key (id)
+) engine = innodb comment = 'AI 辅助审核接入配置库（单行）';
+```
+
 ## v1.17.1（2026-12-13）
 
 接口文档页修复（patch 版）：发布镜像里 `/docs`（Redoc）与 `/swagger-ui/` 返回 404——两个地址由管理端 nginx 直出静态页，文件来自 `deploy/nginx`，本地 compose 靠 volume 挂载而发布镜像没有挂载。改为构建 admin 镜像时把 `api-docs.html` / `redoc.html` / `redoc/` / `swagger-ui/` 一起 COPY 进镜像，部署侧不再依赖挂载。
