@@ -1,0 +1,185 @@
+import { IsArray, IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Matches, Min, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ApiProperty } from '@nestjs/swagger';
+import { PagingDto } from 'src/common/dto/index';
+import { ArticleSourceEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditRiskLevelEnum, AuditAiStatusEnum } from '@nest-article/shared';
+
+/**
+ * 提交审核 DTO（作者）
+ * 新文章不传 articleId；传 articleId 时按文章当前状态分流：
+ * - 草稿 / 已下架：内容直接写入文章行后送审
+ * - 已发布：只生成修改稿快照送审，文章行（对外内容）不动
+ */
+export class SubmitArticleAuditDto {
+  @ApiProperty({ required: false, description: '文章ID（新文章不传）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  articleId?: number;
+
+  @ApiProperty({ required: true, description: '文章标题' })
+  @IsString()
+  @Length(1, 64)
+  title: string;
+
+  @ApiProperty({ required: true, description: '文章正文（Markdown）' })
+  @IsString()
+  @Length(1, 200000)
+  content: string;
+
+  @ApiProperty({ required: false, description: '文章简介' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  desc?: string;
+
+  @ApiProperty({ required: false, description: '封面图片' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  cover?: string;
+
+  @ApiProperty({ required: false, description: '专栏ID（0 表示未归类；不传则沿用文章原专栏）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  subjectId?: number;
+
+  @ApiProperty({ required: false, description: '文章来源', enum: ArticleSourceEnum })
+  @IsOptional()
+  @IsEnum(ArticleSourceEnum)
+  source?: string;
+}
+
+/**
+ * 审核队列查询 DTO（管理端）
+ */
+export class ListArticleAuditDto extends PagingDto {
+  // 多一个 'all'：管理端“全部状态”筛选项，findList 里按不过滤处理
+  @ApiProperty({ required: false, description: '记录状态（all 表示全部）', enum: [...Object.values(AuditRecordStatusEnum), 'all'] })
+  @IsOptional()
+  @IsIn([...Object.values(AuditRecordStatusEnum), 'all'])
+  status?: string;
+
+  @ApiProperty({ required: false, description: '审核类型', enum: AuditRecordKindEnum })
+  @IsOptional()
+  @IsEnum(AuditRecordKindEnum)
+  kind?: string;
+
+  @ApiProperty({ required: false, description: 'AI 风险等级（none 表示尚未给出结论）', enum: [...Object.values(AuditRiskLevelEnum), 'none'] })
+  @IsOptional()
+  @IsIn([...Object.values(AuditRiskLevelEnum), 'none'])
+  riskLevel?: string;
+
+  @ApiProperty({ required: false, description: 'AI 分析状态', enum: AuditAiStatusEnum })
+  @IsOptional()
+  @IsEnum(AuditAiStatusEnum)
+  aiStatus?: string;
+
+  @ApiProperty({ required: false, description: '命中分类 key（精确匹配）' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 32)
+  riskTag?: string;
+
+  @ApiProperty({ required: false, description: '文章标题（模糊搜索）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  title?: string;
+
+  @ApiProperty({ required: false, description: '作者昵称（模糊搜索）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 50)
+  authorName?: string;
+}
+
+/**
+ * 人工审核 DTO（管理端）
+ */
+export class ReviewArticleAuditDto {
+  @ApiProperty({ required: true, description: '审核记录ID' })
+  @IsNumber()
+  @Min(1)
+  auditId: number;
+
+  @ApiProperty({ required: true, description: '审核动作', enum: AuditReviewActionEnum })
+  @IsEnum(AuditReviewActionEnum)
+  action: string;
+
+  @ApiProperty({ required: false, description: '驳回理由（驳回时必填）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 500)
+  remark?: string;
+}
+
+/**
+ * 审核规则里的风险分类
+ */
+export class AuditRuleCategoryDto {
+  @ApiProperty({ required: true, description: '分类标识（小写字母开头，小写字母/数字/下划线）' })
+  @IsString()
+  @Matches(/^[a-z][a-z0-9_]{0,31}$/, { message: '分类标识须以小写字母开头，只能含小写字母、数字、下划线，最长 32 位' })
+  key: string;
+
+  @ApiProperty({ required: true, description: '分类名称' })
+  @IsString()
+  @Length(1, 20)
+  name: string;
+
+  @ApiProperty({ required: true, description: '严重级别', enum: ['low', 'medium', 'high'] })
+  @IsIn(['low', 'medium', 'high'])
+  level: string;
+
+  @ApiProperty({ required: true, description: '判定说明' })
+  @IsString()
+  @Length(1, 300)
+  description: string;
+}
+
+/**
+ * 保存审核规则 DTO：生成新版本并生效
+ */
+export class SaveAuditRuleDto {
+  @ApiProperty({ required: true, description: '审核标准（自由文本）' })
+  @IsString()
+  @Length(1, 5000)
+  standards: string;
+
+  @ApiProperty({ required: true, type: [AuditRuleCategoryDto], description: '风险分类' })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AuditRuleCategoryDto)
+  categories: AuditRuleCategoryDto[];
+
+  @ApiProperty({ required: false, description: '版本说明' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 500)
+  note?: string;
+}
+
+/**
+ * 试跑 DTO：用当前生效规则（或表单里尚未保存的规则）分析一篇文章，不落库
+ */
+export class PreviewAuditRuleDto {
+  @ApiProperty({ required: true, description: '文章ID' })
+  @IsNumber()
+  @Min(1)
+  articleId: number;
+
+  @ApiProperty({ required: false, description: '审核标准（不传用当前生效版本）' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 5000)
+  standards?: string;
+
+  @ApiProperty({ required: false, type: [AuditRuleCategoryDto], description: '风险分类（不传用当前生效版本）' })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AuditRuleCategoryDto)
+  categories?: AuditRuleCategoryDto[];
+}

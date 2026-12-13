@@ -1,0 +1,925 @@
+import { In } from 'typeorm';
+import {
+  ArticleSourceEnum,
+  AuditAiStatusEnum,
+  AuditChannelEnum,
+  AuditRecordKindEnum,
+  AuditRecordStatusEnum,
+  AuditReviewActionEnum,
+  AuditStatusEnum,
+  PublishStatusEnum,
+} from '@nest-article/shared';
+import { PostAuditService } from './audit.service';
+import { PostArticleAuditEntity } from './entities/audit.entity';
+import { PostArticleEntity } from '../article/entities/article.entity';
+import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
+import { computeContentHash } from './audit.util';
+
+/**
+ * 文章审核服务（状态机核心）：
+ * - submit：新文章 / 草稿 / 已下架 / 已发布改稿四入口合一；限频、并发锁、待审核唯一、专栏归属、AI 启用位
+ * - withdraw：首次发布回草稿（发布过的回已下架）；修改稿不动线上内容与发布状态，审核结论缓存恢复已通过
+ * - review：通过与驳回的各种组合、已下架保持下架、通知同事务写入、条件更新做并发保护
+ * - 发布把关：isContentApproved / hasPendingAudit / recordManagerApproval / attachArticleAuditState
+ * - 存量回填幂等、队列排序筛选、作者视角最近记录权限
+ * 事务/查询构建器 mock 与 report spec 同款
+ */
+describe('PostAuditService', () => {
+  // 事务内 manager：各动作独立 mock，测试内按需覆写返回值
+  const makeManager = () => ({
+    findOne: jest.fn().mockResolvedValue(null),
+    find: jest.fn().mockResolvedValue([]),
+    save: jest.fn(),
+    create: jest.fn((_entity: unknown, data: unknown) => data),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
+    insert: jest.fn().mockResolvedValue({}),
+  });
+
+  const auditRepo = {
+    findOne: jest.fn(),
+    find: jest.fn(),
+    count: jest.fn(),
+    update: jest.fn(),
+    createQueryBuilder: jest.fn(),
+    manager: { transaction: jest.fn() },
+  };
+  const articleRepo = { findOne: jest.fn(), find: jest.fn(), createQueryBuilder: jest.fn() };
+  const subjectRepo = { findOne: jest.fn() };
+  const userRepo = { find: jest.fn() };
+  const redisClient = { set: jest.fn(), del: jest.fn() };
+  const redisService = { incr: jest.fn(), getClient: jest.fn() };
+  const configService = { get: jest.fn() };
+
+  let manager: ReturnType<typeof makeManager>;
+  let service: PostAuditService;
+
+  /** 作者视角的登录用户（普通 member，无内容管理角色） */
+  const author = (overrides: Record<string, any> = {}) => ({ userId: 7, user: { userId: 7 }, roles: ['member'], permissions: ['post:article:submitAudit'], ...overrides });
+
+  /** 提交审核的正文（默认全新内容） */
+  const submitDto = (overrides: Record<string, any> = {}) => ({ title: '新标题', content: '新正文', ...overrides });
+
+  /** 文章行（默认草稿：历史从未发布过） */
+  const articleRow = (overrides: Record<string, any> = {}) => ({
+    id: 10,
+    userId: 7,
+    title: '旧标题',
+    desc: '旧简介',
+    content: '旧正文',
+    cover: 'old.png',
+    subjectId: 0,
+    source: ArticleSourceEnum.ORIGINAL,
+    publishStatus: PublishStatusEnum.DRAFT,
+    auditStatus: AuditStatusEnum.NOT_SUBMITTED,
+    publishTime: null,
+    ...overrides,
+  });
+
+  /** 审核记录行（默认待审核的首次发布提交） */
+  const auditRow = (overrides: Record<string, any> = {}) => ({
+    id: 5,
+    articleId: 10,
+    userId: 7,
+    kind: AuditRecordKindEnum.FIRST,
+    channel: AuditChannelEnum.MANUAL,
+    status: AuditRecordStatusEnum.PENDING,
+    title: '新标题',
+    desc: '新简介',
+    content: '新正文',
+    cover: 'new.png',
+    subjectId: 3,
+    source: ArticleSourceEnum.ORIGINAL,
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    manager = makeManager();
+    auditRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
+    redisService.getClient.mockReturnValue(redisClient);
+    redisService.incr.mockResolvedValue(1);
+    redisClient.set.mockResolvedValue('OK');
+    redisClient.del.mockResolvedValue(1);
+    // 默认 AI 未启用（config 里没有任何 AI 配置）
+    configService.get.mockReturnValue({});
+    articleRepo.find.mockResolvedValue([]);
+    userRepo.find.mockResolvedValue([]);
+    service = new PostAuditService(auditRepo as any, articleRepo as any, subjectRepo as any, userRepo as any, redisService as any, configService as any);
+  });
+
+  describe('submit', () => {
+    // 事务内先按文章实体查文章行、再按审核记录实体查待审核记录：
+    // 用实体参数区分，避免同一个 mock 把文章行当成待审核记录
+    const articleLookup = (article: Record<string, any> | null) => {
+      manager.findOne.mockImplementation((entity: unknown) => Promise.resolve(entity === PostArticleEntity ? article : null));
+    };
+
+    it('新文章：事务内建文章与审核记录，文章落待发布 + 审核中，AI 未启用时记录标未启用', async () => {
+      manager.save.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ id: 99 });
+
+      const res = await service.submit(submitDto() as any, author() as any);
+
+      // 频控与并发锁先于事务
+      expect(redisService.incr).toHaveBeenCalledWith('audit:submit:rate:7', 60 * 60 * 1000);
+      expect(redisClient.set).toHaveBeenCalledWith('audit:submit:lock:7', 1, 'EX', 5, 'NX');
+      expect(redisService.incr.mock.invocationCallOrder[0]).toBeLessThan(auditRepo.manager.transaction.mock.invocationCallOrder[0]);
+      // 新文章：服务端写死待发布 + 审核中，不落发布时间
+      const created = manager.save.mock.calls[0][1] as Record<string, any>;
+      expect(manager.save.mock.calls[0][0]).toBe(PostArticleEntity);
+      expect(created).toMatchObject({
+        title: '新标题',
+        content: '新正文',
+        subjectId: 0,
+        source: ArticleSourceEnum.ORIGINAL,
+        userId: 7,
+        publishStatus: PublishStatusEnum.PENDING,
+        auditStatus: AuditStatusEnum.AUDITING,
+        publishTime: null,
+      });
+      // 审核记录：作者提交走人工、待审核、快照与哈希落库
+      const record = manager.save.mock.calls[1][1] as Record<string, any>;
+      expect(manager.save.mock.calls[1][0]).toBe(PostArticleAuditEntity);
+      expect(record).toMatchObject({
+        articleId: 10,
+        userId: 7,
+        kind: AuditRecordKindEnum.FIRST,
+        channel: AuditChannelEnum.MANUAL,
+        status: AuditRecordStatusEnum.PENDING,
+        title: '新标题',
+        content: '新正文',
+        source: ArticleSourceEnum.ORIGINAL,
+        aiStatus: AuditAiStatusEnum.DISABLED,
+        aiTruncated: '0',
+        aiAttempts: 0,
+        contentHash: expect.any(String),
+      });
+      expect(res.data).toEqual({ articleId: 10, auditId: 99 });
+      // 锁在 finally 释放
+      expect(redisClient.del).toHaveBeenCalledWith('audit:submit:lock:7');
+    });
+
+    it('AI 启用时记录标排队，提交后立即触发一次分析', async () => {
+      configService.get.mockReturnValue({ apiKey: 'sk-test', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' });
+      const kick = jest.fn();
+      service.registerAiRunner({ kick });
+      manager.save.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto() as any, author() as any);
+
+      expect((manager.save.mock.calls[1][1] as Record<string, any>).aiStatus).toBe(AuditAiStatusEnum.PENDING);
+      expect(kick).toHaveBeenCalledTimes(1);
+    });
+
+    it('标题或正文为空：400 拒绝，不进入频控与事务', async () => {
+      await expect(service.submit({ title: '  ', content: '新正文' } as any, author() as any)).rejects.toMatchObject({ code: 400, msg: '请先填写文章标题' });
+      await expect(service.submit({ title: '新标题', content: '  ' } as any, author() as any)).rejects.toMatchObject({ code: 400, msg: '请先填写文章内容' });
+
+      expect(redisService.incr).not.toHaveBeenCalled();
+      expect(auditRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('限频：第 11 次提交 429 拒绝，不抢锁不进事务', async () => {
+      redisService.incr.mockResolvedValue(11);
+
+      await expect(service.submit(submitDto() as any, author() as any)).rejects.toMatchObject({
+        code: 429,
+        msg: '提交过于频繁，每小时最多提交 10 次审核',
+      });
+      expect(redisClient.set).not.toHaveBeenCalled();
+      expect(auditRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('并发锁：抢不到锁直接 429，不进事务也不释放别人的锁', async () => {
+      redisClient.set.mockResolvedValue(null);
+
+      await expect(service.submit(submitDto() as any, author() as any)).rejects.toMatchObject({
+        code: 429,
+        msg: '上一笔提交正在处理，请稍后再试',
+      });
+      expect(auditRepo.manager.transaction).not.toHaveBeenCalled();
+      expect(redisClient.del).not.toHaveBeenCalled();
+    });
+
+    it('文章不存在：500 拒绝，锁仍被释放', async () => {
+      manager.findOne.mockResolvedValue(null);
+
+      await expect(service.submit(submitDto({ articleId: 10 }) as any, author() as any)).rejects.toMatchObject({ code: 500, msg: '文章不存在' });
+      expect(redisClient.del).toHaveBeenCalledWith('audit:submit:lock:7');
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('只能提交自己的文章：他人文章 403', async () => {
+      manager.findOne.mockResolvedValue(articleRow({ userId: 99 }));
+
+      await expect(service.submit(submitDto({ articleId: 10 }) as any, author() as any)).rejects.toMatchObject({
+        code: 403,
+        msg: '只能提交自己的文章',
+      });
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('已有待审核记录：拒绝重复提交，不建第二条记录', async () => {
+      manager.findOne.mockResolvedValueOnce(articleRow()).mockResolvedValueOnce({ id: 5 });
+
+      await expect(service.submit(submitDto({ articleId: 10 }) as any, author() as any)).rejects.toMatchObject({
+        code: 500,
+        msg: '该文章已有审核中的提交，请先撤回',
+      });
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('草稿文章：内容写入文章行并置待发布 + 审核中，生成首次发布记录', async () => {
+      articleLookup(articleRow());
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10 }) as any, author() as any);
+
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({
+          title: '新标题',
+          content: '新正文',
+          publishStatus: PublishStatusEnum.PENDING,
+          auditStatus: AuditStatusEnum.AUDITING,
+        }),
+      );
+      expect((manager.save.mock.calls[0][1] as Record<string, any>).kind).toBe(AuditRecordKindEnum.FIRST);
+    });
+
+    it('已下架文章：同样写入内容后送审，生成首次发布记录', async () => {
+      articleLookup(articleRow({ publishStatus: PublishStatusEnum.OFFLINE, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10 }) as any, author() as any);
+
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({ publishStatus: PublishStatusEnum.PENDING, auditStatus: AuditStatusEnum.AUDITING }),
+      );
+      expect((manager.save.mock.calls[0][1] as Record<string, any>).kind).toBe(AuditRecordKindEnum.FIRST);
+    });
+
+    it('已发布文章改稿：文章行内容不动，只建修改稿快照并把审核结论缓存置为审核中', async () => {
+      articleLookup(articleRow({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10 }) as any, author() as any);
+
+      // 唯一一次文章更新只改审核状态缓存，不写内容（对外仍是旧版）
+      expect(manager.update).toHaveBeenCalledTimes(1);
+      expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: 10 }, { auditStatus: AuditStatusEnum.AUDITING });
+      expect((manager.save.mock.calls[0][1] as Record<string, any>).kind).toBe(AuditRecordKindEnum.REVISION);
+    });
+
+    it('已发布文章提交与线上完全一致的内容：拒绝，不建记录', async () => {
+      const article = articleRow({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: new Date('2026-11-01T10:00:00.000+08:00') });
+      articleLookup(article);
+
+      await expect(
+        service.submit({ articleId: 10, title: article.title, content: article.content, desc: article.desc, cover: article.cover } as any, author() as any),
+      ).rejects.toMatchObject({ code: 500, msg: '内容没有变化，无需提交审核；专栏归属可在创作者中心直接调整' });
+      expect(manager.save).not.toHaveBeenCalled();
+      expect(redisClient.del).toHaveBeenCalledWith('audit:submit:lock:7');
+    });
+
+    it('专栏归属校验：不可把文章挂入他人专栏（403），不建记录', async () => {
+      subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
+
+      await expect(service.submit(submitDto({ subjectId: 88 }) as any, author() as any)).rejects.toMatchObject({
+        code: 403,
+        msg: '无权将文章关联到他人专栏',
+      });
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('专栏不存在：400 拒绝', async () => {
+      subjectRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.submit(submitDto({ subjectId: 88 }) as any, author() as any)).rejects.toMatchObject({ code: 400, msg: '专栏不存在' });
+    });
+
+    it('未传专栏时沿用文章原专栏，并把专栏归属随快照冻结', async () => {
+      articleLookup(articleRow({ subjectId: 3 }));
+      subjectRepo.findOne.mockResolvedValue({ id: 3, userId: 7 });
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10 }) as any, author() as any);
+
+      expect(subjectRepo.findOne).toHaveBeenCalledWith({ where: { id: 3, delFlag: '0' }, select: ['id', 'userId'] });
+      expect((manager.save.mock.calls[0][1] as Record<string, any>).subjectId).toBe(3);
+    });
+
+    it('文章来源缺省沿用文章原来源，新文章默认原创', async () => {
+      articleLookup(articleRow({ source: ArticleSourceEnum.REPRINT }));
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10 }) as any, author() as any);
+
+      expect((manager.save.mock.calls[0][1] as Record<string, any>).source).toBe(ArticleSourceEnum.REPRINT);
+    });
+  });
+
+  describe('withdraw', () => {
+    it('记录不存在：500', async () => {
+      manager.findOne.mockResolvedValue(null);
+
+      await expect(service.withdraw(5, author() as any)).rejects.toMatchObject({ code: 500, msg: '审核记录不存在' });
+    });
+
+    it('非提交人本人：403', async () => {
+      manager.findOne.mockResolvedValue(auditRow({ userId: 99 }));
+
+      await expect(service.withdraw(5, author() as any)).rejects.toMatchObject({ code: 403, msg: '无权操作此审核记录' });
+    });
+
+    it('条件更新未命中（审核已结束）：500', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow());
+      manager.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.withdraw(5, author() as any)).rejects.toMatchObject({ code: 500, msg: '该审核已结束，无法撤回' });
+    });
+
+    it('首次发布（从未发布过）：记录置撤回，文章回草稿且审核状态清空', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow()).mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING }));
+
+      await service.withdraw(5, author() as any);
+
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleAuditEntity,
+        { id: 5, status: AuditRecordStatusEnum.PENDING },
+        expect.objectContaining({ status: AuditRecordStatusEnum.WITHDRAWN, finishTime: expect.any(Date) }),
+      );
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({
+          publishStatus: PublishStatusEnum.DRAFT,
+          auditStatus: AuditStatusEnum.NOT_SUBMITTED,
+          auditUserId: null,
+          auditTime: null,
+          auditRemark: null,
+        }),
+      );
+    });
+
+    it('首次发布（曾经发布过）：记录置撤回，文章回已下架', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow())
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+
+      await service.withdraw(5, author() as any);
+
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({ publishStatus: PublishStatusEnum.OFFLINE, auditStatus: AuditStatusEnum.NOT_SUBMITTED }),
+      );
+    });
+
+    it('修改稿撤回：线上内容与发布状态不动，审核结论缓存恢复为已通过', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ kind: AuditRecordKindEnum.REVISION }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PUBLISHED, auditStatus: AuditStatusEnum.AUDITING, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+
+      await service.withdraw(5, author() as any);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[2]).toMatchObject({ auditStatus: AuditStatusEnum.APPROVED });
+      // 修改稿撤回不碰发布状态（线上旧版继续在线），也不碰文章内容
+      expect(articleUpdate?.[2]).not.toHaveProperty('publishStatus');
+      expect(articleUpdate?.[2]).not.toHaveProperty('content');
+    });
+  });
+
+  describe('review', () => {
+    it('通过（首次发布）：快照覆盖文章行并发布、补发布时间，审核结果通知同事务写入', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow())
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING }));
+
+      const res = await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      expect(res.code).toBe(200);
+      const recordUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleAuditEntity);
+      expect(recordUpdate?.[1]).toEqual({ id: 5, status: AuditRecordStatusEnum.PENDING });
+      expect(recordUpdate?.[2]).toMatchObject({
+        status: AuditRecordStatusEnum.APPROVED,
+        reviewUserId: 99,
+        reviewTime: expect.any(Date),
+        reviewRemark: null,
+        finishTime: expect.any(Date),
+      });
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[1]).toEqual({ id: 10 });
+      expect(articleUpdate?.[2]).toMatchObject({
+        title: '新标题',
+        desc: '新简介',
+        content: '新正文',
+        cover: 'new.png',
+        subjectId: 3,
+        source: ArticleSourceEnum.ORIGINAL,
+        publishStatus: PublishStatusEnum.PUBLISHED,
+        publishTime: expect.any(Date),
+        auditStatus: AuditStatusEnum.APPROVED,
+        auditUserId: 99,
+        auditTime: expect.any(Date),
+        auditRemark: null,
+      });
+      // 通知：type=5 审核结果、定向发给作者、与审核结论同事务
+      expect(manager.insert).toHaveBeenCalledTimes(1);
+      expect(manager.insert.mock.calls[0][0]).toBe(SysNoticeEntity);
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(notice).toMatchObject({ noticeType: '5', userId: 7, status: '0', createBy: 'system' });
+      expect(notice.noticeTitle).toContain('已通过审核');
+      expect(notice.noticeContent).toContain('/article/detail?id=10');
+    });
+
+    it('通过（修改稿）：快照覆盖文章行，保留原发布时间，通知说明修改已通过', async () => {
+      const publishTime = new Date('2026-11-01T10:00:00.000+08:00');
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ kind: AuditRecordKindEnum.REVISION }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[2]).toMatchObject({ title: '新标题', publishStatus: PublishStatusEnum.PUBLISHED });
+      // 已有发布时间不覆盖
+      expect(articleUpdate?.[2]).not.toHaveProperty('publishTime');
+      expect((manager.insert.mock.calls[0][1] as Record<string, any>).noticeTitle).toContain('修改已通过审核');
+    });
+
+    it('通过已下架的文章：保持已下架，通知提示需重新上架', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ kind: AuditRecordKindEnum.REVISION }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.OFFLINE, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      // 不改变已下架状态：举报下架的文章不能借修改稿重新上线
+      expect(articleUpdate?.[2]).not.toHaveProperty('publishStatus');
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(notice.noticeContent).toContain('已下架');
+    });
+
+    it('驳回缺理由（含仅空白）：500 拒绝，不进入事务', async () => {
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.REJECT } as any, 99)).rejects.toMatchObject({
+        code: 500,
+        msg: '请填写驳回理由',
+      });
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.REJECT, remark: '   ' } as any, 99)).rejects.toMatchObject({
+        code: 500,
+        msg: '请填写驳回理由',
+      });
+      expect(auditRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('驳回（修改稿）：线上内容与发布状态保持，审核结论记未通过与理由，通知同事务写入', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ kind: AuditRecordKindEnum.REVISION }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.REJECT, remark: '涉嫌广告' } as any, 99);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[2]).toMatchObject({
+        auditStatus: AuditStatusEnum.REJECTED,
+        auditRemark: '涉嫌广告',
+        auditUserId: 99,
+        auditTime: expect.any(Date),
+      });
+      expect(articleUpdate?.[2]).not.toHaveProperty('title');
+      expect(articleUpdate?.[2]).not.toHaveProperty('publishStatus');
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(notice.noticeTitle).toContain('修改未通过审核');
+      expect(notice.noticeContent).toContain('涉嫌广告');
+    });
+
+    it('驳回（首次发布，从未发布过）：文章回草稿并标未通过', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow()).mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.REJECT, remark: '内容不合规' } as any, 99);
+
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({
+          publishStatus: PublishStatusEnum.DRAFT,
+          auditStatus: AuditStatusEnum.REJECTED,
+          auditRemark: '内容不合规',
+          auditUserId: 99,
+        }),
+      );
+      expect((manager.insert.mock.calls[0][1] as Record<string, any>).noticeTitle).toContain('未通过审核');
+      expect((manager.insert.mock.calls[0][1] as Record<string, any>).noticeContent).toContain('内容不合规');
+    });
+
+    it('驳回（首次发布，曾经发布过）：文章回已下架', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow())
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.REJECT, remark: '内容不合规' } as any, 99);
+
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({ publishStatus: PublishStatusEnum.OFFLINE, auditStatus: AuditStatusEnum.REJECTED }),
+      );
+    });
+
+    it('审核记录不存在：500', async () => {
+      manager.findOne.mockResolvedValue(null);
+
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99)).rejects.toMatchObject({
+        code: 500,
+        msg: '审核记录不存在',
+      });
+    });
+
+    it('文章已删除：500 拒绝审核', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow()).mockResolvedValueOnce(null);
+
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99)).rejects.toMatchObject({
+        code: 500,
+        msg: '文章已删除，无法审核',
+      });
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it('并发处理（条件更新 affected=0）：后到者报错，不覆盖文章也不写通知', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow()).mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING }));
+      manager.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99)).rejects.toMatchObject({
+        code: 500,
+        msg: '该审核已处理，请刷新后查看',
+      });
+      // 只有审核记录的位置更新尝试，没有文章写入与通知
+      expect(manager.update).toHaveBeenCalledTimes(1);
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('isContentApproved', () => {
+    it('没有通过记录：false', async () => {
+      auditRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.isContentApproved(articleRow() as any)).resolves.toBe(false);
+    });
+
+    it('最近通过记录的哈希与文章当前内容一致：true', async () => {
+      const article = articleRow();
+      auditRepo.findOne.mockResolvedValue({ id: 3, contentHash: computeContentHash(article) });
+
+      await expect(service.isContentApproved(article as any)).resolves.toBe(true);
+      expect(auditRepo.findOne).toHaveBeenCalledWith({
+        where: { articleId: 10, status: AuditRecordStatusEnum.APPROVED },
+        order: { id: 'DESC' },
+        select: ['id', 'contentHash'],
+      });
+    });
+
+    it('内容被改过（哈希不一致）：false', async () => {
+      auditRepo.findOne.mockResolvedValue({ id: 3, contentHash: computeContentHash(articleRow()) });
+
+      await expect(service.isContentApproved(articleRow({ content: '改过的正文' }) as any)).resolves.toBe(false);
+    });
+  });
+
+  describe('hasPendingAudit', () => {
+    it('空列表：直接 false，不查库', async () => {
+      await expect(service.hasPendingAudit([])).resolves.toBe(false);
+      await expect(service.hasPendingAudit(null as any)).resolves.toBe(false);
+
+      expect(auditRepo.findOne).not.toHaveBeenCalled();
+    });
+
+    it('去重后按 IN 批查待审核记录：命中 true', async () => {
+      auditRepo.findOne.mockResolvedValue({ id: 5 });
+
+      await expect(service.hasPendingAudit([10, 10, 11])).resolves.toBe(true);
+      expect(auditRepo.findOne).toHaveBeenCalledWith({
+        where: { articleId: In([10, 11]), status: AuditRecordStatusEnum.PENDING },
+        select: ['id'],
+      });
+    });
+
+    it('没有待审核记录：false', async () => {
+      auditRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.hasPendingAudit([10])).resolves.toBe(false);
+    });
+  });
+
+  describe('recordManagerApproval', () => {
+    it('内容与最近一条通过记录相同：跳过，不重复写记录也不改文章缓存', async () => {
+      const article = articleRow({ id: 10 });
+      manager.findOne.mockResolvedValue({ id: 3, contentHash: computeContentHash(article) });
+
+      const written = await service.recordManagerApproval(manager as any, article as any, AuditRecordKindEnum.FIRST, 99);
+
+      expect(written).toBe(false);
+      expect(manager.insert).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('内容有变化：写一条管理直发自动通过记录，并把审核结论缓存更新为已通过', async () => {
+      const article = articleRow({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED });
+      manager.findOne.mockResolvedValue(null);
+
+      const written = await service.recordManagerApproval(manager as any, article as any, AuditRecordKindEnum.REVISION, 99);
+
+      expect(written).toBe(true);
+      expect(manager.insert).toHaveBeenCalledTimes(1);
+      expect(manager.insert.mock.calls[0][0]).toBe(PostArticleAuditEntity);
+      const record = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(record).toMatchObject({
+        articleId: 10,
+        userId: 7,
+        kind: AuditRecordKindEnum.REVISION,
+        channel: AuditChannelEnum.MANAGER,
+        status: AuditRecordStatusEnum.APPROVED,
+        title: article.title,
+        contentHash: computeContentHash(article),
+        reviewUserId: 99,
+        reviewRemark: '管理角色直接发布',
+        aiStatus: AuditAiStatusEnum.DISABLED,
+      });
+      expect(record.finishTime).toBeInstanceOf(Date);
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({ auditStatus: AuditStatusEnum.APPROVED, auditUserId: 99, auditTime: expect.any(Date), auditRemark: null }),
+      );
+    });
+  });
+
+  describe('attachArticleAuditState', () => {
+    it('空列表：直接返回，不查询', async () => {
+      await service.attachArticleAuditState([]);
+
+      expect(auditRepo.find).not.toHaveBeenCalled();
+    });
+
+    it('回填待审核记录 id 与已下架文章的可重新上架标记（以最近一条通过记录的哈希为准）', async () => {
+      const offlineApproved = articleRow({ id: 10, publishStatus: PublishStatusEnum.OFFLINE });
+      const offlineChanged = articleRow({ id: 11, publishStatus: PublishStatusEnum.OFFLINE, content: '被改过的正文' });
+      const publishedPending = articleRow({ id: 12, publishStatus: PublishStatusEnum.PUBLISHED });
+      const draft = articleRow({ id: 13 });
+      const list = [offlineApproved, offlineChanged, publishedPending, draft];
+      auditRepo.find
+        .mockResolvedValueOnce([{ id: 55, articleId: 12 }])
+        .mockResolvedValueOnce([
+          { id: 3, articleId: 10, contentHash: computeContentHash(offlineApproved) },
+          { id: 1, articleId: 10, contentHash: 'older-hash' },
+          { id: 2, articleId: 11, contentHash: computeContentHash(articleRow({ id: 11 })) },
+        ]);
+
+      await service.attachArticleAuditState(list as any);
+
+      expect(auditRepo.find).toHaveBeenCalledTimes(2);
+      expect(list[0]).toMatchObject({ pendingAuditId: null, canRepublish: true });
+      expect(list[1]).toMatchObject({ pendingAuditId: null, canRepublish: false });
+      expect(list[2]).toMatchObject({ pendingAuditId: 55, canRepublish: false });
+      expect(list[3]).toMatchObject({ pendingAuditId: null, canRepublish: false });
+    });
+  });
+
+  describe('backfillLegacyApproved', () => {
+    // 存量回填的查询构建器：leftJoin 找出没有通过记录的已发布/已下架文章
+    const makeBackfillChain = () => {
+      const chain: Record<string, jest.Mock> = {};
+      for (const step of ['leftJoin', 'select', 'where', 'andWhere', 'orderBy', 'limit']) {
+        chain[step] = jest.fn().mockReturnValue(chain);
+      }
+      chain.getRawMany = jest.fn().mockResolvedValue([]);
+      return chain;
+    };
+    let chain: ReturnType<typeof makeBackfillChain>;
+
+    beforeEach(() => {
+      chain = makeBackfillChain();
+      articleRepo.createQueryBuilder.mockReturnValue(chain);
+    });
+
+    it('给没有通过记录的已发布/已下架文章补一条存量迁入的已通过记录（不送 AI），重复执行不重复写', async () => {
+      chain.getRawMany.mockResolvedValueOnce([{ id: 10 }]).mockResolvedValue([]);
+      articleRepo.find.mockResolvedValue([articleRow({ publishStatus: PublishStatusEnum.PUBLISHED })]);
+
+      await (service as any).backfillLegacyApproved();
+      await (service as any).backfillLegacyApproved();
+
+      expect(manager.insert).toHaveBeenCalledTimes(1);
+      expect(manager.insert.mock.calls[0][0]).toBe(PostArticleAuditEntity);
+      const record = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(record).toMatchObject({
+        articleId: 10,
+        userId: 7,
+        kind: AuditRecordKindEnum.FIRST,
+        channel: AuditChannelEnum.LEGACY,
+        status: AuditRecordStatusEnum.APPROVED,
+        aiStatus: AuditAiStatusEnum.DISABLED,
+        finishTime: expect.any(Date),
+      });
+      expect(record.contentHash).toBe(computeContentHash(articleRow()));
+      expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: In([10]) }, { auditStatus: AuditStatusEnum.APPROVED });
+      // 第二次执行查不到待回填文章（已有通过记录），不再写记录
+      expect(articleRepo.find).toHaveBeenCalledTimes(1);
+    });
+
+    it('启动回填失败只记日志，不阻断服务启动', async () => {
+      articleRepo.createQueryBuilder.mockImplementation(() => {
+        throw new Error('db down');
+      });
+
+      await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+    });
+  });
+
+  describe('findList（审核队列）', () => {
+    const makeListChain = () => {
+      const chain: Record<string, jest.Mock> = {};
+      for (const step of ['select', 'leftJoin', 'addSelect', 'where', 'andWhere', 'skip', 'take', 'orderBy', 'addOrderBy']) {
+        chain[step] = jest.fn().mockReturnValue(chain);
+      }
+      chain.getRawAndEntities = jest.fn().mockResolvedValue({ raw: [], entities: [] });
+      chain.getCount = jest.fn().mockResolvedValue(0);
+      return chain;
+    };
+    let chain: ReturnType<typeof makeListChain>;
+
+    const recordRow = (overrides: Record<string, any> = {}) => ({
+      id: 1,
+      articleId: 10,
+      userId: 7,
+      kind: AuditRecordKindEnum.FIRST,
+      channel: AuditChannelEnum.MANUAL,
+      status: AuditRecordStatusEnum.PENDING,
+      title: '文章标题',
+      desc: '简介',
+      source: ArticleSourceEnum.ORIGINAL,
+      contentHash: 'hash',
+      aiStatus: AuditAiStatusEnum.DONE,
+      riskLevel: '3',
+      riskTags: '["spam"]',
+      aiTruncated: '0',
+      createTime: new Date('2026-12-01T10:00:00.000+08:00'),
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      chain = makeListChain();
+      auditRepo.createQueryBuilder.mockReturnValue(chain);
+    });
+
+    it('默认只看待审核：按来源过滤后拼 status=0，AI 风险降序、同级先提交先审', async () => {
+      chain.getRawAndEntities.mockResolvedValue({
+        raw: [{ author_nick_name: '作者甲', reviewer_nick_name: null, article_publish_status: '2', article_del_flag: '0' }],
+        entities: [recordRow()],
+      });
+      chain.getCount.mockResolvedValue(1);
+
+      const res = await service.findList({ pageNum: 1, pageSize: 10 } as any);
+
+      expect(chain.where).toHaveBeenCalledWith('audit.channel = :channel', { channel: AuditChannelEnum.MANUAL });
+      expect(chain.andWhere).toHaveBeenCalledWith('audit.status = :status', { status: AuditRecordStatusEnum.PENDING });
+      expect(chain.orderBy).toHaveBeenCalledWith('audit.riskLevel', 'DESC');
+      expect(chain.addOrderBy).toHaveBeenNthCalledWith(1, 'audit.createTime', 'ASC');
+      expect(chain.addOrderBy).toHaveBeenNthCalledWith(2, 'audit.id', 'ASC');
+      expect(chain.skip).toHaveBeenCalledWith(0);
+      expect(chain.take).toHaveBeenCalledWith(10);
+      expect(res.data.total).toBe(1);
+      const list = res.data.list as Array<Record<string, any>>;
+      expect(list[0]).toMatchObject({ id: 1, authorName: '作者甲', reviewerName: null, articlePublishStatus: PublishStatusEnum.PUBLISHED });
+      // JSON 列统一解析成数组
+      expect(list[0].riskTags).toEqual(['spam']);
+      // 列表不取正文
+      expect(list[0]).not.toHaveProperty('content');
+    });
+
+    it('status=all：不拼状态条件，已办按提交时间倒序', async () => {
+      await service.findList({ status: 'all', pageNum: 1, pageSize: 10 } as any);
+
+      expect(chain.andWhere).not.toHaveBeenCalledWith('audit.status = :status', expect.anything());
+      expect(chain.orderBy).toHaveBeenCalledWith('audit.createTime', 'DESC');
+      expect(chain.addOrderBy).toHaveBeenCalledWith('audit.id', 'DESC');
+    });
+
+    it('筛选参数（类型 / 风险等级 / AI 状态 / 命中分类 / 标题 / 作者）各自进谓词', async () => {
+      await service.findList({
+        status: 'all',
+        kind: AuditRecordKindEnum.REVISION,
+        riskLevel: '2',
+        aiStatus: AuditAiStatusEnum.FAILED,
+        riskTag: 'spam',
+        title: '标题',
+        authorName: '甲',
+        pageNum: 1,
+        pageSize: 5,
+      } as any);
+
+      expect(chain.andWhere).toHaveBeenCalledWith('audit.kind = :kind', { kind: AuditRecordKindEnum.REVISION });
+      expect(chain.andWhere).toHaveBeenCalledWith('audit.riskLevel = :riskLevel', { riskLevel: '2' });
+      expect(chain.andWhere).toHaveBeenCalledWith('audit.aiStatus = :aiStatus', { aiStatus: AuditAiStatusEnum.FAILED });
+      expect(chain.andWhere).toHaveBeenCalledWith('JSON_CONTAINS(audit.risk_tags, JSON_QUOTE(:riskTag))', { riskTag: 'spam' });
+      expect(chain.andWhere).toHaveBeenCalledWith('audit.title LIKE :audit_title_kw', { audit_title_kw: '%标题%' });
+      expect(chain.andWhere).toHaveBeenCalledWith('author.nickName LIKE :author_nickName_kw', { author_nickName_kw: '%甲%' });
+      expect(chain.skip).toHaveBeenCalledWith(0);
+      expect(chain.take).toHaveBeenCalledWith(5);
+    });
+
+    it("riskLevel='none'：按「尚未给出结论」筛（risk_level IS NULL）", async () => {
+      await service.findList({ riskLevel: 'none' } as any);
+
+      expect(chain.andWhere).toHaveBeenCalledWith('audit.riskLevel IS NULL');
+    });
+
+    it('文章已删除：不返回发布状态（文章已删为 null）', async () => {
+      chain.getRawAndEntities.mockResolvedValue({
+        raw: [{ author_nick_name: '作者甲', reviewer_nick_name: '审核乙', article_publish_status: '2', article_del_flag: '1' }],
+        entities: [recordRow()],
+      });
+
+      const res = await service.findList({ pageNum: 1, pageSize: 10 } as any);
+
+      expect((res.data.list as Array<Record<string, any>>)[0]).toMatchObject({ reviewerName: '审核乙', articlePublishStatus: null });
+    });
+  });
+
+  describe('findMyLatest（作者视角最近一条提交）', () => {
+    it('文章 ID 不合法：400', async () => {
+      await expect(service.findMyLatest(0, author() as any)).rejects.toMatchObject({ code: 400, msg: '文章ID不合法' });
+    });
+
+    it('文章不存在：500', async () => {
+      articleRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.findMyLatest(10, author() as any)).rejects.toMatchObject({ code: 500, msg: '文章不存在' });
+    });
+
+    it('非作者且非内容管理角色：403', async () => {
+      articleRepo.findOne.mockResolvedValue({ id: 10, userId: 99 });
+
+      await expect(service.findMyLatest(10, author() as any)).rejects.toMatchObject({ code: 403, msg: '无权查看此文章的审核记录' });
+    });
+
+    it('作者本人：返回最近一条人工提交（不含管理直发与存量迁入）', async () => {
+      articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7 });
+      auditRepo.findOne.mockResolvedValue(
+        auditRow({
+          id: 8,
+          status: AuditRecordStatusEnum.REJECTED,
+          reviewRemark: '不合规',
+          reviewTime: new Date('2026-12-02T10:00:00.000+08:00'),
+          createTime: new Date('2026-12-01T10:00:00.000+08:00'),
+        }),
+      );
+
+      const res = await service.findMyLatest(10, author() as any);
+
+      expect(auditRepo.findOne).toHaveBeenCalledWith({ where: { articleId: 10, channel: AuditChannelEnum.MANUAL }, order: { id: 'DESC' } });
+      expect(res.data).toMatchObject({ id: 8, articleId: 10, status: AuditRecordStatusEnum.REJECTED, reviewRemark: '不合规', title: '新标题' });
+    });
+
+    it('编辑（内容管理角色）可查看他人文章的最近提交', async () => {
+      articleRepo.findOne.mockResolvedValue({ id: 10, userId: 99 });
+      auditRepo.findOne.mockResolvedValue(null);
+
+      const editor = author({ userId: 3, roles: ['editor'] });
+      await expect(service.findMyLatest(10, editor as any)).resolves.toMatchObject({ data: null });
+    });
+
+    it('从未提交过审核：data 为 null', async () => {
+      articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7 });
+      auditRepo.findOne.mockResolvedValue(null);
+
+      const res = await service.findMyLatest(10, author() as any);
+
+      expect(res.data).toBeNull();
+    });
+  });
+
+  describe('countPending / countDone（工作台待办源计数）', () => {
+    it('待办只数作者提交走人工的待审核记录', async () => {
+      auditRepo.count.mockResolvedValue(3);
+
+      await expect(service.countPending()).resolves.toBe(3);
+      expect(auditRepo.count).toHaveBeenCalledWith({
+        where: { status: AuditRecordStatusEnum.PENDING, channel: AuditChannelEnum.MANUAL },
+      });
+    });
+
+    it('已办数人工审核的通过与未通过，撤回与管理直发不计', async () => {
+      auditRepo.count.mockResolvedValue(2);
+
+      await expect(service.countDone()).resolves.toBe(2);
+      expect(auditRepo.count).toHaveBeenCalledWith({
+        where: { status: In([AuditRecordStatusEnum.APPROVED, AuditRecordStatusEnum.REJECTED]), channel: AuditChannelEnum.MANUAL },
+      });
+    });
+  });
+});

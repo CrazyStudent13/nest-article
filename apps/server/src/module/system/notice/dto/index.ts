@@ -13,6 +13,10 @@ export enum TypeEnum {
   Notice = '2',
   /** 举报反馈（定向私密通知，业务侧程序写入，管理端通知公告页同样可管理） */
   Report = '3',
+  /** 反馈回复（业务侧程序写入，feedback.service 使用） */
+  Reply = '4',
+  /** 审核结果（业务侧程序写入，文章审核通过 / 未通过时通知作者） */
+  Audit = '5',
 }
 export class CreateNoticeDto {
   @IsString()

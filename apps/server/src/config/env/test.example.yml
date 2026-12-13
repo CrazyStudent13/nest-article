@@ -79,6 +79,16 @@ mail:
   pass: ''                      # SMTP 授权码（QQ/163 等是授权码而非登录密码）
   from: ''                      # 发件人展示，如 '"nest-admin" <xxx@qq.com>'，留空则用 user
 
+# AI 辅助审核配置（可选；apiKey 留空即不启用，变量名与默认值见根目录 .env.example）
+aiAudit:
+  apiKey: ''
+  baseUrl: 'https://api.deepseek.com'
+  model: 'deepseek-flash'
+  timeoutMs: 60000              # 单次请求超时（毫秒）
+  extraBody: '{"thinking":{"type":"disabled"}}'  # 附加请求体（JSON 对象）：默认关闭思考模式
+  maxInputChars: 20000          # 送审正文上限（字符数），超出截断
+  pollMs: 15000                 # 后台轮询间隔（毫秒）
+
 # swagger 配置
 swagger:
   enable: true                  # 测试环境可以开启 Swagger

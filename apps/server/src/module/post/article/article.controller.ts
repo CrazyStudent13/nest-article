@@ -2,7 +2,7 @@ import { Controller, Get, Post, Body, Put, Param, Query, Delete, HttpCode, Parse
 import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { Request } from 'express';
 import { PostArticleService } from './article.service';
-import { CreatePostArticleDto, UpdatePostArticleDto, UpdateArticleSubjectDto, ListPostArticleDto, AuditPostArticleDto } from './dto/index';
+import { CreatePostArticleDto, UpdatePostArticleDto, UpdateArticleSubjectDto, ListPostArticleDto } from './dto/index';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
 import { GetClientIp } from 'src/common/utils/index';
 import { NotRequireAuth, User, UserDto } from 'src/module/system/user/user.decorator';
@@ -132,36 +132,5 @@ export class PostArticleController {
   remove(@Param('ids') ids: string, @User() user: UserDto) {
     const idList = ids.split(',').map((id) => +id);
     return this.postArticleService.remove(idList, user);
-  }
-
-  /**
-   * 提交审核
-   */
-  @ApiOperation({ summary: '文章-提交审核' })
-  @RequirePermission('post:article:submitAudit')
-  @Post('/submit-audit/:id')
-  submitForAudit(@Param('id') id: number, @User() user: UserDto) {
-    return this.postArticleService.submitForAudit(id, user);
-  }
-
-  /**
-   * 审核文章
-   */
-  @ApiOperation({ summary: '文章-审核' })
-  @ApiBody({ type: AuditPostArticleDto, required: true })
-  @RequirePermission('post:article:audit')
-  @Post('/audit')
-  audit(@Body() auditDto: AuditPostArticleDto, @User() user: UserDto) {
-    return this.postArticleService.audit(auditDto, user.user.userId);
-  }
-
-  /**
-   * 发布文章
-   */
-  @ApiOperation({ summary: '文章-发布' })
-  @RequirePermission('post:article:publish')
-  @Post('/publish/:id')
-  publish(@Param('id') id: number, @User() user: UserDto) {
-    return this.postArticleService.publish(id, user);
   }
 }

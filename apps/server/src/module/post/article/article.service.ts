@@ -3,19 +3,19 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { applyLike, assertContentOwnership, assertOwnership, attachUserInfo, hasPermission, isContentManager, paginate } from 'src/common/query';
-import { ReportStatusEnum } from '@nest-article/shared';
+import {
+  applyLike,
+  assertContentOwnership,
+  assertOwnership,
+  assertValidSubject,
+  attachUserInfo,
+  hasPermission,
+  paginate,
+} from 'src/common/query';
+import { AuditRecordKindEnum, AuditStatusEnum, PublishStatusEnum, ReportStatusEnum } from '@nest-article/shared';
 import { StatusEnum } from 'src/common/enum/index';
 import { PostArticleEntity } from './entities/article.entity';
-import {
-  CreatePostArticleDto,
-  UpdatePostArticleDto,
-  UpdateArticleSubjectDto,
-  ListPostArticleDto,
-  AuditPostArticleDto,
-  PublishStatusEnum,
-  AuditStatusEnum,
-} from './dto/index';
+import { CreatePostArticleDto, UpdatePostArticleDto, UpdateArticleSubjectDto, ListPostArticleDto } from './dto/index';
 import { UserDto } from 'src/module/system/user/user.decorator';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { PostReportEntity } from '../report/entities/report.entity';
@@ -24,6 +24,8 @@ import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { AUTO_OFFLINE_REPORTERS } from '../report/report.service';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { RedisService } from 'src/module/common/redis/redis.service';
+import { PostAuditService } from '../audit/audit.service';
+import { isContentChanged } from '../audit/audit.util';
 
 /**
  * 阅读上报防刷：登录用户按 uid、游客按 IP，对同一文章在窗口内只计一次
@@ -34,7 +36,9 @@ const READ_DEDUP_EXPIRES_SECONDS = 24 * 60 * 60;
 
 /**
  * 文章服务类
- * 提供文章的增删改查、审核等功能
+ * 提供文章的增删改查；发布与审核状态由审核记录驱动（见 PostAuditService）：
+ * - 进入「已发布」只有两个入口：作者的审核记录被人工通过、管理角色直接发布（自动通过）
+ * - 文章表上的审核四列是审核结论的缓存，这里不再单独写它们
  */
 @Injectable()
 export class PostArticleService {
@@ -48,34 +52,16 @@ export class PostArticleService {
     private readonly redisService: RedisService,
     @InjectRepository(PostSubjectEntity)
     private readonly postSubjectRepository: Repository<PostSubjectEntity>,
+    private readonly auditService: PostAuditService,
   ) {}
 
   /**
-   * 校验文章关联专栏的存在性与归属：
-   * subjectId 非空且非 0 时要求专栏存在且未软删（delFlag='0'），且 subject.userId === 文章作者 userId；
-   * 仅内容管理角色放行（超管/编辑，isContentManager；不以 post:subject:edit 放行，
-   * 因普通 member 角色同样持有 post:subject:edit 用于编辑自己的专栏）
-   */
-  private async assertValidSubject(subjectId: number | null | undefined, authorUserId: number, operator: UserDto) {
-    if (!subjectId) {
-      return;
-    }
-
-    const subject = await this.postSubjectRepository.findOne({
-      where: { id: subjectId, delFlag: '0' },
-      select: ['id', 'userId'],
-    });
-    if (!subject) {
-      throw new BusinessException(400, '专栏不存在');
-    }
-
-    if (!isContentManager(operator) && subject.userId !== authorUserId) {
-      throw new BusinessException(403, '无权将文章关联到他人专栏');
-    }
-  }
-
-  /**
    * 创建文章
+   * 状态/计数一律服务端写死，不信任请求体（publishStatus/auditStatus/计数列不在 Create DTO 内，
+   * isDraft 为唯一受控例外——布尔标记携带不了伪造的状态值）：
+   * - 管理角色（持 post:article:publish）缺省免审直发：直接已发布，并同事务写一条「管理直发、自动通过」的审核记录
+   * - 其余情况（注册用户，或管理角色存草稿）一律落草稿：内容须经提交审核后才公开
+   *   （文章审核上线前注册用户发文是免审直发；草稿在创作者中心可见，可继续编辑并提交审核）
    * @param createDto 创建文章的数据
    * @param user 当前登录用户信息
    * @returns 操作结果
@@ -83,51 +69,51 @@ export class PostArticleService {
   async create(createDto: CreatePostArticleDto, user: UserDto) {
     // 从当前登录用户信息中获取 userId
     const userId = user.userId ?? user.user?.userId;
-
-    // 草稿是管理端专用语义，门控 post:article:publish（init.sql sys_role_menu：member/role 4 只有
-    // 菜单 2001 add / 2002 edit / 2003 remove，不持有 2006 publish）——前台没有草稿列表管理入口，
-    // 放行 member 造草稿会让草稿用户自己找不到也发不出去。不把 publishStatus 收回 Create DTO 是为了
-    // 保留 BUG-6（2026-11-23）的 mass assignment 修复；isDraft 只是布尔标记，携带不了伪造的状态值
     const { isDraft, ...articleFields } = createDto;
-    if (isDraft && !hasPermission(user, 'post:article:publish')) {
-      throw new BusinessException(403, '当前账号无权保存草稿');
-    }
+    const hasPublishPerm = hasPermission(user, 'post:article:publish');
 
-    await this.assertValidSubject(createDto.subjectId, userId, user);
+    await assertValidSubject(this.postSubjectRepository, createDto.subjectId, userId, user);
 
-    // 数据验证：检查描述字段是否过长或重复（截断作用在剥离 isDraft 后的字段对象上）
+    // 数据验证：检查描述字段是否过长（截断作用在剥离 isDraft 后的字段对象上）
     if (articleFields.desc && articleFields.desc.length > 255) {
       console.warn('⚠️ [创建文章] 描述字段过长，已截断');
       articleFields.desc = articleFields.desc.substring(0, 255);
     }
 
-    // 创建文章实体，并设置 userId（强制覆盖前端传来的任何userId）；未选专栏存 0 表示未归类；
-    // isDraft 已解构剥离，不进入实体（避免 TypeORM 落未知列）
-    const article = this.postArticleRepository.create({
+    // 未选专栏存 0 表示未归类；userId 强制覆盖前端传来的任何值；isDraft 已解构剥离，不进入实体
+    const articleData = {
       ...articleFields,
       subjectId: createDto.subjectId ?? 0,
-      userId: userId, // 这里会覆盖 createDto 中可能存在的 userId
-    });
+      userId,
+      likeNum: 0,
+      readNum: 0,
+      commentNum: 0,
+    };
 
-    // 状态/计数一律服务端写死，不信任请求体（publishStatus/auditStatus/计数列不在 Create DTO 内，
-    // 此处兜底覆盖；isDraft 为唯一受控例外）：
-    // - 缺省/false：维持前台发文免审直发——直接已发布并落发布时间；audit_status 与 init.sql
-    //   默认值一致（0 未提交），走人工审核流转需经 /audit 端点
-    // - isDraft=true（管理端存草稿，需 post:article:publish）：落草稿态且不落发布时间，
-    //   后续经 PUT 状态流转发布时由 update() 补落发布时间
-    // 计数只能由点赞/评论/浏览事务维护，禁止客户端指定
-    if (isDraft) {
-      article.publishStatus = PublishStatusEnum.DRAFT;
-      article.auditStatus = AuditStatusEnum.NOT_SUBMITTED;
-      article.publishTime = null;
-    } else {
-      article.publishStatus = PublishStatusEnum.PUBLISHED;
-      article.auditStatus = AuditStatusEnum.NOT_SUBMITTED;
-      article.publishTime = new Date();
+    if (hasPublishPerm && !isDraft) {
+      const now = new Date();
+      const saved = await this.postArticleRepository.manager.transaction(async (manager) => {
+        const article = await manager.save(
+          PostArticleEntity,
+          manager.create(PostArticleEntity, {
+            ...articleData,
+            publishStatus: PublishStatusEnum.PUBLISHED,
+            auditStatus: AuditStatusEnum.APPROVED,
+            publishTime: now,
+          }),
+        );
+        await this.auditService.recordManagerApproval(manager, article, AuditRecordKindEnum.FIRST, userId);
+        return article;
+      });
+      return ResultData.ok({ id: saved.id });
     }
-    article.likeNum = 0;
-    article.readNum = 0;
-    article.commentNum = 0;
+
+    const article = this.postArticleRepository.create({
+      ...articleData,
+      publishStatus: PublishStatusEnum.DRAFT,
+      auditStatus: AuditStatusEnum.NOT_SUBMITTED,
+      publishTime: null,
+    });
 
     await this.postArticleRepository.save(article);
     return ResultData.ok({ id: article.id });
@@ -327,7 +313,8 @@ export class PostArticleService {
   /**
    * 我的文章列表（登录用户，服务端强制 userId=本人）：创作者中心文章管理数据源
    * 与管理端 /list 的差异：不挂权限串（member 注册用户没有 post:article:list）且只能查自己；
-   * 全状态可见（草稿/审核中/已发布/已下架），含审核字段（自己的数据无泄露问题）
+   * 全状态可见（草稿/审核中/已发布/已下架），含审核字段（自己的数据无泄露问题），
+   * 并回填待审核记录 id（pendingAuditId）与能否直接重新上架（canRepublish）
    */
   async findMyAll(query: ListPostArticleDto, user: UserDto) {
     // 覆盖查询参数里的 userId：只能查自己的，请求体指定他人 userId 无效
@@ -336,6 +323,7 @@ export class PostArticleService {
     const [list, total] = await entity.getManyAndCount();
 
     const processedList = await attachUserInfo(list, this.userRepository);
+    await this.auditService.attachArticleAuditState(processedList);
 
     return ResultData.ok({
       list: processedList,
@@ -351,7 +339,7 @@ export class PostArticleService {
    */
   async updateSubjectBatch(dto: UpdateArticleSubjectDto, user: UserDto) {
     const userId = user.userId ?? user.user?.userId;
-    await this.assertValidSubject(dto.subjectId, userId, user);
+    await assertValidSubject(this.postSubjectRepository, dto.subjectId, userId, user);
 
     const articleIds = [...new Set(dto.articleIds)];
     const articles = await this.postArticleRepository.find({
@@ -360,6 +348,10 @@ export class PostArticleService {
     });
     if (articles.length !== articleIds.length) {
       throw new BusinessException(400, '部分文章不存在或已删除');
+    }
+    // 审核记录冻结了提交时的专栏归属，通过时覆盖回文章行：审核中调整专栏会被覆盖掉，直接拦下
+    if (await this.auditService.hasPendingAudit(articleIds)) {
+      throw new BusinessException(403, '所选文章中有审核中的文章，审核结束后再调整专栏');
     }
     if (articles.some((article) => !assertOwnership(user, article))) {
       throw new BusinessException(403, '无权操作他人文章');
@@ -513,7 +505,14 @@ export class PostArticleService {
   }
 
   /**
-   * 更新文章
+   * 更新文章（管理端抽屉 / 创作者中心上下架共用本端点）
+   * 内容字段（标题/简介/正文/封面）受审核约束，专栏归属与上下架不受：
+   * - 审核中的文章锁定内容（待审核记录存在时拒绝改内容，先撤回）
+   * - 作者改已发布文章的内容走提交审核（修改稿通过前对外仍是旧版）；草稿 / 已下架文章可自由改
+   * - publishStatus：管理角色（持 post:article:publish）可任意流转，直接发布与直接改内容都同事务
+   *   补一条「管理直发、自动通过」的审核记录；作者仅能对自己的文章做已发布↔已下架自管理，
+   *   重新上架要求当前内容已有通过结论，且因举报被下架的文章不能自行恢复（申诉走管理员）
+   * publishTime 服务端落值（首次发布时补当前时间），不接受请求体指定
    * @param updateDto 更新数据
    * @param user 当前登录用户信息
    * @returns 操作结果
@@ -535,22 +534,37 @@ export class PostArticleService {
     }
 
     // 确保不会更新 userId 字段；计数列不允许经通用更新修改（点赞/评论事务维护，DTO 已双重兜底）；
-    // isDraft 仅创建时生效（Update 继承 Create 字段，更新路径剥离，不能借它改状态）
+    // isDraft 仅创建时生效（Update 继承 Create 字段，更新路径剥离，不能借它改状态）；
+    // auditStatus 已不在 Update DTO 内（审核结论只随审核记录流转），此处一并剥离兜底
     const { userId, likeNum, readNum, commentNum, publishStatus, auditStatus, publishTime, isDraft, ...safeUpdateData } = updateData as any;
 
     // 关联专栏存在性与归属校验（防普通用户将文章挂入他人专栏）
     if (safeUpdateData.subjectId !== undefined) {
-      await this.assertValidSubject(safeUpdateData.subjectId, article.userId, user);
+      await assertValidSubject(this.postSubjectRepository, safeUpdateData.subjectId, article.userId, user);
     }
 
-    // 状态字段有条件放开（管理端抽屉/创作者中心上下架共用本端点）：
-    // - publishStatus：具备 post:article:publish 权限的角色（管理员/编辑）可任意流转；
-    //   无权限的作者仅能对「自己的文章」做已发布↔已下架自管理——因举报被下架的文章不能自行恢复发布，
-    //   防止作者绕过举报处置（有成立的举报下架记录即拦截，申诉走管理员）
-    // - auditStatus：仅 post:article:audit 权限可改
-    // publishTime 依旧服务端落值（重新发布时补当前时间），不接受请求体指定
-    const statusUpdate: Partial<PostArticleEntity> = {};
+    // 数据验证：检查描述字段是否过长（截断先于内容变更判定，判定口径与落库一致）
+    if (safeUpdateData.desc && safeUpdateData.desc.length > 255) {
+      console.warn('⚠️ [更新文章] 描述字段过长，已截断');
+      safeUpdateData.desc = safeUpdateData.desc.substring(0, 255);
+    }
+
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
+    const contentChanged = isContentChanged(article, safeUpdateData);
+    const pendingAudit = contentChanged || publishStatus === PublishStatusEnum.PUBLISHED ? await this.auditService.hasPendingAudit([id]) : false;
+
+    if (pendingAudit && contentChanged) {
+      throw new BusinessException(403, '文章审核中，不能修改内容，请先撤回审核');
+    }
+    if (pendingAudit && publishStatus === PublishStatusEnum.PUBLISHED && publishStatus !== article.publishStatus) {
+      // 审核中的文章不能经通用更新直接发布，否则审核记录与文章状态脱节
+      throw new BusinessException(403, '文章审核中，请先完成审核');
+    }
+    if (contentChanged && !hasPublishPerm && article.publishStatus === PublishStatusEnum.PUBLISHED) {
+      throw new BusinessException(403, '已发布文章的内容修改请提交审核，通过前对外仍展示原内容');
+    }
+
+    const statusUpdate: Partial<PostArticleEntity> = {};
     if (publishStatus !== undefined && publishStatus !== article.publishStatus) {
       if (!hasPublishPerm) {
         const isOwner = article.userId === user.user?.userId;
@@ -560,10 +574,9 @@ export class PostArticleService {
         if (![PublishStatusEnum.PUBLISHED, PublishStatusEnum.OFFLINE].includes(publishStatus)) {
           throw new BusinessException(500, '仅支持发布/下架状态切换');
         }
-        // 只放行已发布↔已下架：草稿/待发布/审核中经通用更新改「已发布」会绕过发布与审核端点
-        const isOfflineAction = publishStatus === PublishStatusEnum.OFFLINE && article.publishStatus === PublishStatusEnum.PUBLISHED;
+        // 只放行已发布↔已下架：草稿/待发布/审核中经通用更新改「已发布」会绕过审核
         const isRepublishAction = publishStatus === PublishStatusEnum.PUBLISHED && article.publishStatus === PublishStatusEnum.OFFLINE;
-        if (!isOfflineAction && !isRepublishAction) {
+        if (!isRepublishAction && !(publishStatus === PublishStatusEnum.OFFLINE && article.publishStatus === PublishStatusEnum.PUBLISHED)) {
           throw new BusinessException(500, '仅支持已发布↔已下架切换');
         }
         if (isRepublishAction) {
@@ -582,6 +595,10 @@ export class PostArticleService {
           if (Number(pendingRows[0]?.cnt || 0) >= AUTO_OFFLINE_REPORTERS) {
             throw new BusinessException(403, '该文章被大量用户举报待复核，如需恢复发布请联系管理员');
           }
+          // 内容被改过（或从未过审）必须先提交审核：带上本次请求的内容字段一起判定
+          if (!(await this.auditService.isContentApproved({ ...article, ...safeUpdateData } as PostArticleEntity))) {
+            throw new BusinessException(403, '文章内容尚未通过审核，请先提交审核');
+          }
         }
       }
       statusUpdate.publishStatus = publishStatus;
@@ -589,19 +606,10 @@ export class PostArticleService {
         statusUpdate.publishTime = new Date();
       }
     }
-    if (auditStatus !== undefined && auditStatus !== article.auditStatus && hasPermission(user, 'post:article:audit')) {
-      statusUpdate.auditStatus = auditStatus;
-    }
-
-    // 数据验证：检查描述字段是否过长
-    if (safeUpdateData.desc && safeUpdateData.desc.length > 255) {
-      console.warn('⚠️ [更新文章] 描述字段过长，已截断');
-      safeUpdateData.desc = safeUpdateData.desc.substring(0, 255);
-    }
 
     // 无 publish 权限的作者自管理分支（发布↔下架自流转）：条件更新防 check-then-act 竞态——
     // 读取后文章被并发自动下架/管理员流转（publish_status 已非读取值）时 affected=0 直接失败，
-    // 重试会重新走上方举报拦截与阈值检查，不会绕过（有 publish 权限的管理分支维持通用更新）
+    // 重试会重新走上方举报拦截、阈值检查与审核结论判定，不会绕过
     if (statusUpdate.publishStatus !== undefined && !hasPublishPerm) {
       const res = await this.postArticleRepository.update(
         { id, publishStatus: article.publishStatus },
@@ -610,6 +618,20 @@ export class PostArticleService {
       if (!res.affected) {
         throw new BusinessException(500, '文章状态已变化，请刷新后重试');
       }
+    } else if (hasPublishPerm && (contentChanged || statusUpdate.publishStatus === PublishStatusEnum.PUBLISHED)) {
+      // 管理角色直接发布 / 直接改动内容：文章写入与自动通过记录同事务
+      await this.postArticleRepository.manager.transaction(async (manager) => {
+        await manager.update(PostArticleEntity, { id }, { ...safeUpdateData, ...statusUpdate });
+        const next = { ...article, ...safeUpdateData, ...statusUpdate } as PostArticleEntity;
+        if ((statusUpdate.publishStatus ?? article.publishStatus) === PublishStatusEnum.PUBLISHED) {
+          await this.auditService.recordManagerApproval(
+            manager,
+            next,
+            article.publishTime ? AuditRecordKindEnum.REVISION : AuditRecordKindEnum.FIRST,
+            user.userId,
+          );
+        }
+      });
     } else {
       await this.postArticleRepository.update({ id }, { ...safeUpdateData, ...statusUpdate });
     }
@@ -672,98 +694,13 @@ export class PostArticleService {
       throw new BusinessException(403, '无权删除部分文章');
     }
 
+    // 审核中的文章不能删除：否则待审核记录会指向一篇已删文章，审核人无从处理
+    if (await this.auditService.hasPendingAudit(articles.map((article) => article.id))) {
+      throw new BusinessException(403, '所选文章中有审核中的文章，请先撤回审核');
+    }
+
     // 批量软删除
     await this.postArticleRepository.update({ id: In(idList) }, { delFlag: '1' });
-
-    return ResultData.ok();
-  }
-
-  /**
-   * 审核文章
-   * @param auditDto 审核数据
-   * @param auditUserId 审核人ID
-   * @returns 操作结果
-   */
-  async audit(auditDto: AuditPostArticleDto, auditUserId: number) {
-    const article = await this.postArticleRepository.findOne({
-      where: { id: auditDto.id, delFlag: '0' },
-    });
-
-    if (!article) {
-      throw new BusinessException(500, '文章不存在');
-    }
-
-    // 更新审核状态、审核人、审核时间和备注
-    await this.postArticleRepository.update(
-      { id: auditDto.id },
-      {
-        auditStatus: auditDto.auditStatus,
-        auditUserId,
-        auditTime: new Date(),
-        auditRemark: auditDto.auditRemark || null,
-      },
-    );
-
-    return ResultData.ok();
-  }
-
-  /**
-   * 提交审核（将文章状态改为审核中）
-   * @param id 文章ID
-   * @param user 当前登录用户信息
-   * @returns 操作结果
-   */
-  async submitForAudit(id: number, user: UserDto) {
-    const article = await this.postArticleRepository.findOne({
-      where: { id, delFlag: '0' },
-    });
-
-    if (!article) {
-      throw new BusinessException(500, '文章不存在');
-    }
-
-    // 权限验证：只能提交自己的文章进行审核
-    if (!assertOwnership(user, article)) {
-      throw new BusinessException(403, '无权操作此文章');
-    }
-
-    await this.postArticleRepository.update(
-      { id },
-      {
-        auditStatus: '1', // 审核中
-      },
-    );
-
-    return ResultData.ok();
-  }
-
-  /**
-   * 发布文章（将待发布的文章改为已发布）
-   * @param id 文章ID
-   * @param user 当前登录用户信息
-   * @returns 操作结果
-   */
-  async publish(id: number, user: UserDto) {
-    const article = await this.postArticleRepository.findOne({
-      where: { id, delFlag: '0' },
-    });
-
-    if (!article) {
-      throw new BusinessException(500, '文章不存在');
-    }
-
-    // 权限验证：只能发布自己的文章（超管与编辑除外）
-    if (!assertContentOwnership(user, article)) {
-      throw new BusinessException(403, '无权发布此文章');
-    }
-
-    await this.postArticleRepository.update(
-      { id },
-      {
-        publishStatus: '2', // 已发布
-        publishTime: new Date(),
-      },
-    );
 
     return ResultData.ok();
   }
