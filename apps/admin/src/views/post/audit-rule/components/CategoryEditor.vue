@@ -1,72 +1,88 @@
-<!-- 风险分类编辑（行卡片列表）：一行是一个分类，分两行排——第一行 序号 / 标识 / 名称 / 级别 / 删除，
-     第二行 判定说明整行铺满（说明通常较长，挤在同一行会被截断），每行是独立卡片，hover 时边框变主题色。
-     行内校验仍走 el-form-item 的嵌套属性路径（categories.N.key），由父级 el-form 统一 validate；
-     删除 / 新增后父级会 clearValidate，避免下标错位把错误提示留在别的行上。
-     级别下拉用 el-select 的 #label 插槽把选中值渲染成彩色 tag（高=danger / 中=warning / 低=primary）。 -->
+<!-- 风险分类（只读表格 + 编辑弹窗）：表格一行一个分类，保持紧凑；判定说明在单元格内省略、悬浮 tooltip 看全文；
+     编辑 / 新增走小弹窗（四个字段都在弹窗里校验），避免把输入框塞进表格导致行高过大、说明列被截断。
+     行内校验统一在弹窗提交时做；父级保存前还会调用本组件暴露的 validateAll() 兜底（历史数据 / 兜底场景）。
+     级别用彩色 tag：高=danger / 中=warning / 低=primary。 -->
 <template>
   <el-card class="rule-card category-card" shadow="never">
     <template #header>
       <div class="card-head">
         <div class="card-head__title-wrap">
           <span class="card-head__title">风险分类</span>
-          <span class="card-head__hint">AI 结论只能命中这里的分类，标识会写进提示词</span>
+          <span class="card-head__hint">AI 结论只能命中这里的分类，标识会写进提示词；判定说明悬浮单元格查看</span>
         </div>
-        <el-button v-if="!disabled" :icon="Plus" plain size="small" type="primary" @click="addCategory">新增分类</el-button>
+        <el-button v-if="!disabled" :icon="Plus" plain size="small" type="primary" @click="openCreate">新增分类</el-button>
       </div>
     </template>
 
-    <div class="category-list">
-      <div v-if="!modelValue.length" class="category-empty">还没有风险分类，点击右上角「新增分类」添加</div>
-      <template v-else>
-        <div class="category-list__head">
-          <span />
-          <span>分类标识</span>
-          <span>名称</span>
-          <span>级别</span>
-          <span />
-        </div>
+    <el-empty v-if="!modelValue.length" :image-size="64" description="还没有风险分类，点击右上角「新增分类」添加" />
 
-        <div v-for="(row, index) in modelValue" :key="index" class="category-row">
-          <div class="category-row__main">
-            <!-- 序号圆点：拖拽排序暂未做，先用静态序号帮助定位 -->
-            <span class="category-row__index">{{ index + 1 }}</span>
+    <el-table v-else class="category-table" :data="modelValue" size="small">
+      <el-table-column label="分类标识" width="150">
+        <template #default="{ row }">
+          <span class="category-table__mono">{{ row.key }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="名称" width="130" show-overflow-tooltip prop="name" />
+      <el-table-column label="级别" width="88">
+        <template #default="{ row }">
+          <el-tag :type="levelTagType(row.level)" disable-transitions effect="light" size="small">{{ levelLabel(row.level) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="判定说明" min-width="200" show-overflow-tooltip>
+        <template #default="{ row }">
+          <span class="category-table__desc">{{ row.description }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="!disabled" align="right" label="操作" width="108">
+        <template #default="{ $index }">
+          <el-button link type="primary" @click="openEdit($index)">编辑</el-button>
+          <el-tooltip :content="modelValue.length > 1 ? '删除该分类' : '至少保留一个分类'" placement="top">
+            <el-button :disabled="modelValue.length <= 1" link type="danger" @click="removeCategory($index)">删除</el-button>
+          </el-tooltip>
+        </template>
+      </el-table-column>
+    </el-table>
 
-            <el-form-item :prop="`categories.${index}.key`" :rules="categoryRules.key" class="category-row__item category-row__item--key">
-              <el-input :ref="(el) => setKeyInputRef(el, index)" v-model.trim="row.key" :disabled="disabled" :maxlength="32" class="category-row__mono" placeholder="小写字母/数字/下划线" />
-            </el-form-item>
+    <div v-if="modelValue.length" class="category-table__footer">共 {{ modelValue.length }} 个分类</div>
 
-            <el-form-item :prop="`categories.${index}.name`" :rules="categoryRules.name" class="category-row__item category-row__item--name">
-              <el-input v-model.trim="row.name" :disabled="disabled" :maxlength="20" placeholder="如 垃圾广告" />
-            </el-form-item>
-
-            <el-form-item :prop="`categories.${index}.level`" :rules="categoryRules.level" class="category-row__item category-row__item--level">
-              <el-select v-model="row.level" :disabled="disabled" class="level-select" placeholder="级别">
-                <template #label="{ value }">
-                  <el-tag :type="levelTagType(value)" disable-transitions effect="light" size="small">{{ levelLabel(value) }}</el-tag>
-                </template>
-                <el-option v-for="opt in AUDIT_LEVEL_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
-              </el-select>
-            </el-form-item>
-
-            <el-tooltip v-if="!disabled" :content="modelValue.length > 1 ? '删除该分类' : '至少保留一个分类'" placement="top">
-              <span class="category-row__delete-wrap">
-                <el-button :disabled="modelValue.length <= 1" :icon="Delete" class="category-row__delete" link type="danger" @click="removeCategory(index)" />
-              </span>
-            </el-tooltip>
-          </div>
-
-          <!-- 判定说明单独一行铺满，长文案不再被截断 -->
-          <el-form-item :prop="`categories.${index}.description`" :rules="categoryRules.description" class="category-row__item category-row__desc">
-            <el-input v-model.trim="row.description" :disabled="disabled" :maxlength="300" placeholder="判定说明：什么情况算命中这一类（写清边界，越具体 AI 判得越准）" />
-          </el-form-item>
-        </div>
+    <!-- 分类编辑弹窗：标识 / 名称 / 级别 / 判定说明 -->
+    <el-dialog v-model="dialogOpen" :title="editingIndex < 0 ? '新增风险分类' : '编辑风险分类'" append-to-body width="520px">
+      <el-form ref="dialogFormRef" v-no-enter :model="dialogForm" :rules="dialogRules" label-width="84px" @submit.prevent>
+        <el-form-item label="分类标识" prop="key">
+          <el-input v-model.trim="dialogForm.key" :maxlength="32" class="category-table__mono-input" placeholder="小写字母开头，只能含小写字母、数字、下划线（最长 32 位）" />
+        </el-form-item>
+        <el-form-item label="名称" prop="name">
+          <el-input v-model.trim="dialogForm.name" :maxlength="20" placeholder="如 垃圾广告" />
+        </el-form-item>
+        <el-form-item label="级别" prop="level">
+          <el-select v-model="dialogForm.level" class="level-select" placeholder="请选择级别">
+            <template #label="{ value }">
+              <el-tag :type="levelTagType(value)" disable-transitions effect="light" size="small">{{ levelLabel(value) }}</el-tag>
+            </template>
+            <el-option v-for="opt in AUDIT_LEVEL_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="判定说明" prop="description">
+          <el-input
+            v-model.trim="dialogForm.description"
+            :autosize="{ minRows: 3, maxRows: 6 }"
+            :maxlength="300"
+            placeholder="什么情况算命中这一类（写清判定边界，越具体 AI 判得越准）"
+            show-word-limit
+            type="textarea"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogOpen = false">取消</el-button>
+        <el-button type="primary" @click="submitDialog">确定</el-button>
       </template>
-    </div>
+    </el-dialog>
   </el-card>
 </template>
 
 <script setup>
-import { Delete, Plus } from '@element-plus/icons-vue';
+import { Plus } from '@element-plus/icons-vue';
 
 import { AUDIT_LEVEL_OPTIONS, levelLabel } from '@/views/post/article/components/auditOptions';
 
@@ -75,21 +91,27 @@ import { levelTagType } from './ruleDisplay';
 const props = defineProps({
   // 分类数组（v-model）：[{ key, name, level, description }]
   modelValue: { type: Array, required: true },
-  // 无 post:auditRule:edit 时只读：输入框 disabled，隐藏新增 / 删除
+  // 无 post:auditRule:edit 时只读：隐藏新增 / 编辑 / 删除
   disabled: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['update:modelValue', 'rows-changed']);
 
-// 分类标识在规则内唯一：行内先提示，保存时 server 也会兜底校验
+const dialogOpen = ref(false);
+const dialogFormRef = ref(null);
+// -1 表示新增；否则为正在编辑的下标
+const editingIndex = ref(-1);
+const dialogForm = reactive({ key: '', name: '', level: 'medium', description: '' });
+
+// 标识在规则内唯一（编辑时排除自己）
 const validateKeyUnique = (rule, value, callback) => {
   const key = String(value ?? '').trim();
-  const duplicated = key && props.modelValue.filter((item) => String(item.key ?? '').trim() === key).length > 1;
+  const duplicated = props.modelValue.some((item, index) => index !== editingIndex.value && String(item.key ?? '').trim() === key);
   callback(duplicated ? new Error('分类标识与其它分类重复') : undefined);
 };
 
 // 字段限制与 server 的 SaveAuditRuleDto 保持一致
-const categoryRules = {
+const dialogRules = {
   key: [
     { required: true, whitespace: true, message: '请输入分类标识', trigger: 'blur' },
     { pattern: /^[a-z][a-z0-9_]{0,31}$/, message: '小写字母开头，只能含小写字母、数字、下划线，最长 32 位', trigger: 'blur' },
@@ -106,26 +128,73 @@ const categoryRules = {
   ]
 };
 
-// 新增分类后把焦点落到新行的标识输入框
-const keyInputs = ref([]);
-const setKeyInputRef = (el, index) => {
-  if (el) keyInputs.value[index] = el;
+const fillDialog = (item) => {
+  dialogForm.key = item?.key ?? '';
+  dialogForm.name = item?.name ?? '';
+  dialogForm.level = item?.level || 'medium';
+  dialogForm.description = item?.description ?? '';
 };
 
-const createEmptyCategory = () => ({ key: '', name: '', level: 'medium', description: '' });
+const openCreate = () => {
+  editingIndex.value = -1;
+  fillDialog(null);
+  dialogOpen.value = true;
+  nextTick(() => dialogFormRef.value?.clearValidate());
+};
 
-const addCategory = () => {
-  const nextIndex = props.modelValue.length;
-  emit('update:modelValue', [...props.modelValue, createEmptyCategory()]);
-  // 下标变了：清掉可能错位的校验提示（父级负责）
+const openEdit = (index) => {
+  editingIndex.value = index;
+  fillDialog(props.modelValue[index]);
+  dialogOpen.value = true;
+  nextTick(() => dialogFormRef.value?.clearValidate());
+};
+
+const submitDialog = async () => {
+  const valid = await dialogFormRef.value?.validate().catch(() => false);
+  if (!valid) return;
+  const item = { key: dialogForm.key.trim(), name: dialogForm.name.trim(), level: dialogForm.level, description: dialogForm.description.trim() };
+  const next = [...props.modelValue];
+  if (editingIndex.value < 0) {
+    next.push(item);
+  } else {
+    next[editingIndex.value] = item;
+  }
+  emit('update:modelValue', next);
   emit('rows-changed');
-  nextTick(() => keyInputs.value[nextIndex]?.focus());
+  dialogOpen.value = false;
 };
 
 const removeCategory = (index) => {
-  emit('update:modelValue', props.modelValue.filter((_, itemIndex) => itemIndex !== index));
+  emit(
+    'update:modelValue',
+    props.modelValue.filter((_, itemIndex) => itemIndex !== index)
+  );
   emit('rows-changed');
 };
+
+/**
+ * 整组分类兜底校验（父级保存 / 试跑前调用）：返回空串表示通过，否则返回第一条错误文案。
+ * 弹窗提交时已校验过，这里主要防止历史数据或异常路径带进非法分类。
+ */
+const validateAll = () => {
+  if (!props.modelValue.length) return '至少保留一个风险分类';
+  const seen = new Set();
+  for (const [index, item] of props.modelValue.entries()) {
+    const key = String(item.key ?? '').trim();
+    const name = String(item.name ?? '').trim();
+    const description = String(item.description ?? '').trim();
+    if (!key) return `第 ${index + 1} 行的分类标识不能为空`;
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(key)) return `第 ${index + 1} 行的分类标识不合法`;
+    if (seen.has(key)) return `分类标识重复：${key}`;
+    seen.add(key);
+    if (!name) return `第 ${index + 1} 行的名称不能为空`;
+    if (!item.level) return `第 ${index + 1} 行的级别不能为空`;
+    if (!description) return `第 ${index + 1} 行的判定说明不能为空`;
+  }
+  return '';
+};
+
+defineExpose({ validateAll });
 </script>
 
 <style lang="scss" scoped>
@@ -162,114 +231,28 @@ const removeCategory = (index) => {
   }
 }
 
-.category-list {
-  &__head {
-    display: grid;
-    grid-template-columns: 22px minmax(150px, 1fr) minmax(150px, 1.05fr) 110px 32px;
-    gap: 10px;
-    align-items: start;
+.category-table {
+  &__mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--el-text-color-primary);
   }
 
-  &__head {
-    padding: 0 10px 8px;
+  &__desc {
+    color: var(--el-text-color-regular);
+  }
+
+  &__footer {
+    margin-top: 10px;
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }
 }
 
-.category-row {
-  padding: 10px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background-color: var(--el-bg-color);
-  transition: border-color 0.2s, box-shadow 0.2s;
-
-  & + .category-row {
-    margin-top: 10px;
-  }
-
-  &:hover {
-    border-color: var(--el-color-primary-light-5);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 6%);
-  }
-
-  &__index {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    margin-top: 5px;
-    border-radius: 50%;
-    background-color: var(--el-fill-color);
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-  }
-
-  // 第一行：序号 / 标识 / 名称 / 级别 / 删除（列宽与表头一致）
-  &__main {
-    display: grid;
-    grid-template-columns: 22px minmax(150px, 1fr) minmax(150px, 1.05fr) 110px 32px;
-    gap: 10px;
-    align-items: start;
-  }
-
-  // 第二行：判定说明铺满，左侧留出与「分类标识」对齐的缩进
-  &__desc {
-    margin: 8px 0 0;
-    padding-left: 32px;
-  }
-
-  &__item {
-    margin-bottom: 0;
-
-    // 行内校验错误改为占位文档流（默认绝对定位会盖住下一行）
-    :deep(.el-form-item__error) {
-      position: static;
-      padding-top: 2px;
-      line-height: 16px;
-    }
-  }
-
-  &__mono :deep(.el-input__inner) {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-
-  &__delete-wrap {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    height: 32px;
-  }
-
-  &__delete {
-    padding: 0 4px;
-  }
+.category-table__mono-input :deep(.el-input__inner) {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .level-select {
   width: 100%;
-}
-
-.category-empty {
-  padding: 20px 0;
-  border: 1px dashed var(--el-border-color);
-  border-radius: 8px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-// 左侧栏变窄时让第一行的输入列按比例收缩，判定说明独占第二行不受影响
-@media (max-width: 1400px) {
-  .category-list {
-    &__head {
-      grid-template-columns: 22px minmax(88px, 0.85fr) minmax(100px, 1fr) 88px 28px;
-    }
-  }
-
-  .category-row__main {
-    grid-template-columns: 22px minmax(88px, 0.85fr) minmax(100px, 1fr) 88px 28px;
-  }
 }
 </style>

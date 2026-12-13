@@ -58,7 +58,7 @@
                 </span>
               </template>
               <!-- 风险分类（行卡片列表） -->
-              <category-editor v-model="form.categories" :disabled="!canEdit" @rows-changed="handleRowsChanged" />
+              <category-editor ref="categoryEditorRef" v-model="form.categories" :disabled="!canEdit" @rows-changed="handleRowsChanged" />
             </el-tab-pane>
 
             <el-tab-pane name="history">
@@ -198,6 +198,8 @@ const formRef = ref(null);
 const activeTab = ref('standards');
 // 分类 tab 上的错误红点：保存校验失败且错误落在分类字段时点亮，提示用户切过去看
 const categoryHasError = ref(false);
+// 风险分类子组件：它用「只读表格 + 编辑弹窗」，分类合法性由它自己暴露的 validateAll() 兜底
+const categoryEditorRef = ref(null);
 const form = reactive({ standards: '', categories: [], note: '' });
 // 当前生效规则（从未配置过时为 null）与 AI 接入状态
 const current = ref(null);
@@ -278,10 +280,12 @@ const buildSavePayload = () => ({
 });
 
 const validateForm = async () => {
-  // 删除按钮在只剩一条时禁用，但「从未配置过规则」的空表单仍可能没有分类，这里兜底
-  if (!form.categories.length) {
+  // 风险分类已改成只读表格 + 编辑弹窗，行内不再挂 el-form-item，合法性由子组件的 validateAll 兜底
+  const categoryError = categoryEditorRef.value?.validateAll?.() || '';
+  if (categoryError) {
     activeTab.value = 'categories';
-    ElMessage.warning('至少保留一个风险分类');
+    categoryHasError.value = true;
+    ElMessage.warning(categoryError);
     return false;
   }
   // validate() 失败时会带回错误字段：自动切到出错的那个 tab，避免用户在别的 tab 里找不到红字
@@ -579,8 +583,13 @@ void loadAll();
     font-size: 14px;
   }
 
+  // 内容区做成白色面板：页面背景是浅灰，白底卡片/表格才能和背景拉开层次
   :deep(.el-tabs__content) {
     overflow: visible;
+    padding: 20px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    background-color: var(--el-bg-color);
   }
 
   :deep(.el-tab-pane > .rule-card) {
