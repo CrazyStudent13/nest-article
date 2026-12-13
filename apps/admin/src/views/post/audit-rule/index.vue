@@ -1,194 +1,165 @@
-<!-- 审核规则（内容管理 / 审核规则）：站长在这里维护 AI 辅助审核的审核标准与风险分类——保存一次生成一个新版本并立即生效，
-     历史版本可查看、可恢复生效；顶部只读显示 AI 接入状态（连接参数在服务端环境变量里配置，这里不含密钥）；
-     试跑：选一篇文章，用当前表单里（尚未保存的）规则跑一次 AI 分析并展示结论，不落库。
-     AI 结论只是给审核人的参考，规则本身不决定文章是否通过。
-     风险分类表格的行内校验走 el-form-item 的嵌套属性路径（categories.N.key），保存与试跑前整体校验 -->
+<!-- 审核规则（内容管理 / 审核规则）：站长维护 AI 辅助审核的审核标准与风险分类——保存一次生成一个新版本并立即生效，
+     历史版本可查看、可恢复生效；试跑用当前表单或已生效版本分析一篇文章，不落库。
+
+     页面结构改为「顶部概览条 + 两栏工作台」：
+     - 概览条：当前生效版本徽标、风险分类数、更新时间 / 人、AI 接入状态与未保存提示；
+     - 左栏（约 2/3）：审核标准、风险分类行卡片列表、版本时间线——编辑与回溯都在这里；
+     - 右栏（sticky，约 1/3）：主操作保存卡、当前生效版本、AI 接入、试跑——收藏操作与状态，不再埋在长表单底部。
+     页面自身是滚动容器，这样右栏的 position: sticky 才能生效（外层 .app-main 是 overflow: hidden，body 滚动时 sticky 不粘）。
+
+     权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
+     风险分类行内校验走 el-form-item 的嵌套属性路径（categories.N.key），保存与试跑前整体校验。 -->
 <template>
-  <div class="app-container audit-rule">
-    <!-- 规则编辑：当前生效版本载入表单，改完保存为新版本 -->
-    <el-card shadow="never">
-      <template #header>
-        <div class="card-header">
-          <span>审核规则<el-tag v-if="current" class="version-tag" disable-transitions effect="light" size="small">v{{ current.version }} 生效中</el-tag></span>
-          <!-- AI 接入状态只读：未启用时审核记录不经过 AI，不影响人工审核 -->
-          <div v-if="runtime" class="ai-runtime">
-            <span>AI 辅助审核</span>
-            <el-tag :type="runtime.enabled ? 'success' : 'info'" disable-transitions effect="light" size="small">{{ runtime.enabled ? '已启用' : '未启用' }}</el-tag>
-            <template v-if="runtime.enabled">
-              <span>模型 {{ runtime.model }}</span>
-              <span v-if="runtime.baseUrl" class="ai-runtime__url">{{ runtime.baseUrl }}</span>
+  <div v-loading="loading" class="app-container audit-rule">
+    <rule-overview :current="current" :dirty="dirty" :runtime="runtime" />
+
+    <div class="audit-workbench">
+      <!-- 左栏：编辑区 + 版本历史 -->
+      <div class="audit-workbench__main">
+        <el-form ref="formRef" v-no-enter class="audit-rule__form" :model="form" :rules="rules" label-position="top" @submit.prevent>
+          <!-- 审核标准 -->
+          <el-card class="rule-card standards-card" shadow="never">
+            <template #header>
+              <div class="card-head">
+                <div class="card-head__title-wrap">
+                  <span class="card-head__title">审核标准</span>
+                  <span class="card-head__hint">这是 AI 判断违规的依据，越具体越准</span>
+                </div>
+              </div>
             </template>
-            <el-tooltip v-else content="服务端未配置 AI 接入参数（AI_AUDIT_API_KEY 等），审核记录不会经过 AI 分析" placement="top">
-              <el-icon class="ai-runtime__tip"><QuestionFilled /></el-icon>
-            </el-tooltip>
-          </div>
-        </div>
-      </template>
+            <el-form-item class="standards-item" prop="standards">
+              <el-input
+                v-model="form.standards"
+                :autosize="{ minRows: 12, maxRows: 22 }"
+                :disabled="!canEdit"
+                :maxlength="5000"
+                class="standards-input"
+                placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
+                type="textarea"
+              />
+            </el-form-item>
+            <div class="standards-count" :class="{ 'standards-count--warning': standardsCount > 4500 }">{{ standardsCount }} / 5000</div>
+          </el-card>
 
-      <el-form ref="formRef" v-loading="loading" v-no-enter label-width="90px" :model="form" :rules="rules">
-        <el-form-item label="审核标准" prop="standards">
-          <el-input
-            v-model="form.standards"
-            :autosize="{ minRows: 8, maxRows: 18 }"
-            :disabled="!canEdit"
-            :maxlength="5000"
-            placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
-            show-word-limit
-            type="textarea"
-          />
-        </el-form-item>
+          <!-- 风险分类（行卡片列表） -->
+          <category-editor v-model="form.categories" :disabled="!canEdit" @rows-changed="clearValidate" />
+        </el-form>
 
-        <el-form-item label="风险分类" prop="categories">
-          <div class="category-table">
-            <!-- 行内校验：每个单元格是一个 el-form-item，属性路径指向 form.categories[N].xxx -->
-            <el-table :data="form.categories" size="small">
-              <el-table-column label="分类标识" min-width="150">
-                <template #default="{ row, $index }">
-                  <el-form-item :prop="`categories.${$index}.key`" :rules="categoryRules.key" class="cell-item">
-                    <el-input v-model.trim="row.key" :disabled="!canEdit" :maxlength="32" placeholder="如 spam" />
-                  </el-form-item>
-                </template>
-              </el-table-column>
-              <el-table-column label="名称" min-width="140">
-                <template #default="{ row, $index }">
-                  <el-form-item :prop="`categories.${$index}.name`" :rules="categoryRules.name" class="cell-item">
-                    <el-input v-model.trim="row.name" :disabled="!canEdit" :maxlength="20" placeholder="如 垃圾广告" />
-                  </el-form-item>
-                </template>
-              </el-table-column>
-              <el-table-column label="级别" width="120">
-                <template #default="{ row, $index }">
-                  <el-form-item :prop="`categories.${$index}.level`" :rules="categoryRules.level" class="cell-item">
-                    <el-select v-model="row.level" :disabled="!canEdit" style="width: 100%">
-                      <el-option v-for="opt in AUDIT_LEVEL_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value" />
-                    </el-select>
-                  </el-form-item>
-                </template>
-              </el-table-column>
-              <el-table-column label="判定说明" min-width="260">
-                <template #default="{ row, $index }">
-                  <el-form-item :prop="`categories.${$index}.description`" :rules="categoryRules.description" class="cell-item">
-                    <el-input v-model.trim="row.description" :disabled="!canEdit" :maxlength="300" placeholder="什么情况算命中这一类" />
-                  </el-form-item>
-                </template>
-              </el-table-column>
-              <el-table-column v-if="canEdit" label="操作" width="80">
-                <template #default="{ $index }">
-                  <el-button :icon="Delete" link type="danger" @click="removeCategory($index)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <el-button v-if="canEdit" :icon="Plus" link type="primary" @click="addCategory">新增分类</el-button>
-          </div>
-        </el-form-item>
-
-        <el-form-item label="版本说明" prop="note">
-          <el-input v-model="form.note" :disabled="!canEdit" :maxlength="500" placeholder="说明这次改了什么（可选）" show-word-limit />
-        </el-form-item>
-
-        <el-form-item v-if="canEdit">
-          <el-button :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
-          <el-button :disabled="loading || saving" @click="resetForm">放弃修改</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
-
-    <!-- 试跑：用表单里（未保存）的规则分析一篇文章；选文章需要文章列表权限，没有权限时只作说明 -->
-    <el-card v-if="canEdit" shadow="never">
-      <template #header><span>试跑</span></template>
-      <div v-if="canListArticle" class="preview-bar">
-        <el-select
-          v-model="articleId"
-          :loading="articleSearching"
-          :remote-method="searchArticles"
-          filterable
-          placeholder="输入标题搜索文章"
-          remote
-          style="width: 420px"
-        >
-          <el-option v-for="item in articleOptions" :key="item.id" :label="item.title" :value="item.id">
-            <span class="article-option__title">{{ item.title }}</span>
-            <span class="article-option__author">{{ item.userInfo?.nickName || '' }}</span>
-          </el-option>
-        </el-select>
-        <el-button :disabled="!runtime?.enabled" :loading="previewing" type="primary" @click="handlePreview">开始试跑</el-button>
-        <span class="preview-bar__hint">用上方表单里当前的规则（未保存也能试跑）分析所选文章，结果不落库；AI 返回前请稍候。</span>
+        <!-- 版本历史（时间线） -->
+        <version-timeline :activating="activating" :can-edit="canEdit" :can-query-rule="canQueryRule" :current="current" :versions="versions" @activate="handleActivate" @view="handleView" />
       </div>
-      <span v-else class="preview-bar__hint">试跑需要文章列表权限（post:article:list）才能选择文章。</span>
-      <audit-ai-card v-if="previewStatus" :ai-enabled="runtime?.enabled" :ai-error="previewError" :ai-status="previewStatus" :categories="form.categories" :verdict="previewVerdict" class="preview-result" />
-    </el-card>
 
-    <!-- 版本历史 -->
-    <el-card shadow="never">
-      <template #header><span>版本历史</span></template>
-      <el-table v-loading="loading" :data="versions">
-        <el-table-column label="版本" width="130">
-          <template #default="{ row }">
-            <span>v{{ row.version }}</span>
-            <el-tag v-if="row.isActive === '1'" disable-transitions effect="light" size="small" type="success">生效中</el-tag>
+      <!-- 右栏：sticky 操作台 -->
+      <aside class="audit-workbench__side">
+        <!-- 保存本次修改（主操作卡） -->
+        <el-card v-if="canEdit" class="rule-card save-card" shadow="never">
+          <template #header>
+            <div class="card-head"><span class="card-head__title">保存本次修改</span></div>
           </template>
-        </el-table-column>
-        <el-table-column label="版本说明" min-width="220" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.note || '—' }}</template>
-        </el-table-column>
-        <el-table-column label="风险分类" width="100">
-          <template #default="{ row }">{{ row.categories?.length ?? 0 }} 个</template>
-        </el-table-column>
-        <el-table-column label="创建者" prop="createBy" show-overflow-tooltip width="130" />
-        <el-table-column label="创建时间" width="170">
-          <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
-        </el-table-column>
-        <el-table-column class-name="small-padding" label="操作" width="160">
-          <template #default="{ row }">
-            <!-- 查看当前生效版本不需要请求；看历史版本需要 post:auditRule:query -->
-            <el-button v-if="canQueryRule || row.id === current?.id" :icon="View" link type="primary" @click="handleView(row)">查看</el-button>
-            <el-button v-if="row.isActive !== '1'" v-hasPermi="['post:auditRule:edit']" :icon="RefreshLeft" link type="primary" @click="handleActivate(row)">恢复生效</el-button>
+          <div class="field-line">
+            <span>版本说明</span>
+            <span>{{ noteCount }} / 500</span>
+          </div>
+          <el-input v-model="form.note" :autosize="{ minRows: 2, maxRows: 5 }" :maxlength="500" placeholder="说明这次改了什么（可选）" resize="none" type="textarea" />
+          <div v-if="dirty" class="dirty-tip"><span class="dirty-tip__dot" />有未保存的修改</div>
+          <el-button class="save-card__primary" :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
+          <el-button class="save-card__secondary" :disabled="loading || saving" @click="handleReset">放弃修改</el-button>
+          <div class="save-card__hint">保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</div>
+        </el-card>
+
+        <!-- 当前生效版本 -->
+        <el-card class="rule-card current-card" shadow="never">
+          <template #header>
+            <div class="card-head"><span class="card-head__title">当前生效版本</span></div>
           </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
+          <template v-if="current">
+            <div class="current-version">
+              <span class="current-version__number">v{{ current.version }}</span>
+              <el-tag disable-transitions effect="light" size="small" type="success">生效中</el-tag>
+            </div>
+            <div class="meta-line">{{ current.categories?.length ?? 0 }} 个风险分类</div>
+            <div class="meta-line">创建人 {{ current.createBy || '—' }} · {{ formatMinute(current.createTime) }}</div>
+            <el-button class="current-card__view" plain size="small" @click="handleView(current)">查看完整规则</el-button>
+          </template>
+          <div v-else class="empty-hint">还没有生效的规则版本</div>
+        </el-card>
+
+        <!-- AI 接入（只读，连接参数在服务端环境变量里配置） -->
+        <el-card class="rule-card ai-panel" shadow="never">
+          <template #header>
+            <div class="card-head">
+              <span class="card-head__title">AI 接入</span>
+              <el-tag v-if="runtime" :type="runtime.enabled ? 'success' : 'info'" disable-transitions effect="light" size="small">{{ runtime.enabled ? '已启用' : '未启用' }}</el-tag>
+            </div>
+          </template>
+          <template v-if="runtime">
+            <div class="ai-panel__row">
+              <span class="ai-panel__label">模型</span>
+              <span class="ai-panel__value">{{ runtime.model || '—' }}</span>
+            </div>
+            <div class="ai-panel__row">
+              <span class="ai-panel__label">接口</span>
+              <el-tooltip :content="runtime.baseUrl || '未配置'" :disabled="!runtime.baseUrl" placement="top">
+                <span class="ai-panel__value ai-panel__value--ellipsis">{{ runtime.baseUrl || '—' }}</span>
+              </el-tooltip>
+            </div>
+            <div class="ai-panel__hint">AI 只给建议，最终由人工审核。</div>
+            <div v-if="!runtime.enabled" class="ai-panel__hint">服务端未配置 <code>AI_AUDIT_API_KEY</code> 等参数，审核记录不会经过 AI 分析。</div>
+          </template>
+          <div v-else class="empty-hint">AI 接入状态加载中…</div>
+        </el-card>
+
+        <!-- 试跑：用当前表单规则或已生效版本分析一篇文章，结论不落库 -->
+        <el-card v-if="canEdit" class="rule-card preview-card" shadow="never">
+          <template #header>
+            <div class="card-head">
+              <span class="card-head__title">试跑</span>
+              <span class="card-head__hint">先用一篇文章验证规则</span>
+            </div>
+          </template>
+          <template v-if="canListArticle">
+            <el-select v-model="articleId" :loading="articleSearching" :remote-method="searchArticles" class="preview-card__article" filterable placeholder="输入标题搜索文章" remote>
+              <el-option v-for="item in articleOptions" :key="item.id" :label="item.title" :value="item.id">
+                <div class="article-option">
+                  <span class="article-option__title">{{ item.title }}</span>
+                  <span class="article-option__author">{{ item.userInfo?.nickName || '' }}</span>
+                </div>
+              </el-option>
+            </el-select>
+            <el-radio-group v-model="previewSource" class="preview-card__source" size="small">
+              <el-radio-button value="form">用当前表单规则</el-radio-button>
+              <el-radio-button :disabled="!current" value="active">用已生效版本</el-radio-button>
+            </el-radio-group>
+            <el-button class="preview-card__run" :disabled="!runtime?.enabled || !articleId" :loading="previewing" type="primary" @click="handlePreview">开始试跑</el-button>
+            <div v-if="!runtime?.enabled" class="preview-card__hint">AI 辅助审核未启用，配置服务端 <code>AI_AUDIT_API_KEY</code> 后可试跑。</div>
+            <div v-if="previewStatus" v-loading="previewing" class="preview-card__result">
+              <audit-ai-card :ai-enabled="runtime?.enabled" :ai-error="previewError" :ai-status="previewStatus" :categories="previewCategories" :verdict="previewVerdict" />
+            </div>
+            <div class="preview-card__foot">结果不落库，仅供参考。</div>
+          </template>
+          <div v-else class="preview-card__hint">试跑需要文章列表权限（post:article:list）才能选择文章。</div>
+        </el-card>
+      </aside>
+    </div>
 
     <!-- 版本详情（只读） -->
-    <el-dialog v-loading="viewLoading" :title="viewTitle" append-to-body width="760px" v-model="viewOpen">
-      <template v-if="viewRule">
-        <el-descriptions :column="2" border size="small">
-          <el-descriptions-item label="状态">{{ viewRule.isActive === '1' ? '生效中' : '历史版本' }}</el-descriptions-item>
-          <el-descriptions-item label="创建时间">{{ formatTime(viewRule.createTime) }}</el-descriptions-item>
-          <el-descriptions-item :span="2" label="版本说明">{{ viewRule.note || '—' }}</el-descriptions-item>
-          <el-descriptions-item :span="2" label="审核标准">
-            <div class="rule-standards">{{ viewRule.standards }}</div>
-          </el-descriptions-item>
-        </el-descriptions>
-        <div class="sub-title">风险分类</div>
-        <el-table :data="viewRule.categories" border size="small">
-          <el-table-column label="分类标识" prop="key" width="150" />
-          <el-table-column label="名称" prop="name" width="150" />
-          <el-table-column label="级别" width="80">
-            <template #default="{ row }">{{ levelLabel(row.level) }}</template>
-          </el-table-column>
-          <el-table-column label="判定说明" min-width="260" prop="description" />
-        </el-table>
-      </template>
-      <template #footer>
-        <el-button @click="viewOpen = false">关 闭</el-button>
-        <el-button v-if="viewRule && viewRule.isActive !== '1'" v-hasPermi="['post:auditRule:edit']" :loading="activating === viewRule?.id" type="primary" @click="handleActivate(viewRule)">
-          恢复此版本生效
-        </el-button>
-      </template>
-    </el-dialog>
+    <version-detail-dialog v-model="viewOpen" :activating="activating" :can-edit="canEdit" :loading="viewLoading" :rule="viewRule" @activate="handleActivate" />
   </div>
 </template>
 
 <script setup name="Audit-rule">
-import { Delete, Plus, QuestionFilled, RefreshLeft, View } from '@element-plus/icons-vue';
 import { AuditAiStatusEnum } from '@nest-article/shared';
 
 import { listArticle } from '@/api/post/article';
-import { activateAuditRule, getCurrentAuditRule, getAuditRule, listAuditRule, previewAuditRule, saveAuditRule } from '@/api/post/audit-rule';
-import { formatTime } from '@/utils/format';
+import { activateAuditRule, getAuditRule, getCurrentAuditRule, listAuditRule, previewAuditRule, saveAuditRule } from '@/api/post/audit-rule';
 import { checkPermi } from '@/utils/permission';
 import AuditAiCard from '@/views/post/article/components/AuditAiCard.vue';
-import { AUDIT_LEVEL_OPTIONS, levelLabel } from '@/views/post/article/components/auditOptions';
+
+import CategoryEditor from './components/CategoryEditor.vue';
+import { formatMinute } from './components/ruleDisplay';
+import RuleOverview from './components/RuleOverview.vue';
+import VersionDetailDialog from './components/VersionDetailDialog.vue';
+import VersionTimeline from './components/VersionTimeline.vue';
 
 // 保存 / 恢复 / 试跑需 post:auditRule:edit；按 id 查看某个历史版本需 post:auditRule:query；试跑要选文章，另需文章列表权限
 const canEdit = checkPermi(['post:auditRule:edit']);
@@ -201,79 +172,86 @@ const form = reactive({ standards: '', categories: [], note: '' });
 // 当前生效规则（从未配置过时为 null）与 AI 接入状态
 const current = ref(null);
 const runtime = ref(null);
-const loading = ref(false);
+const versions = ref([]);
+const loading = ref(true);
 const saving = ref(false);
 
-// 分类标识在规则内唯一：改了某行后，另一处同名的行要等保存时整体校验才会一起提示
-const validateKeyUnique = (rule, value, callback) => {
-  const key = String(value ?? '').trim();
-  const duplicated = key && form.categories.filter((item) => String(item.key ?? '').trim() === key).length > 1;
-  callback(duplicated ? new Error('分类标识与其它分类重复') : undefined);
-};
-
-const validateCategories = (rule, value, callback) => {
-  callback(value?.length ? undefined : new Error('至少保留一个风险分类'));
-};
-
-// 字段限制与 server 的 SaveAuditRuleDto 保持一致
+// 字段限制与 server 的 SaveAuditRuleDto 保持一致（分类字段的规则在 CategoryEditor 里按行挂）
 const rules = {
   standards: [
     { required: true, whitespace: true, message: '请输入审核标准', trigger: 'blur' },
     { max: 5000, message: '审核标准最多 5000 字', trigger: 'blur' }
-  ],
-  categories: [{ validator: validateCategories, trigger: 'change' }],
-  note: [{ max: 500, message: '版本说明最多 500 字', trigger: 'blur' }]
-};
-
-const categoryRules = {
-  key: [
-    { required: true, whitespace: true, message: '请输入分类标识', trigger: 'blur' },
-    { pattern: /^[a-z][a-z0-9_]{0,31}$/, message: '小写字母开头，只能含小写字母、数字、下划线，最长 32 位', trigger: 'blur' },
-    { validator: validateKeyUnique, trigger: 'blur' }
-  ],
-  name: [
-    { required: true, whitespace: true, message: '请输入分类名称', trigger: 'blur' },
-    { max: 20, message: '分类名称最多 20 个字', trigger: 'blur' }
-  ],
-  level: [{ required: true, message: '请选择级别', trigger: 'change' }],
-  description: [
-    { required: true, whitespace: true, message: '请输入判定说明', trigger: 'blur' },
-    { max: 300, message: '判定说明最多 300 个字', trigger: 'blur' }
   ]
 };
+
+// 分类去首尾空格后的规范形状：dirty 比较与保存 / 试跑载荷共用
+const normalizeCategories = (categories) =>
+  (categories || []).map((item) => ({
+    key: String(item.key || '').trim(),
+    name: String(item.name || '').trim(),
+    level: item.level || 'medium',
+    description: String(item.description || '').trim()
+  }));
+
+// dirty = 编辑区与「当前生效版本」的序列化比较。版本说明没有对应的旧值（它是给新版本写的），
+// 因此基线里 note 固定为空串：填了说明也算未保存修改。
+const formSignature = computed(() =>
+  JSON.stringify({
+    standards: form.standards.trim(),
+    categories: normalizeCategories(form.categories),
+    note: form.note.trim()
+  })
+);
+const currentSignature = computed(() =>
+  JSON.stringify({
+    standards: String(current.value?.standards || '').trim(),
+    categories: normalizeCategories(current.value?.categories),
+    note: ''
+  })
+);
+const dirty = computed(() => formSignature.value !== currentSignature.value);
+
+const standardsCount = computed(() => form.standards.length);
+const noteCount = computed(() => form.note.length);
+// 保存后生成的版本号：历史最大版本 + 1（server 也是按最大值递增；生效版本可能不是最新一版，
+// 例如从 v3 恢复到 v1 后再保存会生成 v4，提示里的 v(N+1) 必须与真实结果一致）
+const nextVersion = computed(() => {
+  const maxVersion = versions.value.reduce((max, item) => Math.max(max, Number(item.version) || 0), current.value?.version || 0);
+  return maxVersion + 1;
+});
+
+// 新增 / 删除分类后行的下标变了：清掉错位的校验提示
+const clearValidate = () => nextTick(() => formRef.value?.clearValidate());
 
 const fillForm = (rule) => {
   form.standards = rule?.standards || '';
   form.categories = (rule?.categories || []).map((item) => ({ key: item.key || '', name: item.name || '', level: item.level || 'medium', description: item.description || '' }));
   form.note = '';
-  // 载入后清掉上一轮留下的校验提示（等表格单元格里的 el-form-item 重新挂载）
-  nextTick(() => formRef.value?.clearValidate());
+  clearValidate();
 };
 
-const addCategory = () => {
-  form.categories.push({ key: '', name: '', level: 'medium', description: '' });
-  // 行的下标变了：清掉错位的校验提示
-  nextTick(() => formRef.value?.clearValidate());
-};
-
-const removeCategory = (index) => {
-  form.categories.splice(index, 1);
-  nextTick(() => formRef.value?.clearValidate());
-};
-
-// 提交 / 试跑的规则载荷：去首尾空格；版本说明留空时不传
-const buildPayload = () => ({
+const buildRulePayload = () => ({
   standards: form.standards.trim(),
-  categories: form.categories.map((item) => ({ key: item.key.trim(), name: item.name.trim(), level: item.level, description: item.description.trim() })),
+  categories: normalizeCategories(form.categories)
+});
+
+const buildSavePayload = () => ({
+  ...buildRulePayload(),
   note: form.note.trim() || undefined
 });
 
 const validateForm = async () => {
+  // 删除按钮在只剩一条时禁用，但「从未配置过规则」的空表单仍可能没有分类，这里兜底
+  if (!form.categories.length) {
+    ElMessage.warning('至少保留一个风险分类');
+    return false;
+  }
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid) ElMessage.warning('请先修正规则表单里标出的问题');
   return valid;
 };
 
+// ---------- 加载与保存 ----------
 const loadAll = async () => {
   loading.value = true;
   try {
@@ -290,14 +268,11 @@ const loadAll = async () => {
   }
 };
 
-const resetForm = () => {
-  fillForm(current.value);
-};
-
 const handleSave = async () => {
+  if (!canEdit || !dirty.value) return;
   if (!(await validateForm())) return;
   try {
-    await ElMessageBox.confirm('保存会生成一个新版本并立即生效，之后的 AI 审核按新规则执行。确认保存？', '保存规则', {
+    await ElMessageBox.confirm(`保存会生成新版本 v${nextVersion.value} 并立即生效，之后的 AI 分析按新规则执行。确认保存？`, '保存规则', {
       confirmButtonText: '保存并生效',
       cancelButtonText: '取消',
       type: 'warning'
@@ -307,8 +282,9 @@ const handleSave = async () => {
   }
   saving.value = true;
   try {
-    const res = await saveAuditRule(buildPayload());
+    const res = await saveAuditRule(buildSavePayload());
     ElMessage.success(`已保存为版本 v${res.data?.version ?? ''} 并生效`);
+    resetPreview();
     await loadAll();
   } catch {
     /* 失败由请求层统一弹出，保留表单现场 */
@@ -317,17 +293,35 @@ const handleSave = async () => {
   }
 };
 
+const handleReset = async () => {
+  if (!dirty.value) {
+    ElMessage.info('当前没有未保存的修改');
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(`确认放弃未保存的修改，把编辑区重置为当前生效版本${current.value ? ` v${current.value.version}` : ''}？`, '放弃修改', {
+      confirmButtonText: '放弃修改',
+      cancelButtonText: '继续编辑',
+      type: 'warning'
+    });
+  } catch {
+    return;
+  }
+  fillForm(current.value);
+  resetPreview();
+  ElMessage.success('已重置为当前生效版本');
+};
+
 // ---------- 版本历史 ----------
-const versions = ref([]);
 const viewOpen = ref(false);
 const viewLoading = ref(false);
 const viewRule = ref(null);
-const viewTitle = computed(() => (viewRule.value ? `规则版本 v${viewRule.value.version}` : '规则版本'));
 // 正在查看的版本 id：连点两个版本时丢弃先发后到的响应
 const viewingId = ref(null);
 const activating = ref(null);
 
 const handleView = async (row) => {
+  if (!row) return;
   viewingId.value = row.id;
   viewRule.value = null;
   viewOpen.value = true;
@@ -355,7 +349,7 @@ const handleView = async (row) => {
 const handleActivate = async (row) => {
   if (!row) return;
   try {
-    await ElMessageBox.confirm(`确认恢复版本 v${row.version} 生效？之后的 AI 审核按该版本执行，编辑区会载入它，未保存的修改将丢弃。`, '恢复版本', {
+    await ElMessageBox.confirm(`将把 v${row.version} 设为唯一生效版本，之后的 AI 分析按该版本执行；编辑区里未保存的修改会丢失。确认恢复？`, '恢复版本生效', {
       confirmButtonText: '恢复生效',
       cancelButtonText: '取消',
       type: 'warning'
@@ -368,6 +362,7 @@ const handleActivate = async (row) => {
     await activateAuditRule(row.id);
     ElMessage.success(`版本 v${row.version} 已恢复生效`);
     viewOpen.value = false;
+    resetPreview();
     await loadAll();
   } catch {
     /* 失败由请求层统一弹出 */
@@ -377,6 +372,8 @@ const handleActivate = async (row) => {
 };
 
 // ---------- 试跑 ----------
+// 规则来源：form = 当前表单里（可能未保存）的规则；active = 当前已生效版本（由 server 取）
+const previewSource = ref('form');
 const articleId = ref(undefined);
 const articleOptions = ref([]);
 const articleSearching = ref(false);
@@ -385,6 +382,18 @@ const previewing = ref(false);
 const previewStatus = ref(undefined);
 const previewVerdict = ref(null);
 const previewError = ref('');
+
+// 结论卡里的分类 key 要显示成名称：按当前来源取对应的分类列表
+const previewCategories = computed(() => (previewSource.value === 'form' ? form.categories : current.value?.categories || []));
+
+const resetPreview = () => {
+  previewStatus.value = undefined;
+  previewVerdict.value = null;
+  previewError.value = '';
+};
+
+// 切换规则来源后旧结论不再对应，直接清掉
+watch(previewSource, () => resetPreview());
 
 const searchArticles = async (keyword = '') => {
   articleSearching.value = true;
@@ -403,13 +412,25 @@ const handlePreview = async () => {
     ElMessage.warning('请先选择要试跑的文章');
     return;
   }
-  if (!(await validateForm())) return;
+  if (!runtime.value?.enabled) {
+    ElMessage.warning('AI 辅助审核未启用，请先在服务端配置 AI_AUDIT_API_KEY');
+    return;
+  }
+  // 「用已生效版本」时不需要校验表单（未保存的草稿可能还不完整）
+  let payload = {};
+  if (previewSource.value === 'form') {
+    if (!(await validateForm())) return;
+    payload = buildRulePayload();
+  } else if (!current.value) {
+    ElMessage.warning('还没有生效的审核规则版本');
+    return;
+  }
   previewing.value = true;
   previewStatus.value = AuditAiStatusEnum.RUNNING;
   previewVerdict.value = null;
   previewError.value = '';
   try {
-    const res = await previewAuditRule({ articleId: articleId.value, ...buildPayload() });
+    const res = await previewAuditRule({ articleId: articleId.value, ...payload });
     previewVerdict.value = res.data || null;
     previewStatus.value = AuditAiStatusEnum.DONE;
   } catch (error) {
@@ -427,93 +448,320 @@ void loadAll();
 </script>
 
 <style lang="scss" scoped>
+// 页面自带滚动容器：右栏要 sticky 吸顶，而外层 .app-main 是 overflow: hidden（body 滚动时 sticky 不生效）
 .audit-rule {
-  // 三张卡片纵向堆叠，超出视口时随页面滚动
-  > .el-card {
-    margin-bottom: 16px;
+  height: calc(100vh - var(--app-header-height, 84px));
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+// 本页卡片统一外观：shadow=never + 1px 边框 + 8px 圆角（子组件各自也声明一份，保证 scoped 命中）
+.rule-card {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.audit-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 36%);
+  align-items: start;
+  gap: 16px;
+  margin-top: 16px;
+
+  &__main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+
+  // 右栏：内容超屏时自身滚动，滚动时吸在页面顶部
+  &__side {
+    position: sticky;
+    top: 16px;
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    gap: 16px;
+    // 吸顶位置实际在顶部固定栏下方约 36px（页面 padding 20 + top 16），再留 16px 底部空隙
+    max-height: calc(100vh - var(--app-header-height, 84px) - 52px);
+    padding-right: 2px;
+    overflow-y: auto;
+
+    // 卡片不参与压缩：右栏超屏时应整体内部滚动，而不是把卡片内容挤扁（卡片 overflow:hidden 会把最小高度撑不住）
+    > .rule-card {
+      flex-shrink: 0;
+    }
   }
 }
 
-.card-header {
+// 窗口 < 1200px 时两栏变单栏，右栏落到左栏下面（不再吸顶）
+@media (max-width: 1200px) {
+  .audit-workbench {
+    grid-template-columns: minmax(0, 1fr);
+
+    &__side {
+      position: static;
+      max-height: none;
+      overflow: visible;
+    }
+  }
+}
+
+.audit-rule__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-}
-
-.version-tag {
-  margin-left: 8px;
-}
-
-.ai-runtime {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
+  gap: 8px 16px;
 
-  &__url {
-    color: var(--el-text-color-placeholder);
+  &__title-wrap {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px;
+    min-width: 0;
   }
 
-  &__tip {
-    color: var(--el-text-color-secondary);
-    cursor: help;
+  &__title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
   }
-}
-
-// 风险分类表格：占满表单项内容区
-.category-table {
-  width: 100%;
-}
-
-// 单元格内的校验项：不留表单项的底部间距，错误文案改为占位文档流（默认绝对定位会盖住下一行）
-.cell-item {
-  margin-bottom: 0;
-
-  :deep(.el-form-item__error) {
-    position: static;
-    padding: 2px 0 3px;
-  }
-}
-
-.preview-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
 
   &__hint {
-    font-size: 13px;
+    font-size: 12px;
     color: var(--el-text-color-secondary);
   }
 }
 
-.preview-result {
-  max-width: 760px;
+// ---- 审核标准 ----
+.standards-item {
+  margin-bottom: 0;
 }
 
-// 下拉选项：标题靠左、作者靠右
-.article-option__title {
-  float: left;
+.standards-input :deep(.el-textarea__inner) {
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.8;
 }
 
-.article-option__author {
-  float: right;
+.standards-count {
+  margin-top: 6px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
+
+  &--warning {
+    color: var(--el-color-warning);
+  }
+}
+
+// ---- 保存卡（主操作） ----
+.save-card {
+  border-color: var(--el-color-primary-light-7);
+
+  :deep(.el-card__header) {
+    background-color: var(--el-color-primary-light-9);
+    border-bottom-color: var(--el-color-primary-light-8);
+  }
+
+  .card-head__title {
+    color: var(--el-color-primary);
+  }
+
+  &__primary {
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  &__secondary {
+    width: 100%;
+    margin-top: 8px;
+  }
+
+  // 两个按钮纵向堆叠，去掉 Element Plus 相邻按钮的默认左边距
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+
+  &__hint {
+    margin-top: 12px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.field-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 
-.rule-standards {
-  white-space: pre-wrap;
-  line-height: 22px;
+.dirty-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background-color: var(--el-color-warning-light-9);
+  font-size: 12px;
+  color: var(--el-color-warning);
+
+  &__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background-color: var(--el-color-warning);
+  }
 }
 
-.sub-title {
-  margin: 16px 0 8px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
+// ---- 当前生效版本 ----
+.current-version {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  &__number {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--el-text-color-primary);
+  }
+}
+
+.meta-line {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.current-card__view {
+  width: 100%;
+  margin-top: 14px;
+}
+
+// ---- AI 接入 ----
+.ai-panel {
+  &__row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 13px;
+  }
+
+  &__label {
+    flex: 0 0 36px;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__value {
+    flex: 1;
+    min-width: 0;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+
+    &--ellipsis {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &__hint {
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--el-text-color-secondary);
+
+    code {
+      padding: 1px 4px;
+      border-radius: 3px;
+      background-color: var(--el-fill-color);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+  }
+}
+
+// ---- 试跑 ----
+.preview-card {
+  &__article {
+    width: 100%;
+  }
+
+  &__source {
+    display: flex;
+    margin-top: 10px;
+  }
+
+  &__run {
+    width: 100%;
+    margin-top: 10px;
+  }
+
+  &__hint {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 18px;
+    color: var(--el-text-color-secondary);
+
+    code {
+      padding: 1px 4px;
+      border-radius: 3px;
+      background-color: var(--el-fill-color);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+  }
+
+  &__result {
+    margin-top: 12px;
+  }
+
+  &__foot {
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--el-text-color-placeholder);
+  }
+}
+
+.article-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  &__title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__author {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.empty-hint {
+  padding: 6px 0;
+  font-size: 12px;
+  color: var(--el-text-color-placeholder);
 }
 </style>
