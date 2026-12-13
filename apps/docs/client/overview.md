@@ -29,6 +29,7 @@ pnpm --filter client build      # 生产构建
 
 ## 本目录文档
 
+- [发布与审核流程](./publish-audit)
 - [开发约定](./conventions)
 - [关注模块约定](./follow)
 - [反馈模块约定](./feedback)

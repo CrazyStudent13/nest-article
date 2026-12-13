@@ -7,9 +7,6 @@
  */
 export * from '@nest-article/shared';
 
-/** 审核参数：server AuditPostArticleDto 在 admin 侧的历史命名 */
-export type { ArticleAuditParams as AuditParams } from '@nest-article/shared';
-
 /**
  * 用户权限信息（/getInfo 返回）
  */

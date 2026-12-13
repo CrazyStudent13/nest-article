@@ -1,6 +1,6 @@
 {
   "name": "admin",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "type": "module",
   "description": "nest-article 博客平台管理后台（Vue3 + Element Plus）",
   "author": "crazystudent13",
@@ -16,6 +16,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@antv/g6": "^5.1.1",
     "@element-plus/icons-vue": "2.3.2",
     "@nest-article/editor": "workspace:*",
     "@nest-article/markdown": "workspace:*",

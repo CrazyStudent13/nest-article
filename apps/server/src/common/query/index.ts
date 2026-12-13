@@ -1,5 +1,7 @@
 import { In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
+import { PostSubjectEntity } from 'src/module/post/subject/entities/subject.entity';
+import { BusinessException } from 'src/common/exceptions/business.exception';
 import { EDITOR_ROLE_KEY } from 'src/common/constant';
 
 /**
@@ -142,4 +144,38 @@ export function hasPermission(user: { permissions?: string[] }, permission: stri
   const ALL_PERMISSION = '*:*:*';
   const permissions = user?.permissions || [];
   return permissions.includes(ALL_PERMISSION) || permissions.includes(permission);
+}
+
+/**
+ * 校验文章关联专栏的存在性与归属：
+ * subjectId 非空且非 0 时要求专栏存在且未软删（delFlag='0'），且 subject.userId === 文章作者 userId；
+ * 仅内容管理角色放行（超管/编辑，isContentManager；不以 post:subject:edit 放行，
+ * 因普通 member 角色同样持有 post:subject:edit 用于编辑自己的专栏）
+ * 文章创建 / 更新 / 提交审核共用（原为 PostArticleService 私有方法，文章审核接入时抽出）
+ * @param subjectRepo 专栏仓储
+ * @param subjectId 目标专栏 id（空值或 0 表示未归类，直接放行）
+ * @param authorUserId 文章作者 userId（归属以作者而非操作者为准）
+ * @param operator 操作者
+ */
+export async function assertValidSubject(
+  subjectRepo: Repository<PostSubjectEntity>,
+  subjectId: number | null | undefined,
+  authorUserId: number,
+  operator: { roles?: string[] },
+): Promise<void> {
+  if (!subjectId) {
+    return;
+  }
+
+  const subject = await subjectRepo.findOne({
+    where: { id: subjectId, delFlag: '0' },
+    select: ['id', 'userId'],
+  });
+  if (!subject) {
+    throw new BusinessException(400, '专栏不存在');
+  }
+
+  if (!isContentManager(operator) && subject.userId !== authorUserId) {
+    throw new BusinessException(403, '无权将文章关联到他人专栏');
+  }
 }

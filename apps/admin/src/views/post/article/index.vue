@@ -40,8 +40,17 @@
     </el-card>
 
     <el-card class="article-table fill-card" shadow="never">
-      <!-- 专栏信息描述（仅在选择专栏时显示） -->
-      <el-descriptions v-if="subject.state.selectNode.id && subject.state.selectNode.id !== 0" border :column="4">
+      <!-- 「文章列表 / 审核队列」切换：审核队列只对持 post:article:audit 的角色可见（队列与人工审核接口同权限串）；
+           地址栏 ?tab=audit 可直达审核队列（工作台待办行跳入），tab 变化同步回地址栏 -->
+      <el-tabs v-model="activeTab">
+        <el-tab-pane label="文章列表" name="list" />
+        <el-tab-pane v-if="canAudit" label="审核队列" name="audit" />
+      </el-tabs>
+
+      <!-- 文章列表：v-show 切换，列表 DOM 与筛选状态都保留 -->
+      <div v-show="activeTab === 'list'" class="article-pane">
+        <!-- 专栏信息描述（仅在选择专栏时显示） -->
+        <el-descriptions v-if="subject.state.selectNode.id && subject.state.selectNode.id !== 0" border :column="4">
         <el-descriptions-item label="专栏名称">{{ subject.state.selectNode.title }}</el-descriptions-item>
         <el-descriptions-item label="发布状态">
           <dict-tag type="post_subject_publish_status" :value="subject.state.selectNode.publishStatus" />
@@ -49,12 +58,12 @@
         <el-descriptions-item label="审核状态">
           <dict-tag type="post_subject_audit_status" :value="subject.state.selectNode.auditStatus" />
         </el-descriptions-item>
-      </el-descriptions>
+        </el-descriptions>
 
-      <el-divider v-if="subject.state.selectNode.id && subject.state.selectNode.id !== 0" content-position="left">文章列表</el-divider>
+        <el-divider v-if="subject.state.selectNode.id && subject.state.selectNode.id !== 0" content-position="left">文章列表</el-divider>
 
-      <!-- 搜索表单 -->
-      <el-form ref="queryArticleRef" v-no-enter :inline="true" :model="article.queryParams">
+        <!-- 搜索表单 -->
+        <el-form ref="queryArticleRef" v-no-enter :inline="true" :model="article.queryParams">
         <el-form-item label="标题" prop="title">
           <el-input v-model="article.queryParams.title" clearable placeholder="请输入文章标题" style="width: 200px" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
         </el-form-item>
@@ -75,10 +84,10 @@
           <el-button :icon="Search" type="primary" @click="article.handleQuery">搜索</el-button>
           <el-button :icon="Refresh" @click="article.resetQuery">重置</el-button>
         </el-form-item>
-      </el-form>
+        </el-form>
 
-      <!-- 操作按钮 -->
-      <el-row class="mb8" :gutter="10">
+        <!-- 操作按钮 -->
+        <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
           <el-button v-hasPermi="['post:article:add']" :icon="Plus" plain type="primary" @click="handleNewEditor">新增</el-button>
         </el-col>
@@ -86,10 +95,10 @@
           <el-button v-hasPermi="['post:article:remove']" :disabled="article.multiple" :icon="Delete" plain type="danger" @click="article.handleDelete">删除</el-button>
         </el-col>
         <right-toolbar v-model:show-search="article.showSearch" @query-table="article.getList" />
-      </el-row>
+        </el-row>
 
-      <!-- 数据表格 -->
-      <el-table v-loading="article.loading" :data="article.list" @selection-change="article.handleSelectionChange">
+        <!-- 数据表格 -->
+        <el-table v-loading="article.loading" :data="article.list" @selection-change="article.handleSelectionChange">
         <el-table-column align="center" type="selection" width="55" />
         <el-table-column align="left" label="文章标题" min-width="350">
           <template #default="scope">
@@ -130,10 +139,15 @@
             <el-button v-hasPermi="['post:article:remove']" :icon="Delete" link type="danger" @click="article.handleDelete(scope.row)">删除</el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </el-table>
 
-      <!-- 分页 -->
-      <pagination v-show="article.total > 0" v-model:limit="article.queryParams.pageSize" v-model:page="article.queryParams.pageNum" :total="article.total" @pagination="article.getList" />
+        <!-- 分页 -->
+        <pagination v-show="article.total > 0" v-model:limit="article.queryParams.pageSize" v-model:page="article.queryParams.pageNum" :total="article.total" @pagination="article.getList" />
+      </div>
+
+      <!-- 审核队列：首次切到才挂载（不为用不到的 tab 发请求），之后 v-show 保留筛选与分页状态；
+           previewOpen 回传给审核抽屉——全屏预览开着时 ESC 只关预览 -->
+      <audit-queue v-if="auditMounted" v-show="activeTab === 'audit'" ref="auditQueueRef" class="article-pane" :preview-open="previewOpen" @preview="handleAuditPreview" />
     </el-card>
 
     <article-form v-model="article.open" :title="article.title" :initial-data="article.form" :subject-list="subject.state.list" @success="handleArticleSuccess" @preview="openPreview" />
@@ -164,8 +178,10 @@ import { useSubject } from '@/composables/post/useSubject';
 import { useCrud } from '@/composables/useCrud';
 import request from '@/composables/useRequest';
 import { getImageUrl } from '@/utils/image';
+import { checkPermi } from '@/utils/permission';
 
 import ArticleForm from './components/ArticleForm';
+import AuditQueue from './components/AuditQueue.vue';
 
 const router = useRouter();
 
@@ -205,6 +221,63 @@ const article = useCrud({
   queryRef: queryArticleRef
 });
 
+// ---------- 「文章列表 / 审核队列」tab ----------
+// 审核队列只对持 post:article:audit 的角色可见（队列与人工审核接口同权限串）
+const canAudit = checkPermi(['post:article:audit']);
+const activeTab = ref('list');
+// 审核队列首次切到才挂载（不为用不到的 tab 发请求），之后靠 v-show 保留筛选与分页状态
+const auditMounted = ref(false);
+const auditQueueRef = ref(null);
+
+watch(activeTab, (tab) => {
+  if (tab === 'audit') auditMounted.value = true;
+});
+
+// ---------- 地址栏：直达与同步 ----------
+const route = useRoute();
+// 本页的路由地址：tab 同步回地址栏时用它确认当前 route 仍是本页（被 keep-alive 缓存期间 route 指向别的页面）
+const pagePath = route.path;
+
+// tab 同步回地址栏（?tab=audit）：刷新或从页签回到本页时停在当前 tab
+watch(activeTab, (tab) => {
+  if (route.path !== pagePath) return;
+  const nextTab = tab === 'audit' ? 'audit' : undefined;
+  if ((route.query.tab || undefined) === nextTab) return;
+  router.replace({ path: route.path, query: { ...route.query, tab: nextTab } }).catch(() => {});
+});
+
+// 工作台待办行跳入：?tab=audit 切到审核队列，?auditId=N 打开该记录的审核抽屉。
+// 本页被 keep-alive 缓存：首次进入 mounted 之后还会紧跟一次 activated，用「本次进入已处理过的地址」跳过这次重复；
+// 离开页面时清掉，之后每次带参重新进入（含再点同一条待办）都会照常处理
+let handledRoute = '';
+
+const applyRouteQuery = async () => {
+  const { tab, auditId } = route.query;
+  handledRoute = route.fullPath;
+  // 没有审核权限时忽略直达参数，停在文章列表
+  if (!canAudit || (tab !== 'audit' && auditId === undefined)) return;
+  activeTab.value = 'audit';
+  if (auditId === undefined) return;
+  // 审核队列可能刚挂载，等一轮渲染拿到组件实例
+  await nextTick();
+  // 这一轮里已经切去了别的页面或别的记录：不再打开抽屉（仅 tab 参数被同步进地址栏不影响判断）
+  if (route.path !== pagePath || route.query.auditId !== auditId) return;
+  auditQueueRef.value?.openAudit(auditId);
+  // auditId 是一次性定位参数，消费后从地址栏移除：页签（TagsView）记的是本页最新地址，
+  // 不移除的话之后回到本页会反复弹出抽屉；同一条待办再点一次会重新带上它，仍可直达
+  await router.replace({ path: route.path, query: { tab: 'audit' } }).catch(() => {});
+};
+
+onMounted(applyRouteQuery);
+
+onActivated(() => {
+  if (route.fullPath !== handledRoute) applyRouteQuery();
+});
+
+onDeactivated(() => {
+  handledRoute = '';
+});
+
 subject.getList();
 article.getList();
 
@@ -216,7 +289,10 @@ const previewCoverUrl = computed(() => getImageUrl(previewArticle.value.cover ||
 const previewAuthorName = computed(() => previewArticle.value.userInfo?.nickName || previewArticle.value.author || '佚名');
 const previewAuthorAvatar = computed(() => getImageUrl(previewArticle.value.userInfo?.avatar || ''));
 const previewPublishTime = computed(() => (previewArticle.value.publishTime ? String(previewArticle.value.publishTime).slice(0, 16) : ''));
+// 审核抽屉的全屏预览由抽屉按记录上的专栏解析好名称传进来：那个专栏不一定在左侧已加载的分页里
+const previewSubjectTitlePreset = ref('');
 const previewSubjectTitle = computed(() => {
+  if (previewSubjectTitlePreset.value) return previewSubjectTitlePreset.value;
   const subjectId = previewArticle.value.subjectId;
   return subject.state.list.find((item) => String(item.id) === String(subjectId))?.title || '';
 });
@@ -243,13 +319,19 @@ const loadPreviewStats = async (userId) => {
   }
 };
 
-const openPreview = (articleData) => {
+const openPreview = (articleData, subjectTitle = '') => {
   previewArticle.value = articleData || {};
+  previewSubjectTitlePreset.value = subjectTitle;
   previewOpen.value = true;
   previewStats.value = null;
   if (articleData?.userId) {
     void loadPreviewStats(Number(articleData.userId));
   }
+};
+
+// 审核抽屉的全屏预览：抽屉里自渲染正文，全屏版式仍走 ArticlePreview
+const handleAuditPreview = (payload) => {
+  openPreview(payload, payload.subjectTitle);
 };
 
 // 列表行预览取详情（列表行不含正文），抽屉预览直接带当前表单值 + 已加载正文
@@ -410,6 +492,14 @@ const handleArticleSuccess = () => {
   &-table {
     position: relative;
     width: calc(100% - 300px);
+
+    // tab 内容区：占满卡片剩余高度（分页靠它沉底），v-show 切换不销毁 DOM
+    .article-pane {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
   }
 }
 

@@ -4,14 +4,15 @@ import type { PageResult, PagingParams } from '@nest-article/shared';
 
 /**
  * 工作台待办行（server UNION 归一化行：source/id/摘要/提交人/提交时间 + 已读态）
- * 仅管理端消费，契约类型在本文件内联维护；source 当前枚举 report/feedback，文章审核上线时增量加项
+ * 仅管理端消费，契约类型在本文件内联维护；source 当前枚举 report/feedback/audit（audit 为文章审核记录，
+ * 待办行点击跳文章管理页审核队列并直达该记录的审核抽屉）
  */
 export interface WorkbenchTodoItem {
-  /** 待办源（report 举报 / feedback 反馈） */
-  source: 'report' | 'feedback' | string;
+  /** 待办源（report 举报 / feedback 反馈 / audit 文章审核） */
+  source: 'report' | 'feedback' | 'audit' | string;
   /** 源记录 id */
   id: number;
-  /** 摘要（举报取目标快照/理由内容，反馈取 content） */
+  /** 摘要（举报取目标快照/理由内容，反馈取 content，审核取提交的文章标题） */
   summary: string;
   /** 提交人用户 id */
   submitterId: number;
@@ -27,7 +28,7 @@ export interface WorkbenchTodoItem {
 
 // 工作台待办汇总：一个接口按权限逐项过滤返回（无权限源不出现，前端只渲染拿到的卡片），
 // 避免前端并发查各模块列表接口对无权限模块 403 噪音；计数为各业务表待处理状态实时查询，
-// 不建通用 todo 表；key 与首页待办卡片映射约定（report/feedback，文章审核上线时增量加项）
+// 不建通用 todo 表；key 与首页待办卡片映射约定（report/feedback/audit，新增来源时首页 todoMeta 增量加项）
 export function getWorkbenchSummary() {
   return requestEnvelope<{ items: Array<{ key: string; count: number }> }>({
     url: '/post/workbench/summary',

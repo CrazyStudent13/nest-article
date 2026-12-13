@@ -1,7 +1,7 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
 // 契约类型来自 @nest-article/shared（server DTO 的线格式镜像，与 client 同源）
-import type { Article, ArticleAuditParams, ArticleQueryParams, PageResult } from '@nest-article/shared';
+import type { Article, ArticleQueryParams, PageResult } from '@nest-article/shared';
 
 // 查询文章列表
 export function listArticle(query: ArticleQueryParams) {
@@ -13,10 +13,12 @@ export function listArticle(query: ArticleQueryParams) {
 }
 
 // 查询文章详细
-export function getArticle(id: number | string) {
+// options.showMsg：附带信息的静默查询（如审核抽屉取线上文章的专栏 / 来源），无权限时不弹提示
+export function getArticle(id: number | string, options: { showMsg?: boolean } = {}) {
   return requestEnvelope<Article>({
     url: `/post/article/${id}`,
-    method: 'get'
+    method: 'get',
+    showMsg: options.showMsg
   });
 }
 
@@ -48,30 +50,5 @@ export function delArticle(id: number | string | (number | string)[]) {
   return requestEnvelope({
     url: `/post/article/${id}`,
     method: 'delete'
-  });
-}
-
-// 提交审核
-export function submitAudit(id: number | string) {
-  return requestEnvelope({
-    url: `/post/article/submit-audit/${id}`,
-    method: 'post'
-  });
-}
-
-// 审核文章
-export function auditArticle(data: ArticleAuditParams) {
-  return requestEnvelope({
-    url: '/post/article/audit',
-    method: 'post',
-    data: data
-  });
-}
-
-// 发布文章
-export function publishArticle(id: number | string) {
-  return requestEnvelope({
-    url: `/post/article/publish/${id}`,
-    method: 'post'
   });
 }

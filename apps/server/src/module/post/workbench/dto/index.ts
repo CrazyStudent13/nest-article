@@ -22,9 +22,9 @@ export class ListTodoDto extends PagingDto {
   @IsEnum(WorkbenchTodoTabEnum)
   tab?: WorkbenchTodoTabEnum;
 
-  @ApiProperty({ required: false, enum: ['report', 'feedback'], description: '来源筛选（缺省全部有权源）' })
+  @ApiProperty({ required: false, enum: ['report', 'feedback', 'audit'], description: '来源筛选（缺省全部有权源）' })
   @IsOptional()
-  @IsIn(['report', 'feedback'])
+  @IsIn(['report', 'feedback', 'audit'])
   source?: string;
 }
 
@@ -33,8 +33,8 @@ export class ListTodoDto extends PagingDto {
  * 服务层校验对应源权限（listPerm）与记录存在性，幂等由唯一索引 INSERT IGNORE 兜底（重复标记静默）
  */
 export class MarkTodoReadDto {
-  @ApiProperty({ required: true, enum: ['report', 'feedback'], description: '待办源' })
-  @IsIn(['report', 'feedback'])
+  @ApiProperty({ required: true, enum: ['report', 'feedback', 'audit'], description: '待办源' })
+  @IsIn(['report', 'feedback', 'audit'])
   source: string;
 
   @ApiProperty({ required: true, description: '源记录 id' })

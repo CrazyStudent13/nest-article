@@ -18,13 +18,13 @@ export class PostWorkbenchReadEntity {
   @Column({ type: 'int', name: 'user_id', comment: '标记人用户ID' })
   public userId: number;
 
-  @ApiProperty({ type: String, description: '待办源（report 举报 / feedback 反馈）' })
-  // source 与工作台源定义（TODO_SOURCE_DEFS）对齐：report/feedback，文章审核上线时扩展
-  @Column({ type: 'varchar', name: 'source', length: 20, comment: '待办源（report 举报 / feedback 反馈）' })
+  @ApiProperty({ type: String, description: '待办源（report 举报 / feedback 反馈 / audit 文章审核）' })
+  // source 与工作台源定义（TODO_SOURCE_DEFS）对齐：report/feedback/audit
+  @Column({ type: 'varchar', name: 'source', length: 20, comment: '待办源（report 举报 / feedback 反馈 / audit 文章审核）' })
   public source: string;
 
   @ApiProperty({ type: Number, description: '源记录 id' })
-  @Column({ type: 'int', name: 'source_id', comment: '源记录 id（post_report.id / post_feedback.id）' })
+  @Column({ type: 'int', name: 'source_id', comment: '源记录 id（post_report.id / post_feedback.id / post_article_audit.id）' })
   public sourceId: number;
 
   @ApiProperty({ type: Date, description: '标记时间' })

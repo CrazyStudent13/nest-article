@@ -10,6 +10,8 @@ export interface AuthUser {
   sex?: string
   createTime?: string
   signature?: string
+  /** 角色 key 列表（登录时快照，如 admin / editor / member）：内容管理角色判定用，口径同服务端 isContentManager */
+  roles?: string[]
 }
 
 export interface CaptchaInfo {
@@ -73,8 +75,10 @@ export const useUser = () => {
       // silent401：会话过期时安静退回游客态（清 token 由下方 catch 兜底），
       // 不弹登录框——公开页继续以游客渲染，需要登录的页面由 auth middleware 拦
       const res = await apiFetch('/api/getInfo', { silent401: true })
-      // getInfo 的 user 在顶层而非 data 里；响应带密码散列，只保留展示需要的字段
+      // getInfo 的 user 在顶层而非 data 里；响应带密码散列，只保留展示需要的字段。
+      // roles 是登录时快照的角色 key 列表（顶层字段，不随 user 下发），会员/管理角色的发布链路据此区分
       const raw: any = (res as any).user
+      const roleList: any[] = Array.isArray((res as any).roles) ? (res as any).roles : []
       user.value = raw
         ? {
             userId: raw.userId,
@@ -84,7 +88,8 @@ export const useUser = () => {
             avatar: raw.avatar,
             sex: raw.sex,
             createTime: raw.createTime,
-            signature: raw.signature
+            signature: raw.signature,
+            roles: roleList.map((item) => (typeof item === 'string' ? item : item?.roleKey)).filter(Boolean)
           }
         : null
     } catch (error) {
