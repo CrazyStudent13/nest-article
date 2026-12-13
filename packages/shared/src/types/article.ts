@@ -81,6 +81,8 @@ export interface Article {
 export interface ArticleQueryParams extends PagingParams {
   /** 标题模糊搜索 */
   title?: string;
+  /** 作者昵称模糊搜索 */
+  author?: string;
   subjectId?: number;
   /** 按作者用户 ID 过滤 */
   userId?: number;
