@@ -84,8 +84,8 @@
             </el-tab-pane>
           </el-tabs>
 
-          <!-- 面板头部右侧常驻操作区：任何 tab 下都能试跑 / 放弃修改 / 保存并生效 -->
-          <div v-if="canEdit" class="rule-panel__actions">
+          <!-- 面板头部右侧常驻操作区：规则相关 tab 下可试跑 / 放弃修改 / 保存并生效；AI 接入 tab 有自己的保存按钮 -->
+          <div v-if="canEdit && activeTab !== 'ai'" class="rule-panel__actions">
             <el-button v-if="canListArticle" :disabled="!runtime?.enabled || loading" @click="previewOpen = true">试跑</el-button>
             <el-button :disabled="!dirty || loading || saving" @click="handleReset">放弃修改</el-button>
             <el-button :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>

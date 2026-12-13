@@ -1,4 +1,4 @@
-import { requestEnvelope } from '@/composables/useRequest';
+﻿import { requestEnvelope } from '@/composables/useRequest';
 
 // 契约类型来自 @nest-article/shared（规则接口的路径与响应形状按方案第二节约定，与 server 侧同源）
 import type {
@@ -13,7 +13,7 @@ import type {
   TestAuditAiConfigResult
 } from '@nest-article/shared';
 
-/** 试跑是同步等待 AI 返回：server 单次请求超时默认 60s（AI_AUDIT_TIMEOUT_MS），客户端放宽到 90s 兜住往返开销 */
+/** 试跑是同步等待 AI 返回：server 单次请求超时默认 60s（管理端「AI 接入」里可调），客户端放宽到 90s 兜住往返开销 */
 const PREVIEW_TIMEOUT_MS = 90000;
 
 // 当前生效规则 + AI 接入状态（从未配置过规则时 rule 为 null）
@@ -104,3 +104,4 @@ export function testAiAuditConfig(data: TestAuditAiConfigPayload = {}) {
     timeout: PREVIEW_TIMEOUT_MS
   });
 }
+
