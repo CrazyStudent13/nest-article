@@ -1,9 +1,8 @@
-<!-- 试跑面板（右侧抽屉）：用当前表单规则或已生效版本，一次选择多篇文章逐篇调用模型试跑。
-     为什么用抽屉而不是塞在规则页右栏：试跑是「拿规则跑一批样本」的动作，结果需要空间逐条看，
-     右栏放不下；抽屉里可以多选、看到进度和每篇的结论，方便快速发现规则过严 / 过松。
-     结论不落库、只作参考；每篇一次模型调用，最多 5 篇，逐篇串行调用避免并发打满 AI 限流。 -->
+<!-- 试跑面板（右侧抽屉，宽 1200px）：用当前表单规则或已生效版本，对一批文章逐篇调用模型试跑。
+     文章不再用搜索下拉，而是把「文章管理」的列表搬进来（标题搜索 + 分页 + 多选，上限 5 篇），
+     选中的文章跨页保留；结果在下方逐条展示。结论不落库、只作参考；每篇一次模型调用，逐篇串行避免打满 AI 限流。 -->
 <template>
-  <el-drawer v-model="visible" append-to-body class="preview-drawer" :close-on-click-modal="false" title="试跑规则" size="900px">
+  <el-drawer v-model="visible" append-to-body class="preview-drawer" :close-on-click-modal="false" title="试跑规则" size="1200px">
     <div class="preview-drawer__body">
       <!-- 规则来源 -->
       <div class="preview-drawer__section">
@@ -20,35 +19,63 @@
         </el-alert>
       </div>
 
-      <!-- 选择文章（多选，最多 5 篇） -->
+      <!-- 选择文章：把文章列表搬进来，标题搜索 + 分页 + 多选（跨页保留，上限 5 篇） -->
       <div class="preview-drawer__section">
         <div class="preview-drawer__label">
           选择文章
-          <span class="preview-drawer__label-hint">最多 5 篇，逐篇调用模型，结论不落库</span>
+          <span class="preview-drawer__label-hint">最多 {{ MAX_ARTICLES }} 篇，逐篇调用模型，结论不落库；选择跨页保留</span>
         </div>
-        <el-select
-          v-model="selectedIds"
-          :disabled="running"
-          :loading="searching"
-          :multiple-limit="MAX_ARTICLES"
-          :remote-method="searchArticles"
-          class="preview-drawer__select"
-          filterable
-          multiple
-          placeholder="输入标题搜索文章，可多选"
-          remote
+        <div class="preview-drawer__toolbar">
+          <el-input v-model="keyword" clearable placeholder="输入文章标题搜索" style="width: 280px" @keyup.enter="handleSearch" />
+          <el-button type="primary" @click="handleSearch">搜索</el-button>
+          <span class="preview-drawer__selected">
+            已选 {{ selectedIds.length }} / {{ MAX_ARTICLES }} 篇
+            <el-button v-if="selectedIds.length" link type="primary" @click="clearSelection">清空选择</el-button>
+          </span>
+          <el-button class="preview-drawer__run" :disabled="!runtime?.enabled || !selectedIds.length || running" :loading="running" type="primary" @click="runPreview">
+            {{ running ? `试跑中 ${doneCount}/${selectedIds.length}` : `开始试跑${selectedIds.length ? `（${selectedIds.length} 篇）` : ''}` }}
+          </el-button>
+        </div>
+
+        <el-table
+          ref="tableRef"
+          v-loading="searching"
+          :data="rows"
+          class="preview-drawer__table"
+          row-key="id"
+          size="small"
+          @selection-change="handleSelectionChange"
         >
-          <el-option v-for="item in articleOptions" :key="item.id" :label="item.title" :value="item.id">
-            <div class="article-option">
-              <span class="article-option__title">{{ item.title }}</span>
-              <span class="article-option__author">{{ item.userInfo?.nickName || '' }}</span>
-            </div>
-          </el-option>
-        </el-select>
-        <div v-if="selectedIds.length" class="preview-drawer__selected">已选 {{ selectedIds.length }} 篇</div>
-        <el-button class="preview-drawer__run" :disabled="!runtime?.enabled || !selectedIds.length || running" :loading="running" type="primary" @click="runPreview">
-          {{ running ? `试跑中 ${doneCount}/${selectedIds.length}` : '开始试跑' }}
-        </el-button>
+          <el-table-column :selectable="canSelectRow" reserve-selection type="selection" width="46" />
+          <el-table-column label="文章标题" min-width="240" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="preview-drawer__title">{{ row.title }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="作者" width="130">
+            <template #default="{ row }">{{ row.userInfo?.nickName || row.userInfo?.userName || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="发布状态" width="100">
+            <template #default="{ row }"><dict-tag type="post_article_publish_status" :value="row.publishStatus" /></template>
+          </el-table-column>
+          <el-table-column label="审核状态" width="100">
+            <template #default="{ row }"><dict-tag type="post_article_audit_status" :value="row.auditStatus" /></template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="170">
+            <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
+          </el-table-column>
+        </el-table>
+
+        <el-pagination
+          v-model:current-page="pageNum"
+          class="preview-drawer__pager"
+          :page-size="pageSize"
+          :total="total"
+          background
+          layout="total, prev, pager, next"
+          small
+          @current-change="loadArticles"
+        />
       </div>
 
       <!-- 结果 -->
@@ -86,6 +113,7 @@ import { ElMessage } from 'element-plus';
 
 import { listArticle } from '@/api/post/article';
 import { previewAuditRule } from '@/api/post/audit-rule';
+import { formatTime } from '@/utils/format';
 import AuditAiCard from '@/views/post/article/components/AuditAiCard.vue';
 import { riskLabel, riskTagType } from '@/views/post/article/components/auditOptions';
 
@@ -113,34 +141,64 @@ const visible = computed({
 
 // 规则来源：form = 当前表单（可能未保存）；active = 当前生效版本（由 server 取）
 const source = ref('form');
-const selectedIds = ref([]);
-const articleOptions = ref([]);
-const searching = ref(false);
 const running = ref(false);
 const results = ref([]);
+
+// 文章列表：标题搜索 + 分页（把文章管理的列表搬进试跑面板）
+const tableRef = ref(null);
+const keyword = ref('');
+const rows = ref([]);
+const total = ref(0);
+const pageNum = ref(1);
+const pageSize = 10;
+const searching = ref(false);
+const selectedIds = ref([]);
 
 const doneCount = computed(() => results.value.filter((item) => item.status === 'done' || item.status === 'failed').length);
 // 结论卡里的分类 key 要显示成名称：按当前规则来源取对应分类
 const categories = computed(() => (source.value === 'form' ? props.formCategories : props.current?.categories || []));
 
-const searchArticles = async (keyword = '') => {
+const loadArticles = async () => {
   searching.value = true;
   try {
-    const res = await listArticle({ title: keyword.trim() || undefined, pageNum: 1, pageSize: 20 });
-    articleOptions.value = res.data?.list || [];
+    const res = await listArticle({ title: keyword.value.trim() || undefined, pageNum: pageNum.value, pageSize });
+    rows.value = res.data?.list || [];
+    total.value = Number(res.data?.total) || 0;
   } catch {
-    articleOptions.value = [];
+    rows.value = [];
+    total.value = 0;
   } finally {
     searching.value = false;
   }
 };
 
-// 打开抽屉时默认拉一页文章，并清掉上次结果与选择
+const handleSearch = () => {
+  pageNum.value = 1;
+  void loadArticles();
+};
+
+// 已选满 5 篇后其余行不可勾选（已选的仍可取消）
+const canSelectRow = (row) => selectedIds.value.length < MAX_ARTICLES || selectedIds.value.includes(row.id);
+
+// el-table 开启 reserve-selection 后，selection-change 会给到跨页选中的全部行
+const handleSelectionChange = (selection) => {
+  selectedIds.value = selection.map((row) => row.id);
+};
+
+const clearSelection = () => {
+  tableRef.value?.clearSelection();
+  selectedIds.value = [];
+};
+
+// 打开抽屉时重置状态并拉第一页
 watch(visible, (open) => {
   if (!open) return;
-  selectedIds.value = [];
+  keyword.value = '';
+  pageNum.value = 1;
   results.value = [];
-  void searchArticles();
+  selectedIds.value = [];
+  rows.value = [];
+  void loadArticles();
 });
 
 const runPreview = async () => {
@@ -162,8 +220,8 @@ const runPreview = async () => {
     return;
   }
 
-  // 逐篇串行调用：每篇一次模型请求，避免并发打满 AI 限流
-  const titles = new Map(articleOptions.value.map((item) => [item.id, item.title]));
+  // 逐篇串行调用：每篇一次模型请求，最多 5 篇，避免并发打满 AI 限流
+  const titles = new Map(rows.value.map((row) => [row.id, row.title]));
   results.value = selectedIds.value.map((articleId) => ({ articleId, title: titles.get(articleId) || `文章 #${articleId}`, status: 'running', verdict: null, error: '' }));
   running.value = true;
   try {
@@ -226,24 +284,42 @@ const runPreview = async () => {
   margin-top: 4px;
 }
 
-.preview-drawer__select {
-  width: 100%;
+.preview-drawer__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .preview-drawer__selected {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
 
 .preview-drawer__run {
-  align-self: flex-start;
+  margin-left: auto;
+}
+
+.preview-drawer__table {
+  width: 100%;
+}
+
+.preview-drawer__title {
+  color: var(--el-text-color-primary);
+}
+
+.preview-drawer__pager {
+  justify-content: flex-end;
 }
 
 .preview-drawer__results {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding-top: 4px;
+  padding-top: 12px;
   border-top: 1px solid var(--el-border-color-lighter);
 }
 
@@ -290,24 +366,5 @@ const runPreview = async () => {
 .preview-drawer__foot-hint {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
-}
-
-.article-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-
-  &__title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__author {
-    flex-shrink: 0;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
 }
 </style>
