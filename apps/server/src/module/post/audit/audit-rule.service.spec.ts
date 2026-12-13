@@ -74,7 +74,7 @@ describe('PostAuditRuleService', () => {
           createBy: 'admin',
           createTime: '2026-12-12T02:00:00.000Z',
         },
-        ai: { enabled: true, model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com' },
+        ai: { enabled: true, provider: 'DeepSeek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com', apiFormat: 'openai-compatible' },
       });
       expect(JSON.stringify(res.data)).not.toContain('sk-should-not-leak');
     });
@@ -85,7 +85,10 @@ describe('PostAuditRuleService', () => {
 
       const res = await service.findCurrent();
 
-      expect(res.data).toEqual({ rule: null, ai: { enabled: false, model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com' } });
+      expect(res.data).toEqual({
+        rule: null,
+        ai: { enabled: false, provider: 'DeepSeek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com', apiFormat: 'openai-compatible' },
+      });
     });
   });
 

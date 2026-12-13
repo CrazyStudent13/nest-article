@@ -204,7 +204,11 @@ export class PostAuditRuleService {
    */
   private getAiRuntime(): AuditAiRuntime {
     const ai = this.nestConfigService.get<Record<string, any>>('aiAudit') || {};
-    return { enabled: this.auditService.isAiEnabled(), model: ai.model || '', baseUrl: ai.baseUrl || '' };
+    const baseUrl = ai.baseUrl || '';
+    // 目前只支持 OpenAI 兼容接口：厂商展示名按接口地址推导（将来接多厂商时改成读显式的 provider 配置，
+    // 管理端只按 provider 展示，不用跟着改判断逻辑）
+    const provider = /deepseek/i.test(baseUrl) ? 'DeepSeek' : 'OpenAI 兼容';
+    return { enabled: this.auditService.isAiEnabled(), provider, model: ai.model || '', baseUrl, apiFormat: 'openai-compatible' };
   }
 
   /**
