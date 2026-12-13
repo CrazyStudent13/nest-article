@@ -1,0 +1,271 @@
+/**
+ * 文章审核相关的线格式类型
+ *
+ * 契约来源（修改任一侧时必须同步）：
+ * - apps/server/src/module/post/audit/entities/audit.entity.ts
+ * - apps/server/src/module/post/audit/entities/audit-rule.entity.ts
+ * - apps/server/src/module/post/audit/dto/index.ts
+ * - apps/server/src/module/post/audit/audit.service.ts（列表/详情的挂载字段）
+ * - 数据库表 post_article_audit：每次提交一行并冻结当时的内容快照，文章行在人工通过时才被快照覆盖
+ *   （已发布文章修改期间对外仍是旧版）；状态字段用 string 承载（DB char(1)），取值常量见 Audit*Enum
+ */
+import type { PagingParams } from './api';
+
+/**
+ * 风险分类的严重级别（规则配置用）：AI 给出的结论等级只能是无 / 低 / 中 / 高（见 AuditRiskLevelEnum），
+ * 分类上的级别说明该分类命中时通常落在哪一档，写进提示词供模型参考
+ */
+export type AuditRuleLevel = 'low' | 'medium' | 'high';
+
+/**
+ * 审核规则里的风险分类（站长可配）：AI 结论的标签只能取自这里的 key，审核队列按它筛选
+ */
+export interface AuditRuleCategory {
+  /** 分类标识：小写字母开头，小写字母 / 数字 / 下划线，同一规则内唯一 */
+  key: string;
+  /** 分类名称，如「广告营销」 */
+  name: string;
+  /** 严重级别，取值见 AuditRuleLevel */
+  level: AuditRuleLevel | string;
+  /** 判定说明：什么情况算命中这一类 */
+  description: string;
+}
+
+/**
+ * 审核规则（post_article_audit_rule 的一个版本）：保存一次生成一个新版本，同时只有一条生效
+ */
+export interface AuditRule {
+  id: number;
+  /** 版本号，保存一次递增一次 */
+  version: number;
+  /** 审核标准（自由文本，站长用自己的话写什么能发、什么不能发） */
+  standards: string;
+  categories: AuditRuleCategory[];
+  /** 版本说明（可空） */
+  note: string | null;
+  /** 是否生效（0 否 1 是） */
+  isActive: string;
+  createBy: string;
+  createTime: string | null;
+}
+
+/**
+ * AI 命中文案：模型从正文里摘出的可疑片段，服务端只保留正文里确实存在的（防编造）
+ */
+export interface AuditAiHit {
+  /** 正文原文片段 */
+  excerpt: string;
+  /** 命中的分类 key，取值见 AuditRuleCategory.key */
+  tag: string;
+  /** 一句话说明为什么可疑 */
+  note: string;
+}
+
+/**
+ * AI 风险结论（试跑接口直接返回；审核记录上拆列存储为 riskLevel / riskTags / aiReason / aiHits）
+ */
+export interface AuditAiVerdict {
+  /** 取值见 AuditRiskLevelEnum */
+  riskLevel: string;
+  /** 命中的分类 key 列表 */
+  tags: string[];
+  /** 一两句话的总体理由 */
+  reason: string;
+  hits: AuditAiHit[];
+  /** 正文超过长度上限被截断，尾部没有送审 */
+  truncated?: boolean;
+  /** 正文里的图片数量（图片不在审核范围内，供审核人留意） */
+  imageCount?: number;
+  /** 给出结论的模型名 */
+  model?: string;
+  /** 使用的规则版本 id */
+  ruleId?: number | null;
+}
+
+/**
+ * 文章审核记录（post_article_audit 的 JSON 序列化形状）
+ */
+export interface ArticleAuditRecord {
+  id: number;
+  articleId: number;
+  /** 作者用户 ID */
+  userId: number;
+  /** 取值见 AuditRecordKindEnum */
+  kind: string;
+  /** 取值见 AuditChannelEnum */
+  channel: string;
+  /** 取值见 AuditRecordStatusEnum */
+  status: string;
+  /** 以下四项为提交时的内容快照 */
+  title: string;
+  desc: string | null;
+  /** 列表接口不返回正文 */
+  content?: string;
+  cover: string | null;
+  contentHash: string;
+  /** 专栏ID（随快照生效，通过时写入文章行；存量记录为 null） */
+  subjectId?: number | null;
+  /** 文章来源（随快照生效；存量记录为 null），取值见 ArticleSourceEnum */
+  source?: string | null;
+  reviewUserId: number | null;
+  reviewTime: string | null;
+  /** 人工结论备注：驳回理由 */
+  reviewRemark: string | null;
+  /** 取值见 AuditAiStatusEnum */
+  aiStatus: string;
+  /** 取值见 AuditRiskLevelEnum；未出结论为 null */
+  riskLevel: string | null;
+  /** 命中的分类 key 列表；未出结论为 null */
+  riskTags: string[] | null;
+  aiReason: string | null;
+  aiHits: AuditAiHit[] | null;
+  aiModel: string | null;
+  aiRuleId: number | null;
+  /** 正文是否被截断（0 否 1 是） */
+  aiTruncated: string;
+  /** 失败原因（仅 aiStatus=3 时有值） */
+  aiError: string | null;
+  aiFinishedAt: string | null;
+  /** 提交时间 */
+  createTime: string;
+  /** 办结时间（通过 / 未通过 / 撤回），待审核为 null */
+  finishTime: string | null;
+  /** 作者昵称（服务端批查回填） */
+  authorName?: string | null;
+  /** 审核人昵称（服务端批查回填，未审核为 null） */
+  reviewerName?: string | null;
+  /** 文章当前的发布状态（服务端回填；文章已删为 null） */
+  articlePublishStatus?: string | null;
+  /** 正文里的图片数量（仅详情返回；图片不在审核范围内，提醒审核人留意） */
+  imageCount?: number;
+}
+
+/**
+ * 作者提交审核（对应 server SubmitArticleAuditDto，POST /post/article/audit/submit）
+ * 新文章不传 articleId；传 articleId 时：草稿 / 已下架文章直接更新后送审，已发布文章作为修改稿送审
+ */
+export interface SubmitArticleAuditPayload {
+  articleId?: number;
+  title: string;
+  content: string;
+  desc?: string;
+  cover?: string;
+  subjectId?: number;
+  /** 文章来源，取值见 ArticleSourceEnum */
+  source?: string;
+}
+
+/**
+ * 人工审核（对应 server ReviewArticleAuditDto，POST /post/article/audit/review）
+ */
+export interface ReviewArticleAuditPayload {
+  auditId: number;
+  /** 取值见 AuditReviewActionEnum */
+  action: string;
+  /** 驳回理由（驳回时必填） */
+  remark?: string;
+}
+
+/**
+ * 审核队列查询参数（对应 server ListArticleAuditDto）
+ */
+export interface ArticleAuditQueryParams extends PagingParams {
+  /** 取值见 AuditRecordStatusEnum */
+  status?: string;
+  /** 取值见 AuditRecordKindEnum */
+  kind?: string;
+  /** 取值见 AuditRiskLevelEnum */
+  riskLevel?: string;
+  /** 取值见 AuditAiStatusEnum */
+  aiStatus?: string;
+  /** 命中分类 key（精确匹配 risk_tags 中的某一项） */
+  riskTag?: string;
+  /** 标题模糊搜索 */
+  title?: string;
+  /** 作者昵称模糊搜索（联 sys_user） */
+  authorName?: string;
+}
+
+/**
+ * 审核详情里的文章当前线上内容（修改稿送审时与快照对比用）
+ */
+export interface ArticleAuditLive {
+  title: string;
+  desc: string | null;
+  content: string;
+  cover: string | null;
+  /** 取值见 PublishStatusEnum */
+  publishStatus: string;
+  publishTime: string | null;
+}
+
+/**
+ * 审核详情（GET /post/article/audit/:id）
+ */
+export interface ArticleAuditDetail {
+  record: ArticleAuditRecord;
+  /** 文章当前线上内容（文章已删为 null） */
+  live: ArticleAuditLive | null;
+  /** 同一文章的其它审核记录，最新在前 */
+  history: ArticleAuditRecord[];
+  /** 服务端是否启用了 AI 辅助审核 */
+  aiEnabled: boolean;
+}
+
+/**
+ * 作者视角的最近一条审核记录（GET /post/article/audit/my/latest，编辑器载入用）
+ * 该文章从未提交过审核时 data 为 null
+ */
+export interface ArticleAuditLatest {
+  id: number;
+  articleId: number;
+  /** 取值见 AuditRecordKindEnum */
+  kind: string;
+  /** 取值见 AuditRecordStatusEnum */
+  status: string;
+  title: string;
+  desc: string | null;
+  content: string;
+  cover: string | null;
+  /** 驳回理由（未通过时有值） */
+  reviewRemark: string | null;
+  reviewTime: string | null;
+  createTime: string;
+}
+
+/**
+ * 保存审核规则（对应 server SaveAuditRuleDto，POST /post/article/audit-rule）：生成新版本并生效
+ */
+export interface SaveAuditRulePayload {
+  standards: string;
+  categories: AuditRuleCategory[];
+  note?: string;
+}
+
+/**
+ * 试跑（对应 server PreviewAuditRuleDto，POST /post/article/audit-rule/preview）
+ * standards / categories 传了就用表单里的（未保存的）规则，不传用当前生效版本
+ */
+export interface PreviewAuditRulePayload {
+  articleId: number;
+  standards?: string;
+  categories?: AuditRuleCategory[];
+}
+
+/**
+ * AI 接入状态（只读，随当前规则一起返回；连接参数走服务端环境变量，这里不含密钥）
+ */
+export interface AuditAiRuntime {
+  enabled: boolean;
+  model: string;
+  /** 接口地址（空表示未配置） */
+  baseUrl: string;
+}
+
+/**
+ * 当前审核规则响应（GET /post/article/audit-rule/current）；从未配置过规则时 rule 为 null
+ */
+export interface AuditRuleCurrent {
+  rule: AuditRule | null;
+  ai: AuditAiRuntime;
+}

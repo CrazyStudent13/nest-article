@@ -3,6 +3,7 @@ export * from './constants';
 export * from './types/api';
 export * from './types/http';
 export * from './types/article';
+export * from './types/article-audit';
 export * from './types/subject';
 export * from './types/like';
 export * from './types/comment';
