@@ -572,8 +572,14 @@ void loadAll();
   gap: 16px;
 }
 
-// 左栏 tab：标题作为小节导航；tab 里的卡片去掉外框，避免「tab + 卡片」双层容器看起来发闷
+// 左栏 tab：整个 tabs（标题栏 + 内容）装进同一张白底面板，和浅灰页面背景拉开层次；
+// tab 里的卡片再去掉外框，避免「面板 + 卡片」双层容器
 .rule-tabs {
+  padding: 4px 20px 20px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background-color: var(--el-bg-color);
+
   :deep(.el-tabs__header) {
     margin-bottom: 16px;
   }
@@ -583,13 +589,8 @@ void loadAll();
     font-size: 14px;
   }
 
-  // 内容区做成白色面板：页面背景是浅灰，白底卡片/表格才能和背景拉开层次
   :deep(.el-tabs__content) {
     overflow: visible;
-    padding: 20px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
-    background-color: var(--el-bg-color);
   }
 
   :deep(.el-tab-pane > .rule-card) {
