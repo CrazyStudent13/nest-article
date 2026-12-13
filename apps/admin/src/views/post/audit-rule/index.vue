@@ -8,7 +8,8 @@
      - 审核标准（默认 tab）：标准正文；
      - 风险分类 / 版本历史 / AI 接入：各自一个 tab；保存校验失败会自动切到出错的那个 tab，
        分类 tab 标题带数量与错误红点，AI 接入 tab 标题带启用状态点。
-     面板内容统一左右 20px 留白；整页统一滚动（外层 .app-main 是 overflow: hidden，页面自身就是滚动容器）。
+     面板内容统一左右 20px 留白；面板撑满剩余视口高度、底边对齐页面底部（切换 tab 页面高度不变，
+     短内容 tab 不再把页面缩回去），tab 内容过长时在面板内部滚动；仅在极矮屏（面板压到 min-height 以下）时整页滚动。
 
      权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
      风险分类的合法性由 CategoryEditor 暴露的 validateAll() 兜底，保存与试跑前整体校验。 -->
@@ -402,12 +403,15 @@ void loadAll();
 </script>
 
 <style lang="scss" scoped>
-// 页面自带滚动容器：右栏要 sticky 吸顶，而外层 .app-main 是 overflow: hidden（body 滚动时 sticky 不生效）
+// 页面撑满视口：概览条在上、白面板吃掉剩余高度并贴住页面底边，切换 tab 高度不跳动；
+// 外层 .app-main 是 overflow: hidden，这里自己兜底滚动（极矮屏面板压到 min-height 以下时整页滚）
 .audit-rule {
   height: calc(100vh - var(--app-header-height, 84px));
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 // 本页卡片统一外观：shadow=never + 1px 边框 + 8px 圆角（子组件各自也声明一份，保证 scoped 命中）
@@ -420,18 +424,29 @@ void loadAll();
 .audit-workbench {
   // 单栏：概览条 + 一块白面板；保存 / 试跑在面板头部常驻，不再有右栏
   margin-top: 16px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .audit-rule__form {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  flex: 1;
+  min-height: 0;
 }
 
 // 白面板：tabs（标题栏 + 内容）装进同一张面板，和浅灰页面背景拉开层次；
 // tab 里的卡片再去掉外框，避免「面板 + 卡片」双层容器
 .rule-panel {
   position: relative;
+  // 撑满剩余高度并贴住页面底边：切换 tab 时面板高度不变；极矮屏压到 min-height 为止
+  flex: 1;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
   // 内容统一留白：左右 20px，和概览条等页面元素对齐
   padding: 8px 20px 20px;
   border: 1px solid var(--el-border-color-lighter);
@@ -454,6 +469,8 @@ void loadAll();
 .rule-tabs {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
 
   :deep(.el-tabs__header) {
     margin-bottom: 12px;
@@ -470,9 +487,16 @@ void loadAll();
   }
 
   :deep(.el-tabs__content) {
-    overflow: visible;
+    overflow: hidden;
     flex: 1;
     min-height: 0;
+  }
+
+  // 每个 tab 各自在面板内滚动：切换 tab 页面高度不变，长内容不再把页面撑长
+  :deep(.el-tab-pane) {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 
   :deep(.el-tab-pane > .rule-card) {
