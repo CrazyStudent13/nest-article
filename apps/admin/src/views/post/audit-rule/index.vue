@@ -1,15 +1,13 @@
 <!-- 审核规则（内容管理 / 审核规则）：站长维护 AI 辅助审核的审核标准与风险分类——保存一次生成一个新版本并立即生效，
      历史版本可查看、可恢复生效；试跑用当前表单或已生效版本分析一篇文章，不落库。
 
-     页面结构改为「顶部概览条 + 两栏工作台」：
+     页面结构：顶部概览条 + 一块白面板（tabs：审核标准 / 风险分类 / 版本历史 / AI 接入）。
      - 概览条：当前生效版本徽标、风险分类数、更新时间 / 人、AI 接入状态、未保存提示与「查看完整规则」入口；
-     - 左栏（约 2/3）：四个 tab——审核标准（长文本）/ 风险分类（表格）/ 版本历史（时间线）/ AI 接入（只读接入信息）。
-       各类内容节奏不同，堆在一列会过长；tab 只切左侧，右栏的保存台与试跑始终可见；
-       保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点，AI 接入 tab 标题带启用状态点；
-     - 右栏（约 1/3）：主操作保存卡、试跑入口（打开抽屉面板多选文章批测试跑，结论明细在面板里，本页只显示最近一次摘要）——
-       当前生效版本信息在顶部概览条、AI 接入信息在第四个 tab，不再重复卡片。
-     两栏各自按内容高度排列，右栏只有两张卡时不强行拉伸（否则中间会空出一大块）；右栏 sticky 吸顶，规则很长也能随手保存。
-     整页统一滚动（外层 .app-main 是 overflow: hidden，页面自身就是滚动容器）。
+     - 审核标准（默认 tab）：标准正文 + 版本的收尾动作（版本说明 / 保存并生效 / 放弃修改 / 试跑入口与上次摘要），
+       不再单独占右栏卡片、也不重复「审核标准」「保存本次修改」「试跑」这些标题；
+     - 风险分类 / 版本历史 / AI 接入：各自一个 tab；保存校验失败会自动切到出错的那个 tab，
+       分类 tab 标题带数量与错误红点，AI 接入 tab 标题带启用状态点。
+     tabs 面板去掉左右内边距、内容完全撑满；整页统一滚动（外层 .app-main 是 overflow: hidden，页面自身就是滚动容器）。
 
      权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
      风险分类行内校验走 el-form-item 的嵌套属性路径（categories.N.key），保存与试跑前整体校验。 -->
@@ -18,38 +16,50 @@
     <rule-overview :current="current" :dirty="dirty" :runtime="runtime" @view="handleView" />
 
     <div class="audit-workbench">
-      <!-- 左栏：三个 tab 分别是「审核标准 / 风险分类 / 版本历史」——三类动作节奏不同，堆一列会过长，
-           而右栏的保存台、dirty 提示、AI 状态、试跑在任何 tab 下都要可见，所以只拆左侧、右栏常驻 -->
-      <div class="audit-workbench__main">
-        <el-form ref="formRef" v-no-enter class="audit-rule__form" :model="form" :rules="rules" label-position="top" @submit.prevent>
-          <el-tabs v-model="activeTab" class="rule-tabs">
-            <el-tab-pane name="standards">
-              <template #label>
-                <span class="rule-tab">审核标准</span>
-              </template>
-              <el-card class="rule-card standards-card" shadow="never">
-                <template #header>
-                  <div class="card-head">
-                    <div class="card-head__title-wrap">
-                      <span class="card-head__title">审核标准</span>
-                      <span class="card-head__hint">这是 AI 判断违规的依据，越具体越准</span>
-                    </div>
-                  </div>
+      <el-form ref="formRef" v-no-enter class="audit-rule__form" :model="form" :rules="rules" label-position="top" @submit.prevent>
+        <el-tabs v-model="activeTab" class="rule-tabs">
+          <el-tab-pane name="standards">
+            <template #label>
+              <span class="rule-tab">审核标准</span>
+            </template>
+
+            <el-form-item class="standards-item" prop="standards">
+              <el-input
+                v-model="form.standards"
+                :autosize="{ minRows: 14, maxRows: 26 }"
+                :disabled="!canEdit"
+                :maxlength="5000"
+                class="standards-input"
+                placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
+                type="textarea"
+              />
+            </el-form-item>
+            <div class="standards-count" :class="{ 'standards-count--warning': standardsCount > 4500 }">{{ standardsCount }} / 5000</div>
+
+            <!-- 保存 / 试跑都是「审核标准」的收尾动作，直接放 tab 内；不再单独占右栏卡片、也不重复标题 -->
+            <div v-if="canEdit" class="standards-actions">
+              <div class="standards-actions__row">
+                <el-input v-model="form.note" :disabled="loading" :maxlength="500" class="standards-actions__note" placeholder="版本说明（可选）：这次改了什么" />
+                <span v-if="dirty" class="dirty-tip"><span class="dirty-tip__dot" />有未保存的修改</span>
+                <div class="standards-actions__buttons">
+                  <el-button :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
+                  <el-button :disabled="loading || saving" @click="handleReset">放弃修改</el-button>
+                </div>
+              </div>
+              <div class="standards-actions__meta">
+                <span>保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</span>
+                <template v-if="canListArticle">
+                  <el-button :disabled="!runtime?.enabled" link type="primary" @click="previewOpen = true">打开试跑面板</el-button>
+                  <span v-if="!runtime?.enabled" class="standards-actions__weak">AI 未启用，配置服务端 AI_AUDIT_API_KEY 后可试跑</span>
+                  <span v-else-if="lastPreviewSummary" class="standards-actions__weak">
+                    上次试跑：{{ lastPreviewSummary.total }} 篇<span v-if="lastPreviewSummary.highRisk"> · 高风险 {{ lastPreviewSummary.highRisk }} 篇</span>
+                    <span v-if="lastPreviewSummary.failed"> · 失败 {{ lastPreviewSummary.failed }} 篇</span>
+                  </span>
+                  <span class="standards-actions__weak">结论不落库，仅供参考</span>
                 </template>
-                <el-form-item class="standards-item" prop="standards">
-                  <el-input
-                    v-model="form.standards"
-                    :autosize="{ minRows: 12, maxRows: 22 }"
-                    :disabled="!canEdit"
-                    :maxlength="5000"
-                    class="standards-input"
-                    placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
-                    type="textarea"
-                  />
-                </el-form-item>
-                <div class="standards-count" :class="{ 'standards-count--warning': standardsCount > 4500 }">{{ standardsCount }} / 5000</div>
-              </el-card>
-            </el-tab-pane>
+              </div>
+            </div>
+          </el-tab-pane>
 
             <el-tab-pane name="categories">
               <template #label>
@@ -84,48 +94,8 @@
               <!-- AI 接入（只读；参数在服务端环境变量，换厂商只改服务端配置） -->
               <ai-access-panel :runtime="runtime" />
             </el-tab-pane>
-          </el-tabs>
-        </el-form>
-      </div>
-
-      <!-- 右栏：sticky 操作台 -->
-      <aside class="audit-workbench__side">
-        <!-- 保存本次修改（主操作卡） -->
-        <el-card v-if="canEdit" class="rule-card save-card" shadow="never">
-          <template #header>
-            <div class="card-head"><span class="card-head__title">保存本次修改</span></div>
-          </template>
-          <div class="field-line">
-            <span>版本说明</span>
-            <span>{{ noteCount }} / 500</span>
-          </div>
-          <el-input v-model="form.note" :autosize="{ minRows: 2, maxRows: 5 }" :maxlength="500" placeholder="说明这次改了什么（可选）" resize="none" type="textarea" />
-          <div v-if="dirty" class="dirty-tip"><span class="dirty-tip__dot" />有未保存的修改</div>
-          <el-button class="save-card__primary" :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
-          <el-button class="save-card__secondary" :disabled="loading || saving" @click="handleReset">放弃修改</el-button>
-          <div class="save-card__hint">保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</div>
-        </el-card>
-
-        <!-- 试跑：右栏只放入口与最近一次摘要，选文章 / 多篇试跑 / 逐条结论都在「试跑面板」抽屉里 -->
-        <el-card v-if="canEdit" class="rule-card preview-card" shadow="never">
-          <template #header>
-            <div class="card-head">
-              <span class="card-head__title">试跑</span>
-              <span class="card-head__hint">用一批文章验证规则</span>
-            </div>
-          </template>
-          <template v-if="canListArticle">
-            <el-button class="preview-card__open" :disabled="!runtime?.enabled" plain type="primary" @click="previewOpen = true">打开试跑面板</el-button>
-            <div v-if="!runtime?.enabled" class="preview-card__hint">AI 辅助审核未启用，配置服务端 <code>AI_AUDIT_API_KEY</code> 后可试跑。</div>
-            <div v-else-if="lastPreviewSummary" class="preview-card__summary">
-              上次试跑：{{ lastPreviewSummary.total }} 篇<span v-if="lastPreviewSummary.highRisk"> · 高风险 {{ lastPreviewSummary.highRisk }} 篇</span>
-              <span v-if="lastPreviewSummary.failed"> · 失败 {{ lastPreviewSummary.failed }} 篇</span>
-            </div>
-            <div class="preview-card__foot">可在面板里一次选多篇文章试跑，结论不落库、仅供参考。</div>
-          </template>
-          <div v-else class="preview-card__hint">试跑需要文章列表权限（post:article:list）才能选择文章。</div>
-        </el-card>
-      </aside>
+        </el-tabs>
+      </el-form>
 
       <!-- 试跑面板：多选文章逐篇试跑，结论不落库 -->
       <preview-drawer
@@ -212,7 +182,6 @@ const currentSignature = computed(() =>
 const dirty = computed(() => formSignature.value !== currentSignature.value);
 
 const standardsCount = computed(() => form.standards.length);
-const noteCount = computed(() => form.note.length);
 // 保存后生成的版本号：历史最大版本 + 1（server 也是按最大值递增；生效版本可能不是最新一版，
 // 例如从 v3 恢复到 v1 后再保存会生成 v4，提示里的 v(N+1) 必须与真实结果一致）
 const nextVersion = computed(() => {
@@ -432,41 +401,8 @@ void loadAll();
 }
 
 .audit-workbench {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(330px, 36%);
-  // 两栏各自按内容高度排列：右栏只有两张卡，强行拉伸会在中间空出一大块，不如自然堆叠
-  align-items: start;
-  gap: 16px;
+  // 单栏：保存 / 试跑都收进「审核标准」tab，页面只剩概览条 + 一块白面板，不再有右栏
   margin-top: 16px;
-
-  &__main {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-  }
-
-  // 右栏：保存 + 试跑两张卡，按顺序堆叠；整页滚动时吸顶，规则很长也能随手保存
-  &__side {
-    display: flex;
-    flex-direction: column;
-    position: sticky;
-    top: 16px;
-    align-self: start;
-    gap: 16px;
-
-    // 卡片不参与压缩，保持内容高度
-    > .rule-card {
-      flex-shrink: 0;
-    }
-  }
-}
-
-// 窗口 < 1200px 时两栏变单栏，右栏落到左栏下面
-@media (max-width: 1200px) {
-  .audit-workbench {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .audit-rule__form {
@@ -480,18 +416,24 @@ void loadAll();
 .rule-tabs {
   display: flex;
   flex-direction: column;
-  padding: 4px 20px 20px;
+  // 左右内边距去掉，tab 内容完全撑满面板；上下留一点呼吸
+  padding: 8px 0 16px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
   background-color: var(--el-bg-color);
 
   :deep(.el-tabs__header) {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
   }
 
   :deep(.el-tabs__item) {
     height: 42px;
     font-size: 14px;
+  }
+
+  // 第一个 tab 与内容左对齐：去掉它默认的左内边距
+  :deep(.el-tabs__item:first-child) {
+    padding-left: 0;
   }
 
   :deep(.el-tabs__content) {
@@ -551,33 +493,6 @@ void loadAll();
   }
 }
 
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-
-  &__title-wrap {
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  &__title {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-  }
-
-  &__hint {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-}
-
 // ---- 审核标准 ----
 .standards-item {
   margin-bottom: 0;
@@ -600,60 +515,10 @@ void loadAll();
   }
 }
 
-// ---- 保存卡（主操作） ----
-.save-card {
-  border-color: var(--el-color-primary-light-7);
-
-  :deep(.el-card__header) {
-    background-color: var(--el-color-primary-light-9);
-    border-bottom-color: var(--el-color-primary-light-8);
-  }
-
-  .card-head__title {
-    color: var(--el-color-primary);
-  }
-
-  &__primary {
-    width: 100%;
-    margin-top: 12px;
-  }
-
-  &__secondary {
-    width: 100%;
-    margin-top: 8px;
-  }
-
-  // 两个按钮纵向堆叠，去掉 Element Plus 相邻按钮的默认左边距
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
-
-  &__hint {
-    margin-top: 12px;
-    font-size: 12px;
-    line-height: 18px;
-    color: var(--el-text-color-secondary);
-  }
-}
-
-.field-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
 .dirty-tip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-top: 12px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background-color: var(--el-color-warning-light-9);
   font-size: 12px;
   color: var(--el-color-warning);
 
@@ -665,39 +530,42 @@ void loadAll();
   }
 }
 
-// ---- 试跑 ----
-.preview-card {
-  &__open {
-    width: 100%;
+// ---- 审核标准的收尾动作：版本说明 + 保存 + 试跑入口（原右栏两张卡的内容） ----
+.standards-actions {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--el-border-color-lighter);
+
+  &__row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
   }
 
-  &__hint {
-    margin-top: 8px;
-    font-size: 12px;
-    line-height: 18px;
-    color: var(--el-text-color-secondary);
-
-    code {
-      padding: 1px 4px;
-      border-radius: 3px;
-      background-color: var(--el-fill-color);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
+  &__note {
+    flex: 1 1 260px;
+    min-width: 0;
+    max-width: 420px;
   }
 
-  // 最近一次试跑摘要（真正的明细在试跑面板里）
-  &__summary {
+  &__buttons {
+    display: inline-flex;
+    gap: 10px;
+    margin-left: auto;
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
     margin-top: 10px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    background-color: var(--el-fill-color-lighter);
     font-size: 12px;
-    color: var(--el-text-color-regular);
+    color: var(--el-text-color-secondary);
   }
 
-  &__foot {
-    margin-top: 8px;
-    font-size: 12px;
+  &__weak {
     color: var(--el-text-color-placeholder);
   }
 }
