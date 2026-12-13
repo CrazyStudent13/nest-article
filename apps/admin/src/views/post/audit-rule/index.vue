@@ -3,63 +3,51 @@
 
      页面结构：顶部概览条 + 一块白面板（tabs：审核标准 / 风险分类 / 版本历史 / AI 接入）。
      - 概览条：当前生效版本徽标、风险分类数、更新时间 / 人、AI 接入状态、未保存提示与「查看完整规则」入口；
-     - 审核标准（默认 tab）：标准正文 + 版本的收尾动作（版本说明 / 保存并生效 / 放弃修改 / 试跑入口与上次摘要），
-       不再单独占右栏卡片、也不重复「审核标准」「保存本次修改」「试跑」这些标题；
+     - 面板头部右侧常驻操作区（试跑 / 放弃修改 / 保存并生效）：任何 tab 下都能保存，不用切回审核标准；
+       版本说明在保存确认弹窗里填，正文下方只留上次试跑摘要；
+     - 审核标准（默认 tab）：标准正文；
      - 风险分类 / 版本历史 / AI 接入：各自一个 tab；保存校验失败会自动切到出错的那个 tab，
        分类 tab 标题带数量与错误红点，AI 接入 tab 标题带启用状态点。
-     tabs 面板去掉左右内边距、内容完全撑满；整页统一滚动（外层 .app-main 是 overflow: hidden，页面自身就是滚动容器）。
+     面板内容统一左右 20px 留白；整页统一滚动（外层 .app-main 是 overflow: hidden，页面自身就是滚动容器）。
 
      权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
-     风险分类行内校验走 el-form-item 的嵌套属性路径（categories.N.key），保存与试跑前整体校验。 -->
+     风险分类的合法性由 CategoryEditor 暴露的 validateAll() 兜底，保存与试跑前整体校验。 -->
 <template>
   <div v-loading="loading" class="app-container audit-rule">
     <rule-overview :current="current" :dirty="dirty" :runtime="runtime" @view="handleView" />
 
     <div class="audit-workbench">
       <el-form ref="formRef" v-no-enter class="audit-rule__form" :model="form" :rules="rules" label-position="top" @submit.prevent>
-        <el-tabs v-model="activeTab" class="rule-tabs">
-          <el-tab-pane name="standards">
-            <template #label>
-              <span class="rule-tab">审核标准</span>
-            </template>
+        <div class="rule-panel">
+          <el-tabs v-model="activeTab" class="rule-tabs">
+            <el-tab-pane name="standards">
+              <template #label>
+                <span class="rule-tab">审核标准</span>
+              </template>
 
-            <el-form-item class="standards-item" prop="standards">
-              <el-input
-                v-model="form.standards"
-                :autosize="{ minRows: 14, maxRows: 26 }"
-                :disabled="!canEdit"
-                :maxlength="5000"
-                class="standards-input"
-                placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
-                type="textarea"
-              />
-            </el-form-item>
-            <div class="standards-count" :class="{ 'standards-count--warning': standardsCount > 4500 }">{{ standardsCount }} / 5000</div>
+              <el-form-item class="standards-item" prop="standards">
+                <el-input
+                  v-model="form.standards"
+                  :autosize="{ minRows: 14, maxRows: 26 }"
+                  :disabled="!canEdit"
+                  :maxlength="5000"
+                  class="standards-input"
+                  placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
+                  type="textarea"
+                />
+              </el-form-item>
+              <div class="standards-count" :class="{ 'standards-count--warning': standardsCount > 4500 }">{{ standardsCount }} / 5000</div>
 
-            <!-- 保存 / 试跑都是「审核标准」的收尾动作，直接放 tab 内；不再单独占右栏卡片、也不重复标题 -->
-            <div v-if="canEdit" class="standards-actions">
-              <div class="standards-actions__row">
-                <el-input v-model="form.note" :disabled="loading" :maxlength="500" class="standards-actions__note" placeholder="版本说明（可选）：这次改了什么" />
-                <span v-if="dirty" class="dirty-tip"><span class="dirty-tip__dot" />有未保存的修改</span>
-                <div class="standards-actions__buttons">
-                  <el-button :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
-                  <el-button :disabled="loading || saving" @click="handleReset">放弃修改</el-button>
-                </div>
+              <!-- 保存 / 试跑等动作在面板头部常驻；正文下方只留上次试跑摘要 -->
+              <div v-if="canListArticle" class="standards-meta">
+                <span v-if="!runtime?.enabled" class="standards-meta__weak">AI 未启用，配置服务端 AI_AUDIT_API_KEY 后可试跑</span>
+                <span v-else-if="lastPreviewSummary">
+                  上次试跑：{{ lastPreviewSummary.total }} 篇<span v-if="lastPreviewSummary.highRisk"> · 高风险 {{ lastPreviewSummary.highRisk }} 篇</span>
+                  <span v-if="lastPreviewSummary.failed"> · 失败 {{ lastPreviewSummary.failed }} 篇</span>
+                </span>
+                <span class="standards-meta__weak">试跑结论不落库，仅供参考</span>
               </div>
-              <div class="standards-actions__meta">
-                <span>保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</span>
-                <template v-if="canListArticle">
-                  <el-button :disabled="!runtime?.enabled" link type="primary" @click="previewOpen = true">打开试跑面板</el-button>
-                  <span v-if="!runtime?.enabled" class="standards-actions__weak">AI 未启用，配置服务端 AI_AUDIT_API_KEY 后可试跑</span>
-                  <span v-else-if="lastPreviewSummary" class="standards-actions__weak">
-                    上次试跑：{{ lastPreviewSummary.total }} 篇<span v-if="lastPreviewSummary.highRisk"> · 高风险 {{ lastPreviewSummary.highRisk }} 篇</span>
-                    <span v-if="lastPreviewSummary.failed"> · 失败 {{ lastPreviewSummary.failed }} 篇</span>
-                  </span>
-                  <span class="standards-actions__weak">结论不落库，仅供参考</span>
-                </template>
-              </div>
-            </div>
-          </el-tab-pane>
+            </el-tab-pane>
 
             <el-tab-pane name="categories">
               <template #label>
@@ -94,7 +82,15 @@
               <!-- AI 接入（只读；参数在服务端环境变量，换厂商只改服务端配置） -->
               <ai-access-panel :runtime="runtime" />
             </el-tab-pane>
-        </el-tabs>
+          </el-tabs>
+
+          <!-- 面板头部右侧常驻操作区：任何 tab 下都能试跑 / 放弃修改 / 保存并生效 -->
+          <div v-if="canEdit" class="rule-panel__actions">
+            <el-button v-if="canListArticle" :disabled="!runtime?.enabled || loading" @click="previewOpen = true">试跑</el-button>
+            <el-button :disabled="!dirty || loading || saving" @click="handleReset">放弃修改</el-button>
+            <el-button :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
+          </div>
+        </div>
       </el-form>
 
       <!-- 试跑面板：多选文章逐篇试跑，结论不落库 -->
@@ -111,6 +107,20 @@
 
     <!-- 版本详情（只读） -->
     <version-detail-dialog v-model="viewOpen" :activating="activating" :can-edit="canEdit" :loading="viewLoading" :rule="viewRule" @activate="handleActivate" />
+
+    <!-- 保存确认：生成新版本并立即生效，版本说明在这里填（可选） -->
+    <el-dialog v-model="saveOpen" append-to-body :close-on-click-modal="false" title="保存规则" width="520px">
+      <p class="save-dialog__hint">保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</p>
+      <el-form label-position="top" @submit.prevent>
+        <el-form-item label="版本说明（可选）">
+          <el-input v-model="saveNote" :disabled="saving" :maxlength="500" :rows="3" placeholder="这次改了什么，方便以后在版本历史里回看" show-word-limit type="textarea" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :disabled="saving" @click="saveOpen = false">取消</el-button>
+        <el-button :loading="saving" type="primary" @click="confirmSave">保存并生效</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -132,19 +142,22 @@ const canListArticle = checkPermi(['post:article:list']);
 
 // ---------- 规则表单（载入当前生效版本，保存即生成新版本） ----------
 const formRef = ref(null);
-// 左栏 tab：审核标准 / 风险分类 / 版本历史（el-tab-pane 默认 v-show 不卸载，编辑状态与校验提示都保留）
+// 面板 tab：审核标准 / 风险分类 / 版本历史 / AI 接入（el-tab-pane 默认 v-show 不卸载，编辑状态与校验提示都保留）
 const activeTab = ref('standards');
 // 分类 tab 上的错误红点：保存校验失败且错误落在分类字段时点亮，提示用户切过去看
 const categoryHasError = ref(false);
 // 风险分类子组件：它用「只读表格 + 编辑弹窗」，分类合法性由它自己暴露的 validateAll() 兜底
 const categoryEditorRef = ref(null);
-const form = reactive({ standards: '', categories: [], note: '' });
+const form = reactive({ standards: '', categories: [] });
 // 当前生效规则（从未配置过时为 null）与 AI 接入状态
 const current = ref(null);
 const runtime = ref(null);
 const versions = ref([]);
 const loading = ref(true);
 const saving = ref(false);
+// 保存确认弹窗：版本说明是给新版本写的，只在这个弹窗里填
+const saveOpen = ref(false);
+const saveNote = ref('');
 
 // 字段限制与 server 的 SaveAuditRuleDto 保持一致（分类字段的规则在 CategoryEditor 里按行挂）
 const rules = {
@@ -163,20 +176,17 @@ const normalizeCategories = (categories) =>
     description: String(item.description || '').trim()
   }));
 
-// dirty = 编辑区与「当前生效版本」的序列化比较。版本说明没有对应的旧值（它是给新版本写的），
-// 因此基线里 note 固定为空串：填了说明也算未保存修改。
+// dirty = 编辑区与「当前生效版本」的序列化比较；版本说明在保存弹窗里填，不参与 dirty
 const formSignature = computed(() =>
   JSON.stringify({
     standards: form.standards.trim(),
-    categories: normalizeCategories(form.categories),
-    note: form.note.trim()
+    categories: normalizeCategories(form.categories)
   })
 );
 const currentSignature = computed(() =>
   JSON.stringify({
     standards: String(current.value?.standards || '').trim(),
-    categories: normalizeCategories(current.value?.categories),
-    note: ''
+    categories: normalizeCategories(current.value?.categories)
   })
 );
 const dirty = computed(() => formSignature.value !== currentSignature.value);
@@ -201,7 +211,6 @@ const handleRowsChanged = () => {
 const fillForm = (rule) => {
   form.standards = rule?.standards || '';
   form.categories = (rule?.categories || []).map((item) => ({ key: item.key || '', name: item.name || '', level: item.level || 'medium', description: item.description || '' }));
-  form.note = '';
   categoryHasError.value = false;
   clearValidate();
 };
@@ -209,11 +218,6 @@ const fillForm = (rule) => {
 const buildRulePayload = () => ({
   standards: form.standards.trim(),
   categories: normalizeCategories(form.categories)
-});
-
-const buildSavePayload = () => ({
-  ...buildRulePayload(),
-  note: form.note.trim() || undefined
 });
 
 const validateForm = async () => {
@@ -264,19 +268,17 @@ const loadAll = async () => {
 const handleSave = async () => {
   if (!canEdit || !dirty.value) return;
   if (!(await validateForm())) return;
-  try {
-    await ElMessageBox.confirm(`保存会生成新版本 v${nextVersion.value} 并立即生效，之后的 AI 分析按新规则执行。确认保存？`, '保存规则', {
-      confirmButtonText: '保存并生效',
-      cancelButtonText: '取消',
-      type: 'warning'
-    });
-  } catch {
-    return;
-  }
+  saveNote.value = '';
+  saveOpen.value = true;
+};
+
+// 弹窗里点「保存并生效」：失败保留弹窗与已填说明，方便直接重试
+const confirmSave = async () => {
   saving.value = true;
   try {
-    const res = await saveAuditRule(buildSavePayload());
+    const res = await saveAuditRule({ ...buildRulePayload(), note: saveNote.value.trim() || undefined });
     ElMessage.success(`已保存为版本 v${res.data?.version ?? ''} 并生效`);
+    saveOpen.value = false;
     resetPreview();
     await loadAll();
   } catch {
@@ -370,6 +372,11 @@ const handleActivate = async (row) => {
 const previewOpen = ref(false);
 const lastPreviewSummary = ref(null);
 
+// 保存 / 重置 / 恢复版本后规则已变，上一次试跑的摘要不再对应，清掉
+const resetPreview = () => {
+  lastPreviewSummary.value = null;
+};
+
 // 「用当前表单规则」时由父级先校验表单（未保存的草稿可能还不完整），返回 null 表示校验未通过
 const buildPreviewPayload = async () => {
   if (!(await validateForm())) return null;
@@ -401,7 +408,7 @@ void loadAll();
 }
 
 .audit-workbench {
-  // 单栏：保存 / 试跑都收进「审核标准」tab，页面只剩概览条 + 一块白面板，不再有右栏
+  // 单栏：概览条 + 一块白面板；保存 / 试跑在面板头部常驻，不再有右栏
   margin-top: 16px;
 }
 
@@ -411,16 +418,32 @@ void loadAll();
   gap: 16px;
 }
 
-// 左栏 tab：整个 tabs（标题栏 + 内容）装进同一张白底面板，和浅灰页面背景拉开层次；
+// 白面板：tabs（标题栏 + 内容）装进同一张面板，和浅灰页面背景拉开层次；
 // tab 里的卡片再去掉外框，避免「面板 + 卡片」双层容器
-.rule-tabs {
-  display: flex;
-  flex-direction: column;
-  // 左右内边距去掉，tab 内容完全撑满面板；上下留一点呼吸
-  padding: 8px 0 16px;
+.rule-panel {
+  position: relative;
+  // 内容统一留白：左右 20px，和概览条等页面元素对齐
+  padding: 8px 20px 20px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
   background-color: var(--el-bg-color);
+}
+
+// 面板头部右侧常驻操作区：与 tab 标题同一行，任何 tab 下都能保存 / 试跑
+.rule-panel__actions {
+  position: absolute;
+  top: 13px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  background-color: var(--el-bg-color);
+}
+
+.rule-tabs {
+  display: flex;
+  flex-direction: column;
 
   :deep(.el-tabs__header) {
     margin-bottom: 12px;
@@ -515,59 +538,27 @@ void loadAll();
   }
 }
 
-.dirty-tip {
-  display: inline-flex;
+// 审核标准下方的一行弱提示：上次试跑摘要 / AI 未启用原因
+.standards-meta {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 10px;
   font-size: 12px;
-  color: var(--el-color-warning);
-
-  &__dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background-color: var(--el-color-warning);
-  }
-}
-
-// ---- 审核标准的收尾动作：版本说明 + 保存 + 试跑入口（原右栏两张卡的内容） ----
-.standards-actions {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--el-border-color-lighter);
-
-  &__row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-
-  &__note {
-    flex: 1 1 260px;
-    min-width: 0;
-    max-width: 420px;
-  }
-
-  &__buttons {
-    display: inline-flex;
-    gap: 10px;
-    margin-left: auto;
-  }
-
-  &__meta {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 12px;
-    margin-top: 10px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
+  color: var(--el-text-color-secondary);
 
   &__weak {
     color: var(--el-text-color-placeholder);
   }
+}
+
+// ---- 保存确认弹窗 ----
+.save-dialog__hint {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--el-text-color-secondary);
 }
 
 </style>
