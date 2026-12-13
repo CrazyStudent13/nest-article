@@ -127,6 +127,16 @@ export default defineConfig(({ mode, command }: ConfigEnv): UserConfig => {
                 priority: 4
               },
               {
+                // G6 只在审核抽屉打开时动态加载（AuditFlow.vue 走 defineAsyncComponent）：
+                // 单独分组避免被下面的 vendor 兜底捕获进首屏包；@antv/* 仅 G6 使用，不会误伤 echarts（zrender）
+                // 必须关掉依赖递归：否则 G6 的 @babel/runtime 等公共 helper 会被卷进本组，
+                // 首屏 app 代码一起 import 这些 helper，反而把整个 g6 包拖成首屏依赖
+                name: 'g6',
+                test: /node_modules[\\/]@antv[\\/]/,
+                priority: 5,
+                includeDependenciesRecursively: false
+              },
+              {
                 name: 'vue-vendor',
                 test: /node_modules[\\/](@vue|vue|vue-router|pinia|vue-demi|@vueuse)[\\/]/,
                 priority: 2

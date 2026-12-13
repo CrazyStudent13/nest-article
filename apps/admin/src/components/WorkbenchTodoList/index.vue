@@ -1,6 +1,7 @@
 <!-- 工作台统一待办列表（政府 OA 式收件箱）：待办/已办双 tab + 来源/时间范围/排序筛选 + 全宽分页；
      行只读不承载处理——行点击跳对应管理页（待办行带 status=0 深链，已办行不带筛选——已办混两种终态，
-     带 0 跳过去看的是待处理列表反直觉），处理交互长在各自管理页（举报弹窗/反馈抽屉） -->
+     带 0 跳过去看的是待处理列表反直觉；审核来源另带行 id 直达该记录的审核抽屉），
+     处理交互长在各自管理页（举报弹窗/反馈抽屉/审核抽屉） -->
 <template>
   <div class="todo-list">
     <div class="list-toolbar">
@@ -109,6 +110,8 @@ const handleQuery = () => {
 const router = useRouter();
 
 // 行点击跳对应管理页：待办行带待处理筛选深链（列表按当前排序，目标行通常就在首页附近）；已办行不带筛选。
+// 来源自带固定查询参数时先并入（如审核固定带 tab=audit）；声明了 idParam 的来源再带行 id 逐条定位，
+// 待办 / 已办行都直达（审核记录进该条的审核抽屉，不受列表筛选影响）。
 // 点击即视为已读（乐观置位不重拉，标记失败静默——下次进来仍是未读可再标记）；未知来源（服务端先行/前端滞后）不跳转不标记
 const goHandle = (row) => {
   const target = props.meta[row.source];
@@ -117,7 +120,10 @@ const goHandle = (row) => {
     row.isRead = true;
     markTodoRead({ source: row.source, id: row.id }).catch(() => {});
   }
-  router.push({ path: target.path, query: queryParams.tab === 'pending' ? { status: '0' } : {} });
+  const query = { ...(target.query || {}) };
+  if (queryParams.tab === 'pending') query.status = '0';
+  if (target.idParam) query[target.idParam] = row.id;
+  router.push({ path: target.path, query });
 };
 
 onMounted(fetchList);
