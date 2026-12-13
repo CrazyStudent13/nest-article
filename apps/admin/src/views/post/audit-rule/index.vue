@@ -40,7 +40,7 @@
 
               <!-- 保存 / 试跑等动作在面板头部常驻；正文下方只留上次试跑摘要 -->
               <div v-if="canListArticle" class="standards-meta">
-                <span v-if="!runtime?.enabled" class="standards-meta__weak">AI 未启用，配置服务端 AI_AUDIT_API_KEY 后可试跑</span>
+                <span v-if="!runtime?.enabled" class="standards-meta__weak">AI 未启用，可在「AI 接入」tab 里配置后可试跑</span>
                 <span v-else-if="lastPreviewSummary">
                   上次试跑：{{ lastPreviewSummary.total }} 篇<span v-if="lastPreviewSummary.highRisk"> · 高风险 {{ lastPreviewSummary.highRisk }} 篇</span>
                   <span v-if="lastPreviewSummary.failed"> · 失败 {{ lastPreviewSummary.failed }} 篇</span>
@@ -79,8 +79,8 @@
                   <i class="rule-tab__ai-dot" :class="{ 'is-on': runtime?.enabled }" />
                 </span>
               </template>
-              <!-- AI 接入（只读；参数在服务端环境变量，换厂商只改服务端配置） -->
-              <ai-access-panel :runtime="runtime" />
+              <!-- AI 接入：管理端直接配置接口/模型/密钥（加密落库），保存后热生效 -->
+              <ai-access-panel :can-edit="canEdit" @saved="refreshRuntime" />
             </el-tab-pane>
           </el-tabs>
 
@@ -262,6 +262,16 @@ const loadAll = async () => {
     /* 失败由请求层统一弹出 */
   } finally {
     loading.value = false;
+  }
+};
+
+// AI 接入配置保存 / 清除后只刷新接入状态（不走 loadAll，避免把当前表单里未保存的规则改动冲掉）
+const refreshRuntime = async () => {
+  try {
+    const cur = await getCurrentAuditRule({ showMsg: false });
+    runtime.value = cur.data?.ai || null;
+  } catch {
+    /* 静默：状态刷新失败不影响页面 */
   }
 };
 

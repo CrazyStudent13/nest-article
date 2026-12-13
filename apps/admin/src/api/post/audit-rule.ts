@@ -1,7 +1,17 @@
 import { requestEnvelope } from '@/composables/useRequest';
 
 // 契约类型来自 @nest-article/shared（规则接口的路径与响应形状按方案第二节约定，与 server 侧同源）
-import type { AuditAiVerdict, AuditRule, AuditRuleCurrent, PreviewAuditRulePayload, SaveAuditRulePayload } from '@nest-article/shared';
+import type {
+  AuditAiConfigView,
+  AuditAiVerdict,
+  AuditRule,
+  AuditRuleCurrent,
+  PreviewAuditRulePayload,
+  SaveAuditAiConfigPayload,
+  SaveAuditRulePayload,
+  TestAuditAiConfigPayload,
+  TestAuditAiConfigResult
+} from '@nest-article/shared';
 
 /** 试跑是同步等待 AI 返回：server 单次请求超时默认 60s（AI_AUDIT_TIMEOUT_MS），客户端放宽到 90s 兜住往返开销 */
 const PREVIEW_TIMEOUT_MS = 90000;
@@ -56,6 +66,41 @@ export function previewAuditRule(data: PreviewAuditRulePayload) {
     url: '/post/article/audit-rule/preview',
     method: 'post',
     data: data,
+    timeout: PREVIEW_TIMEOUT_MS
+  });
+}
+
+// AI 接入配置（只读视图：密钥只回显掩码）
+export function getAiAuditConfig() {
+  return requestEnvelope<AuditAiConfigView>({
+    url: '/post/article/audit-rule/ai',
+    method: 'get'
+  });
+}
+
+// 保存 AI 接入配置（apiKey 留空表示不修改已保存的密钥；保存后立即热生效）
+export function saveAiAuditConfig(data: SaveAuditAiConfigPayload) {
+  return requestEnvelope<AuditAiConfigView>({
+    url: '/post/article/audit-rule/ai',
+    method: 'put',
+    data: data
+  });
+}
+
+// 清除数据库里的 AI 接入配置，回退到服务端环境变量
+export function resetAiAuditConfig() {
+  return requestEnvelope<AuditAiConfigView>({
+    url: '/post/article/audit-rule/ai',
+    method: 'delete'
+  });
+}
+
+// 测试连接（字段留空用当前配置）
+export function testAiAuditConfig(data: TestAuditAiConfigPayload = {}) {
+  return requestEnvelope<TestAuditAiConfigResult>({
+    url: '/post/article/audit-rule/ai/test',
+    method: 'post',
+    data,
     timeout: PREVIEW_TIMEOUT_MS
   });
 }
