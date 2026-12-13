@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { AiAuditConfigService } from './ai-config.service';
 import type { AuditChatMessage } from './prompt.builder';
 
 /**
@@ -49,7 +49,7 @@ const describeNetworkError = (error: unknown): string => {
 
 @Injectable()
 export class AuditAiProvider {
-  constructor(private readonly nestConfigService: ConfigService) {}
+  constructor(private readonly aiConfigService: AiAuditConfigService) {}
 
   /**
    * 调一次对话接口，返回首条回复的正文
@@ -57,9 +57,10 @@ export class AuditAiProvider {
    * @param messages 对话消息（system / user）
    */
   async chat(messages: AuditChatMessage[]): Promise<string> {
-    const ai = this.nestConfigService.get<Record<string, any>>('aiAudit') || {};
-    const apiKey = String(ai.apiKey || '');
-    const baseUrl = String(ai.baseUrl || '').replace(/\/+$/, '');
+    const ai = this.aiConfigService.getSync();
+    const apiKey = ai.apiKey;
+    // 配置里允许带末尾斜杠（管理端手填），统一去掉避免拼出 //chat/completions
+    const baseUrl = ai.baseUrl.replace(/\/+$/, '');
     const timeoutMs = Number(ai.timeoutMs) > 0 ? Number(ai.timeoutMs) : DEFAULT_TIMEOUT_MS;
 
     const body: Record<string, unknown> = {
@@ -68,7 +69,7 @@ export class AuditAiProvider {
       response_format: { type: 'json_object' },
       ...this.parseExtraBody(ai.extraBody),
       // 以下三项由代码掌控，附加参数不能覆盖：模型名取自配置；本实现只解析整段 JSON，不走流式
-      model: String(ai.model || ''),
+      model: ai.model,
       messages,
       stream: false,
     };

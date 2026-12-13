@@ -7,8 +7,10 @@ import { PostAuditRuleController } from './audit-rule.controller';
 import { AuditAiProvider } from './ai/openai-compatible.provider';
 import { PostAuditAiAnalyzer } from './ai/audit-ai.analyzer';
 import { PostAuditAiWorker } from './ai/audit-ai.worker';
+import { AiAuditConfigService } from './ai/ai-config.service';
 import { PostArticleAuditEntity } from './entities/audit.entity';
 import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
+import { PostAiAuditConfigEntity } from './entities/ai-config.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
@@ -24,9 +26,9 @@ import { RedisModule } from 'src/module/common/redis/redis.module';
  * Worker 在后台轮询给排队中的审核记录补风险结论（只在 AI 启用时启动）；审核规则由 PostAuditRuleService 维护，版本可追溯
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([PostArticleAuditEntity, PostArticleAuditRuleEntity, PostArticleEntity, PostSubjectEntity, UserEntity]), RedisModule],
+  imports: [TypeOrmModule.forFeature([PostArticleAuditEntity, PostArticleAuditRuleEntity, PostAiAuditConfigEntity, PostArticleEntity, PostSubjectEntity, UserEntity]), RedisModule],
   controllers: [PostAuditController, PostAuditRuleController],
-  providers: [PostAuditService, PostAuditRuleService, AuditAiProvider, PostAuditAiAnalyzer, PostAuditAiWorker],
+  providers: [PostAuditService, PostAuditRuleService, AiAuditConfigService, AuditAiProvider, PostAuditAiAnalyzer, PostAuditAiWorker],
   exports: [PostAuditService],
 })
 export class PostAuditModule {}

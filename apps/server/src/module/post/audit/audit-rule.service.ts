@@ -1,5 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
@@ -10,6 +9,7 @@ import { PostArticleEntity } from '../article/entities/article.entity';
 import { PreviewAuditRuleDto, SaveAuditRuleDto } from './dto/index';
 import { PostAuditService } from './audit.service';
 import { PostAuditAiAnalyzer } from './ai/audit-ai.analyzer';
+import { AiAuditConfigService } from './ai/ai-config.service';
 
 /**
  * 规格化风险分类：key 不重复（重复抛 400），名称与判定说明不能是空白；只保留约定的四个字段
@@ -53,7 +53,7 @@ export class PostAuditRuleService {
     private readonly articleRepo: Repository<PostArticleEntity>,
     private readonly auditService: PostAuditService,
     private readonly analyzer: PostAuditAiAnalyzer,
-    private readonly nestConfigService: ConfigService,
+    private readonly aiConfigService: AiAuditConfigService,
   ) {}
 
   /**
@@ -203,12 +203,17 @@ export class PostAuditRuleService {
    * AI 接入状态（只读）：是否启用、模型名与接口地址，不含密钥
    */
   private getAiRuntime(): AuditAiRuntime {
-    const ai = this.nestConfigService.get<Record<string, any>>('aiAudit') || {};
-    const baseUrl = ai.baseUrl || '';
+    const ai = this.aiConfigService.getSync();
     // 目前只支持 OpenAI 兼容接口：厂商展示名按接口地址推导（将来接多厂商时改成读显式的 provider 配置，
     // 管理端只按 provider 展示，不用跟着改判断逻辑）
-    const provider = /deepseek/i.test(baseUrl) ? 'DeepSeek' : 'OpenAI 兼容';
-    return { enabled: this.auditService.isAiEnabled(), provider, model: ai.model || '', baseUrl, apiFormat: 'openai-compatible' };
+    return {
+      enabled: ai.enabled,
+      source: ai.source,
+      provider: this.aiConfigService.providerLabel(ai.baseUrl),
+      model: ai.model || '',
+      baseUrl: ai.baseUrl || '',
+      apiFormat: 'openai-compatible',
+    };
   }
 
   /**

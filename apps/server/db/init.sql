@@ -1,4 +1,4 @@
-﻿SET NAMES utf8mb4;
+SET NAMES utf8mb4;
 
 -- ----------------------------
 -- 2、用户信息表
@@ -6368,7 +6368,30 @@ create table
     unique key uk_audit_rule_version (version)
   ) engine = innodb comment = '文章审核规则库';
 
--- 初始审核规则（版本 1，生效中）：通用的审核标准 + 6 个基础风险分类，站长在管理端「审核规则」页按需修改，
+-- ----------------------------
+-- 34、AI 辅助审核接入配置库（单行）
+-- ----------------------------
+drop table if exists post_ai_audit_config;
+
+create table
+  post_ai_audit_config (
+    id int not null comment '固定 1（单行配置）',
+    -- 管理端保存的接入配置（优先级高于环境变量）；密钥加密后落库，只回显掩码
+    enabled char(1) default '0' comment '是否启用（0 否 1 是）',
+    base_url varchar(255) default '' comment 'OpenAI 兼容接口地址',
+    model varchar(64) default '' comment '模型名',
+    api_key_cipher varchar(1024) default '' comment '加密后的 API Key（AES-256-GCM）',
+    api_key_last4 varchar(8) default '' comment 'API Key 末四位（掩码展示）',
+    timeout_ms int default 60000 comment '单次请求超时（毫秒）',
+    extra_body varchar(500) default '' comment '附加请求体（JSON 字符串）',
+    max_input_chars int default 20000 comment '送审正文上限（字符数）',
+    poll_ms int default 15000 comment '后台分析轮询间隔（毫秒）',
+    update_by varchar(64) default '' comment '最后修改人',
+    update_time datetime default current_timestamp on update current_timestamp comment '最后修改时间',
+    primary key (id)
+  ) engine = innodb comment = 'AI 辅助审核接入配置库（单行）';
+
+  -- 初始审核规则（版本 1，生效中）：通用的审核标准 + 6 个基础风险分类，站长在管理端「审核规则」页按需修改，
 -- 每次保存生成新版本；AI 结论里的分类只能取自这里的 key
 insert into
   post_article_audit_rule

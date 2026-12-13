@@ -16,7 +16,7 @@ describe('PostAuditAiWorker', () => {
   const auditService = { isAiEnabled: jest.fn(), registerAiRunner: jest.fn() };
   const ruleService = { findActiveRule: jest.fn() };
   const analyzer = { analyze: jest.fn() };
-  const configService = { get: jest.fn() };
+  const aiConfigService = { getSync: jest.fn(), refresh: jest.fn() };
   let worker: PostAuditAiWorker;
 
   const rule = {
@@ -66,12 +66,13 @@ describe('PostAuditAiWorker', () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     auditService.isAiEnabled.mockReturnValue(true);
-    configService.get.mockReturnValue({ pollMs: 15000 });
+    aiConfigService.getSync.mockReturnValue({ pollMs: 15000, enabled: true });
+    aiConfigService.refresh.mockResolvedValue(undefined);
     auditRepo.update.mockResolvedValue({ affected: 1 });
     auditRepo.query.mockResolvedValue({ affectedRows: 0 });
     ruleService.findActiveRule.mockResolvedValue(rule);
     analyzer.analyze.mockResolvedValue(verdict);
-    worker = new PostAuditAiWorker(auditRepo as any, auditService as any, ruleService as any, analyzer as any, configService as any);
+    worker = new PostAuditAiWorker(auditRepo as any, auditService as any, ruleService as any, analyzer as any, aiConfigService as any);
   });
 
   afterEach(() => {
@@ -99,12 +100,13 @@ describe('PostAuditAiWorker', () => {
       expect(queuedParams).toEqual([AuditAiStatusEnum.PENDING, `${INTERRUPTED_BY_RESTART}，已回收重试`, AuditAiStatusEnum.RUNNING, MAX_AI_ATTEMPTS - 1]);
     });
 
-    it('AI 未启用：不注册触发入口、不起定时器、不碰数据库', () => {
+    it('AI 未启用：仍起轮询等管理端开启（不碰数据库、不跑分析）', () => {
       auditService.isAiEnabled.mockReturnValue(false);
       worker.onApplicationBootstrap();
 
-      expect(auditService.registerAiRunner).not.toHaveBeenCalled();
-      expect(jest.getTimerCount()).toBe(0);
+      // 定时器常驻：管理端保存 AI 配置后最多一个轮询周期内自动开始，不需要重启
+      expect(jest.getTimerCount()).toBe(1);
+      expect(auditService.registerAiRunner).toHaveBeenCalledWith({ kick: expect.any(Function) });
       expect(auditRepo.query).not.toHaveBeenCalled();
       expect(auditRepo.findOne).not.toHaveBeenCalled();
     });
@@ -127,8 +129,8 @@ describe('PostAuditAiWorker', () => {
       for (const pollMs of [100, undefined, NaN]) {
         jest.clearAllTimers();
         auditRepo.query.mockClear();
-        configService.get.mockReturnValue({ pollMs });
-        worker = new PostAuditAiWorker(auditRepo as any, auditService as any, ruleService as any, analyzer as any, configService as any);
+        aiConfigService.getSync.mockReturnValue({ pollMs, enabled: true });
+        worker = new PostAuditAiWorker(auditRepo as any, auditService as any, ruleService as any, analyzer as any, aiConfigService as any);
         await start();
 
         await jest.advanceTimersByTimeAsync(100);

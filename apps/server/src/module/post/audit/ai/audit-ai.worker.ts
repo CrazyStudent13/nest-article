@@ -1,5 +1,4 @@
 import { Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
 import { AUDIT_RISK_LEVEL_LABELS, AuditAiStatusEnum, AuditRecordStatusEnum, AuditRiskLevelEnum } from '@nest-article/shared';
@@ -8,6 +7,7 @@ import { PostAuditRuleService } from '../audit-rule.service';
 import { PostAuditService } from '../audit.service';
 import { PostArticleAuditEntity } from '../entities/audit.entity';
 import { PostAuditAiAnalyzer } from './audit-ai.analyzer';
+import { AiAuditConfigService } from './ai-config.service';
 
 /** 同一条记录最多分析的次数（含被回收的卡死与重启中断）：用完仍没有结论就标「失败」，由审核人手动重新分析 */
 export const MAX_AI_ATTEMPTS = 2;
@@ -56,23 +56,35 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
     private readonly auditService: PostAuditService,
     private readonly ruleService: PostAuditRuleService,
     private readonly analyzer: PostAuditAiAnalyzer,
-    private readonly nestConfigService: ConfigService,
+    private readonly aiConfigService: AiAuditConfigService,
   ) {}
 
   /**
-   * AI 未启用时什么都不做（不注册触发入口、不起定时器，新记录由提交接口直接标「未启用」）
+   * 启用状态可能来自环境变量，也可能来自管理端「AI 接入」里保存的数据库配置：
+   * 定时器始终启动（未启用时每轮直接跳过），这样在管理端保存配置后最多一个轮询周期内自动开始分析，不用重启。
    */
   onApplicationBootstrap() {
-    if (!this.auditService.isAiEnabled()) {
-      this.logger.log('AI 辅助审核未启用（未配置 AI_AUDIT_API_KEY），后台分析任务不启动');
-      return;
-    }
     this.auditService.registerAiRunner({ kick: () => void this.runOnce() });
     const pollMs = this.getPollInterval();
-    this.timer = setInterval(() => void this.runOnce(), pollMs);
+    this.timer = setInterval(() => void this.tick(), pollMs);
+    if (!this.auditService.isAiEnabled()) {
+      // 新记录由提交接口直接标「未启用」；这里只等管理端保存配置或环境变量开启后自动接手
+      this.logger.log(`AI 辅助审核未启用（可在管理端「AI 接入」里配置或设置 AI_AUDIT_API_KEY），已起轮询等待启用（间隔 ${pollMs}ms）`);
+      return;
+    }
     this.logger.log(`AI 辅助审核后台任务已启动，轮询间隔 ${pollMs}ms`);
     // 启动即处理：先把上个进程遗留的「分析中」记录回收为「排队」，再跑第一轮（不等首个轮询周期）
     void this.runOnce(true);
+  }
+
+  /** 定时轮询：先刷新数据库配置（管理端保存后热生效），未启用时 runOnce 会直接返回 */
+  private async tick() {
+    try {
+      await this.aiConfigService.refresh();
+    } catch {
+      // 刷新失败回退内存里的旧配置，不阻塞本轮
+    }
+    await this.runOnce();
   }
 
   onApplicationShutdown() {
@@ -89,6 +101,9 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
    */
   private async runOnce(startup = false) {
     if (this.running || this.stopping) {
+      return;
+    }
+    if (!this.auditService.isAiEnabled()) {
       return;
     }
     this.running = true;
@@ -236,7 +251,7 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
 
   /** 轮询间隔：配置缺失或小于下限时用默认值 */
   private getPollInterval(): number {
-    const pollMs = Number(this.nestConfigService.get<Record<string, any>>('aiAudit')?.pollMs);
+    const pollMs = this.aiConfigService.getSync().pollMs;
     return Number.isFinite(pollMs) && pollMs >= MIN_POLL_MS ? pollMs : DEFAULT_POLL_MS;
   }
 

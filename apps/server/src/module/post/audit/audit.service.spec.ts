@@ -48,7 +48,7 @@ describe('PostAuditService', () => {
   const userRepo = { find: jest.fn() };
   const redisClient = { set: jest.fn(), del: jest.fn() };
   const redisService = { incr: jest.fn(), getClient: jest.fn() };
-  const configService = { get: jest.fn() };
+  const aiConfigService = { getSync: jest.fn() };
 
   let manager: ReturnType<typeof makeManager>;
   let service: PostAuditService;
@@ -100,11 +100,11 @@ describe('PostAuditService', () => {
     redisService.incr.mockResolvedValue(1);
     redisClient.set.mockResolvedValue('OK');
     redisClient.del.mockResolvedValue(1);
-    // 默认 AI 未启用（config 里没有任何 AI 配置）
-    configService.get.mockReturnValue({});
+    // 默认 AI 未启用（配置解析出的 enabled 为 false）
+    aiConfigService.getSync.mockReturnValue({ enabled: false });
     articleRepo.find.mockResolvedValue([]);
     userRepo.find.mockResolvedValue([]);
-    service = new PostAuditService(auditRepo as any, articleRepo as any, subjectRepo as any, userRepo as any, redisService as any, configService as any);
+    service = new PostAuditService(auditRepo as any, articleRepo as any, subjectRepo as any, userRepo as any, redisService as any, aiConfigService as any);
   });
 
   describe('submit', () => {
@@ -159,7 +159,7 @@ describe('PostAuditService', () => {
     });
 
     it('AI 启用时记录标排队，提交后立即触发一次分析', async () => {
-      configService.get.mockReturnValue({ apiKey: 'sk-test', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' });
+      aiConfigService.getSync.mockReturnValue({ enabled: true, baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: 'sk-test' });
       const kick = jest.fn();
       service.registerAiRunner({ kick });
       manager.save.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ id: 99 });

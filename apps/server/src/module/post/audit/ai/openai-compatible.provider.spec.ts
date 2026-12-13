@@ -10,7 +10,7 @@ import { buildAuditPrompt } from './prompt.builder';
 describe('AuditAiProvider', () => {
   const fetchMock = jest.spyOn(globalThis, 'fetch');
   const timeoutMock = jest.spyOn(AbortSignal, 'timeout');
-  const configService = { get: jest.fn() };
+  const configService = { getSync: jest.fn() };
   let service: AuditAiProvider;
 
   const messages = buildAuditPrompt({ title: '标题', content: '正文内容' }, { id: 1, standards: '标准', categories: [] }).messages;
@@ -30,7 +30,7 @@ describe('AuditAiProvider', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    configService.get.mockReturnValue(config());
+    configService.getSync.mockReturnValue(config());
     timeoutMock.mockReturnValue(new AbortController().signal);
     service = new AuditAiProvider(configService as any);
   });
@@ -63,7 +63,7 @@ describe('AuditAiProvider', () => {
   });
 
   it('附加请求体可以覆盖 max_tokens 与 response_format（换用的模型可能不支持 json_object）', async () => {
-    configService.get.mockReturnValue(config({ extraBody: '{"temperature":0.2,"max_tokens":4096,"response_format":{"type":"text"}}' }));
+    configService.getSync.mockReturnValue(config({ extraBody: '{"temperature":0.2,"max_tokens":4096,"response_format":{"type":"text"}}' }));
     fetchMock.mockResolvedValueOnce(completion('{}'));
 
     await service.chat(messages);
@@ -72,7 +72,7 @@ describe('AuditAiProvider', () => {
   });
 
   it('附加请求体不能覆盖模型名、消息，也不能把请求改成流式（本实现只解析整段 JSON）', async () => {
-    configService.get.mockReturnValue(
+    configService.getSync.mockReturnValue(
       config({ extraBody: '{"model":"hacked","stream":true,"messages":[{"role":"system","content":"hijack"}]}' }),
     );
     fetchMock.mockResolvedValueOnce(completion('{}'));
@@ -85,14 +85,14 @@ describe('AuditAiProvider', () => {
   it('附加请求体为空串、{} 时请求体里没有多余字段；不是合法 JSON 对象时报明确的错且不发请求', async () => {
     const bodyKeys = ['max_tokens', 'messages', 'model', 'response_format', 'stream'];
     for (const empty of ['', undefined, null, '{}']) {
-      configService.get.mockReturnValue(config({ extraBody: empty }));
+      configService.getSync.mockReturnValue(config({ extraBody: empty }));
       fetchMock.mockResolvedValueOnce(completion('{}'));
       await service.chat(messages);
       expect(Object.keys(requestBody()).sort()).toEqual(bodyKeys);
     }
 
     for (const invalid of ['not json', '[]', '"string"', '123']) {
-      configService.get.mockReturnValue(config({ extraBody: invalid }));
+      configService.getSync.mockReturnValue(config({ extraBody: invalid }));
       await expect(service.chat(messages)).rejects.toThrow('AI_AUDIT_EXTRA_BODY 必须是合法的 JSON 对象');
     }
     // 非法配置在发请求之前就被拦下
@@ -159,7 +159,7 @@ describe('AuditAiProvider', () => {
   });
 
   it('超时配置缺失时回落到默认的 60 秒', async () => {
-    configService.get.mockReturnValue(config({ timeoutMs: undefined }));
+    configService.getSync.mockReturnValue(config({ timeoutMs: undefined }));
     fetchMock.mockResolvedValueOnce(completion('{}'));
 
     await service.chat(messages);

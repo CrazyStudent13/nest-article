@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Matches, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
@@ -188,4 +188,91 @@ export class PreviewAuditRuleDto {
   @ValidateNested({ each: true })
   @Type(() => AuditRuleCategoryDto)
   categories?: AuditRuleCategoryDto[];
+}
+
+/**
+ * 保存 AI 接入配置 DTO（管理端）
+ * apiKey 留空表示不改已保存的密钥；clearApiKey 勾选后清空密钥
+ */
+export class SaveAiAuditConfigDto {
+  @ApiProperty({ required: true, description: '是否启用 AI 辅助审核' })
+  @IsBoolean()
+  enabled: boolean;
+
+  @ApiProperty({ required: true, description: 'OpenAI 兼容接口地址' })
+  @IsString()
+  @Length(0, 255)
+  baseUrl: string;
+
+  @ApiProperty({ required: true, description: '模型名' })
+  @IsString()
+  @Length(0, 64)
+  model: string;
+
+  @ApiProperty({ required: false, description: 'API Key（留空表示不修改已保存的密钥）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 200)
+  apiKey?: string;
+
+  @ApiProperty({ required: false, description: '是否清除已保存的 API Key' })
+  @IsOptional()
+  @IsBoolean()
+  clearApiKey?: boolean;
+
+  @ApiProperty({ required: false, description: '单次请求超时（毫秒，1000-300000）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(1000)
+  @Max(300000)
+  timeoutMs?: number;
+
+  @ApiProperty({ required: false, description: '附加请求体（JSON 对象字符串）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 500)
+  extraBody?: string;
+
+  @ApiProperty({ required: false, description: '送审正文上限（字符数，1000-100000）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(1000)
+  @Max(100000)
+  maxInputChars?: number;
+
+  @ApiProperty({ required: false, description: '后台分析轮询间隔（毫秒，5000-3600000）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(5000)
+  @Max(3600000)
+  pollMs?: number;
+}
+
+/**
+ * 测试 AI 接入连接 DTO：字段留空时用当前生效配置
+ */
+export class TestAiAuditConfigDto {
+  @ApiProperty({ required: false, description: '接口地址（留空用当前配置）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  baseUrl?: string;
+
+  @ApiProperty({ required: false, description: '模型名（留空用当前配置）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 64)
+  model?: string;
+
+  @ApiProperty({ required: false, description: 'API Key（留空用已保存/环境变量的密钥）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 200)
+  apiKey?: string;
+
+  @ApiProperty({ required: false, description: '附加请求体（留空用当前配置）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 500)
+  extraBody?: string;
 }

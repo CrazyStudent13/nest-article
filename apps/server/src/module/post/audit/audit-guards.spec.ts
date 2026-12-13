@@ -68,6 +68,10 @@ describe('文章审核模块端点权限元数据', () => {
       { handler: 'save', method: 'POST', path: '/', permission: 'post:auditRule:edit' },
       { handler: 'activate', method: 'PUT', path: '/:id/activate', permission: 'post:auditRule:edit' },
       { handler: 'preview', method: 'POST', path: '/preview', permission: 'post:auditRule:edit' },
+      { handler: 'findAiConfig', method: 'GET', path: '/ai', permission: 'post:auditRule:list' },
+      { handler: 'saveAiConfig', method: 'PUT', path: '/ai', permission: 'post:auditRule:edit' },
+      { handler: 'resetAiConfig', method: 'DELETE', path: '/ai', permission: 'post:auditRule:edit' },
+      { handler: 'testAiConfig', method: 'POST', path: '/ai/test', permission: 'post:auditRule:edit' },
       { handler: 'findOne', method: 'GET', path: '/:id', permission: 'post:auditRule:query' },
     ]);
   });
