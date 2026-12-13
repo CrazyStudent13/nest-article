@@ -8,8 +8,8 @@
        保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点，AI 接入 tab 标题带启用状态点；
      - 右栏（约 1/3）：主操作保存卡、试跑入口（打开抽屉面板多选文章批测试跑，结论明细在面板里，本页只显示最近一次摘要）——
        当前生效版本信息在顶部概览条、AI 接入信息在第四个 tab，不再重复卡片。
-     两栏等高拉伸：左栏白板撑满整列，右栏两张卡不参与压缩，底部与左栏对齐；整页统一滚动（外层 .app-main 是 overflow: hidden，
-     页面自身就是滚动容器）。
+     两栏各自按内容高度排列，右栏只有两张卡时不强行拉伸（否则中间会空出一大块）；右栏 sticky 吸顶，规则很长也能随手保存。
+     整页统一滚动（外层 .app-main 是 overflow: hidden，页面自身就是滚动容器）。
 
      权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
      风险分类行内校验走 el-form-item 的嵌套属性路径（categories.N.key），保存与试跑前整体校验。 -->
@@ -434,8 +434,8 @@ void loadAll();
 .audit-workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(330px, 36%);
-  // 两栏等高：以较高的一栏（通常是右栏四张卡）为准，左栏白板跟着撑满，底部对齐
-  align-items: stretch;
+  // 两栏各自按内容高度排列：右栏只有两张卡，强行拉伸会在中间空出一大块，不如自然堆叠
+  align-items: start;
   gap: 16px;
   margin-top: 16px;
 
@@ -444,18 +444,18 @@ void loadAll();
     flex-direction: column;
     gap: 16px;
     min-width: 0;
-    height: 100%;
   }
 
-  // 右栏：三张操作/状态卡；不再做独立滚动，整页统一滚动，两栏底部因此始终对齐
+  // 右栏：保存 + 试跑两张卡，按顺序堆叠；整页滚动时吸顶，规则很长也能随手保存
   &__side {
     display: flex;
     flex-direction: column;
-    // 三张卡在等高拉伸出来的整列里均匀分布，首卡贴顶、末卡贴底
-    justify-content: space-between;
+    position: sticky;
+    top: 16px;
+    align-self: start;
     gap: 16px;
 
-    // 卡片不参与压缩，避免被拉伸出空白
+    // 卡片不参与压缩，保持内容高度
     > .rule-card {
       flex-shrink: 0;
     }
@@ -473,9 +473,6 @@ void loadAll();
   display: flex;
   flex-direction: column;
   gap: 16px;
-  // 表单撑满左栏剩余高度，让 tabs 白板填满整列
-  flex: 1;
-  min-height: 0;
 }
 
 // 左栏 tab：整个 tabs（标题栏 + 内容）装进同一张白底面板，和浅灰页面背景拉开层次；
@@ -483,7 +480,6 @@ void loadAll();
 .rule-tabs {
   display: flex;
   flex-direction: column;
-  height: 100%;
   padding: 4px 20px 20px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
