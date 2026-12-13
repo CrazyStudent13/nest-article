@@ -143,18 +143,32 @@
 
     <template v-if="record" #footer>
       <div class="review-footer">
-        <template v-if="isPending">
-          <el-button :loading="submitting" plain type="danger" @click="handleReject">驳 回</el-button>
-          <el-button :loading="submitting" type="primary" @click="handleApprove">通过并发布</el-button>
-        </template>
-        <el-button @click="open = false">关 闭</el-button>
+        <!-- 正文含图片：AI 只审文字，通过前必须由审核人确认已人工查看图片（服务端 review 接口同口径强校验）；
+             确认项放到底部操作栏，避免埋在右栏滚动区里、用户只看到按钮变灰却不知道原因 -->
+        <el-checkbox v-if="isPending && imageConfirmRequired" v-model="imagesReviewed" class="review-footer__image-confirm">
+          我已人工查看正文中的 {{ imageCount }} 张图片，确认无违规
+          <el-tooltip content="AI 不审核图片内容，请用右上角「全屏预览」逐张确认；驳回不受此限制" placement="top">
+            <el-icon class="review-footer__warn"><WarningFilled /></el-icon>
+          </el-tooltip>
+        </el-checkbox>
+        <div class="review-footer__actions">
+          <template v-if="isPending">
+            <el-button :loading="submitting" plain type="danger" @click="handleReject">驳 回</el-button>
+            <el-tooltip :disabled="!imageConfirmRequired || imagesReviewed" content="正文含图片，请先勾选「已人工查看正文图片」" placement="top">
+              <span>
+                <el-button :disabled="imageConfirmRequired && !imagesReviewed" :loading="submitting" type="primary" @click="handleApprove">通过并发布</el-button>
+              </span>
+            </el-tooltip>
+          </template>
+          <el-button @click="open = false">关 闭</el-button>
+        </div>
       </div>
     </template>
   </el-drawer>
 </template>
 
 <script setup>
-import { Expand, Fold, View } from '@element-plus/icons-vue';
+import { Expand, Fold, View, WarningFilled } from '@element-plus/icons-vue';
 import { createMarkdownRenderer, renderMermaidDiagrams } from '@nest-article/markdown';
 import '@nest-article/markdown/style.css';
 import {
@@ -236,8 +250,13 @@ const version = ref('snapshot');
 const bodyCollapsed = ref(false);
 const remark = ref('');
 const remarkRef = ref(null);
+// 正文含图片时，通过前必须勾选「已人工查看图片」（AI 只审文字，服务端 review 接口也校验该声明）
+const imagesReviewed = ref(false);
 
 const isPending = computed(() => record.value?.status === AuditRecordStatusEnum.PENDING);
+const imageCount = computed(() => Number(record.value?.imageCount) || 0);
+// 只有待处理且正文含图片时才要求确认；驳回不受限制
+const imageConfirmRequired = computed(() => isPending.value && imageCount.value > 0);
 const isRevision = computed(() => record.value?.kind === AuditRecordKindEnum.REVISION);
 
 // 打开时的 AI 分析状态：停留期间有变化（结论补上）则关闭时通知队列刷新
@@ -423,6 +442,7 @@ const openAudit = async (target) => {
   version.value = 'snapshot';
   bodyCollapsed.value = false;
   remark.value = '';
+  imagesReviewed.value = false;
   aiStatusOnOpen.value = undefined;
   needRefresh = false;
   open.value = true;
@@ -467,6 +487,10 @@ const aiTip = computed(() => {
 });
 
 const handleApprove = async () => {
+  if (imageConfirmRequired.value && !imagesReviewed.value) {
+    ElMessage.warning('正文含图片，请先勾选「已人工查看正文图片」');
+    return;
+  }
   const ok = await confirmDialog([`确认通过${targetName.value}「${record.value.title}」？${approveEffect.value}`, aiTip.value].filter(Boolean).join('\n'), '通过确认', '确定通过');
   if (ok) await submitReview(AuditReviewActionEnum.APPROVE);
 };
@@ -486,7 +510,13 @@ const submitReview = async (action) => {
   const approve = action === AuditReviewActionEnum.APPROVE;
   submitting.value = true;
   try {
-    await reviewArticleAudit({ auditId: record.value.id, action, remark: remark.value.trim() || undefined });
+    await reviewArticleAudit({
+      auditId: record.value.id,
+      action,
+      remark: remark.value.trim() || undefined,
+      // 正文含图片时把「已人工查看图片」的声明带给服务端（服务端会强校验）
+      imagesReviewed: approve && imageConfirmRequired.value ? imagesReviewed.value : undefined,
+    });
     ElMessage.success(approve ? (isOffline.value ? '审核通过，文章保持已下架' : '审核通过并发布') : '已驳回');
     emit('success');
     // 重拉当前记录：转为只读的结论展示
@@ -793,7 +823,26 @@ defineExpose({ openAudit });
 
 .review-footer {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
+
+  // 正文含图片时的「已人工查看」确认：常驻操作栏，橙色提示，勾选后才能通过
+  &__image-confirm {
+    font-size: 13px;
+    color: var(--el-color-warning);
+  }
+
+  &__warn {
+    margin-left: 4px;
+    vertical-align: -2px;
+    cursor: help;
+  }
+
+  &__actions {
+    display: flex;
+    gap: 12px;
+    margin-left: auto;
+  }
 }
 </style>
