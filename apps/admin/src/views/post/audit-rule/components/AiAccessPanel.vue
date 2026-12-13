@@ -1,112 +1,139 @@
-<!-- AI 接入（审核规则页第四个 tab）：AI 辅助审核的唯一配置入口，全部参数存在数据库里，
-     不再读取服务端 .env；密钥加密落库、接口只回显掩码，保存即热生效，不需要重启。
-     布局分三层：顶部状态摘要（一眼看到是否启用 / 模型 / 接口 / 密钥掩码）→ 基础设置 → 折叠的高级设置；
-     底部动作按操作频率排序：测试连接 → 保存配置 → 清除配置（次要、危险样式）。 -->
+<!-- AI 接入（审核规则页第四个 tab）：AI 辅助审核的唯一配置入口。
+     多行配置表：每行一套 接口地址 / 模型 / 密钥 / 高级设置，同一时间只有一行「使用中」，审核与试跑都用它；
+     启停只在列表行操作（启用一份自动停用其它份），新建 / 编辑弹窗不管启停，第一份配置建完即启用；
+     表格里密钥只显示掩码（如 sk-12345*****abcd），编辑弹窗里密钥留空表示不改、可勾选清除；
+     高级设置收在带边框的展开条里（默认收起、整行可点）；测试连接用当前填写值或已保存密钥发一次最小请求。 -->
 <template>
-  <el-card v-loading="loading" class="rule-card ai-access-card" shadow="never">
-    <template #header>
-      <div class="card-head">
-        <div class="card-head__title-wrap">
-          <span class="card-head__title">AI 接入</span>
-          <span class="card-head__hint">审核时给人工审核员附一份风险参考；未启用时审核照常走人工</span>
-        </div>
-        <div class="card-head__tags">
-          <el-tag v-if="view" disable-transitions effect="light" size="small" :type="statusTag.type">{{ statusTag.text }}</el-tag>
-          <el-tag v-if="view" disable-transitions effect="plain" size="small" type="info">{{ configTag }}</el-tag>
-        </div>
-      </div>
-    </template>
+  <div v-loading="loading" class="ai-access">
+    <div class="ai-access__toolbar">
+      <span class="ai-access__hint">同一时间只有一份配置在使用中，审核与试跑都用它；密钥加密存储，只显示掩码</span>
+      <el-button v-if="canEdit" type="primary" @click="openCreate">新建配置</el-button>
+    </div>
 
-    <template v-if="view">
-      <!-- 状态摘要：先看现状，再看配置表单 -->
-      <div class="ai-status">
-        <div class="ai-status__item">
-          <span class="ai-status__label">状态</span>
-          <span class="ai-status__value" :class="{ 'is-on': view.enabled }">{{ view.enabled ? '运行中' : '未运行' }}</span>
-        </div>
-        <div class="ai-status__item">
-          <span class="ai-status__label">模型</span>
-          <span class="ai-status__value">{{ view.model || '—' }}</span>
-        </div>
-        <div class="ai-status__item ai-status__item--wide">
-          <span class="ai-status__label">接口地址</span>
-          <span class="ai-status__value ai-status__value--mono">{{ view.baseUrl || '—' }}</span>
-        </div>
-        <div class="ai-status__item">
-          <span class="ai-status__label">API Key</span>
-          <span class="ai-status__value ai-status__value--mono">{{ view.apiKeyConfigured ? view.apiKeyMasked : '未配置' }}</span>
-        </div>
-        <div class="ai-status__item ai-status__item--meta">
-          <span class="ai-status__label">最后修改</span>
-          <span class="ai-status__value">{{ view.updateTime ? `${view.updateBy || '—'} · ${formatTime(view.updateTime)}` : '—' }}</span>
-        </div>
-      </div>
+    <el-table :data="items" class="ai-access__table" row-key="id">
+      <el-table-column label="配置名称" min-width="120" prop="name" show-overflow-tooltip />
+      <el-table-column label="接口地址 / 模型" min-width="320">
+        <template #default="{ row }">
+          <div class="ai-access__cell-line">
+            <span class="ai-access__mono-line">{{ row.baseUrl }}</span>
+            <span class="ai-access__model">{{ row.model }}</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column label="API Key" min-width="180">
+        <template #default="{ row }">
+          <span v-if="row.apiKeyConfigured" class="ai-access__mono-line">{{ row.apiKeyMasked }}</span>
+          <span v-else class="ai-access__sub">未配置</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="状态" width="88">
+        <template #default="{ row }">
+          <el-tag v-if="row.enabled" disable-transitions type="success">使用中</el-tag>
+          <span v-else class="ai-access__sub">未启用</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="最后修改" min-width="220">
+        <template #default="{ row }">
+          <div class="ai-access__cell-line">
+            <span>{{ row.updateBy || '—' }}</span>
+            <span class="ai-access__sub">{{ formatTime(row.updateTime) }}</span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column v-if="canEdit" label="操作" width="170">
+        <template #default="{ row }">
+          <el-button v-if="!row.enabled" :disabled="togglingId === row.id" link type="primary" @click="toggleEnabled(row, true)">启用</el-button>
+          <el-button v-else :disabled="togglingId === row.id" link type="warning" @click="toggleEnabled(row, false)">停用</el-button>
+          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="danger" @click="confirmRemove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+      <template #empty>
+        <el-empty description="还没有 AI 配置，点右上角「新建配置」加一份" :image-size="60" />
+      </template>
+    </el-table>
 
-      <el-form class="ai-form" label-position="top">
-        <div class="ai-form__section-title">基础设置</div>
-        <div class="ai-form__row">
-          <el-form-item label="启用 AI 辅助审核">
-            <el-switch v-model="form.enabled" :disabled="!canEdit" active-text="启用" inactive-text="停用" />
-            <span class="ai-form__field-hint">只影响审核参考结论，不会自动通过或驳回；保存后立即生效</span>
-          </el-form-item>
-        </div>
-        <div class="ai-form__grid">
+    <el-dialog v-model="dialogVisible" :close-on-click-modal="false" :title="editingId ? '编辑配置' : '新建配置'" width="640px">
+      <el-form class="ai-access__form" label-position="top" @submit.prevent>
+        <el-form-item label="配置名称">
+          <el-input v-model="form.name" maxlength="30" placeholder="如 DeepSeek 正式" />
+        </el-form-item>
+
+        <div class="ai-access__grid">
           <el-form-item label="接口地址（OpenAI 兼容）">
-            <el-input v-model="form.baseUrl" :disabled="!canEdit" placeholder="https://api.deepseek.com" />
+            <el-input v-model="form.baseUrl" placeholder="https://api.deepseek.com" />
           </el-form-item>
           <el-form-item label="模型">
-            <el-input v-model="form.model" :disabled="!canEdit" placeholder="deepseek-flash" />
+            <el-input v-model="form.model" placeholder="deepseek-flash" />
           </el-form-item>
         </div>
+
         <el-form-item label="API Key">
-          <div class="ai-form__key-row">
-            <el-input v-model="form.apiKey" :disabled="!canEdit || form.clearApiKey" :placeholder="apiKeyPlaceholder" show-password type="password" />
-            <el-checkbox v-if="view.apiKeyConfigured" v-model="form.clearApiKey" :disabled="!canEdit" class="ai-form__clear-key">清除已保存的密钥</el-checkbox>
+          <div class="ai-access__key-row">
+            <el-input v-model="form.apiKey" :disabled="form.clearApiKey" :placeholder="apiKeyPlaceholder" show-password type="password" />
+            <el-checkbox v-if="storedKeyConfigured" v-model="form.clearApiKey">清除已保存的密钥</el-checkbox>
+          </div>
+          <!-- 已保存的密钥用前后可见的掩码展示加密效果，与表格、DeepSeek 控制台一致 -->
+          <div v-if="editing && editing.apiKeyConfigured && !form.clearApiKey" class="ai-access__key-mask">
+            当前密钥 <span class="ai-access__key-mask-value">{{ editing.apiKeyMasked }}</span>（加密存储，只显示前后几位）
           </div>
         </el-form-item>
 
-        <el-collapse v-model="advancedOpen" class="ai-form__advanced">
-          <el-collapse-item name="advanced" title="高级设置（一般保持默认即可）">
-            <div class="ai-form__grid">
+        <!-- 高级设置：带边框的整行展开条，一眼看出可点；默认收起不占篇幅 -->
+        <div class="ai-access__advanced">
+          <button class="ai-access__advanced-bar" type="button" @click="advancedOpen = !advancedOpen">
+            <el-icon class="ai-access__advanced-caret" :class="{ 'is-open': advancedOpen }"><ArrowRight /></el-icon>
+            <span class="ai-access__advanced-title">高级设置</span>
+            <span class="ai-access__advanced-hint">单次超时 / 送审正文上限 / 轮询间隔 / 附加请求体</span>
+            <span class="ai-access__advanced-toggle">{{ advancedOpen ? '收起' : '展开' }}</span>
+          </button>
+          <div v-show="advancedOpen" class="ai-access__advanced-body">
+            <div class="ai-access__grid">
               <el-form-item label="单次请求超时（毫秒）">
-                <el-input-number v-model="form.timeoutMs" :disabled="!canEdit" :max="300000" :min="1000" :step="1000" controls-position="right" style="width: 100%" />
+                <el-input-number v-model="form.timeoutMs" :max="300000" :min="1000" :step="1000" controls-position="right" style="width: 100%" />
               </el-form-item>
               <el-form-item label="送审正文上限（字符）">
-                <el-input-number v-model="form.maxInputChars" :disabled="!canEdit" :max="100000" :min="1000" :step="1000" controls-position="right" style="width: 100%" />
+                <el-input-number v-model="form.maxInputChars" :max="100000" :min="1000" :step="1000" controls-position="right" style="width: 100%" />
               </el-form-item>
               <el-form-item label="后台轮询间隔（毫秒）">
-                <el-input-number v-model="form.pollMs" :disabled="!canEdit" :max="3600000" :min="5000" :step="5000" controls-position="right" style="width: 100%" />
+                <el-input-number v-model="form.pollMs" :max="3600000" :min="5000" :step="5000" controls-position="right" style="width: 100%" />
               </el-form-item>
             </div>
             <el-form-item label="附加请求体（JSON 对象，可留空）">
-              <el-input v-model="form.extraBody" :disabled="!canEdit" :rows="2" placeholder='例如 {"thinking":{"type":"disabled"}}；留空不附加' resize="none" type="textarea" />
+              <el-input v-model="form.extraBody" :rows="2" placeholder='例如 {"thinking":{"type":"disabled"}}；留空不附加' resize="none" type="textarea" />
             </el-form-item>
-          </el-collapse-item>
-        </el-collapse>
-
-        <div v-if="canEdit" class="ai-form__actions">
-          <el-button :loading="testing" @click="handleTest">测试连接</el-button>
-          <el-button :loading="saving" type="primary" @click="handleSave">保存配置</el-button>
-          <el-button v-if="view.dbConfigured" :disabled="saving" link type="danger" @click="handleReset">清除配置</el-button>
-          <span class="ai-form__actions-hint">密钥加密存储、只回显掩码；清除后 AI 变为未配置</span>
-        </div>
-
-        <el-alert v-if="testResult" :closable="true" :title="testResult.ok ? '连接成功' : '连接失败'" :type="testResult.ok ? 'success' : 'error'" class="ai-form__result" show-icon @close="testResult = null">
-          <template #default>{{ testResult.message }}<span v-if="testResult.ok">（耗时 {{ testResult.latencyMs }}ms）</span></template>
-        </el-alert>
-
-        <div class="ai-form__meta">
-          <span>{{ sourceHint }}</span>
+          </div>
         </div>
       </el-form>
-    </template>
-  </el-card>
+
+      <el-alert v-if="testResult" :closable="true" :title="testResult.ok ? '连接成功' : '连接失败'" :type="testResult.ok ? 'success' : 'error'" class="ai-access__result" show-icon @close="testResult = null">
+        <template #default>{{ testResult.message }}<span v-if="testResult.ok">（耗时 {{ testResult.latencyMs }}ms）</span></template>
+      </el-alert>
+
+      <template #footer>
+        <div class="ai-access__footer">
+          <el-button :disabled="saving" :loading="testing" @click="handleTest">测试连接</el-button>
+          <span class="ai-access__footer-gap" />
+          <el-button :disabled="saving" @click="dialogVisible = false">取消</el-button>
+          <el-button :loading="saving" type="primary" @click="handleSave">保存</el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
 </template>
 
 <script setup>
+import { ArrowRight } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
-import { getAiAuditConfig, resetAiAuditConfig, saveAiAuditConfig, testAiAuditConfig } from '@/api/post/audit-rule';
+import {
+  createAiAuditConfig,
+  listAiAuditConfigs,
+  removeAiAuditConfig,
+  setAiAuditConfigEnabled,
+  testAiAuditConfig,
+  updateAiAuditConfig
+} from '@/api/post/audit-rule';
 import { formatTime } from '@/utils/format';
 
 defineProps({
@@ -116,13 +143,18 @@ defineProps({
 const emit = defineEmits(['saved']);
 
 const loading = ref(true);
+const items = ref([]);
+const togglingId = ref(null);
+
+const dialogVisible = ref(false);
 const saving = ref(false);
 const testing = ref(false);
-const view = ref(null);
 const testResult = ref(null);
-const advancedOpen = ref([]);
+const advancedOpen = ref(false);
+const editingId = ref(null);
+const editing = computed(() => items.value.find((item) => item.id === editingId.value) || null);
 const form = reactive({
-  enabled: false,
+  name: '',
   baseUrl: '',
   model: '',
   apiKey: '',
@@ -133,53 +165,62 @@ const form = reactive({
   extraBody: ''
 });
 
-const statusTag = computed(() => {
-  if (!view.value) return { text: '', type: 'info' };
-  if (view.value.enabled) return { text: '已启用', type: 'success' };
-  return view.value.dbConfigured ? { text: '已停用', type: 'warning' } : { text: '未配置', type: 'info' };
-});
-const configTag = computed(() => (view.value?.dbConfigured ? '管理端配置' : '尚未保存配置'));
-const sourceHint = computed(() => (view.value?.dbConfigured ? '配置保存在数据库，密钥加密存储；保存后立即生效。' : '还没有保存配置：填写接口地址、模型与 API Key 并保存后才会启用 AI 辅助审核。'));
-const apiKeyPlaceholder = computed(() => (view.value?.apiKeyConfigured ? `已保存 ${view.value.apiKeyMasked}，留空表示不修改` : '粘贴 API Key（如 sk-...）'));
-
-const syncForm = () => {
-  const data = view.value;
-  if (!data) return;
-  form.enabled = data.enabled;
-  form.baseUrl = data.baseUrl;
-  form.model = data.model;
-  form.apiKey = '';
-  form.clearApiKey = false;
-  form.timeoutMs = data.timeoutMs;
-  form.maxInputChars = data.maxInputChars;
-  form.pollMs = data.pollMs;
-  form.extraBody = data.extraBody;
-};
+const apiKeyPlaceholder = computed(() => (editing.value?.apiKeyConfigured ? '留空表示不修改' : '粘贴 API Key（如 sk-...）'));
+const storedKeyConfigured = computed(() => !!editing.value?.apiKeyConfigured && !form.clearApiKey);
 
 const load = async () => {
   loading.value = true;
   try {
-    const res = await getAiAuditConfig();
-    view.value = res.data || null;
-    syncForm();
+    const res = await listAiAuditConfigs();
+    items.value = res.data || [];
   } catch {
-    view.value = null;
+    items.value = [];
   } finally {
     loading.value = false;
   }
 };
 
-const applyView = (next) => {
-  view.value = next || null;
-  syncForm();
+const openCreate = () => {
+  editingId.value = null;
+  Object.assign(form, {
+    name: '',
+    baseUrl: '',
+    model: '',
+    apiKey: '',
+    clearApiKey: false,
+    timeoutMs: 60000,
+    maxInputChars: 20000,
+    pollMs: 15000,
+    extraBody: ''
+  });
   testResult.value = null;
+  advancedOpen.value = false;
+  dialogVisible.value = true;
+};
+
+const openEdit = (row) => {
+  editingId.value = row.id;
+  Object.assign(form, {
+    name: row.name,
+    baseUrl: row.baseUrl,
+    model: row.model,
+    apiKey: '',
+    clearApiKey: false,
+    timeoutMs: row.timeoutMs,
+    maxInputChars: row.maxInputChars,
+    pollMs: row.pollMs,
+    extraBody: row.extraBody
+  });
+  testResult.value = null;
+  advancedOpen.value = false;
+  dialogVisible.value = true;
 };
 
 const handleSave = async () => {
   saving.value = true;
   try {
-    const res = await saveAiAuditConfig({
-      enabled: form.enabled,
+    const payload = {
+      name: form.name.trim(),
       baseUrl: form.baseUrl.trim(),
       model: form.model.trim(),
       apiKey: form.apiKey.trim() || undefined,
@@ -188,9 +229,18 @@ const handleSave = async () => {
       maxInputChars: form.maxInputChars,
       pollMs: form.pollMs,
       extraBody: form.extraBody.trim() || undefined
-    });
-    applyView(res.data);
-    ElMessage.success('AI 接入配置已保存并生效');
+    };
+    const autoEnable = !editingId.value && items.value.length === 0;
+    if (editingId.value) {
+      // 不带 enabled：启停以列表行操作为准，编辑不改变启停状态
+      await updateAiAuditConfig(editingId.value, payload);
+    } else {
+      // 第一份配置建完即启用；已有配置时新建为备用，启停在列表里操作
+      await createAiAuditConfig({ ...payload, enabled: autoEnable });
+    }
+    ElMessage.success(editingId.value ? '配置已保存' : autoEnable ? '配置已创建并启用' : '配置已创建');
+    dialogVisible.value = false;
+    await load();
     emit('saved');
   } catch {
     // 业务失败（如启用但没填密钥）由请求层统一提示
@@ -203,10 +253,11 @@ const handleTest = async () => {
   testing.value = true;
   try {
     const res = await testAiAuditConfig({
+      id: editingId.value || undefined,
       baseUrl: form.baseUrl.trim() || undefined,
       model: form.model.trim() || undefined,
       apiKey: form.apiKey.trim() || undefined,
-      extraBody: form.extraBody.trim() || undefined
+      extraBody: form.extraBody.trim()
     });
     testResult.value = res.data || { ok: false, latencyMs: 0, message: '测试未返回结果' };
   } catch {
@@ -216,10 +267,25 @@ const handleTest = async () => {
   }
 };
 
-const handleReset = async () => {
+const toggleEnabled = async (row, enabled) => {
+  togglingId.value = row.id;
   try {
-    await ElMessageBox.confirm('清除管理端保存的 AI 接入配置后，AI 辅助审核会变为未配置（不再读取环境变量兜底）。确认清除？', '清除配置', {
-      confirmButtonText: '清除',
+    await setAiAuditConfigEnabled(row.id, enabled);
+    ElMessage.success(enabled ? '已启用该配置，其它配置已自动停用' : '已停用该配置');
+    await load();
+    emit('saved');
+  } catch {
+    /* 失败由请求层提示 */
+  } finally {
+    togglingId.value = null;
+  }
+};
+
+const confirmRemove = async (row) => {
+  const activeHint = row.enabled ? '；它正在使用中，删除后 AI 辅助审核会变为未启用' : '';
+  try {
+    await ElMessageBox.confirm(`删除配置「${row.name}」后不可恢复${activeHint}。确认删除？`, '删除配置', {
+      confirmButtonText: '删除',
       cancelButtonText: '取消',
       type: 'warning'
     });
@@ -227,9 +293,9 @@ const handleReset = async () => {
     return;
   }
   try {
-    const res = await resetAiAuditConfig();
-    applyView(res.data);
-    ElMessage.success('已清除 AI 接入配置');
+    await removeAiAuditConfig(row.id);
+    ElMessage.success('已删除');
+    await load();
     emit('saved');
   } catch {
     /* 失败由请求层提示 */
@@ -240,31 +306,14 @@ onMounted(load);
 </script>
 
 <style lang="scss" scoped>
-.rule-card {
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-
-  &__title-wrap {
+.ai-access {
+  &__toolbar {
     display: flex;
-    align-items: baseline;
+    align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  &__title {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
+    gap: 8px 16px;
+    margin-bottom: 12px;
   }
 
   &__hint {
@@ -272,85 +321,38 @@ onMounted(load);
     color: var(--el-text-color-secondary);
   }
 
-  &__tags {
-    display: inline-flex;
-    gap: 8px;
-  }
-}
-
-// 状态摘要条：与下方表单分开，先给结论再给操作
-.ai-status {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
-  border-radius: 8px;
-  background-color: var(--el-fill-color-lighter);
-
-  &__item {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-
-    &--wide {
-      flex: 1 1 260px;
-    }
-
-    &--meta {
-      margin-left: auto;
-    }
-  }
-
-  &__label {
-    flex-shrink: 0;
+  // 表格里接口地址与掩码用等宽字体，和 DeepSeek 控制台的 key 列表观感一致
+  &__mono-line {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 12px;
+    line-height: 20px;
+    color: var(--el-text-color-primary);
+    word-break: break-all;
+  }
+
+  &__sub {
+    font-size: 12px;
+    line-height: 20px;
     color: var(--el-text-color-secondary);
   }
 
-  &__value {
-    font-size: 13px;
-    color: var(--el-text-color-primary);
-    overflow-wrap: anywhere;
-
-    &--mono {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-    }
-
-    &.is-on {
-      color: var(--el-color-success);
-      font-weight: 600;
-    }
-  }
-}
-
-.ai-form {
-  &__section-title {
-    margin-bottom: 12px;
-    padding-left: 8px;
-    border-left: 3px solid var(--el-color-primary);
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-    line-height: 1;
+  // 表格单元内横排一行：接口地址 / 模型、修改人 / 时间为两段横排，不换行
+  &__cell-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
   }
 
-  &__row {
-    margin-bottom: 4px;
+  &__model {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
   }
 
   &__grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 0 16px;
-  }
-
-  &__field-hint {
-    margin-left: 10px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
   }
 
   &__key-row {
@@ -360,49 +362,97 @@ onMounted(load);
     gap: 10px;
     width: 100%;
 
-    :deep(.el-input) {
+    .el-input {
       flex: 1 1 320px;
       max-width: 460px;
     }
   }
 
-  &__clear-key {
-    margin-right: 0;
+  // 已保存密钥的掩码行：等宽字体、前后可见，一眼看出加密效果
+  &__key-mask {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 20px;
+    color: var(--el-text-color-secondary);
   }
 
-  &__advanced {
-    margin: 4px 0 8px;
-    border-top: 1px dashed var(--el-border-color-lighter);
-    border-bottom: none;
+  &__key-mask-value {
+    margin: 0 2px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--el-text-color-primary);
+  }
 
-    :deep(.el-collapse-item__header) {
-      font-size: 13px;
-      color: var(--el-text-color-regular);
-      border-bottom: none;
+  // 高级设置：带边框的整行展开条，悬停变色，开合与内容概要都写在条上
+  &__advanced {
+    margin-top: 2px;
+  }
+
+  &__advanced-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 6px;
+    background-color: var(--el-fill-color-lighter);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s;
+
+    &:hover {
+      border-color: var(--el-color-primary-light-7);
+      background-color: var(--el-fill-color-light);
     }
   }
 
-  &__actions {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-top: 8px;
+  &__advanced-caret {
+    color: var(--el-text-color-secondary);
+    transition: transform 0.2s;
+
+    &.is-open {
+      transform: rotate(90deg);
+    }
   }
 
-  &__actions-hint {
+  &__advanced-title {
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  &__advanced-hint {
     font-size: 12px;
     color: var(--el-text-color-placeholder);
+  }
+
+  &__advanced-toggle {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--el-color-primary);
+  }
+
+  &__advanced-body {
+    padding: 16px 2px 0;
+
+    .el-form-item:last-child {
+      margin-bottom: 0;
+    }
   }
 
   &__result {
-    margin-top: 12px;
+    margin-top: 4px;
   }
 
-  &__meta {
-    margin-top: 12px;
-    font-size: 12px;
-    color: var(--el-text-color-placeholder);
+  &__footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  &__footer-gap {
+    flex: 1;
   }
 }
 </style>
