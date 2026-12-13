@@ -15,11 +15,7 @@ const formatLastmod = (value?: string): string => {
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const host = getRequestHeader(event, 'host') || 'localhost'
-  // 多级反代可能返回逗号分隔的协议列表，仅取最外层首值
-  const rawProto = getRequestHeader(event, 'x-forwarded-proto') || 'http'
-  const proto = rawProto.split(',')[0]?.trim() || 'http'
-  const origin = `${proto}://${host}`
+  const origin = getRequestOrigin(event)
 
   const urls: SitemapUrl[] = [
     { loc: `${origin}/` },

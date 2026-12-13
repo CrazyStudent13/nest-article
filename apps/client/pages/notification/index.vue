@@ -1,4 +1,4 @@
-<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（行骨架与收到的评论行统一：回复行动作句后带被回复原评论摘要、内容单行省略可展开、点击带 commentId 直达评论区定位，支持删除）；赞和收藏栏双子栏——「收到的赞」接 /api/post/like/received/list、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
+﻿<!-- 通知中心页：左侧五分类竖栏（评论/赞和收藏/新增粉丝/更新通知/系统通知，均带未读数红标）+ 右侧列表；系统通知接 /api/system/notice/list（scope=mine 只回全员公告+发给我的定向通知，行级 unread 区分已读未读——未读标题深色带红点/已读变淡不加粗；支持按标题搜索：noticeTitle 模糊过滤是服务端既有能力，前端传参即用，搜索框与更新通知栏统一在左上防切 tab 跳边；严格逐条已读：进列表不标，点进详情页才标那一条（notice/detail.vue 调 /post/notify/read-notices）；举报反馈是 type=3 定向私密通知，红色「举报反馈」徽标区分；反馈回复是 type=4 定向私密通知（用户反馈的处理结果），绿色「反馈回复」徽标区分，不单开 tab；审核结果是 type=5 定向私密通知（文章审核通过/驳回），紫色「审核结果」徽标，行点击直达对应文章并补标已读）；评论栏双子栏——「收到的评论」接 /api/post/comment/received/list（他人评论我的文章/回复我的评论，掘金式接收流行骨架与更新通知统一（notify-head-row：动作短句 + 文章标题蓝色链接同行 + 时间压行尾；评论内容仍独立成段支持展开）），「我发表的」接 /api/post/comment/my/list（行骨架与收到的评论行统一：回复行动作句后带被回复原评论摘要、内容单行省略可展开、点击带 commentId 直达评论区定位，支持删除）；赞和收藏栏三子栏——「收到的赞」接 /api/post/like/received/list、「收到的评论赞」接 /api/post/commentLike/received/list（他人点赞我发表的评论：首行骨架与收到的赞一致，引用行放被点赞的评论内容并带 commentId 直达该评论；未读并入「赞」水位，进栏一并清）、「收到的收藏」接 /api/post/collection/received/list（他人把我的文章收进 ta 的公开收藏集，同款结构）；新增粉丝接 /api/post/follow/received/list（谁关注了我，行尾回关按钮三态）；更新通知栏接 /api/post/notify/update/list（订阅的专栏 + 关注的作者在订阅/关注后发布的新文章，按文章合并去重，行文案区分来源，支持按文章标题/作者昵称搜索）；右侧五 tab 各一张 Common/PanelCard 卡片（壳与头部栏规格收口在组件：#head-left 放筛选/子栏切换、#head-right 放操作，常驻不随空态隐藏；新增粉丝栏无可放控件放空头部插槽保节奏，2026-12-06 拍板封装）；互动四分类进入即逐栏清红标（赞和收藏栏一次推平 like+collect 两水位），系统通知不清；tab 状态同步 ?query，全站唯一通知入口（头部铃铛同款分类） -->
 <template>
   <div class="notification-page">
     <div class="notice-panel">
@@ -36,7 +36,8 @@
               v-for="item in notices"
               :key="item.noticeId"
               class="notice-item notice-item--compact notice-item--clickable"
-              :to="{ path: '/notice/detail', query: { id: String(item.noticeId) } }"
+              :to="noticeTarget(item)"
+              @click="onNoticeClick(item)"
             >
               <div class="notice-head">
                 <span class="notice-badge" :class="badgeClass(item.noticeType)">
@@ -223,10 +224,11 @@
         </template>
       </CommonPanelCard>
 
-      <!-- 赞和收藏：双子栏（收到的赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
-      <CommonPanelCard v-else-if="activeTab === 'like'" class="notice-panel-card">
+      <!-- 赞和收藏：三子栏（收到的赞 / 收到的评论赞 / 收到的收藏），掘金式接收流：头像+动作短句 / 文章引用行 / 时间 -->
+      <CommonPanelCard v-else-if="activeTab === 'like'" class="notice-panel-card notice-panel-card--like">
         <template #head-left>
           <button class="box-tab" :class="{ active: likeBox === 'like' }" type="button" @click="switchLikeBox('like')">收到的赞</button>
+          <button class="box-tab" :class="{ active: likeBox === 'commentLike' }" type="button" @click="switchLikeBox('commentLike')">收到的评论赞</button>
           <button class="box-tab" :class="{ active: likeBox === 'collect' }" type="button" @click="switchLikeBox('collect')">收到的收藏</button>
         </template>
 
@@ -268,6 +270,65 @@
             <CommonEmptyState v-else-if="likeLoading" text="加载中…" />
             <CommonEmptyState v-else-if="likeError">{{ likeError }}</CommonEmptyState>
             <CommonEmptyState v-else>还没有收到点赞，发布优质文章就会有互动了</CommonEmptyState>
+          </template>
+
+          <!-- 收到的评论赞：他人点赞我发表的评论。首行骨架与收到的赞一致（昵称 赞了你的评论 + 文章标题 + 时间），
+               引用行放被点赞的评论内容（同收到的评论行：单行省略、溢出才出「展开」），点击带 commentId 直达该评论 -->
+          <template v-else-if="likeBox === 'commentLike'">
+            <template v-if="receivedCommentLikes.length">
+              <article v-for="row in receivedCommentLikes" :key="row.id" class="notice-item notify-item">
+                <div class="notify-main">
+                  <div class="notify-head-row">
+                    <p class="notify-head">
+                      <NuxtLink class="notify-user" :to="{ path: '/user/space', query: { id: String(row.userId) } }">
+                        {{ row.nickName || '用户' }}
+                      </NuxtLink>
+                      赞了你的评论
+                    </p>
+                    <NuxtLink
+                      v-if="row.articleTitle && row.articleId"
+                      class="row-title"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                    >
+                      《{{ row.articleTitle }}》
+                    </NuxtLink>
+                    <span v-else class="row-title is-deleted">《文章已删除》</span>
+                    <time class="row-time">{{ formatRelativeTime(row.createTime) }}</time>
+                  </div>
+                  <!-- 被点赞的评论：引用行槽位单行省略；点击跳转文章评论区并定位到该评论 -->
+                  <div class="quote-line">
+                    <NuxtLink
+                      class="notify-desc"
+                      :to="{ path: '/article/detail', query: { id: String(row.articleId), commentId: String(row.commentId) } }"
+                      :class="{ 'is-expanded': rowExpandMap[commentLikeRowKey(row.id)] }"
+                      :data-rid="commentLikeRowKey(row.id)"
+                      >{{ row.commentContent }}</NuxtLink
+                    >
+                    <button
+                      v-if="rowOverflowMap[commentLikeRowKey(row.id)]"
+                      class="notice-toggle"
+                      type="button"
+                      @click="toggleRowExpand(commentLikeRowKey(row.id))"
+                    >
+                      {{ rowExpandMap[commentLikeRowKey(row.id)] ? '收起' : '展开' }}
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" :class="{ flip: rowExpandMap[commentLikeRowKey(row.id)] }" aria-hidden="true">
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <NuxtLink
+                  v-if="row.articleCover && row.articleTitle && row.articleId"
+                  class="notify-thumb"
+                  :to="{ path: '/article/detail', query: { id: String(row.articleId) } }"
+                >
+                  <img :src="coverUrl(row.articleCover)" :alt="row.articleTitle" loading="lazy" />
+                </NuxtLink>
+              </article>
+            </template>
+            <CommonEmptyState v-else-if="commentLikeLoading" text="加载中…" />
+            <CommonEmptyState v-else-if="commentLikeError">{{ commentLikeError }}</CommonEmptyState>
+            <CommonEmptyState v-else>还没有收到评论点赞，多参与讨论就会有互动了</CommonEmptyState>
           </template>
 
           <!-- 收到的收藏：他人把我的文章收进 ta 的公开收藏集（私密集不产生通知行） -->
@@ -318,9 +379,10 @@
             <CommonEmptyState v-else-if="collectError">{{ collectError }}</CommonEmptyState>
             <CommonEmptyState v-else>还没有收到收藏，发布优质内容等着被收进别人的收藏集吧</CommonEmptyState>
           </template>
-        <!-- 双子栏分页互斥：foot 统一收口，随子栏切换各显各的 -->
+        <!-- 三子栏分页互斥：foot 统一收口，随子栏切换各显各的 -->
         <template #foot>
           <CommonPagination v-if="likeBox === 'like'" :page="likePage" :total="likeTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedLikes" />
+          <CommonPagination v-else-if="likeBox === 'commentLike'" :page="commentLikePage" :total="commentLikeTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedCommentLikes" />
           <CommonPagination v-else :page="collectPage" :total="collectTotal" :page-size="PAGE_SIZE" @update:page="loadReceivedCollects" />
         </template>
       </CommonPanelCard>
@@ -429,7 +491,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import { formatRelativeTime } from '@nest-article/utils'
-import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedFollowItem, ReceivedLikeItem, UpdateNoticeItem, ViewerFollowState } from '@nest-article/shared'
+import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedCommentLikeItem, ReceivedFollowItem, ReceivedLikeItem, UpdateNoticeItem, ViewerFollowState } from '@nest-article/shared'
 import type { NoticeItem, NoticeTab } from '~/composables/social/useNotice'
 
 // 登录守卫走 auth middleware：未登录弹登录框并回首页，数据加载保持在组件内（守卫先行不发必 401 的请求）
@@ -471,8 +533,9 @@ const switchCat = (key: NoticeTab) => {
 
 // ---------- 系统通知列表：分页拉取，服务端按 status='0' 过滤已关闭公告；403 等业务错误降级为空态提示 ----------
 const { fetchNotices, fetchMyComments } = useNotice()
-// markNoticesRead 不在本页使用：系统通知严格逐条已读，仅详情页标单条（notice/detail.vue）；本页「全部已读」走 markAllNoticesRead
-const { unread, markRead, markAllNoticesRead, refreshBadge, fetchReceivedComments, fetchUpdates } = useNotify()
+// markNoticesRead 不在本页用于普通读取：系统通知严格逐条已读，仅详情页标单条（notice/detail.vue）；
+// 审核结果行直达文章时在本页补标该条（见 onNoticeClick），本页「全部已读」走 markAllNoticesRead
+const { unread, markRead, markAllNoticesRead, markNoticesRead, refreshBadge, fetchReceivedComments, fetchUpdates } = useNotify()
 const { user } = useUser()
 
 // 当前登录人 id：收到的评论行判定「回复了我的评论」用
@@ -616,24 +679,28 @@ const loadMyComments = async (target?: number) => {
   await myCommentList.load(target)
 }
 
-// ---------- 通知行内容展开/收起（收到的评论行与我发表行共用）：默认单行省略，渲染后量
-// scrollWidth，「展开」按钮只在内容单行放不下时出现；展开状态按行 id 保留（两子栏 id 同源不冲突）
-const rowExpandMap = ref<Record<number, boolean>>({})
-const rowOverflowMap = ref<Record<number, boolean>>({})
+// ---------- 通知行内容展开/收起（收到的评论行 / 我发表行 / 收到的评论赞行共用）：默认单行省略，渲染后量
+// scrollWidth，「展开」按钮只在内容单行放不下时出现；展开状态按行 key 保留。
+// 评论行与我发表行用评论 id，两子栏同源、可共用展开态；收到的评论赞是另一张表（post_comment_like）的主键，
+// 与评论 id 会重号，所以加前缀区分——否则在一栏展开的行，切到另一栏遇到同号行会无故处于展开态
+const rowExpandMap = ref<Record<string, boolean>>({})
+const rowOverflowMap = ref<Record<string, boolean>>({})
+
+const commentLikeRowKey = (likeId: number) => `cl-${likeId}`
 
 const measureRowOverflow = () => {
-  const map: Record<number, boolean> = {}
+  const map: Record<string, boolean> = {}
   document.querySelectorAll<HTMLElement>('.notify-desc[data-rid]').forEach((el) => {
-    const rid = Number(el.dataset.rid)
-    if (Number.isFinite(rid)) {
+    const rid = el.dataset.rid
+    if (rid) {
       map[rid] = el.scrollWidth > el.clientWidth + 1
     }
   })
   rowOverflowMap.value = map
 }
 
-const toggleRowExpand = (id: number) => {
-  rowExpandMap.value = { ...rowExpandMap.value, [id]: !rowExpandMap.value[id] }
+const toggleRowExpand = (key: string | number) => {
+  rowExpandMap.value = { ...rowExpandMap.value, [key]: !rowExpandMap.value[key] }
 }
 
 // 列表引用变化（翻页/重拉/切子栏回切/删除后重拉）后等渲染完成再量
@@ -667,10 +734,13 @@ const removeMyComment = async (row: MyCommentItem) => {
   }
 }
 
-// ---------- 收到的赞 / 收到的收藏（赞和收藏 tab 双子栏）：服务端按登录态过滤，最新在前 ----------
-const likeBox = ref<'like' | 'collect'>('like')
+// ---------- 收到的赞 / 收到的评论赞 / 收到的收藏（赞和收藏 tab 三子栏）：服务端按登录态过滤，最新在前 ----------
+type LikeBox = 'like' | 'commentLike' | 'collect'
+
+const likeBox = ref<LikeBox>('like')
 
 const { fetchReceivedLikes } = useLike()
+const { fetchReceivedCommentLikes } = useCommentLike()
 const { fetchReceivedCollects } = useCollect()
 
 const likeList = usePagedList<ReceivedLikeItem>((params) => fetchReceivedLikes(params), {
@@ -680,6 +750,19 @@ const likeList = usePagedList<ReceivedLikeItem>((params) => fetchReceivedLikes(p
 const { page: likePage, total: likeTotal, list: receivedLikes, loading: likeLoading, error: likeError } = likeList
 const loadReceivedLikes = likeList.load
 
+// 收到的评论赞：他人点赞我发表的评论（与收到的赞并列的独立列表，未读角标同属「赞」水位）
+const commentLikeList = usePagedList<ReceivedCommentLikeItem>((params) => fetchReceivedCommentLikes(params), {
+  pageSize: PAGE_SIZE,
+  errorMsg: '评论点赞列表加载失败'
+})
+const { page: commentLikePage, total: commentLikeTotal, list: receivedCommentLikes, loading: commentLikeLoading, error: commentLikeError } = commentLikeList
+const loadReceivedCommentLikes = commentLikeList.load
+
+// 收到的评论赞行的引用行与评论行同款（单行省略、溢出才出「展开」）：列表变化后等渲染完成再量
+watch(receivedCommentLikes, () => {
+  nextTick().then(measureRowOverflow)
+})
+
 const collectList = usePagedList<ReceivedCollectItem>((params) => fetchReceivedCollects(params), {
   pageSize: PAGE_SIZE,
   errorMsg: '收藏列表加载失败'
@@ -688,13 +771,20 @@ const { page: collectPage, total: collectTotal, list: receivedCollects, loading:
 const loadReceivedCollects = collectList.load
 
 // 子栏切换：重置到第一页并重拉（切走的子页在切回时再拉，保证数据新鲜）
-const switchLikeBox = (box: 'like' | 'collect') => {
+const switchLikeBox = (box: LikeBox) => {
   if (likeBox.value === box) {
     return
   }
   likeBox.value = box
-  if (box === 'like') {
+  reloadLikeBox()
+}
+
+// 重拉当前子栏（首屏进入 / 切回本栏共用）：三子栏各有独立分页，每次只发当前子栏的那一发
+const reloadLikeBox = () => {
+  if (likeBox.value === 'like') {
     likeList.reload()
+  } else if (likeBox.value === 'commentLike') {
+    commentLikeList.reload()
   } else {
     collectList.reload()
   }
@@ -764,12 +854,8 @@ const reloadActiveTab = () => {
       loadMyComments(1)
     }
   } else if (activeTab.value === 'like') {
-    // 双子栏独立分页，同上
-    if (likeBox.value === 'like') {
-      likeList.reload()
-    } else {
-      collectList.reload()
-    }
+    // 三子栏独立分页，同上
+    reloadLikeBox()
   } else if (activeTab.value === 'follower') {
     followNoticeList.reload()
   } else if (activeTab.value === 'update') {
@@ -783,6 +869,7 @@ const resetAllLists = () => {
   receivedList.reset()
   myCommentList.reset()
   likeList.reset()
+  commentLikeList.reset()
   collectList.reset()
   followNoticeList.reset()
   updateList.reset()
@@ -831,9 +918,30 @@ const formatTime = (value?: string | null) => {
   return formatted === 'Invalid Date' ? '' : formatted
 }
 
-// 系统通知徽标：3 举报反馈（红）/ 4 反馈回复（绿，用户反馈的处理结果通知）/ 2 公告（橙）/ 其余=通知（蓝）
-const badgeClass = (noticeType: string) => (noticeType === '3' ? 'is-report' : noticeType === '4' ? 'is-feedback' : noticeType === '2' ? 'is-announce' : 'is-info')
-const badgeLabel = (noticeType: string) => (noticeType === '3' ? '举报反馈' : noticeType === '4' ? '反馈回复' : noticeType === '2' ? '公告' : '通知')
+// 系统通知徽标：3 举报反馈（红）/ 4 反馈回复（绿）/ 5 审核结果（紫）/ 2 公告（橙）/ 其余=通知（蓝）
+const badgeClass = (noticeType: string) =>
+  noticeType === '3' ? 'is-report' : noticeType === '4' ? 'is-feedback' : noticeType === '5' ? 'is-audit' : noticeType === '2' ? 'is-announce' : 'is-info'
+const badgeLabel = (noticeType: string) =>
+  noticeType === '3' ? '举报反馈' : noticeType === '4' ? '反馈回复' : noticeType === '5' ? '审核结果' : noticeType === '2' ? '公告' : '通知'
+
+// 审核结果通知（type=5）：正文里带站内文章链接（服务端未回传结构化文章 id），行点击直达对应文章；
+// 取不到链接（老通知/文章已删）时退回通知详情，不丢「未通过原因」等正文
+const AUDIT_ARTICLE_ID_RE = /\/article\/detail\?id=(\d+)/
+const auditArticleId = (item: NoticeItem) =>
+  item.noticeType === '5' ? (item.noticeContent || '').match(AUDIT_ARTICLE_ID_RE)?.[1] || '' : ''
+const noticeTarget = (item: NoticeItem) => {
+  const articleId = auditArticleId(item)
+  return articleId
+    ? { path: '/article/detail', query: { id: articleId } }
+    : { path: '/notice/detail', query: { id: String(item.noticeId) } }
+}
+
+// 直达文章时补标该条已读（普通路径进通知详情才标），避免列表红点残留
+const onNoticeClick = (item: NoticeItem) => {
+  if (auditArticleId(item)) {
+    markNoticesRead([item.noticeId]).then(refreshBadge).catch(() => {})
+  }
+}
 
 // ---------- 首屏加载：登录守卫已由 auth middleware 先行（未登录不会到达这里），避免发一轮必然 401 的请求 ----------
 onMounted(() => {
@@ -947,11 +1055,22 @@ onMounted(() => {
     display: flex;
     flex-direction: column;
   }
+
+  // 赞和收藏栏：三个子栏 pill 在 320px 级宽度放不进一行，头部左区允许整组换行（pill 自身不折字，见 .box-tab）；
+  // 只挂在本栏，不改共享卡片的头部容器
+  &--like :deep(.panel-card-head-left) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
 }
 
 // 评论/赞和收藏栏子切换 pill：页头胶囊组，同左菜单 active 视觉（插槽内容属父作用域，页面级样式直接命中）
+// 标签不折行、pill 不压缩：窄屏放不下时整个 pill 换到下一行（否则「收到的评论赞」会被拆成「收到的评 / 论赞」）；
+// 极窄屏收紧内边距，360px 及以上三个 pill 仍同行
 .box-tab {
+  flex-shrink: 0;
   padding: 4px 12px;
+  white-space: nowrap;
   border: 0;
   border-radius: var(--radius-sm);
   background-color: transparent;
@@ -961,6 +1080,10 @@ onMounted(() => {
   transition:
     color 0.2s ease,
     background-color 0.2s ease;
+
+  @media (max-width: 400px) {
+    padding: 4px 8px;
+  }
 
   &:hover {
     color: var(--color-text-1);
@@ -1336,6 +1459,12 @@ onMounted(() => {
   &.is-feedback {
     background-color: rgba(82, 196, 26, 0.12);
     color: #52c41a;
+  }
+
+  // 审核结果（noticeType=5 定向私密通知，文章审核通过/驳回）：紫色浅底，与互动类通知区分
+  &.is-audit {
+    background-color: rgba(114, 46, 209, 0.12);
+    color: #722ed1;
   }
 }
 

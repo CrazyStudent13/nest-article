@@ -6,6 +6,9 @@ import { PublishStatusEnum } from '@nest-article/shared';
 import { NOTICE_READ_PREFIX, PostNotifyReadEntity } from './entities/notify-read.entity';
 import { PostCommentEntity } from '../comment/entities/comment.entity';
 import { PostLikeEntity } from '../like/entities/like.entity';
+import { scopeReceivedArticleLike } from '../like/like.service';
+import { PostCommentLikeEntity } from '../comment-like/entities/comment-like.entity';
+import { scopeReceivedCommentLike } from '../comment-like/comment-like.service';
 import { PostCollectionArticleEntity } from '../collection/entities/collection-article.entity';
 import { PostCollectionEntity } from '../collection/entities/collection.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
@@ -19,6 +22,7 @@ import { UpdateListDto } from './dto/index';
 /**
  * 互动通知分类（与 post_notify_read.category 对应；
  * 新增私信等分类上线时在此扩列，init.sql 的 varchar(16) 足够容纳。
+ * like（赞）= 他人赞我的文章 + 他人赞我的评论两路合计，共用一条水位——通知中心「赞和收藏」栏进栏一并清。
  * 系统通知（sys_notice，含举报反馈定向通知）**不走分类水位**：它是逐条已读模型——
  * post_notify_read 以 category='n:<noticeId>' 记「该用户已读过的通知」，未读数 =
  * 可见公告中无已读标记的条数（见 receivedSystemQb / readNotices），
@@ -49,6 +53,8 @@ export class PostNotifyService {
     private readonly commentRepo: Repository<PostCommentEntity>,
     @InjectRepository(PostLikeEntity)
     private readonly likeRepo: Repository<PostLikeEntity>,
+    @InjectRepository(PostCommentLikeEntity)
+    private readonly commentLikeRepo: Repository<PostCommentLikeEntity>,
     @InjectRepository(PostCollectionArticleEntity)
     private readonly collectRepo: Repository<PostCollectionArticleEntity>,
     @InjectRepository(PostCollectionEntity)
@@ -77,16 +83,19 @@ export class PostNotifyService {
   }
 
   /**
-   * 收到的赞未读条件：他人点赞我发布的已发布文章，与 like.service.findReceivedList 口径一致
+   * 收到的赞未读条件：他人点赞我发布的已发布文章
+   * 口径直接取 like.service.scopeReceivedArticleLike —— 与「收到的赞」列表同一个出口，不再是两份实现
    */
   private receivedLikeQb(userId: number) {
-    return this.likeRepo
-      .createQueryBuilder('like')
-      .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
-      .where('article.userId = :userId', { userId })
-      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
-      .andWhere('like.userId <> :userId', { userId });
+    return scopeReceivedArticleLike(this.likeRepo.createQueryBuilder('like'), userId);
+  }
+
+  /**
+   * 收到的评论赞未读条件：他人点赞我发表的、挂在已发布未删文章下的评论（自赞不计）
+   * 口径直接取 comment-like.service.scopeReceivedCommentLike —— 与「收到的评论赞」列表同一个出口
+   */
+  private receivedCommentLikeQb(userId: number) {
+    return scopeReceivedCommentLike(this.commentLikeRepo.createQueryBuilder('like'), userId);
   }
 
   /**
@@ -195,28 +204,29 @@ export class PostNotifyService {
     if (commentRead) {
       commentQb.andWhere('comment.createTime > :commentRead', { commentRead });
     }
-    const comment = await commentQb.getCount();
 
     const likeQb = this.receivedLikeQb(userId);
     const likeRead = readMap.get(NotifyCategory.LIKE);
     if (likeRead) {
       likeQb.andWhere('like.createTime > :likeRead', { likeRead });
     }
-    const like = await likeQb.getCount();
+    // 「赞」= 文章赞 + 评论赞两路合计，共用同一条 like 水位（参数名各自独立，不依赖 builder 级共享）
+    const commentLikeQb = this.receivedCommentLikeQb(userId);
+    if (likeRead) {
+      commentLikeQb.andWhere('like.createTime > :commentLikeRead', { commentLikeRead: likeRead });
+    }
 
     const collectQb = this.receivedCollectQb(userId);
     const collectRead = readMap.get(NotifyCategory.COLLECT);
     if (collectRead) {
       collectQb.andWhere('relation.createTime > :collectRead', { collectRead });
     }
-    const collect = await collectQb.getCount();
 
     const followQb = this.receivedFollowQb(userId);
     const followRead = readMap.get(NotifyCategory.FOLLOW);
     if (followRead) {
       followQb.andWhere('follow.createTime > :followRead', { followRead });
     }
-    const follow = await followQb.getCount();
 
     const updateQb = this.receivedUpdateQb(userId);
     const updateRead = readMap.get(NotifyCategory.UPDATE);
@@ -225,9 +235,19 @@ export class PostNotifyService {
       // 同秒内新发布的文章按已读处理（窗口 ≤1s，避免毫秒水位把同秒文章永久排除）
       updateQb.andWhere("article.publishTime > DATE_FORMAT(:updateRead, '%Y-%m-%d %H:%i:%s')", { updateRead });
     }
-    const update = await updateQb.getCount();
 
-    const system = await this.receivedSystemQb(userId).getCount();
+    // 六路计数互不依赖，并发发出只等最慢的一条（角标每次页面加载都取，串行就是六次往返叠起来）；
+    // 各 builder 独立、参数各自绑定，并发不共享可变状态
+    const [comment, articleLike, commentLike, collect, follow, update, system] = await Promise.all([
+      commentQb.getCount(),
+      likeQb.getCount(),
+      commentLikeQb.getCount(),
+      collectQb.getCount(),
+      followQb.getCount(),
+      updateQb.getCount(),
+      this.receivedSystemQb(userId).getCount(),
+    ]);
+    const like = articleLike + commentLike;
 
     return ResultData.ok({ comment, like, collect, follow, update, system, total: comment + like + collect + follow + update + system });
   }

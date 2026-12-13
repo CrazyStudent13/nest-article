@@ -13,13 +13,18 @@ export type NotifyCategoryKey = 'comment' | 'like' | 'collect' | 'follow' | 'upd
 export const useNotify = () => {
   // 全局未读数：useState 跨组件共享，AppHeader 与通知中心页读写同一份
   const unread = useState<NotifyUnreadCount>('notify-unread', () => ({ ...EMPTY_UNREAD }))
+  // 已读打点版本：每次水位打点成功 +1，未读数请求据此识别「算于打点之前」的过期数据（见 refreshBadge）
+  const readVersion = useState<number>('notify-read-version', () => 0)
 
   // 本地清零未读计数（退出登录 / token 失效清态时调用，防止换号后角标短暂残留上一账号未读数）
   const resetUnread = () => {
     unread.value = { ...EMPTY_UNREAD }
   }
 
-  // 未读计数：仅登录后拉取；失败静默——角标缺失不打扰主流程，下次刷新/登录再取
+  // 未读计数：仅登录后拉取；失败静默——角标缺失不打扰主流程，下次刷新/登录再取。
+  // 硬加载通知页时，头部的这次拉取与页面进栏的已读打点同时发出、相隔只有几毫秒：若未读数在服务端算于
+  // 水位推高之前、响应却晚于打点的本地清零到达，直接写入会把刚清掉的角标盖回来。
+  // 所以请求发出时记下打点版本，响应回来版本已变就丢弃重拉（最多三回，仍对不上则保留本地已清零的结果）
   const refreshBadge = async () => {
     const { isLoggedIn } = useUser()
     if (!isLoggedIn.value) {
@@ -27,9 +32,16 @@ export const useNotify = () => {
       return
     }
     try {
-      const res = await apiFetch<NotifyUnreadCount>('/api/post/notify/unread/count')
-      if (res.data) {
-        unread.value = res.data
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const version = readVersion.value
+        const res = await apiFetch<NotifyUnreadCount>('/api/post/notify/unread/count')
+        if (!res.data) {
+          return
+        }
+        if (version === readVersion.value) {
+          unread.value = res.data
+          return
+        }
       }
     } catch {
       /* 静默 */
@@ -37,12 +49,13 @@ export const useNotify = () => {
   }
 
   // 标记已读：通知中心进入互动分类栏时调用（逐栏清零）；category 缺省=全部互动分类推平。
-  // 本地同步扣减/清零，不回读服务端（后端口径与未读计数一致）
+  // 本地同步扣减/清零，不回读服务端（后端口径与未读计数一致）；打点成功后推进版本，在途的未读数请求会自行重拉
   const markRead = async (category?: NotifyCategoryKey) => {
     await apiFetch('/api/post/notify/read', {
       method: 'POST',
       body: category ? { category } : undefined
     })
+    readVersion.value += 1
     unread.value = category
       ? { ...unread.value, [category]: 0, total: Math.max(0, unread.value.total - unread.value[category]) }
       : { ...EMPTY_UNREAD, system: unread.value.system, total: unread.value.system }

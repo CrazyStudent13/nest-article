@@ -1,17 +1,23 @@
 // 发布弹窗逻辑：专栏拉取（走 useSubject /my/list，只拉自己的专栏；发布前必有登录态——
 // 使用方 editor/new.vue 挂 auth middleware，且服务端文章创建会校验专栏归属）/封面 16:9 裁剪上传（复用 useImageCrop+useUpload）/
-// 发布校验与提示/提交。提交保留 apiFetch<{ id: number }> 直调——
+// 发布校验与提示/提交。会员（非内容管理角色）的发布与修改一律走审核提交 POST /api/post/article/audit/submit：
+// 提交后不公开，弹窗与按钮文案改为「提交审核/提交修改」并注明通过后才会公开；管理角色（roles 含 admin/editor）
+// 保留原逻辑：POST/PUT /api/post/article 直接生效。管理角色的文章端点仍用 apiFetch<{ id: number }> 直调——
 // useArticleManage 的 updateArticle 签名（PUT+publishStatus 必填）与本页 POST/PUT 共用体不吻合，URL 与 body 逐字保留。
 // 状态经 reactive 返回（PublishStore）：PublishModal 组件以单一 store prop + v-model 显隐对接，
 // 页面只做 openPublish 触发与编辑模式预填；生命周期仍随页面挂载（刻意不用 useState，避免跨导航残留发布态）。
 import dayjs from 'dayjs'
 import type { Ref } from 'vue'
-import type { Subject } from '@nest-article/shared'
+import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
 
 interface PublishOptions {
   title: Ref<string>
   content: Ref<string>
   editId: Ref<string>
+  // 编辑模式载入的文章发布状态（新建模式为 ''）：区分「修改已发布文章」与首次提交的审核说明
+  editStatus: Ref<string>
+  // 审核中锁定内容编辑（页面顶部有撤回入口）：提交前再兜底拦一次，防弹窗残留状态绕过
+  auditLocked: Ref<boolean>
   // 打开弹窗前的标题/内容校验走页面顶部红条（3s 自动消失）
   setTopTip: (message: string) => void
   // 发布成功后清除当前本地草稿（来自 useDraftBox）
@@ -21,9 +27,16 @@ interface PublishOptions {
 }
 
 export const usePublish = (options: PublishOptions) => {
-  const { title, content, editId, setTopTip, clearCurrentDraft, onPublished } = options
+  const { title, content, editId, editStatus, auditLocked, setTopTip, clearCurrentDraft, onPublished } = options
   const config = useRuntimeConfig()
   const { uploadImage } = useUpload()
+  const { submitArticleAudit } = useArticleManage()
+
+  // 会员/管理角色分流：管理角色免审直发，会员提交审核（判定同服务端 isContentManager）
+  const isContentManager = useContentManager()
+  const isMember = computed(() => !isContentManager.value)
+  // 修改已发布文章：线上仍是旧内容，审核说明要讲清「通过前对外仍展示原内容」
+  const isRevision = computed(() => !!editId.value && editStatus.value === '2')
 
   const open = ref(false)
   const publishing = ref(false)
@@ -35,6 +48,33 @@ export const usePublish = (options: PublishOptions) => {
   const coverUploading = ref(false)
 
   const coverPreview = computed(() => toCoverUrl(config.public.apiBase, publishForm.cover))
+
+  // 弹窗标题 / 确认按钮文案：会员是提交审核语义，管理角色沿用发布与保存
+  const publishTitle = computed(() => {
+    if (!isMember.value) {
+      return editId.value ? '编辑文章' : '发布文章'
+    }
+    return editId.value ? '提交修改' : '提交审核'
+  })
+  const confirmLabel = computed(() => {
+    if (!isMember.value) {
+      return editId.value ? '保存修改' : '确认发布'
+    }
+    return editId.value ? '提交修改' : '提交审核'
+  })
+  const confirmBusyLabel = computed(() => {
+    if (isMember.value) {
+      return '提交中…'
+    }
+    return editId.value ? '保存中…' : '发布中…'
+  })
+  // 会员弹窗内的审核说明：修改已发布文章要注明通过前对外仍是原内容
+  const auditNotice = computed(() => {
+    if (!isMember.value) {
+      return ''
+    }
+    return isRevision.value ? '提交后需审核通过才会生效，通过前对外仍展示原内容' : '提交后需审核通过才会公开'
+  })
 
   // 简介：取正文纯文本前 100 字作为默认摘要
   const autoDesc = () => {
@@ -66,6 +106,11 @@ export const usePublish = (options: PublishOptions) => {
     }
   }
 
+  // 新建模式的发布设置只在首次打开发布弹窗时初始化；之后重开（取消、点遮罩回去改正文再发布）
+  // 保留已选的专栏与手写的简介，简介仍是自动摘要时跟随正文更新。换草稿由页面调用 resetPublishForm
+  let newFormInitialized = false
+  let lastAutoDesc = ''
+
   const openPublish = () => {
     if (!title.value.trim()) {
       setTopTip('请先输入文章标题')
@@ -76,13 +121,30 @@ export const usePublish = (options: PublishOptions) => {
       return
     }
     publishTip.value = ''
-    // 编辑模式保留已预填的专栏/封面/简介，仅新建时重置
+    // 编辑模式保留已预填的专栏/封面/简介
     if (!editId.value) {
-      publishForm.subjectId = ''
-      publishForm.desc = autoDesc()
+      const nextAutoDesc = autoDesc()
+      if (!newFormInitialized) {
+        newFormInitialized = true
+        publishForm.subjectId = ''
+        publishForm.desc = nextAutoDesc
+      } else if (publishForm.desc === lastAutoDesc) {
+        publishForm.desc = nextAutoDesc
+      }
+      lastAutoDesc = nextAutoDesc
     }
     open.value = true
     fetchSubjects()
+  }
+
+  // 新建模式换草稿：发布设置回到初始态，不沿用上一篇的专栏/简介/封面
+  const resetPublishForm = () => {
+    newFormInitialized = false
+    lastAutoDesc = ''
+    publishForm.subjectId = ''
+    publishForm.desc = ''
+    publishForm.cover = ''
+    publishTip.value = ''
   }
 
   // 悬浮移除封面（原为弹窗模板内联赋值 publishForm.cover = ''）
@@ -134,11 +196,16 @@ export const usePublish = (options: PublishOptions) => {
       publishTip.value = '请选择专栏'
       return
     }
+    // 会员审核中的文章锁定内容：页面已拦截打开弹窗，这里兜底防弹窗残留状态绕过（服务端同样会 403）
+    if (isMember.value && auditLocked.value) {
+      publishTip.value = '审核中，暂不可编辑，请先撤回审核'
+      return
+    }
     publishing.value = true
     publishTip.value = ''
     // publishStatus 不再发送：服务端 DTO 已剥离该字段（BUG-6），发布状态由服务端 create() 写死、
     // 更新分支同样忽略该字段，发送等于死字段（上下架走 creator 文章管理，不在此处）
-    const body: Record<string, any> = {
+    const body: SubmitArticleAuditPayload & { id?: number; publishTime?: string } = {
       title: title.value.trim(),
       desc: publishForm.desc.trim() || undefined,
       content: content.value,
@@ -149,13 +216,27 @@ export const usePublish = (options: PublishOptions) => {
     if (publishForm.subjectId) {
       body.subjectId = Number(publishForm.subjectId)
     }
-    if (editId.value) {
-      // 更新：PUT 幂等携带 id，publishTime 不传则保留原发布时间
-      body.id = Number(editId.value)
-    } else {
-      body.publishTime = dayjs().format('YYYY-MM-DD HH:mm:ss')
-    }
     try {
+      // 会员：发布与修改一律走审核提交——已发布文章先调 PUT 改内容会被服务端 403 拒绝；
+      // 新文章不带 articleId（服务端新建待发布文章），已有文章带 articleId（草稿/已下架更新后送审、已发布只存修改稿）。
+      // 服务端的业务错误（限频、内容无变化、已有审核中提交等）经 error.message 原样展示在弹窗里
+      if (isMember.value) {
+        if (editId.value) {
+          body.articleId = Number(editId.value)
+        }
+        await submitArticleAudit(body)
+        clearCurrentDraft()
+        onPublished?.()
+        open.value = false
+        showToast('已提交审核，通过后才会公开', 'success')
+        return navigateTo('/creator/article')
+      }
+      // 管理角色：免审直发，保留原创建/更新逻辑；PUT 幂等携带 id，publishTime 不传则保留原发布时间
+      if (editId.value) {
+        body.id = Number(editId.value)
+      } else {
+        body.publishTime = dayjs().format('YYYY-MM-DD HH:mm:ss')
+      }
       const res = await apiFetch<{ id: number }>('/api/post/article', {
         method: editId.value ? 'PUT' : 'POST',
         body
@@ -168,7 +249,7 @@ export const usePublish = (options: PublishOptions) => {
       showToast(editId.value ? '保存成功' : '发布成功', 'success')
       return navigateTo({ path: '/article/detail', query: { id: String(newId) } })
     } catch (error: any) {
-      publishTip.value = error?.message || '保存失败，请稍后重试'
+      publishTip.value = error?.message || (isMember.value ? '提交失败，请稍后重试' : '保存失败，请稍后重试')
     } finally {
       publishing.value = false
     }
@@ -184,8 +265,15 @@ export const usePublish = (options: PublishOptions) => {
     publishForm,
     coverUploading,
     coverPreview,
+    isMember,
+    isRevision,
+    publishTitle,
+    confirmLabel,
+    confirmBusyLabel,
+    auditNotice,
     fetchSubjects,
     openPublish,
+    resetPublishForm,
     removeCover,
     handleCoverChange,
     confirmPublish

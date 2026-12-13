@@ -42,11 +42,13 @@ export default defineConfig({
           text: 'Client 端',
           items: [
             { text: '概览', link: '/client/overview' },
+            { text: '发布与审核流程', link: '/client/publish-audit' },
             { text: '开发约定', link: '/client/conventions' },
             { text: '计数口径约定', link: '/client/counters' },
             { text: '关注模块约定', link: '/client/follow' },
             { text: '举报模块约定', link: '/client/report' },
             { text: '反馈模块约定', link: '/client/feedback' },
+            { text: '评论点赞约定', link: '/client/comment-like' },
             { text: '密码重置约定', link: '/client/password-reset' },
           ],
         },
@@ -63,6 +65,17 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
+            {
+              text: 'v1.17.x · 2026-12-13',
+              link: '/releases#v1-17-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.17.1 · 2026-12-13', link: '/releases#v1-17-1' },
+                { text: 'v1.17.2 · 2026-12-13', link: '/releases#v1-17-2' },
+              ],
+            },
+            { text: 'v1.16.0 · 2026-12-13', link: '/releases#v1-16-0' },
+            { text: 'v1.15.0 · 2026-12-12', link: '/releases#v1-15-0' },
             {
               text: 'v1.14.x · 2026-12-09',
               link: '/releases#v1-14-0',

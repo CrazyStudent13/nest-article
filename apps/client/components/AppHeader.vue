@@ -1,8 +1,23 @@
-<!-- 全站吸顶导航：品牌+栏目导航+文章搜索（回车跳首页带 title 参数）；已登录创作者中心入口悬停展开面板（250ms 延迟关闭防误消）、点击新窗口进 /creator；右侧用户区（通知铃铛+头像昵称+退出）由 CommonHeaderUser 提供，与创作者中心顶栏共用，未登录仅登录/注册按钮 -->
+<!-- 全站吸顶导航：品牌+栏目导航+文章搜索（回车跳首页带 title 参数）；已登录创作者中心入口悬停展开面板（250ms 延迟关闭防误消）、点击新窗口进 /creator；右侧用户区（通知铃铛+头像昵称+退出）由 CommonHeaderUser 提供，与创作者中心顶栏共用，未登录仅登录/注册按钮。<=768px（手机与平板/小窗口）栏目导航收进菜单按钮、搜索收成图标、暗色切换收进菜单；<=640px 再收紧内边距、站点名与按钮 -->
 <template>
   <header class="header">
     <div class="inner">
       <div class="left">
+        <!-- 窄屏菜单按钮：<=768px 显示，收纳栏目导航（内联导航在该断点隐藏） -->
+        <button
+          class="menu-btn"
+          type="button"
+          :aria-expanded="mobileMenuOpen"
+          aria-controls="mobile-menu"
+          :aria-label="mobileMenuOpen ? '收起菜单' : '展开菜单'"
+          @click="toggleMobileMenu"
+        >
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
         <NuxtLink to="/" class="brand">
           <span class="brand-logo">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
@@ -26,6 +41,36 @@
       </div>
 
       <div class="right">
+        <!-- 暗色模式切换：浅色 / 深色一键互切（跟随系统等完整选项仍在个人设置页）。
+             当前主题只有客户端可知，包 ClientOnly 防水合差异，占位同尺寸防跳动；<=768px 收进菜单栏 -->
+        <ClientOnly>
+          <button
+            class="theme-btn"
+            type="button"
+            :aria-label="isDark ? '切换到浅色模式' : '切换到深色模式'"
+            :title="isDark ? '切换到浅色模式' : '切换到深色模式'"
+            @click="toggleTheme"
+          >
+            <svg v-if="isDark" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <line x1="12" y1="2" x2="12" y2="5" />
+              <line x1="12" y1="19" x2="12" y2="22" />
+              <line x1="4.2" y1="4.2" x2="6.3" y2="6.3" />
+              <line x1="17.7" y1="17.7" x2="19.8" y2="19.8" />
+              <line x1="2" y1="12" x2="5" y2="12" />
+              <line x1="19" y1="12" x2="22" y2="12" />
+              <line x1="4.2" y1="19.8" x2="6.3" y2="17.7" />
+              <line x1="17.7" y1="6.3" x2="19.8" y2="4.2" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+          <template #placeholder>
+            <span class="theme-btn theme-btn--placeholder" aria-hidden="true" />
+          </template>
+        </ClientOnly>
+
         <form class="search" @submit.prevent="handleSearch">
           <button class="search-btn" type="submit" aria-label="搜索">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
@@ -37,7 +82,7 @@
           <input v-model="keyword" type="search" placeholder="搜索文章" />
         </form>
 
-        <!-- 窄屏搜索触发按钮：<=640px 显示，点击展开下拉搜索栏 -->
+        <!-- 窄屏搜索触发按钮：<=768px 显示，点击展开下拉搜索栏 -->
         <button
           class="mobile-search-btn"
           type="button"
@@ -81,7 +126,7 @@
       </div>
     </div>
 
-    <!-- 窄屏下拉搜索栏：<=640px 显示，提交搜索或点外/路由变化后收起 -->
+    <!-- 窄屏下拉搜索栏：<=768px 显示，提交搜索、点关闭按钮、打开菜单或路由变化后收起（点站头外与 Esc 目前不收起） -->
     <div v-if="mobileSearchOpen" class="mobile-search">
       <form class="mobile-search-form" @submit.prevent="handleSearch">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
@@ -98,6 +143,24 @@
           </svg>
         </button>
       </form>
+    </div>
+
+    <!-- 窄屏菜单：<=768px 显示，栏目导航与暗色开关收在这里；点链接、点外、按 Esc 或路由变化后收起 -->
+    <div v-if="mobileMenuOpen" id="mobile-menu" class="mobile-menu">
+      <NuxtLink
+        v-for="item in navs"
+        :key="item.match"
+        :to="item.to"
+        class="mobile-menu-link"
+        :class="{ active: isActive(item.match) }"
+        @click="closeMobileMenu"
+      >
+        {{ item.title }}
+      </NuxtLink>
+      <div class="mobile-menu-row">
+        <span>深色模式</span>
+        <button class="mobile-menu-switch" type="button" @click="toggleTheme">{{ isDark ? '关闭' : '开启' }}</button>
+      </div>
     </div>
   </header>
 </template>
@@ -142,8 +205,62 @@ const closeMobileSearch = () => {
   mobileSearchOpen.value = false
 }
 
-// 路由切换时自动收起窄屏搜索栏
-watch(() => route.fullPath, closeMobileSearch)
+// ---------- 窄屏菜单（栏目导航收纳）：与下拉搜索栏互斥，同时只开一个 ----------
+const mobileMenuOpen = ref(false)
+
+const closeMobileMenu = () => {
+  mobileMenuOpen.value = false
+}
+
+const toggleMobileMenu = () => {
+  mobileMenuOpen.value = !mobileMenuOpen.value
+}
+
+watch(mobileMenuOpen, (open) => {
+  if (open) {
+    mobileSearchOpen.value = false
+  }
+})
+
+watch(mobileSearchOpen, (open) => {
+  if (open) {
+    closeMobileMenu()
+  }
+})
+
+// 点站头以外或按 Esc 收起
+const onMenuOutsideClick = (event: MouseEvent) => {
+  if (mobileMenuOpen.value && !(event.target as HTMLElement | null)?.closest('.header')) {
+    closeMobileMenu()
+  }
+}
+
+const onMenuKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    closeMobileMenu()
+  }
+}
+
+watch(mobileMenuOpen, (open) => {
+  if (open) {
+    document.addEventListener('click', onMenuOutsideClick)
+    document.addEventListener('keydown', onMenuKeydown)
+  } else {
+    document.removeEventListener('click', onMenuOutsideClick)
+    document.removeEventListener('keydown', onMenuKeydown)
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onMenuOutsideClick)
+  document.removeEventListener('keydown', onMenuKeydown)
+})
+
+// 路由切换时自动收起窄屏搜索栏与菜单
+watch(() => route.fullPath, () => {
+  closeMobileSearch()
+  closeMobileMenu()
+})
 
 const handleSearch = () => {
   const title = keyword.value.trim()
@@ -153,6 +270,13 @@ const handleSearch = () => {
 
 const { openLogin, openRegister } = useAuthModal()
 const { isLoggedIn } = useUser()
+
+// ---------- 暗色模式切换：浅色 / 深色互切（跟随系统等完整选项在个人设置页的通用设置） ----------
+const { isDark, setMode } = useTheme()
+
+const toggleTheme = () => {
+  setMode(isDark.value ? 'light' : 'dark')
+}
 
 // ---------- 创作者中心入口（悬停出面板，点击进 /creator，页面守卫负责登录拦截） ----------
 // 创作入口清单：未来扩展（沸点/笔记等）往数组加项即可
@@ -226,11 +350,12 @@ const closePanelSoon = () => {
     gap: 16px;
   }
 
+  // 品牌与导航不参与压缩：宽度不够时由右侧搜索框让位，左右两组不会叠在一起
   .left {
     display: flex;
     align-items: center;
     gap: 24px;
-    min-width: 0;
+    flex-shrink: 0;
   }
 
   .brand {
@@ -291,13 +416,16 @@ const closePanelSoon = () => {
     display: flex;
     align-items: center;
     gap: 12px;
+    min-width: 0;
   }
 
+  // 桌面顶栏里唯一可收缩的一项：其余都是固定宽度且不折行，空间不足时只会挤搜索框（下限 120px）
   .search {
     display: flex;
     align-items: center;
     gap: 6px;
     width: 180px;
+    min-width: 120px;
     // 上下内边距与创作者中心/登录按钮一致（5px）
     padding: 5px 8px 5px 12px;
     border-radius: var(--radius-sm);
@@ -376,6 +504,7 @@ const closePanelSoon = () => {
   // 显隐由 JS（mouseenter/mouseleave + 关闭延迟）驱动 .open 类，配透明桥解决按钮与面板间空隙的 hover 断链
   .creator-entry {
     position: relative;
+    flex-shrink: 0;
 
     .creator-btn {
       display: flex;
@@ -499,7 +628,11 @@ const closePanelSoon = () => {
     }
   }
 
-  .mobile-search-btn {
+  // 顶栏图标钮（32×32）：暗色切换、窄屏菜单按钮、窄屏搜索触发共用同一套外观。
+  // 菜单与搜索钮默认隐藏、<=768px 才显示；暗色切换相反（<=768px 收进菜单栏）
+  .menu-btn,
+  .mobile-search-btn,
+  .theme-btn {
     display: none;
     align-items: center;
     justify-content: center;
@@ -519,6 +652,16 @@ const closePanelSoon = () => {
     &:hover {
       color: var(--color-primary);
       background-color: var(--color-primary-light);
+    }
+  }
+
+  .theme-btn {
+    display: flex;
+
+    // ClientOnly 占位：同尺寸占位，但不显示底色、不响应悬停，避免水合前出现一个空按钮
+    &.theme-btn--placeholder {
+      background-color: transparent;
+      pointer-events: none;
     }
   }
 
@@ -589,9 +732,107 @@ const closePanelSoon = () => {
     }
   }
 
+  // 窄屏菜单栏：<=768px 显示，栏目导航竖排（容器样式与下拉搜索栏一致）
+  .mobile-menu {
+    display: none;
+    padding: 6px 0;
+    border-top: 1px solid var(--color-border-light);
+    background-color: var(--color-surface);
+
+    .mobile-menu-link {
+      display: block;
+      padding: 11px 20px;
+      font-size: 14px;
+      color: var(--color-text-2);
+      text-decoration: none;
+      transition:
+        color 0.2s ease,
+        background-color 0.2s ease;
+
+      &:hover {
+        color: var(--color-text-1);
+        background-color: var(--color-bg);
+      }
+
+      &.active {
+        color: var(--color-primary);
+        font-weight: 500;
+      }
+    }
+
+    // 暗色模式行：左标签 + 右侧描边小按钮（与顶栏「注册」按钮同一套描边样式）
+    .mobile-menu-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 6px;
+      padding: 8px 20px;
+      border-top: 1px solid var(--color-border-light);
+      font-size: 14px;
+      color: var(--color-text-2);
+    }
+
+    .mobile-menu-switch {
+      padding: 4px 12px;
+      border: 1px solid var(--color-primary);
+      border-radius: var(--radius-sm);
+      background-color: transparent;
+      font-size: 12px;
+      color: var(--color-primary);
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+
+      &:hover {
+        background-color: var(--color-primary-light);
+      }
+    }
+  }
+
   // 通知/用户区（铃铛、头像昵称、退出）的样式在 CommonHeaderUser 内，主站与创作者中心共用
 }
 
+// 窄屏断点 768px：已登录的完整顶栏（导航 + 暗色切换 + 搜索框 + 创作者中心 + 通知 + 头像 + 退出）
+// 在这个宽度以下放不下，栏目导航收进菜单按钮、搜索收成图标、暗色切换收进菜单栏。
+// 641–768px 保留站点名与常规按钮尺寸；手机（<=640px）再由下方规则收紧
+@media (max-width: 768px) {
+  .header {
+    .left {
+      gap: 12px;
+    }
+
+    // 内联栏目导航收进菜单按钮，给右侧用户区让出宽度
+    .nav {
+      display: none;
+    }
+
+    .menu-btn {
+      display: flex;
+    }
+
+    .mobile-menu {
+      display: block;
+    }
+
+    // 暗色切换在窄屏收进菜单栏，不单独占位
+    .theme-btn {
+      display: none;
+    }
+
+    .search {
+      display: none;
+    }
+
+    .mobile-search-btn {
+      display: flex;
+    }
+
+    .mobile-search {
+      display: block;
+    }
+  }
+}
+
+// 手机：进一步收紧内边距，站点名隐藏，创作者中心文案与登录/注册按钮改紧凑尺寸
 @media (max-width: 640px) {
   .header {
     .inner {
@@ -607,25 +848,8 @@ const closePanelSoon = () => {
       display: none;
     }
 
-    .nav-link {
-      padding: 5px 8px;
-      font-size: 13px;
-    }
-
     .right {
       gap: 6px;
-    }
-
-    .search {
-      display: none;
-    }
-
-    .mobile-search-btn {
-      display: flex;
-    }
-
-    .mobile-search {
-      display: block;
     }
 
     .creator-entry .creator-btn {

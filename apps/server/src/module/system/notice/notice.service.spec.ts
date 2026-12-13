@@ -7,10 +7,12 @@ import { NoticeService } from './notice.service';
  * 非管理侧（缺省 isManager=false）无 scope 拉列表同样强制「全员公告 + 发给我」过滤——
  * member 仅持 system:notice:list，不能凭缺省 scope 读到全部用户的定向通知（越权读修复）
  */
-describe('NoticeService.findAll（noticeId 直取封死关闭态 / scope=mine 未读标记 / 非管理侧定向可见性闸门）', () => {
+describe('NoticeService.findAll（noticeId 直取封死关闭态 / scope=mine 未读标记 / 非管理侧定向可见性闸门 / 最新在前）', () => {
   const chain = {
     where: jest.fn(),
     andWhere: jest.fn(),
+    orderBy: jest.fn(),
+    addOrderBy: jest.fn(),
     skip: jest.fn(),
     take: jest.fn(),
     getManyAndCount: jest.fn(),
@@ -22,11 +24,19 @@ describe('NoticeService.findAll（noticeId 直取封死关闭态 / scope=mine �
   beforeEach(() => {
     jest.resetAllMocks();
     repo.createQueryBuilder.mockReturnValue(chain);
-    for (const step of ['where', 'andWhere', 'skip', 'take']) {
+    for (const step of ['where', 'andWhere', 'orderBy', 'addOrderBy', 'skip', 'take']) {
       chain[step].mockReturnValue(chain);
     }
     chain.getManyAndCount.mockResolvedValue([[], 0]);
     service = new NoticeService(repo as any, notifyReadRepo as any);
+  });
+
+  it('列表最新在前：创建时间倒序，同一时刻按 id 倒序兜底（前台通知中心与管理端列表同口径）', async () => {
+    await service.findAll({ scope: 'mine', pageNum: 2, pageSize: 10 } as any, 7);
+
+    expect(chain.orderBy).toHaveBeenCalledWith('entity.createTime', 'DESC');
+    expect(chain.addOrderBy).toHaveBeenCalledWith('entity.noticeId', 'DESC');
+    expect(chain.skip).toHaveBeenCalledWith(10);
   });
 
   // andWhere 的 status 过滤调用（[sql, params] 对；未出现则返回 undefined）

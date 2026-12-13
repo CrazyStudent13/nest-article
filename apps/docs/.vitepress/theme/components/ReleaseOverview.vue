@@ -64,6 +64,40 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.17.0',
+    date: '2026-12-13',
+    subject: '文章审核：会员发文改人工审核（提交/撤回/审核状态与通知）、admin 审核队列与流程图抽屉、可选的 AI 文本辅助审核、审核规则版本页与批测试跑、含图片记录人工确认兜底；含两张新表、三组字典与七项 AI_AUDIT_* 配置',
+    anchor: 'v1-17-0',
+    patches: [
+      {
+        version: 'v1.17.1',
+        date: '2026-12-13',
+        subject: '接口文档静态页烤进 admin 镜像，修复发布镜像 /docs 与 /swagger-ui/ 404',
+        anchor: 'v1-17-1'
+      },
+      {
+        version: 'v1.17.2',
+        date: '2026-12-13',
+        subject: 'AI 接入改为管理端多 key 配置表格（行内启用/停用、掩码展示、每行独立高级设置，同一时间一行使用中）；审核规则页面板撑满视口高度',
+        anchor: 'v1-17-2'
+      }
+    ]
+  },
+  {
+    version: 'v1.16.0',
+    date: '2026-12-13',
+    subject: '评论点赞：评论区点赞按钮与「收到的评论赞」通知子栏；管理端点赞管理并入评论赞（类型列与筛选、关键字搜索、按类型分流删除，去掉独立评论点赞页）；点赞数读时 COUNT（新表 post_comment_like），无菜单/权限变更',
+    anchor: 'v1-16-0',
+    patches: []
+  },
+  {
+    version: 'v1.15.0',
+    date: '2026-12-12',
+    subject: 'client 收尾：真实站务邮箱、登录弹窗与重置页交互、编辑器草稿/发布弹窗与会话过期处理、窄屏顶栏/设置页/空间页适配、不存在页面按 404 响应、SEO 元信息补全（canonical/og:url/og:image）；server 通知按最新在前、文章列表翻页补 id 次级排序键；博客入口 nginx 透传外层协议头',
+    anchor: 'v1-15-0',
+    patches: []
+  },
+  {
     version: 'v1.14.0',
     date: '2026-12-09',
     subject: '密码重置改为邮箱一次性链接：server 三个免登录接口 + Redis 一次性令牌（30 分钟）+ 防枚举/限流/重置即下线全部会话；client 设置页发送重置邮件并新增 /reset-password 页面',

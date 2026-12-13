@@ -6,6 +6,8 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
 import { PublishStatusEnum } from '@nest-article/shared';
 import { PostCommentEntity } from './entities/comment.entity';
+import { PostCommentLikeEntity } from '../comment-like/entities/comment-like.entity';
+import { PostCommentLikeService } from '../comment-like/comment-like.service';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { CreateCommentDto, ListCommentDto, ListCommentGuestDto, ListMyCommentDto } from './dto/index';
@@ -13,6 +15,7 @@ import { CreateCommentDto, ListCommentDto, ListCommentGuestDto, ListMyCommentDto
 /**
  * 评论服务
  * 写路径（创建/删除）统一走事务，同步维护 post_article.comment_num 计数
+ * 评论的点赞数不在这里维护：明细在 post_comment_like，读时 COUNT（删评论时只负责同事务清掉其点赞记录）
  */
 @Injectable()
 export class PostCommentService {
@@ -23,6 +26,7 @@ export class PostCommentService {
     private readonly commentRepo: Repository<PostCommentEntity>,
     @InjectRepository(PostArticleEntity)
     private readonly articleRepo: Repository<PostArticleEntity>,
+    private readonly commentLikeService: PostCommentLikeService,
   ) {}
 
   /**
@@ -81,6 +85,8 @@ export class PostCommentService {
         parentId: dto.parentId || null,
         replyUserId,
         replyNickName,
+        // 新评论尚无点赞记录；前端即时追加的行与刷新后的列表形状一致
+        likeCount: 0,
       });
     });
   }
@@ -175,7 +181,10 @@ export class PostCommentService {
 
     const { raw } = await entity.getRawAndEntities();
 
-    // raw 键格式为「别名_数据库列名」，别名保留原大小写（replyUser → replyUser_nick_name）
+    // 点赞数读时 COUNT（uk_comment_user 前缀聚合，一条查询取齐当前页全部评论）
+    const likeCounts = await this.commentLikeService.countByComments(pickedIds);
+
+    // raw 键格式为「别名_数据库列名」，别名保留原大小写（replyUser → replyUser_nick_name）；没有点赞记录的补 0
     const list = raw.map((row: Record<string, any>) => ({
       id: row.comment_id,
       articleId: row.comment_article_id,
@@ -188,6 +197,7 @@ export class PostCommentService {
       parentId: row.comment_parent_id,
       replyUserId: row.comment_reply_user_id,
       replyNickName: row.replyUser_nick_name || null,
+      likeCount: likeCounts.get(row.comment_id) ?? 0,
     }));
 
     // pageNum 回传解析后的实际页码：带 locateCommentId 的跳转请求按响应页码校准分页器
@@ -379,6 +389,8 @@ export class PostCommentService {
 
       const { ids, countByArticle } = await this.collectCascade(manager, [id]);
       await manager.delete(PostCommentEntity, { id: In(ids) });
+      // 同事务清掉被删评论（含级联后代）的点赞记录；点赞数读时 COUNT，没有计数要回减
+      await manager.delete(PostCommentLikeEntity, { commentId: In(ids) });
       for (const [articleId, count] of countByArticle) {
         await manager
           .createQueryBuilder()
@@ -403,6 +415,8 @@ export class PostCommentService {
       }
 
       await manager.delete(PostCommentEntity, { id: In(allIds) });
+      // 同事务清掉被删评论（含级联后代）的点赞记录；点赞数读时 COUNT，没有计数要回减
+      await manager.delete(PostCommentLikeEntity, { commentId: In(allIds) });
       for (const [articleId, count] of countByArticle) {
         await manager
           .createQueryBuilder()

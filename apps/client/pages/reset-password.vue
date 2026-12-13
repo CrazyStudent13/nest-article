@@ -92,9 +92,23 @@ const resolveToken = () => {
 
 const token = ref(resolveToken())
 const phase = ref<Phase>(token.value ? 'verify' : 'request')
-const requestEmail = ref(pendingResetEmail.value)
-// 只预填一次，后续再进重置页不带上旧邮箱
-pendingResetEmail.value = ''
+const requestEmail = ref('')
+
+// 预填只在共享状态有值时发生，读完即清：后续再进重置页不带上旧邮箱。
+// 用 watch 而不是只在创建时读一次——用户可能正停在本页（如点了头部「登录」打开弹窗），
+// 此时是同路由跳转、页面不会重建，一次性读取会漏掉预填，旧邮箱还会残留到下次进本页
+const applyPendingEmail = (email: string) => {
+  if (!email) {
+    return
+  }
+  requestEmail.value = email
+  pendingResetEmail.value = ''
+  // 「已发送 / 链接无效」态下换邮箱重新申请：回到请求表单
+  if (phase.value === 'mail-sent' || phase.value === 'invalid') {
+    phase.value = 'request'
+  }
+}
+watch(pendingResetEmail, applyPendingEmail, { immediate: true })
 
 if (import.meta.client && token.value) {
   // 令牌已读入内存，立即从地址栏移除，避免截屏、复制或后续跳转经 Referer 带出

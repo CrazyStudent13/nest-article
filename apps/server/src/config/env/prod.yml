@@ -91,6 +91,10 @@ mail:
   pass: ''                      # SMTP 授权码（QQ/163 等是授权码而非登录密码）
   from: ''                      # 发件人展示，如 '"nest-admin" <xxx@qq.com>'，留空则用 user
 
+# AI 辅助审核配置（注册会员提交的文章由模型在后台附一份风险参考；结论仅供审核人参考，不改变审核状态）
+# 留空 apiKey 即不启用。走 OpenAI 兼容的 chat/completions 接口，换本地部署的模型时改 baseUrl / model / extraBody 三项。
+# 注意：启用后文章正文（转纯文本后）会发送给该模型服务
+
 # swagger 配置
 swagger:
   enable: false                 # 生产环境建议关闭 Swagger

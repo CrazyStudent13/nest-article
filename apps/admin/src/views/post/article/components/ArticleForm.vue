@@ -46,21 +46,25 @@
           </el-form-item>
         </el-col>
       </el-row>
-      <!-- 状态流转（2026-11-25）：具备发布/审核权限的角色（管理员/编辑）可在抽屉内直接改状态，
-           服务端 update 按权限串校验（无权限传了也会被剥离）；发布状态改「已发布」时服务端补落发布时间 -->
+      <!-- 状态（2026-12 文章审核上线后收敛）：发布状态只开放「已发布 / 已下架」——具备发布权限的角色（管理员/编辑）
+           可在抽屉内直接上下架，草稿 / 待发布的文章要公开须经审核队列通过（或在这里选「已发布」直接发布），
+           服务端 update 按权限串把关（无权限传了也会被剥离），改「已发布」时服务端补落发布时间；
+           审核结论只随审核记录流转，这里只读展示最新结论，不再提交 auditStatus -->
       <el-row :gutter="20">
         <el-col v-hasPermi="['post:article:publish']" :span="12">
           <el-form-item label="发布状态" prop="publishStatus">
             <el-select v-model="formData.publishStatus" clearable placeholder="请选择发布状态" style="width: 100%">
-              <el-option v-for="dict in post_article_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+              <el-option v-for="dict in publishStatusOptions" :key="dict.value" :label="dict.label" :value="dict.value" />
             </el-select>
+            <!-- 文章当前是草稿 / 待发布：不在下拉可选项内，下拉留空并说明，不动下拉则不提交该字段 -->
+            <span v-if="currentPublishStatus && !PUBLISH_STATUS_EDITABLE.includes(currentPublishStatus)" class="status-hint">
+              当前为「{{ getDictLabel('post_article_publish_status', currentPublishStatus) }}」，选择状态后保存才会变更
+            </span>
           </el-form-item>
         </el-col>
-        <el-col v-hasPermi="['post:article:audit']" :span="12">
-          <el-form-item label="审核状态" prop="auditStatus">
-            <el-select v-model="formData.auditStatus" clearable placeholder="请选择审核状态" style="width: 100%">
-              <el-option v-for="dict in post_article_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
-            </el-select>
+        <el-col :span="12">
+          <el-form-item label="审核状态">
+            <dict-tag type="post_article_audit_status" :value="formData.auditStatus" />
           </el-form-item>
         </el-col>
       </el-row>
@@ -76,6 +80,7 @@
 
 <script setup name="ArticleForm">
 import { Edit, View } from '@element-plus/icons-vue';
+import { PublishStatusEnum } from '@nest-article/shared';
 import { useRouter } from 'vue-router';
 
 import { addArticle, updateArticle } from '@/api/post/article';
@@ -105,7 +110,13 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'success', 'preview']);
 
-const { post_article_source, post_article_publish_status, post_article_audit_status } = useDict('post_article_source', 'post_article_publish_status', 'post_article_audit_status');
+const { post_article_source, post_article_publish_status, getDictLabel } = useDict('post_article_source', 'post_article_publish_status');
+
+// 发布状态下拉只开放「已发布 / 已下架」：草稿 / 待发布不在可选项内（发布须经审核队列通过，或由有发布权限的角色直接选「已发布」）
+const PUBLISH_STATUS_EDITABLE = [PublishStatusEnum.PUBLISHED, PublishStatusEnum.OFFLINE];
+const publishStatusOptions = computed(() => post_article_publish_status.value.filter((dict) => PUBLISH_STATUS_EDITABLE.includes(dict.value)));
+// 文章当前的发布状态（详情回填的原值）：草稿 / 待发布时下拉留空，只在旁边说明
+const currentPublishStatus = ref(undefined);
 
 const formRef = ref(null);
 const open = ref(false);
@@ -127,7 +138,8 @@ const formData = reactive({
 
 // 服务端不可写字段（create 服务端写死、update 按权限校验）：计数由点赞/评论事务维护，
 // publishTime 由服务端按发布状态落值——详情回填时剔除，payload 不携带；
-// publishStatus/auditStatus 已放开（2026-11-25）：有权限的角色经抽屉编辑，无权限传了服务端也会剥离
+// publishStatus 仅开放「已发布 / 已下架」（见 PUBLISH_STATUS_EDITABLE），无权限传了服务端也会剥离；
+// auditStatus 仍在 formData 里但只用于只读展示，提交时剔除（见 handleSubmit）
 const READONLY_FIELDS = ['publishTime', 'likeNum', 'readNum', 'commentNum'];
 // 正文不经抽屉回传：抽屉只做元数据快速编辑，正文统一在编辑器页 editor.vue 维护。
 // payload 不带 content 时服务端 repo.update 跳过 undefined 字段、原正文不受影响；
@@ -136,6 +148,9 @@ const DRAWER_SKIP_FIELDS = [...READONLY_FIELDS, 'content'];
 const mergeFormData = (data) => {
   const filtered = { ...data };
   DRAWER_SKIP_FIELDS.forEach((key) => delete filtered[key]);
+  // 文章当前是草稿 / 待发布：下拉里没有对应选项，回填成空（不动下拉则不提交该字段）
+  currentPublishStatus.value = filtered.publishStatus;
+  if (!PUBLISH_STATUS_EDITABLE.includes(filtered.publishStatus)) filtered.publishStatus = undefined;
   Object.assign(formData, filtered);
 };
 
@@ -177,6 +192,7 @@ watch(open, (val) => {
 
 // 重置表单
 const resetForm = () => {
+  currentPublishStatus.value = undefined;
   Object.assign(formData, {
     id: undefined,
     articleId: undefined,
@@ -208,6 +224,8 @@ const handleSubmit = () => {
     formRef.value.validate((valid) => {
       if (valid) {
         const submitData = { ...formData };
+        // 审核结论只随审核记录流转：auditStatus 只用于只读展示，不进请求（server 更新 DTO 已移除该字段）
+        delete submitData.auditStatus;
         // 确保 id 和 articleId 字段同步
         if (submitData.articleId && !submitData.id) {
           submitData.id = submitData.articleId;
@@ -314,5 +332,14 @@ const handleOpenEditor = () => {
   line-height: 32px;
   font-size: 14px;
   color: var(--el-text-color-regular);
+}
+
+// 发布状态下拉下方的说明（文章当前是草稿 / 待发布）
+.status-hint {
+  display: block;
+  width: 100%;
+  line-height: 20px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

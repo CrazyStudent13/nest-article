@@ -5,7 +5,8 @@
  * - 文章列表查询与管理
  * - 文章详情获取
  * - 文章创建、更新、删除
- * - 文章审核与发布流程
+ *
+ * 文章审核走审核记录（api/post/audit.ts + 审核队列），发布状态随文章更新接口提交，这里不再封装
  *
  * @example
  * ```ts
@@ -15,9 +16,9 @@
  * ```
  */
 
-import { listArticle, getArticle, addArticle, updateArticle, delArticle, submitAudit, auditArticle, publishArticle } from '@/api/post/article';
+import { listArticle, getArticle, addArticle, updateArticle, delArticle } from '@/api/post/article';
 
-import type { Article, ArticleQueryParams, AuditParams } from '@/types/api';
+import type { Article, ArticleQueryParams } from '@/types/api';
 
 // ==================== 类型定义 ====================
 
@@ -36,15 +37,6 @@ export interface UseArticleReturn {
 
   /** 删除文章 */
   deleteArticle: (id: number | string | (number | string)[]) => Promise<void>;
-
-  /** 提交审核 */
-  submitForAudit: (id: number | string) => Promise<void>;
-
-  /** 审核文章 */
-  performAudit: (params: AuditParams) => Promise<void>;
-
-  /** 发布文章 */
-  publishArticle: (id: number | string) => Promise<void>;
 }
 
 // ==================== 核心实现 ====================
@@ -195,74 +187,10 @@ export function useArticle(): UseArticleReturn {
     }
   };
 
-  /**
-   * 提交文章审核
-   * @param id 文章 ID
-   * @returns void
-   *
-   * @example
-   * ```ts
-   * await submitForAudit(123)
-   * ```
-   */
-  const submitForAudit = async (id: number | string): Promise<void> => {
-    try {
-      await submitAudit(id);
-    } catch (error) {
-      console.error(`提交审核失败 (ID: ${id}):`, error);
-      throw error;
-    }
-  };
-
-  /**
-   * 审核文章（管理员操作）
-   * @param params 审核参数（包含文章 ID、审核状态、审核意见等）
-   * @returns void
-   *
-   * @example
-   * ```ts
-   * await performAudit({
-   *   id: 123,
-   *   auditStatus: '1', // 1-通过, 2-拒绝
-   *   auditRemark: '内容质量优秀'
-   * })
-   * ```
-   */
-  const performAudit = async (params: AuditParams): Promise<void> => {
-    try {
-      await auditArticle(params);
-    } catch (error) {
-      console.error(`审核文章失败 (ID: ${params.id}):`, error);
-      throw error;
-    }
-  };
-
-  /**
-   * 发布文章
-   * @param id 文章 ID
-   * @returns void
-   *
-   * @example
-   * ```ts
-   * await publishArticle(123)
-   * ```
-   */
-  const publishArticleAction = async (id: number | string): Promise<void> => {
-    try {
-      await publishArticle(id);
-    } catch (error) {
-      console.error(`发布文章失败 (ID: ${id}):`, error);
-      throw error;
-    }
-  };
-
   return {
     loadList,
     getDetail,
     saveArticle, // 统一的保存方法（自动判断新增/更新）
-    deleteArticle,
-    submitForAudit,
-    performAudit,
-    publishArticle: publishArticleAction
+    deleteArticle
   };
 }

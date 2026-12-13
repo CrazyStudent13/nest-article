@@ -1,14 +1,61 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { PublishStatusEnum, SortRuleEnum } from '@nest-article/shared';
+import { PublishStatusEnum, SortRuleEnum, type LikeType } from '@nest-article/shared';
 import { PostLikeEntity } from './entities/like.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { ListLikeDto, ListMyLikeDto } from './dto/index';
+
+/** 把条件片段拼成 WHERE 子句；没有条件时返回空串 */
+const whereSql = (conditions: string[]) => (conditions.length ? `WHERE ${conditions.join(' AND ')}` : '');
+
+/**
+ * 点赞管理列表的两条分支（UNION ALL 的两半）：
+ * 列的顺序必须完全一致——合并结果的列名取自第一条分支，行拼平也按这个顺序读；
+ * 文章赞分支把评论相关列补 NULL，评论赞分支把评论内容 / 评论人 / 被回复人一并联出来。
+ * 列序只在这里维护一处，方法体只负责条件与分页，改列时两条分支不容易错位
+ */
+const articleLikeBranch = (where: string) => `
+        SELECT 'article' AS like_type, l.id, l.user_id, l.create_time, l.article_id,
+               a.title AS article_title, a.cover AS article_cover, u.nick_name,
+               NULL AS comment_id, NULL AS comment_content, NULL AS comment_user_id,
+               NULL AS parent_id, NULL AS reply_nick_name, NULL AS comment_nick_name
+          FROM post_like l
+          LEFT JOIN post_article a ON a.id = l.article_id
+          LEFT JOIN sys_user u ON u.user_id = l.user_id
+         ${where}`;
+
+const commentLikeBranch = (where: string) => `
+        SELECT 'comment' AS like_type, l.id, l.user_id, l.create_time, a.id AS article_id,
+               a.title AS article_title, a.cover AS article_cover, u.nick_name,
+               l.comment_id, c.content AS comment_content, c.user_id AS comment_user_id,
+               c.parent_id, ru.nick_name AS reply_nick_name, cu.nick_name AS comment_nick_name
+          FROM post_comment_like l
+          LEFT JOIN post_comment c ON c.id = l.comment_id
+          LEFT JOIN post_article a ON a.id = c.article_id
+          LEFT JOIN sys_user u ON u.user_id = l.user_id
+          LEFT JOIN sys_user cu ON cu.user_id = c.user_id
+          LEFT JOIN sys_user ru ON ru.user_id = c.reply_user_id
+         ${where}`;
+
+/**
+ * 「收到的赞」口径：他人点赞我发布的、已发布未删的文章，自赞不计（别名约定：点赞明细 like / 文章 article）。
+ * 通知角标（notify.service）与列表（findReceivedList）共用这一个出口——角标数必须能被这条列表清掉，
+ * 口径写两份迟早会漂移
+ */
+export function scopeReceivedArticleLike<T extends ObjectLiteral>(qb: SelectQueryBuilder<T>, userId: number) {
+  return qb
+    .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
+    .where('article.userId = :userId', { userId })
+    .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+    .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
+    // 显式传第二参注册 userId：不依赖同 builder 内其他 where 挂载的同名参数（builder 级共享能跑但脆弱）
+    .andWhere('like.userId <> :userId', { userId });
+}
 
 /**
  * 点赞服务
@@ -157,15 +204,10 @@ export class PostLikeService {
    */
   async findReceivedList(userId: number, query: ListMyLikeDto) {
     const entity = this.likeRepo.createQueryBuilder('like');
-    entity
-      .innerJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
+    // 口径与通知角标共用 scopeReceivedArticleLike（自赞不计、只取已发布未删文章）
+    scopeReceivedArticleLike(entity, userId)
       .leftJoin(UserEntity, 'liker', 'liker.userId = like.userId')
-      .addSelect(['article.id', 'article.title', 'article.desc', 'article.cover', 'liker.nickName', 'liker.avatar'])
-      .where('article.userId = :userId', { userId })
-      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere('article.publishStatus = :publishStatus', { publishStatus: PublishStatusEnum.PUBLISHED })
-      // 显式传第二参注册 userId：不依赖同 builder 内其他 where 挂载的同名参数（builder 级共享能跑但脆弱）
-      .andWhere('like.userId <> :userId', { userId });
+      .addSelect(['article.id', 'article.title', 'article.desc', 'article.cover', 'liker.nickName', 'liker.avatar']);
 
     paginate(entity, query);
 
@@ -191,46 +233,78 @@ export class PostLikeService {
   }
 
   /**
-   * 点赞管理列表（管理端，联文章标题与点赞人昵称）
-   * 取数走 getRawAndEntities：like 实体 + join 出的文章/用户展示列手动拼平
+   * 点赞管理列表（管理端）：文章赞与评论赞并成一条时间线，最新在前
+   * 两类点赞落在两张明细表（post_like / post_comment_like），用 UNION ALL 合并后统一排序分页——
+   * 查询构建器的 union 不好控制分页与总数，这里手写两条同构的 SELECT，列的顺序保持一致（结果列名取自第一条分支）。
+   * 筛选项在两条分支里落到各自的表别名上（l 点赞明细 / a 文章 / u 点赞人），参数全部用占位符绑定。
+   * 两张表的主键各自自增会重号，所以行上带 likeType，删除按类型分流（/post/like/batch 与 /post/commentLike/batch）。
    */
   async findAdminList(query: ListLikeDto) {
-    const entity = this.likeRepo.createQueryBuilder('like');
-    entity
-      .leftJoin(PostArticleEntity, 'article', 'article.id = like.articleId')
-      .leftJoin(UserEntity, 'user', 'user.userId = like.userId')
-      .addSelect(['article.title', 'article.cover', 'user.nickName'])
-      .where('1 = 1');
+    // 关键字一个入口同时搜「文章标题」和「被点赞评论的内容」：文章赞只有标题可比，评论赞标题或内容命中都算。
+    // 于是类型、关键字、点赞人、时间四个条件可以任意组合，不必先切到「评论」才能搜评论内容
+    const keyword = query.keyword?.trim();
+    const keywordValue = keyword ? `%${keyword}%` : '';
 
-    applyLike(entity, 'article.title', query.title);
-    applyLike(entity, 'user.nickName', query.nickName);
-
+    // 两条分支共用的筛选：点赞人 / 点赞时间（落在各自分支的表别名上，参数同名同序）
+    const sharedConditions: string[] = [];
+    const sharedValues: unknown[] = [];
+    if (query.nickName) {
+      sharedConditions.push('u.nick_name LIKE ?');
+      sharedValues.push(`%${query.nickName}%`);
+    }
     if (query.params?.beginTime && query.params?.endTime) {
-      entity.andWhere('like.createTime BETWEEN :start AND :end', {
-        start: query.params.beginTime,
-        end: query.params.endTime,
-      });
+      sharedConditions.push('l.create_time BETWEEN ? AND ?');
+      sharedValues.push(query.params.beginTime, query.params.endTime);
     }
 
-    paginate(entity, query);
+    // 文章赞分支：关键字只可能命中文章标题
+    const articleConditions = keyword ? ['a.title LIKE ?', ...sharedConditions] : sharedConditions;
+    const articleValues = keyword ? [keywordValue, ...sharedValues] : [...sharedValues];
+    // 评论赞分支：文章标题或评论本身命中都算
+    const commentConditions = keyword ? ['(c.content LIKE ? OR a.title LIKE ?)', ...sharedConditions] : sharedConditions;
+    const commentValues = keyword ? [keywordValue, keywordValue, ...sharedValues] : [...sharedValues];
 
-    entity.orderBy('like.createTime', 'DESC');
+    const branches: string[] = [];
+    const params: unknown[] = [];
+    if (query.type !== 'comment') {
+      branches.push(articleLikeBranch(whereSql(articleConditions)));
+      params.push(...articleValues);
+    }
+    if (query.type !== 'article') {
+      branches.push(commentLikeBranch(whereSql(commentConditions)));
+      params.push(...commentValues);
+    }
 
-    const { raw } = await entity.getRawAndEntities();
-    const total = await entity.getCount();
+    // type 只可能是 all / article / comment，至少有一条分支；这里不加空结果短路
+    const union = branches.map((sql) => `(${sql})`).join(' UNION ALL ');
+    const pageSize = query.pageSize ?? 10;
+    const offset = pageSize * ((query.pageNum ?? 1) - 1);
+    // 同一毫秒里可能有两类点赞：先按类型再按 id 定序，保证翻页稳定
+    const rows: Record<string, any>[] = await this.likeRepo.query(
+      `SELECT * FROM (${union}) t ORDER BY t.create_time DESC, t.like_type, t.id DESC LIMIT ? OFFSET ?`,
+      [...params, pageSize, offset],
+    );
+    const counts: Array<{ total: number | string }> = await this.likeRepo.query(`SELECT COUNT(*) AS total FROM (${union}) t`, params);
 
-    // raw 键格式为「别名_数据库列名」（非实体属性名）
-    const list = raw.map((row: Record<string, any>) => ({
-      id: row.like_id,
-      articleId: row.like_article_id,
-      userId: row.like_user_id,
-      createTime: row.like_create_time,
-      articleTitle: row.article_title,
-      articleCover: row.article_cover,
-      nickName: row.user_nick_name,
+    // 评论已删时 comment_* 为 null（正常情况删评论会级联清掉点赞）；文章赞行的评论相关列恒为 null
+    const list = rows.map((row) => ({
+      likeType: row.like_type as LikeType,
+      id: row.id,
+      commentId: row.comment_id ?? null,
+      commentContent: row.comment_content ?? null,
+      commentUserId: row.comment_user_id ?? null,
+      commentNickName: row.comment_nick_name ?? null,
+      parentId: row.parent_id ?? null,
+      replyNickName: row.reply_nick_name || null,
+      articleId: row.article_id ?? null,
+      articleTitle: row.article_title ?? null,
+      articleCover: row.article_cover ?? null,
+      userId: row.user_id,
+      nickName: row.nick_name ?? null,
+      createTime: row.create_time,
     }));
 
-    return ResultData.ok({ list, total });
+    return ResultData.ok({ list, total: Number(counts[0]?.total ?? 0) });
   }
 
   /**

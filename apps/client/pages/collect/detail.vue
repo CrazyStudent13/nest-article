@@ -1,6 +1,6 @@
 <!-- 收藏集详情页：顶部收藏集信息卡（名称/私密锁/简介/创建者/统计）+ 收藏文章列表（首屏 10 条，
      "加载更多"手动翻页）；操作区按身份分流——非本人可订阅公开集，本人可编辑/删除收藏集与移出文章；
-     私密集仅创建者可见（guest 接口按登录态识别，SSR 直出公开形状，本人标记由客户端登录态刷新） -->
+     私密集仅创建者可见（guest 接口按登录态识别，SSR 直出公开形状，本人标记由客户端登录态刷新）；查无此集时服务端渲染按 404 响应并 noindex -->
 <template>
   <div class="collect">
     <!-- 收藏集不存在/私密集非本人访问：对齐文章详情页的空态口径；SPA 切集重拉期间显示加载中 -->
@@ -108,7 +108,7 @@ const config = useRuntimeConfig()
 const collectionId = computed(() => (route.query.id as string) || '')
 
 const { fetchCollectionDetail, fetchCollectionArticles, deleteCollection, uncollectArticle, subscribeCollection, unsubscribeCollection } = useCollect()
-const { user, ensureUserRestored } = useUser()
+const { user, isLoggedIn, ensureUserRestored } = useUser()
 
 // ---------- 收藏集详情：SSR 直出公开形状；本人/订阅标记依赖登录态，挂载后客户端刷新 ----------
 // watch: false——SPA 内切集（同路由改 ?id=）不走 useFetch 的自动重取：它不带 token（私密集只有本人带 token
@@ -127,6 +127,9 @@ const detail = ref<(Collection & { isMine?: boolean; isSubscribed?: boolean }) |
 
 // 重拉详情期间为 true：详情为空时空态显示「加载中…」而不是「收藏集不存在」。初值 false 与 SSR 直出一致
 const detailLoading = ref(false)
+
+// 查无此集（或私密集对非本人）时服务端渲染按 404 响应并声明 noindex；重拉期间详情先置空，不算「不存在」
+useNotFoundStatus(() => !detail.value && !detailLoading.value)
 // 最新一轮详情请求的序号：切集/再次刷新后，迟到的旧响应一律丢弃
 let detailSeq = 0
 
@@ -174,13 +177,17 @@ const refreshDetail = async () => {
   }
 }
 
-onMounted(async () => {
-  // 登录态静默恢复后刷新归属/订阅标记（SSR 无 token，isMine/isSubscribed 恒为 false）
-  await ensureUserRestored()
-  if (!user.value) {
-    return
+// 登录态就绪后带登录态重拉归属/订阅标记（SSR 无 token，isMine/isSubscribed 恒为 false）。
+// 用 watch 而不是只在挂载时刷一次：在页面内通过登录弹窗登录时组件不会重新挂载，挂载时那一次刷新早已过去
+watch(isLoggedIn, (loggedIn) => {
+  if (loggedIn) {
+    refreshDetail()
   }
-  refreshDetail()
+}, { immediate: true })
+
+// 页面刷新后恢复登录态：恢复成功由上面的 watch 接续刷新
+onMounted(() => {
+  ensureUserRestored()
 })
 
 // SPA 内切换收藏集（同路由改 ?id=，如浏览器前进/后退）：URL 已指向新集，先把详情与列表清空

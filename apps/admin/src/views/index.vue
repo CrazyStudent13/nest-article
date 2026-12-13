@@ -35,10 +35,12 @@ const today = `${dayjs().format('YYYY年MM月DD日')} ${WEEK_LABELS[new Date().g
 
 // ---------- 待办工作台 ----------
 // 展示元数据前端维护：服务端只回 key+count / source 行（无权限源不出现），文案与跳转路由不进契约；
-// 文章审核上线时服务端增量返回 key='audit'，此处补一条映射即可（来源下拉选项与行内标签同源）；未知 key 兜底展示不跳转
+// 未知 key 兜底展示不跳转。来源可带固定查询参数 query（如审核固定落在审核队列 tab），
+// 声明 idParam 的来源行点击时再追加行 id 逐条定位（审核 → 打开该记录的审核抽屉）
 const todoMeta = {
   report: { tag: '举报', tagType: 'danger', path: '/interaction/report' },
-  feedback: { tag: '反馈', tagType: 'primary', path: '/interaction/feedback' }
+  feedback: { tag: '反馈', tagType: 'primary', path: '/interaction/feedback' },
+  audit: { tag: '审核', tagType: 'warning', path: '/content/article', query: { tab: 'audit' }, idParam: 'auditId' }
 };
 </script>
 
