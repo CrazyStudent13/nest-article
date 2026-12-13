@@ -75,16 +75,6 @@ services:
       MAIL_USER: ${MAIL_USER:-}
       MAIL_PASS: ${MAIL_PASS:-}
       MAIL_FROM: ${MAIL_FROM:-}
-      # AI 辅助审核（可选）：API Key 留空即不启用，审核照常走人工；启用后会员提交的文章正文会发送给该模型服务。
-      # EXTRA_BODY 是 JSON，外层必须用单引号包住，否则会被当成 YAML 对象解析
-      AI_AUDIT_API_KEY: ${AI_AUDIT_API_KEY:-}
-      AI_AUDIT_BASE_URL: ${AI_AUDIT_BASE_URL:-https://api.deepseek.com}
-      AI_AUDIT_MODEL: ${AI_AUDIT_MODEL:-deepseek-flash}
-      AI_AUDIT_TIMEOUT_MS: ${AI_AUDIT_TIMEOUT_MS:-60000}
-      # 留空时由 server 内的 prod.yml 提供默认值（关闭 DeepSeek 思考模式）
-      AI_AUDIT_EXTRA_BODY: '${AI_AUDIT_EXTRA_BODY:-}'
-      AI_AUDIT_MAX_INPUT_CHARS: ${AI_AUDIT_MAX_INPUT_CHARS:-20000}
-      AI_AUDIT_POLL_MS: ${AI_AUDIT_POLL_MS:-15000}
     volumes:
       # 宿主目录直挂：本地原生 server（apps/server/upload）与容器共用同一份上传文件，避免两边各存一份导致图片 404
       - ./apps/server/upload:/app/apps/server/upload

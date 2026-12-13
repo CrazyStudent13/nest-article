@@ -1,7 +1,7 @@
-<!-- 审核规则页顶部概览条（全宽）：左边是页面标题、当前生效版本徽标与未保存状态；
+﻿<!-- 审核规则页顶部概览条（全宽）：左边是页面标题、当前生效版本徽标与未保存状态；
      右边一行元信息（分类数 / 更新时间 / 更新人）+ AI 接入状态 +「查看完整规则」入口。
      当前生效版本的完整信息集中在这一条里展示，右栏不再重复放一张「当前生效版本」卡。
-     AI 连接参数在服务端环境变量里，这里只读展示模型与接口地址，不出现密钥；未启用时提示去配置 AI_AUDIT_API_KEY。 -->
+     AI 接入参数在「AI 接入」tab 里配置（加密保存、只回显掩码），这里只读展示状态与模型/接口地址；未启用时提示去配置。 -->
 <template>
   <el-card class="rule-card overview-card" shadow="never">
     <div class="overview">
@@ -33,7 +33,7 @@
           <el-tooltip placement="bottom-end">
             <template #content>
               <div class="overview__ai-tip">
-                <div v-if="!runtime.enabled">服务端未配置 AI 接入参数（AI_AUDIT_API_KEY 等），审核记录不会经过 AI 分析</div>
+                <div v-if="!runtime.enabled">AI 辅助审核未启用，可在「AI 接入」tab 里配置；未启用时审核记录不会经过 AI 分析</div>
                 <div>AI 只给风险参考，不改变审核状态；接入厂商 / 模型 / 接口见左侧「AI 接入」tab。</div>
               </div>
             </template>
@@ -156,3 +156,4 @@ const updateTime = computed(() => formatMinute(props.current?.createTime));
   }
 }
 </style>
+

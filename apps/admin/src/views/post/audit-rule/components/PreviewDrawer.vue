@@ -1,4 +1,4 @@
-<!-- 试跑面板（右侧抽屉，最宽 1400px、窄屏按 96vw 收窄）：用某个规则版本对一批文章逐篇调用模型试跑。
+﻿<!-- 试跑面板（右侧抽屉，最宽 1400px、窄屏按 96vw 收窄）：用某个规则版本对一批文章逐篇调用模型试跑。
      单栏纵向流：顶部是规则来源与试跑操作，中间是整宽的文章选择区（筛选 + 分页 + 多选，上限 5 篇、跨页保留），
      点「开始试跑」后结论以折叠列表出现在列表下方并自动滚过去：每篇一行（标题 + 风险标签），默认全部收起，
      点开才看模型 / 命中分类 / 理由与原文命中；逐篇串行调用、边跑边出。
@@ -26,7 +26,7 @@
       </div>
 
       <el-alert v-if="!runtime?.enabled" :closable="false" show-icon title="AI 辅助审核未启用" type="info">
-        <template #default>服务端未配置 <code>AI_AUDIT_API_KEY</code>，无法试跑；人工审核不受影响。</template>
+        <template #default>AI 辅助审核未启用，请到「AI 接入」tab 里配置后可试跑；人工审核不受影响。</template>
       </el-alert>
 
       <!-- 文章选择区：筛选 + 整宽表格 + 分页 -->
@@ -309,7 +309,7 @@ const resolvePayload = async () => {
 
 const runPreview = async () => {
   if (!props.runtime?.enabled) {
-    ElMessage.warning('AI 辅助审核未启用，请先在服务端配置 AI_AUDIT_API_KEY');
+    ElMessage.warning('AI 辅助审核未启用，请先到「AI 接入」tab 里配置');
     return;
   }
   if (!selectedIds.value.length) {
@@ -560,3 +560,4 @@ const runPreview = async () => {
   color: var(--el-text-color-placeholder);
 }
 </style>
+

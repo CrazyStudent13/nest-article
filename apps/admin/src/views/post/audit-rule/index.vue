@@ -8,7 +8,8 @@
      - 审核标准（默认 tab）：标准正文；
      - 风险分类 / 版本历史 / AI 接入：各自一个 tab；保存校验失败会自动切到出错的那个 tab，
        分类 tab 标题带数量与错误红点，AI 接入 tab 标题带启用状态点。
-     面板内容统一左右 20px 留白；整页统一滚动（外层 .app-main 是 overflow: hidden，页面自身就是滚动容器）。
+     面板内容统一左右 20px 留白；面板撑满剩余视口高度、底边对齐页面底部（切换 tab 页面高度不变，
+     短内容 tab 不再把页面缩回去），tab 内容过长时在面板内部滚动；仅在极矮屏（面板压到 min-height 以下）时整页滚动。
 
      权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
      风险分类的合法性由 CategoryEditor 暴露的 validateAll() 兜底，保存与试跑前整体校验。 -->
@@ -40,7 +41,7 @@
 
               <!-- 保存 / 试跑等动作在面板头部常驻；正文下方只留上次试跑摘要 -->
               <div v-if="canListArticle" class="standards-meta">
-                <span v-if="!runtime?.enabled" class="standards-meta__weak">AI 未启用，配置服务端 AI_AUDIT_API_KEY 后可试跑</span>
+                <span v-if="!runtime?.enabled" class="standards-meta__weak">AI 未启用，可在「AI 接入」tab 里配置后可试跑</span>
                 <span v-else-if="lastPreviewSummary">
                   上次试跑：{{ lastPreviewSummary.total }} 篇<span v-if="lastPreviewSummary.highRisk"> · 高风险 {{ lastPreviewSummary.highRisk }} 篇</span>
                   <span v-if="lastPreviewSummary.failed"> · 失败 {{ lastPreviewSummary.failed }} 篇</span>
@@ -79,13 +80,13 @@
                   <i class="rule-tab__ai-dot" :class="{ 'is-on': runtime?.enabled }" />
                 </span>
               </template>
-              <!-- AI 接入（只读；参数在服务端环境变量，换厂商只改服务端配置） -->
-              <ai-access-panel :runtime="runtime" />
+              <!-- AI 接入：管理端直接配置接口/模型/密钥（加密落库），保存后热生效 -->
+              <ai-access-panel :can-edit="canEdit" @saved="refreshRuntime" />
             </el-tab-pane>
           </el-tabs>
 
-          <!-- 面板头部右侧常驻操作区：任何 tab 下都能试跑 / 放弃修改 / 保存并生效 -->
-          <div v-if="canEdit" class="rule-panel__actions">
+          <!-- 面板头部右侧常驻操作区：规则相关 tab 下可试跑 / 放弃修改 / 保存并生效；AI 接入 tab 有自己的保存按钮 -->
+          <div v-if="canEdit && activeTab !== 'ai'" class="rule-panel__actions">
             <el-button v-if="canListArticle" :disabled="!runtime?.enabled || loading" @click="previewOpen = true">试跑</el-button>
             <el-button :disabled="!dirty || loading || saving" @click="handleReset">放弃修改</el-button>
             <el-button :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
@@ -265,6 +266,16 @@ const loadAll = async () => {
   }
 };
 
+// AI 接入配置保存 / 清除后只刷新接入状态（不走 loadAll，避免把当前表单里未保存的规则改动冲掉）
+const refreshRuntime = async () => {
+  try {
+    const cur = await getCurrentAuditRule({ showMsg: false });
+    runtime.value = cur.data?.ai || null;
+  } catch {
+    /* 静默：状态刷新失败不影响页面 */
+  }
+};
+
 const handleSave = async () => {
   if (!canEdit || !dirty.value) return;
   if (!(await validateForm())) return;
@@ -392,12 +403,15 @@ void loadAll();
 </script>
 
 <style lang="scss" scoped>
-// 页面自带滚动容器：右栏要 sticky 吸顶，而外层 .app-main 是 overflow: hidden（body 滚动时 sticky 不生效）
+// 页面撑满视口：概览条在上、白面板吃掉剩余高度并贴住页面底边，切换 tab 高度不跳动；
+// 外层 .app-main 是 overflow: hidden，这里自己兜底滚动（极矮屏面板压到 min-height 以下时整页滚）
 .audit-rule {
   height: calc(100vh - var(--app-header-height, 84px));
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 // 本页卡片统一外观：shadow=never + 1px 边框 + 8px 圆角（子组件各自也声明一份，保证 scoped 命中）
@@ -410,18 +424,29 @@ void loadAll();
 .audit-workbench {
   // 单栏：概览条 + 一块白面板；保存 / 试跑在面板头部常驻，不再有右栏
   margin-top: 16px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .audit-rule__form {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  flex: 1;
+  min-height: 0;
 }
 
 // 白面板：tabs（标题栏 + 内容）装进同一张面板，和浅灰页面背景拉开层次；
 // tab 里的卡片再去掉外框，避免「面板 + 卡片」双层容器
 .rule-panel {
   position: relative;
+  // 撑满剩余高度并贴住页面底边：切换 tab 时面板高度不变；极矮屏压到 min-height 为止
+  flex: 1;
+  min-height: 480px;
+  display: flex;
+  flex-direction: column;
   // 内容统一留白：左右 20px，和概览条等页面元素对齐
   padding: 8px 20px 20px;
   border: 1px solid var(--el-border-color-lighter);
@@ -444,6 +469,8 @@ void loadAll();
 .rule-tabs {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
 
   :deep(.el-tabs__header) {
     margin-bottom: 12px;
@@ -460,9 +487,16 @@ void loadAll();
   }
 
   :deep(.el-tabs__content) {
-    overflow: visible;
+    overflow: hidden;
     flex: 1;
     min-height: 0;
+  }
+
+  // 每个 tab 各自在面板内滚动：切换 tab 页面高度不变，长内容不再把页面撑长
+  :deep(.el-tab-pane) {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 
   :deep(.el-tab-pane > .rule-card) {

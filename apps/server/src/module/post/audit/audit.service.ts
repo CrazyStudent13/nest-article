@@ -1,5 +1,4 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, Not, Repository } from 'typeorm';
 import {
@@ -25,6 +24,7 @@ import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { PostArticleAuditEntity } from './entities/audit.entity';
 import { ListArticleAuditDto, ReviewArticleAuditDto, SubmitArticleAuditDto } from './dto/index';
 import { computeContentHash, countContentImages, normalizeContent, parseJsonColumn } from './audit.util';
+import { AiAuditConfigService } from './ai/ai-config.service';
 
 /** 提交审核频控：每用户每小时上限（防反复提交/撤回刷模型调用；先占额后处理，与举报/反馈同口径） */
 const MAX_AUDIT_SUBMITS_PER_HOUR = 10;
@@ -87,7 +87,7 @@ export class PostAuditService implements OnApplicationBootstrap {
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
     private readonly redisService: RedisService,
-    private readonly nestConfigService: ConfigService,
+    private readonly aiConfigService: AiAuditConfigService,
   ) {}
 
   /**
@@ -101,8 +101,7 @@ export class PostAuditService implements OnApplicationBootstrap {
    * AI 辅助审核是否可用：接口地址、密钥、模型三项齐全才算启用；未启用时新记录直接标「未启用」
    */
   isAiEnabled(): boolean {
-    const ai = this.nestConfigService.get<Record<string, string | undefined>>('aiAudit') || {};
-    return !!(ai.apiKey && ai.baseUrl && ai.model);
+    return this.aiConfigService.getSync().enabled;
   }
 
   /**

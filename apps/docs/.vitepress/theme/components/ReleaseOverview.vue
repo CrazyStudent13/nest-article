@@ -74,6 +74,12 @@ const releases: Release[] = [
         date: '2026-12-13',
         subject: '接口文档静态页烤进 admin 镜像，修复发布镜像 /docs 与 /swagger-ui/ 404',
         anchor: 'v1-17-1'
+      },
+      {
+        version: 'v1.17.2',
+        date: '2026-12-13',
+        subject: 'AI 接入改为管理端多 key 配置表格（行内启用/停用、掩码展示、每行独立高级设置，同一时间一行使用中）；审核规则页面板撑满视口高度',
+        anchor: 'v1-17-2'
       }
     ]
   },

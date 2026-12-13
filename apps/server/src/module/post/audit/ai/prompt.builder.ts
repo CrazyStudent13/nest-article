@@ -11,7 +11,7 @@ import { countContentImages } from '../audit.util';
  * 结论只是给审核人的参考：解析阶段只做「过滤与丢弃」，不替人工做任何通过/驳回的判定
  */
 
-/** 送审正文默认上限（字符数），可由 AI_AUDIT_MAX_INPUT_CHARS 覆盖 */
+/** 送审正文默认上限（字符数），由管理端「AI 接入」里的送审上限覆盖 */
 export const DEFAULT_MAX_INPUT_CHARS = 20000;
 
 /** 结论各字段的保留上限（模型不守提示词里的字数要求时兜底；ai_reason 列长 1000，留足余量） */

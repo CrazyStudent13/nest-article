@@ -22,7 +22,10 @@ describe('PostAuditRuleService', () => {
   const articleRepo = { findOne: jest.fn() };
   const auditService = { isAiEnabled: jest.fn() };
   const analyzer = { analyze: jest.fn() };
-  const configService = { get: jest.fn() };
+  const configService = {
+    getSync: jest.fn(),
+    providerLabel: jest.fn((baseUrl: string) => (/deepseek/i.test(baseUrl) ? 'DeepSeek' : 'OpenAI 兼容')),
+  };
 
   let manager: ReturnType<typeof makeManager>;
   let service: PostAuditRuleService;
@@ -50,7 +53,8 @@ describe('PostAuditRuleService', () => {
     manager = makeManager();
     ruleRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     auditService.isAiEnabled.mockReturnValue(true);
-    configService.get.mockReturnValue({ apiKey: 'sk-should-not-leak', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com' });
+    configService.providerLabel.mockImplementation((baseUrl: string) => (/deepseek/i.test(baseUrl) ? 'DeepSeek' : 'OpenAI 兼容'));
+    configService.getSync.mockReturnValue({ enabled: true, source: 'env', apiKey: 'sk-should-not-leak', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com' });
     ruleRepo.findOne.mockResolvedValue(ruleEntity());
     articleRepo.findOne.mockResolvedValue(article);
     analyzer.analyze.mockResolvedValue(verdict);
@@ -74,20 +78,20 @@ describe('PostAuditRuleService', () => {
           createBy: 'admin',
           createTime: '2026-12-12T02:00:00.000Z',
         },
-        ai: { enabled: true, provider: 'DeepSeek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com', apiFormat: 'openai-compatible' },
+        ai: { enabled: true, source: 'env', provider: 'DeepSeek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com', apiFormat: 'openai-compatible' },
       });
       expect(JSON.stringify(res.data)).not.toContain('sk-should-not-leak');
     });
 
     it('没有任何生效版本：rule 为 null，AI 状态照常返回', async () => {
       ruleRepo.findOne.mockResolvedValue(null);
-      auditService.isAiEnabled.mockReturnValue(false);
+      configService.getSync.mockReturnValue({ enabled: false, source: 'env', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com' });
 
       const res = await service.findCurrent();
 
       expect(res.data).toEqual({
         rule: null,
-        ai: { enabled: false, provider: 'DeepSeek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com', apiFormat: 'openai-compatible' },
+        ai: { enabled: false, source: 'env', provider: 'DeepSeek', model: 'deepseek-flash', baseUrl: 'https://api.deepseek.com', apiFormat: 'openai-compatible' },
       });
     });
   });
@@ -256,7 +260,7 @@ describe('PostAuditRuleService', () => {
     it('AI 未启用：抛业务错误并提示未启用，不查文章', async () => {
       auditService.isAiEnabled.mockReturnValue(false);
 
-      await expect(service.preview({ articleId: 10 })).rejects.toMatchObject({ code: 500, msg: 'AI 辅助审核未启用，请先在服务端配置 AI_AUDIT_API_KEY' });
+      await expect(service.preview({ articleId: 10 })).rejects.toMatchObject({ code: 500, msg: 'AI 辅助审核未启用，请先在管理端「AI 接入」里配置' });
       expect(articleRepo.findOne).not.toHaveBeenCalled();
     });
 

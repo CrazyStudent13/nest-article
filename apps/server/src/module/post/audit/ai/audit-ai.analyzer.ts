@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import type { AuditAiVerdict } from '@nest-article/shared';
+import { AiAuditConfigService } from './ai-config.service';
 import { AuditAiProvider } from './openai-compatible.provider';
 import { buildAuditPrompt, parseAuditVerdict } from './prompt.builder';
 import type { AuditPromptInput, AuditPromptRule } from './prompt.builder';
@@ -13,7 +13,7 @@ import type { AuditPromptInput, AuditPromptRule } from './prompt.builder';
 export class PostAuditAiAnalyzer {
   constructor(
     private readonly provider: AuditAiProvider,
-    private readonly nestConfigService: ConfigService,
+    private readonly aiConfigService: AiAuditConfigService,
   ) {}
 
   /**
@@ -22,8 +22,8 @@ export class PostAuditAiAnalyzer {
    * @param rule 使用的规则（试跑尚未保存的规则时 id 为 null）
    */
   async analyze(input: AuditPromptInput, rule: AuditPromptRule): Promise<AuditAiVerdict> {
-    const ai = this.nestConfigService.get<Record<string, any>>('aiAudit') || {};
-    const prompt = buildAuditPrompt(input, rule, Number(ai.maxInputChars));
+    const ai = this.aiConfigService.getSync();
+    const prompt = buildAuditPrompt(input, rule, ai.maxInputChars);
     const raw = await this.provider.chat(prompt.messages);
     return { ...parseAuditVerdict(raw, prompt), model: ai.model || '', ruleId: rule.id };
   }

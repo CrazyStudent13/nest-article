@@ -1,9 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Post, Put } from '@nestjs/common';
 import { ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
+import { ResultData } from 'src/common/utils/result';
 import { User, UserDto } from 'src/module/system/user/user.decorator';
 import { PostAuditRuleService } from './audit-rule.service';
-import { PreviewAuditRuleDto, SaveAuditRuleDto } from './dto/index';
+import { AiAuditConfigService } from './ai/ai-config.service';
+import { PreviewAuditRuleDto, SaveAiAuditConfigDto, SaveAuditRuleDto, SetAiAuditEnabledDto, TestAiAuditConfigDto } from './dto/index';
 
 /**
  * 审核规则控制器（管理端）
@@ -14,7 +16,10 @@ import { PreviewAuditRuleDto, SaveAuditRuleDto } from './dto/index';
 @ApiTags('文章审核规则')
 @Controller('post/article/audit-rule')
 export class PostAuditRuleController {
-  constructor(private readonly ruleService: PostAuditRuleService) {}
+  constructor(
+    private readonly ruleService: PostAuditRuleService,
+    private readonly aiConfigService: AiAuditConfigService,
+  ) {}
 
   /**
    * 当前生效的规则 + AI 接入状态（规则页顶部与表单回显）
@@ -69,6 +74,72 @@ export class PostAuditRuleController {
   @Post('/preview')
   preview(@Body() dto: PreviewAuditRuleDto) {
     return this.ruleService.preview(dto);
+  }
+
+  /**
+   * AI 接入配置列表（管理端表格：密钥只回显掩码，使用中的排最前）
+   */
+  @ApiOperation({ summary: 'AI 接入配置-列表' })
+  @RequirePermission('post:auditRule:list')
+  @Get('/ai')
+  findAiConfigList() {
+    return this.aiConfigService.list().then((items) => ResultData.ok(items));
+  }
+
+  /**
+   * 新建 AI 接入配置（密钥加密落库；勾选使用中会停用其它行，立即热生效）
+   */
+  @ApiOperation({ summary: 'AI 接入配置-新建' })
+  @ApiBody({ type: SaveAiAuditConfigDto, required: true })
+  @RequirePermission('post:auditRule:edit')
+  @HttpCode(200)
+  @Post('/ai')
+  createAiConfig(@Body() dto: SaveAiAuditConfigDto, @User() user: UserDto) {
+    return this.aiConfigService.create(dto, user.username).then((item) => ResultData.ok(item));
+  }
+
+  /**
+   * 编辑 AI 接入配置（apiKey 留空沿用旧密钥；勾选使用中会停用其它行）
+   */
+  @ApiOperation({ summary: 'AI 接入配置-编辑' })
+  @ApiBody({ type: SaveAiAuditConfigDto, required: true })
+  @RequirePermission('post:auditRule:edit')
+  @Put('/ai/:id')
+  updateAiConfig(@Param('id', ParseIntPipe) id: number, @Body() dto: SaveAiAuditConfigDto, @User() user: UserDto) {
+    return this.aiConfigService.update(id, dto, user.username).then((item) => ResultData.ok(item));
+  }
+
+  /**
+   * 切换某行配置是否使用中（启用一行会停用其它行；停用最后一行后 AI 关闭）
+   */
+  @ApiOperation({ summary: 'AI 接入配置-启停' })
+  @ApiBody({ type: SetAiAuditEnabledDto, required: true })
+  @RequirePermission('post:auditRule:edit')
+  @Put('/ai/:id/enabled')
+  setAiConfigEnabled(@Param('id', ParseIntPipe) id: number, @Body() dto: SetAiAuditEnabledDto, @User() user: UserDto) {
+    return this.aiConfigService.setEnabled(id, dto.enabled, user.username).then((item) => ResultData.ok(item));
+  }
+
+  /**
+   * 删除 AI 接入配置（删掉使用中的那行时 AI 关闭）
+   */
+  @ApiOperation({ summary: 'AI 接入配置-删除' })
+  @RequirePermission('post:auditRule:edit')
+  @Delete('/ai/:id')
+  removeAiConfig(@Param('id', ParseIntPipe) id: number) {
+    return this.aiConfigService.remove(id).then(() => ResultData.ok(true));
+  }
+
+  /**
+   * 测试 AI 接入连接：优先用入参字段，带 id 时用该行已保存的密钥，都没有用当前使用中配置
+   */
+  @ApiOperation({ summary: 'AI 接入配置-测试连接' })
+  @ApiBody({ type: TestAiAuditConfigDto, required: false })
+  @RequirePermission('post:auditRule:edit')
+  @HttpCode(200)
+  @Post('/ai/test')
+  testAiConfig(@Body() dto: TestAiAuditConfigDto) {
+    return this.aiConfigService.test(dto).then((result) => ResultData.ok(result));
   }
 
   /**

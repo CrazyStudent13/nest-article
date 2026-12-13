@@ -8,7 +8,7 @@ import { PostAuditAiAnalyzer } from './audit-ai.analyzer';
  */
 describe('PostAuditAiAnalyzer', () => {
   const provider = { chat: jest.fn() };
-  const configService = { get: jest.fn() };
+  const configService = { getSync: jest.fn() };
   const analyzer = new PostAuditAiAnalyzer(provider as any, configService as any);
   const categories: AuditRuleCategory[] = [{ key: 'spam', name: '垃圾广告', level: 'medium', description: '与主题无关的推广' }];
   const rule = { id: 7, standards: '审核标准', categories };
@@ -17,7 +17,7 @@ describe('PostAuditAiAnalyzer', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    configService.get.mockReturnValue({ model: 'deepseek-flash', maxInputChars: 20000 });
+    configService.getSync.mockReturnValue({ model: 'deepseek-flash', maxInputChars: 20000 });
     provider.chat.mockResolvedValue(output());
   });
 
@@ -46,8 +46,8 @@ describe('PostAuditAiAnalyzer', () => {
     expect(verdict.ruleId).toBeNull();
   });
 
-  it('送审上限取自配置 AI_AUDIT_MAX_INPUT_CHARS', async () => {
-    configService.get.mockReturnValue({ model: 'deepseek-flash', maxInputChars: 30 });
+  it('送审上限取自管理端配置', async () => {
+    configService.getSync.mockReturnValue({ model: 'deepseek-flash', maxInputChars: 30 });
 
     const verdict = await analyzer.analyze({ title: '标题', content: '正文'.repeat(100) }, rule);
 

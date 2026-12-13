@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { AiAuditConfigService } from './ai-config.service';
 import type { AuditChatMessage } from './prompt.builder';
 
 /**
  * OpenAI 兼容的对话接口适配（chat/completions）
  * 只依赖通用字段（model / messages / response_format / max_tokens），不含任何厂商专有逻辑；
- * 以后换本地部署的模型时只改配置里的接口地址、模型名与附加请求体（AI_AUDIT_EXTRA_BODY），这里不用动
+ * 以后换本地部署的模型时只改配置里的接口地址、模型名与附加请求体（管理端「AI 接入」里的附加请求体），这里不用动
  */
 
 /** 单次请求的输出上限：结论是一小段 JSON，足够用，也能挡住异常的长输出 */
@@ -49,7 +49,7 @@ const describeNetworkError = (error: unknown): string => {
 
 @Injectable()
 export class AuditAiProvider {
-  constructor(private readonly nestConfigService: ConfigService) {}
+  constructor(private readonly aiConfigService: AiAuditConfigService) {}
 
   /**
    * 调一次对话接口，返回首条回复的正文
@@ -57,9 +57,10 @@ export class AuditAiProvider {
    * @param messages 对话消息（system / user）
    */
   async chat(messages: AuditChatMessage[]): Promise<string> {
-    const ai = this.nestConfigService.get<Record<string, any>>('aiAudit') || {};
-    const apiKey = String(ai.apiKey || '');
-    const baseUrl = String(ai.baseUrl || '').replace(/\/+$/, '');
+    const ai = this.aiConfigService.getSync();
+    const apiKey = ai.apiKey;
+    // 配置里允许带末尾斜杠（管理端手填），统一去掉避免拼出 //chat/completions
+    const baseUrl = ai.baseUrl.replace(/\/+$/, '');
     const timeoutMs = Number(ai.timeoutMs) > 0 ? Number(ai.timeoutMs) : DEFAULT_TIMEOUT_MS;
 
     const body: Record<string, unknown> = {
@@ -68,7 +69,7 @@ export class AuditAiProvider {
       response_format: { type: 'json_object' },
       ...this.parseExtraBody(ai.extraBody),
       // 以下三项由代码掌控，附加参数不能覆盖：模型名取自配置；本实现只解析整段 JSON，不走流式
-      model: String(ai.model || ''),
+      model: ai.model,
       messages,
       stream: false,
     };
@@ -135,7 +136,7 @@ export class AuditAiProvider {
       }
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('AI_AUDIT_EXTRA_BODY 必须是合法的 JSON 对象');
+      throw new Error('附加请求体必须是合法的 JSON 对象');
     }
     return parsed as Record<string, unknown>;
   }
