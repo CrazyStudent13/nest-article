@@ -3,7 +3,9 @@
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
 
-## 未发布（dev 分支，随下版本发布）
+## v1.17.1（2026-12-13）
+
+接口文档页修复（patch 版）：发布镜像里 `/docs`（Redoc）与 `/swagger-ui/` 返回 404——两个地址由管理端 nginx 直出静态页，文件来自 `deploy/nginx`，本地 compose 靠 volume 挂载而发布镜像没有挂载。改为构建 admin 镜像时把 `api-docs.html` / `redoc.html` / `redoc/` / `swagger-ui/` 一起 COPY 进镜像，部署侧不再依赖挂载。
 
 ### 修复
 
