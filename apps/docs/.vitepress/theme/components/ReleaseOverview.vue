@@ -68,7 +68,14 @@ const releases: Release[] = [
     date: '2026-12-13',
     subject: '文章审核：会员发文改人工审核（提交/撤回/审核状态与通知）、admin 审核队列与流程图抽屉、可选的 AI 文本辅助审核、审核规则版本页与批测试跑、含图片记录人工确认兜底；含两张新表、三组字典与七项 AI_AUDIT_* 配置',
     anchor: 'v1-17-0',
-    patches: []
+    patches: [
+      {
+        version: 'v1.17.1',
+        date: '2026-12-13',
+        subject: '接口文档静态页烤进 admin 镜像，修复发布镜像 /docs 与 /swagger-ui/ 404',
+        anchor: 'v1-17-1'
+      }
+    ]
   },
   {
     version: 'v1.16.0',
