@@ -86,10 +86,9 @@ const title = computed(() => (props.rule ? `规则版本 v${props.rule.version}`
   color: var(--el-text-color-primary);
 }
 
-// 审核标准：整块浅灰底 + 边框，长文本内部换行；避免和元信息表格挤在一起
+// 审核标准：整块浅灰底 + 边框，长文本按内容自然展开（不再单独限高，避免和弹窗体形成嵌套滚动条）；
+// 内容超出时只由 .rule-version-body 这一个外层容器滚动
 .rule-block {
-  max-height: 320px;
-  overflow-y: auto;
   padding: 12px 16px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 6px;
