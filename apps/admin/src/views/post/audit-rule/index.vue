@@ -7,7 +7,8 @@
        三类动作节奏不同，堆在一列会过长；tab 只切左侧，右栏的保存台与状态始终可见；
        保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点；
      - 右栏（sticky，约 1/3）：主操作保存卡、当前生效版本、AI 接入、试跑——收藏操作与状态，不再埋在长表单底部。
-     页面自身是滚动容器，这样右栏的 position: sticky 才能生效（外层 .app-main 是 overflow: hidden，body 滚动时 sticky 不粘）。
+     两栏等高拉伸：左栏白板撑满整列，右栏四张卡不参与压缩，底部与左栏对齐；整页统一滚动（外层 .app-main 是 overflow: hidden，
+     页面自身就是滚动容器）。
 
      权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
      风险分类行内校验走 el-form-item 的嵌套属性路径（categories.N.key），保存与试跑前整体校验。 -->
@@ -522,7 +523,8 @@ void loadAll();
 .audit-workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(330px, 36%);
-  align-items: start;
+  // 两栏等高：以较高的一栏（通常是右栏四张卡）为准，左栏白板跟着撑满，底部对齐
+  align-items: stretch;
   gap: 16px;
   margin-top: 16px;
 
@@ -531,38 +533,26 @@ void loadAll();
     flex-direction: column;
     gap: 16px;
     min-width: 0;
+    height: 100%;
   }
 
-  // 右栏：内容超屏时自身滚动，滚动时吸在页面顶部
+  // 右栏：四张操作/状态卡；不再做独立滚动，整页统一滚动，两栏底部因此始终对齐
   &__side {
-    position: sticky;
-    top: 16px;
     display: flex;
     flex-direction: column;
-    align-self: start;
     gap: 16px;
-    // 吸顶位置实际在顶部固定栏下方约 36px（页面 padding 20 + top 16），再留 16px 底部空隙
-    max-height: calc(100vh - var(--app-header-height, 84px) - 52px);
-    padding-right: 2px;
-    overflow-y: auto;
 
-    // 卡片不参与压缩：右栏超屏时应整体内部滚动，而不是把卡片内容挤扁（卡片 overflow:hidden 会把最小高度撑不住）
+    // 卡片不参与压缩，避免被拉伸出空白
     > .rule-card {
       flex-shrink: 0;
     }
   }
 }
 
-// 窗口 < 1200px 时两栏变单栏，右栏落到左栏下面（不再吸顶）
+// 窗口 < 1200px 时两栏变单栏，右栏落到左栏下面
 @media (max-width: 1200px) {
   .audit-workbench {
     grid-template-columns: minmax(0, 1fr);
-
-    &__side {
-      position: static;
-      max-height: none;
-      overflow: visible;
-    }
   }
 }
 
@@ -570,11 +560,17 @@ void loadAll();
   display: flex;
   flex-direction: column;
   gap: 16px;
+  // 表单撑满左栏剩余高度，让 tabs 白板填满整列
+  flex: 1;
+  min-height: 0;
 }
 
 // 左栏 tab：整个 tabs（标题栏 + 内容）装进同一张白底面板，和浅灰页面背景拉开层次；
 // tab 里的卡片再去掉外框，避免「面板 + 卡片」双层容器
 .rule-tabs {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   padding: 4px 20px 20px;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
@@ -591,6 +587,8 @@ void loadAll();
 
   :deep(.el-tabs__content) {
     overflow: visible;
+    flex: 1;
+    min-height: 0;
   }
 
   :deep(.el-tab-pane > .rule-card) {
