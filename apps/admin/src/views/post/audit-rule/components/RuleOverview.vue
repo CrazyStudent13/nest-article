@@ -1,6 +1,7 @@
-<!-- 审核规则页顶部概览条（全宽）：左边是页面标题、当前生效版本徽标与未保存状态，
-     右边一行元信息（分类数 / 更新时间 / 更新人）+ AI 接入状态。AI 连接参数在服务端环境变量里，
-     这里只读展示模型与接口地址，不出现密钥；未启用时提示去配置 AI_AUDIT_API_KEY。 -->
+<!-- 审核规则页顶部概览条（全宽）：左边是页面标题、当前生效版本徽标与未保存状态；
+     右边一行元信息（分类数 / 更新时间 / 更新人）+ AI 接入状态 +「查看完整规则」入口。
+     当前生效版本的完整信息集中在这一条里展示，右栏不再重复放一张「当前生效版本」卡。
+     AI 连接参数在服务端环境变量里，这里只读展示模型与接口地址，不出现密钥；未启用时提示去配置 AI_AUDIT_API_KEY。 -->
 <template>
   <el-card class="rule-card overview-card" shadow="never">
     <div class="overview">
@@ -42,6 +43,8 @@
             <el-tag :type="runtime.enabled ? 'success' : 'info'" disable-transitions effect="light" size="small">{{ runtime.enabled ? '已启用' : '未启用' }}</el-tag>
           </el-tooltip>
         </div>
+
+        <el-button v-if="current" class="overview__view" link type="primary" @click="emit('view', current)">查看完整规则</el-button>
       </div>
     </div>
   </el-card>
@@ -58,6 +61,8 @@ const props = defineProps({
   // 编辑区是否有未保存的修改
   dirty: { type: Boolean, default: false }
 });
+
+const emit = defineEmits(['view']);
 
 const categoryCount = computed(() => props.current?.categories?.length ?? 0);
 // 概览条时间只到分钟：版本时间线里才展示到秒
@@ -147,6 +152,10 @@ const updateTime = computed(() => formatMinute(props.current?.createTime));
 
   &__ai-label {
     color: var(--el-text-color-secondary);
+  }
+
+  &__view {
+    margin-left: 8px;
   }
 }
 </style>

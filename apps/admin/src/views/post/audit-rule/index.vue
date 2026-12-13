@@ -2,11 +2,11 @@
      历史版本可查看、可恢复生效；试跑用当前表单或已生效版本分析一篇文章，不落库。
 
      页面结构改为「顶部概览条 + 两栏工作台」：
-     - 概览条：当前生效版本徽标、风险分类数、更新时间 / 人、AI 接入状态与未保存提示；
+     - 概览条：当前生效版本徽标、风险分类数、更新时间 / 人、AI 接入状态、未保存提示与「查看完整规则」入口；
      - 左栏（约 2/3）：三个 tab——审核标准（长文本）/ 风险分类（行卡片）/ 版本历史（时间线）。
        三类动作节奏不同，堆在一列会过长；tab 只切左侧，右栏的保存台与状态始终可见；
        保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点；
-     - 右栏（sticky，约 1/3）：主操作保存卡、当前生效版本、AI 接入、试跑——收藏操作与状态，不再埋在长表单底部。
+     - 右栏（约 1/3）：主操作保存卡、AI 接入、试跑——当前生效版本的完整信息已并入顶部概览条，不再重复一张卡。
      两栏等高拉伸：左栏白板撑满整列，右栏四张卡不参与压缩，底部与左栏对齐；整页统一滚动（外层 .app-main 是 overflow: hidden，
      页面自身就是滚动容器）。
 
@@ -14,7 +14,7 @@
      风险分类行内校验走 el-form-item 的嵌套属性路径（categories.N.key），保存与试跑前整体校验。 -->
 <template>
   <div v-loading="loading" class="app-container audit-rule">
-    <rule-overview :current="current" :dirty="dirty" :runtime="runtime" />
+    <rule-overview :current="current" :dirty="dirty" :runtime="runtime" @view="handleView" />
 
     <div class="audit-workbench">
       <!-- 左栏：三个 tab 分别是「审核标准 / 风险分类 / 版本历史」——三类动作节奏不同，堆一列会过长，
@@ -94,23 +94,6 @@
           <div class="save-card__hint">保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</div>
         </el-card>
 
-        <!-- 当前生效版本 -->
-        <el-card class="rule-card current-card" shadow="never">
-          <template #header>
-            <div class="card-head"><span class="card-head__title">当前生效版本</span></div>
-          </template>
-          <template v-if="current">
-            <div class="current-version">
-              <span class="current-version__number">v{{ current.version }}</span>
-              <el-tag disable-transitions effect="light" size="small" type="success">生效中</el-tag>
-            </div>
-            <div class="meta-line">{{ current.categories?.length ?? 0 }} 个风险分类</div>
-            <div class="meta-line">创建人 {{ current.createBy || '—' }} · {{ formatMinute(current.createTime) }}</div>
-            <el-button class="current-card__view" plain size="small" @click="handleView(current)">查看完整规则</el-button>
-          </template>
-          <div v-else class="empty-hint">还没有生效的规则版本</div>
-        </el-card>
-
         <!-- AI 接入（只读，连接参数在服务端环境变量里配置） -->
         <el-card class="rule-card ai-panel" shadow="never">
           <template #header>
@@ -183,7 +166,6 @@ import { checkPermi } from '@/utils/permission';
 import AuditAiCard from '@/views/post/article/components/AuditAiCard.vue';
 
 import CategoryEditor from './components/CategoryEditor.vue';
-import { formatMinute } from './components/ruleDisplay';
 import RuleOverview from './components/RuleOverview.vue';
 import VersionDetailDialog from './components/VersionDetailDialog.vue';
 import VersionTimeline from './components/VersionTimeline.vue';
@@ -536,10 +518,12 @@ void loadAll();
     height: 100%;
   }
 
-  // 右栏：四张操作/状态卡；不再做独立滚动，整页统一滚动，两栏底部因此始终对齐
+  // 右栏：三张操作/状态卡；不再做独立滚动，整页统一滚动，两栏底部因此始终对齐
   &__side {
     display: flex;
     flex-direction: column;
+    // 三张卡在等高拉伸出来的整列里均匀分布，首卡贴顶、末卡贴底
+    justify-content: space-between;
     gap: 16px;
 
     // 卡片不参与压缩，避免被拉伸出空白
@@ -742,32 +726,6 @@ void loadAll();
     border-radius: 50%;
     background-color: var(--el-color-warning);
   }
-}
-
-// ---- 当前生效版本 ----
-.current-version {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  &__number {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 1;
-    color: var(--el-text-color-primary);
-  }
-}
-
-.meta-line {
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.current-card__view {
-  width: 100%;
-  margin-top: 14px;
 }
 
 // ---- AI 接入 ----
