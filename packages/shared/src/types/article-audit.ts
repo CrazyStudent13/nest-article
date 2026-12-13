@@ -259,9 +259,13 @@ export interface PreviewAuditRulePayload {
  */
 export interface AuditAiRuntime {
   enabled: boolean;
+  /** 接入厂商展示名（如 DeepSeek / OpenAI 兼容；服务端按当前配置推导，前端只展示不参与判断） */
+  provider: string;
   model: string;
   /** 接口地址（空表示未配置） */
   baseUrl: string;
+  /** 接口协议：目前只有 OpenAI 兼容 chat/completions，为将来接入其它厂商预留 */
+  apiFormat: string;
 }
 
 /**
