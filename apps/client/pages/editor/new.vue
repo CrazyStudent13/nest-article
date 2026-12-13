@@ -1,5 +1,7 @@
-<!-- 写文章页（独立全屏流程）：编辑区为 @nest-article/editor 共享 MarkdownEditor（工具栏/快捷键/预览/粘贴上传在包内，与 admin 编辑体验同源）；上传经回调走"先裁剪再上传"，插入时机由组件在回调前捕获的选区决定；草稿箱 localStorage 自动保存（800ms 防抖、按 userId 隔离：新建写草稿箱草稿，编辑线上文章按 articleId 写本地快照并在载入时提示恢复）；发布弹窗：封面 16:9 裁剪/选专栏/简介自动取正文前 100 字；带 ?id= 为编辑模式（按钮变"保存"），未登录原地弹登录框。
-     职责拆分：工具栏操作/字数统计/预览 → @nest-article/editor；草稿箱 → useDraftBox + EditorDraftPanel；发布弹窗 → usePublish + EditorPublishModal；发布前预览遮罩 → 共享 ArticlePreview（作者卡/目录内置，统计由本页按 userId 拉取）；本页保留主流程编排（初始化/编辑模式加载与快照恢复/图片上传回调）。 -->
+<!-- 写文章页（独立全屏流程）：编辑区为 @nest-article/editor 共享 MarkdownEditor（工具栏/快捷键/预览/粘贴上传在包内，与 admin 编辑体验同源）；上传经回调走"先裁剪再上传"，插入时机由组件在回调前捕获的选区决定；草稿箱 localStorage 自动保存（800ms 防抖、按 userId 隔离：新建写草稿箱草稿，编辑线上文章按 articleId 写本地快照并在载入时提示恢复）；发布弹窗：封面 16:9 裁剪/选专栏/简介自动取正文前 100 字；带 ?id= 为编辑模式，未登录原地弹登录框。
+     审核（文章审核上线后）：会员的发布/修改走提交审核（按钮与弹窗文案为「提交审核/提交修改」），管理角色保持原直发逻辑；
+     编辑模式载入时调 audit/my/latest：待审核锁定内容编辑（顶部给撤回入口），未通过/已撤回的修改稿载回编辑器并展示未通过原因。
+     职责拆分：工具栏操作/字数统计/预览 → @nest-article/editor；草稿箱 → useDraftBox + EditorDraftPanel；发布弹窗 → usePublish + EditorPublishModal；发布前预览遮罩 → 共享 ArticlePreview（作者卡/目录内置，统计由本页按 userId 拉取）；本页保留主流程编排（初始化/编辑模式加载与快照恢复/审核状态/图片上传回调）。 -->
 <template>
   <div class="editor-page">
     <!-- 顶栏：返回站点 + 标题 + 草稿箱 + 发布 -->
@@ -53,9 +55,20 @@
       >
         预览
       </button>
-      <button class="publish-btn" type="button" @click="publish.openPublish">{{ editId ? '保存' : '发布' }}</button>
+      <button class="publish-btn" type="button" @click="openPublish">{{ publishTopLabel }}</button>
     </header>
     <p v-if="topTip" class="top-tip">{{ topTip }}</p>
+
+    <!-- 审核状态横幅（会员编辑已有文章）：审核中锁定内容编辑并给撤回入口；上次未通过时展示原因 -->
+    <div v-if="auditLocked" class="restore-banner audit-banner">
+      <span class="audit-text">审核中，暂不可编辑</span>
+      <button class="restore-btn primary" type="button" :disabled="withdrawingAudit" @click="withdrawAudit">
+        {{ withdrawingAudit ? '撤回中…' : '撤回审核' }}
+      </button>
+    </div>
+    <div v-else-if="auditRejectReason" class="restore-banner audit-banner is-reject">
+      <span class="audit-text">上次提交未通过：{{ auditRejectReason }}（修改后可重新提交）</span>
+    </div>
 
     <!-- 编辑模式：检测到该文章的本地未保存快照时提示恢复/丢弃（新建模式无此语义；开始编辑后自动收起） -->
     <div v-if="restorePending && editDraftItem" class="restore-banner">
@@ -97,7 +110,8 @@
 </template>
 
 <script setup lang="ts">
-import type { Article } from '@nest-article/shared'
+import type { Article, ArticleAuditLatest } from '@nest-article/shared'
+import { AuditRecordKindEnum, AuditRecordStatusEnum } from '@nest-article/shared'
 import type { DraftItem } from '~/composables/content/useDraftBox'
 import dayjs from 'dayjs'
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
@@ -116,14 +130,28 @@ definePageMeta({
 const config = useRuntimeConfig()
 const route = useRoute()
 const { user } = useUser()
+// 内容管理角色（admin/editor）：发文免审直发，按钮保持「发布/保存」；会员发布与修改走提交审核
+const isContentManager = useContentManager()
 
-// 编辑模式：带 ?id= 时载入已有文章，发布改为保存修改（后端 PUT /api/post/article 只允许改自己的文章）
+// 编辑模式：带 ?id= 时载入已有文章。管理角色发布改为保存修改（后端 PUT /api/post/article）；
+// 会员修改走审核提交（已发布文章的 PUT 改内容会被服务端 403 拒绝）
 const editId = ref('')
 
 // ---------- 编辑内容 ----------
 const title = ref('')
 const content = ref('')
 const topTip = ref('')
+// 编辑模式载入的文章发布状态（新建模式为 ''）：标记「修改已发布文章」的审核说明
+const editStatus = ref('')
+
+// ---------- 审核状态（会员编辑已有文章）：最近一次提交决定锁定编辑 / 载入未通过的修改稿 ----------
+const latestAudit = ref<ArticleAuditLatest | null>(null)
+// 审核中锁定内容编辑：服务端对审核中的文章拒绝改内容，页面顶部给撤回入口
+const auditLocked = computed(() => latestAudit.value?.status === AuditRecordStatusEnum.PENDING)
+// 未通过原因：草稿/首次发布未通过与已发布文章的修改未通过都在顶部展示
+const auditRejectReason = computed(() =>
+  latestAudit.value?.status === AuditRecordStatusEnum.REJECTED ? (latestAudit.value.reviewRemark || '').trim() : ''
+)
 
 // 标题上限 35 字：超限截断并轻提示；中文输入法组合期间先放行，合成结束统一校正
 const TITLE_MAX = 35
@@ -295,6 +323,8 @@ const publish = usePublish({
   title,
   content,
   editId,
+  editStatus,
+  auditLocked,
   setTopTip,
   clearCurrentDraft: draft.clearCurrentDraft,
   onPublished: () => {
@@ -302,6 +332,85 @@ const publish = usePublish({
     draft.cancelPendingSave()
   }
 })
+
+// 顶栏主按钮：会员是「提交审核/提交修改」，管理角色保持「发布/保存」
+const publishTopLabel = computed(() => {
+  if (!isContentManager.value) {
+    return editId.value ? '提交修改' : '提交审核'
+  }
+  return editId.value ? '保存' : '发布'
+})
+
+// 审核中锁定内容编辑：按钮仍可点，给出明确提示（撤回入口在顶部横幅）
+const openPublish = () => {
+  if (auditLocked.value) {
+    setTopTip('审核中，暂不可编辑，请先撤回审核')
+    return
+  }
+  publish.openPublish()
+}
+
+// ---------- 审核状态载入与撤回：会员编辑已有文章时决定能否编辑、是否载入未通过的修改稿 ----------
+const { fetchLatestAudit, withdrawArticleAudit } = useArticleManage()
+const withdrawingAudit = ref(false)
+
+// 我的最近一次审核记录：从未提交为 null；接口失败按无记录处理（提交时服务端仍会校验并给出明确错误）
+const loadLatestAudit = async () => {
+  if (!editId.value) {
+    latestAudit.value = null
+    return
+  }
+  try {
+    latestAudit.value = await fetchLatestAudit(editId.value)
+  } catch {
+    latestAudit.value = null
+  }
+}
+
+// 修改稿与线上内容是否有差异：无差异时服务端也拒绝提交（内容没有变化），不覆盖编辑器里的线上内容
+const isRevisionDraftChanged = (latest: ArticleAuditLatest, model: Article) =>
+  latest.title !== (model.title || '') ||
+  latest.content !== (model.content || '') ||
+  (latest.desc || '') !== (model.desc || '') ||
+  (latest.cover || '') !== (model.cover || '')
+
+// 未通过/已撤回的修改稿：把那份稿子载回编辑器（正文与线上不同才有意义），供作者在失败内容上继续改
+const applyRevisionDraft = (latest: ArticleAuditLatest) => {
+  title.value = latest.title || ''
+  content.value = latest.content || ''
+  publish.publishForm.cover = latest.cover || ''
+  publish.publishForm.desc = latest.desc || ''
+}
+
+// 撤回待审核的提交：首次发布回草稿（曾发布过回已下架），修改稿线上旧版不动；撤回后重新载入文章与审核状态
+const withdrawAudit = async () => {
+  const latest = latestAudit.value
+  if (!latest || withdrawingAudit.value) {
+    return
+  }
+  const ok = await confirmAction({
+    title: '撤回审核',
+    message:
+      editStatus.value === '2'
+        ? '撤回后本次修改作废，可以重新编辑；线上仍展示原内容。确定撤回吗？'
+        : '撤回后本次提交作废，文章回到可编辑状态。确定撤回吗？',
+    confirmText: '撤回',
+    danger: true
+  })
+  if (!ok) {
+    return
+  }
+  withdrawingAudit.value = true
+  try {
+    await withdrawArticleAudit(latest.id)
+    showToast('已撤回审核，可以继续编辑', 'success')
+    await loadArticle(editId.value)
+  } catch (error: any) {
+    showToast(error?.message || '撤回失败，请稍后重试', 'error')
+  } finally {
+    withdrawingAudit.value = false
+  }
+}
 
 // 顶栏文章类型下拉：选项走字典（拉取失败按空字典兜底，已选值仍原样提交）；
 // 登录后才拉取，避免未登录落地页的字典 401 再触发一次登录弹窗
@@ -364,6 +473,9 @@ const initEditor = () => {
     editId.value = String(route.query.id)
     loadArticle(editId.value)
   } else {
+    // 新建模式：清掉编辑模式的审核状态，避免会话内切换（编辑→新建）残留横幅
+    editStatus.value = ''
+    latestAudit.value = null
     draft.loadDrafts()
     // 管理页本地草稿「编辑」直达：按 draft id 载入对应草稿
     const draftId = String(route.query.draft || '')
@@ -414,8 +526,8 @@ watch(user, (val, old) => {
   initEditor()
 })
 
-// 编辑模式预填：guest detail 只放行已发布文章，草稿走本地草稿箱
-// （useArticleManage 只有列表/上下架/删除接口，无单篇详情，语义不吻合故保留 apiFetch<Article> 直调）
+// 编辑模式预填：guest detail 对作者本人放行任意发布状态（草稿/待发布/已发布/已下架），
+// 带 token 才能拿到非公开文章；（useArticleManage 只有列表/上下架/删除接口，无单篇详情，语义不吻合故保留 apiFetch<Article> 直调）
 const loadArticle = async (id: string) => {
   try {
     const res = await apiFetch<Article>('/api/post/article/guest/detail', {
@@ -431,6 +543,8 @@ const loadArticle = async (id: string) => {
       title.value = ''
       content.value = ''
       editId.value = ''
+      editStatus.value = ''
+      latestAudit.value = null
       skipLeaveGuard = true
       draft.cancelPendingSave()
       showToast('无权编辑此文章', 'error')
@@ -438,10 +552,22 @@ const loadArticle = async (id: string) => {
     }
     title.value = model.title || ''
     content.value = model.content || ''
+    editStatus.value = model.publishStatus || ''
     publish.publishForm.subjectId = model.subjectId ? String(model.subjectId) : ''
     publish.publishForm.cover = model.cover || ''
     publish.publishForm.desc = model.desc || ''
     publish.publishForm.source = model.source || '0'
+    // 审核状态：待审核时锁定内容编辑（顶部给撤回入口）；未通过/已撤回的修改稿与线上不同时载回编辑器
+    await loadLatestAudit()
+    const latest = latestAudit.value
+    if (
+      latest &&
+      (latest.status === AuditRecordStatusEnum.REJECTED || latest.status === AuditRecordStatusEnum.WITHDRAWN) &&
+      latest.kind === AuditRecordKindEnum.REVISION &&
+      isRevisionDraftChanged(latest, model)
+    ) {
+      applyRevisionDraft(latest)
+    }
     // 载入完成记录基线（防载入动作本身产生等值快照），有本地快照则亮出恢复横幅
     draft.markSavedBaseline()
     restoreFingerprint.value = `${title.value}\u0000${content.value}`
@@ -610,6 +736,27 @@ const loadArticle = async (id: string) => {
       background-color: var(--color-primary);
       border-color: var(--color-primary);
       color: #fff;
+    }
+  }
+}
+
+// 审核状态横幅（会员编辑已有文章）：沿用恢复横幅的版式，只换配色——审核中警示色、未通过错误色
+.audit-banner {
+  background-color: rgba(230, 132, 41, 0.1);
+
+  .audit-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: #ad6800;
+  }
+
+  &.is-reject {
+    background-color: rgba(209, 36, 47, 0.06);
+
+    .audit-text {
+      color: #d1242f;
     }
   }
 }

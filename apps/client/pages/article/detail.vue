@@ -1,4 +1,4 @@
-<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex）；作者本人的草稿 / 已下架文章在登录态就绪后带 token 重查，可见「已下架」横幅 -->
+<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex）；作者本人的草稿 / 待发布（审核中）/ 已下架文章在登录态就绪后带 token 重查，可见「已下架」「审核中，仅自己可见」横幅 -->
 <template>
   <div class="detail">
     <!-- 悬浮工具栏与两个弹窗只在文章存在时渲染：空态页面上留着一条点了没反应的操作栏，收藏/举报还会带着空 id 发请求 -->
@@ -39,6 +39,8 @@
       <template v-if="article.title || article.content">
         <!-- 已下架提示：仅作者本人与后台角色能到达这里（服务端对其他访客仍返回不存在） -->
         <div v-if="article.publishStatus === '3'" class="offline-banner">该文章已下架，仅作者与后台角色可见</div>
+        <!-- 审核中提示：首次发布提交审核后文章为待发布，只有作者本人能打开（服务端对其他访客返回不存在） -->
+        <div v-else-if="article.publishStatus === '1'" class="auditing-banner">审核中，仅自己可见</div>
         <h1 class="title">{{ article.title || '无标题' }}</h1>
 
         <!-- 元信息行：作者 时间 阅读 专栏，编辑入口靠右（仅作者本人可见），掘金式单行 -->
@@ -562,6 +564,17 @@ useHead(() => {
   font-size: 13px;
   line-height: 20px;
   color: #d1242f;
+}
+
+// 审核中横幅：橙色浅底，仅作者本人可见（服务端拦访客）
+.auditing-banner {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(230, 132, 41, 0.1);
+  font-size: 13px;
+  line-height: 20px;
+  color: #ad6800;
 }
 
 .title {

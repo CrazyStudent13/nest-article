@@ -1,4 +1,6 @@
-<!-- 创作者中心-文章管理：状态 tab + 标题搜索 + 分页列表，操作含 编辑/下架/发布/删除 -->
+<!-- 创作者中心-文章管理：状态 tab + 标题搜索 + 分页列表，操作含 编辑/提交审核/撤回/上下架/删除。
+     状态与操作按文章审核状态机展示（行卡 ArticleRow 负责徽标与操作矩阵，本页负责动作与数据刷新）：
+     会员的发布/修改走提交审核（列表行直接提交或进编辑器改完再提交），会员「发布」在文章未过审时改为进编辑器提交审核 -->
 <template>
   <div class="creator-article">
     <div class="feed-panel">
@@ -28,6 +30,8 @@
           :local="isLocalRow(row)"
           :subject-name="subjectMap[row.subjectId ?? 0]"
           @edit="goEdit(row)"
+          @submit="submitAuditRow(row)"
+          @withdraw="withdrawAuditRow(row)"
           @toggle="togglePublish(row)"
           @remove="removeRow(row)"
         />
@@ -50,17 +54,18 @@ definePageMeta({
   authRestoreFail: 'stay'
 })
 
-// 行数据契约见 @nest-article/shared 的 Article（publishStatus/auditStatus 取值注释也在包内）
+// 行数据契约见 @nest-article/shared 的 Article（publishStatus/auditStatus/pendingAuditId/canRepublish 的注释也在包内）
 
 const { user, isLoggedIn } = useUser()
-const { fetchArticles, updateArticle, deleteArticle } = useArticleManage()
+const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit } = useArticleManage()
 const { fetchSubjects } = useSubject()
+// 内容管理角色：发文免审直发，「提交审核」动作改为进编辑器走原保存/发布逻辑
+const isContentManager = useContentManager()
 
 const PAGE_SIZE = 20
-// 审核中 tab 的合并查询拉取上限：后端 auditStatus 仅支持单值，两个状态各拉一次在前端合并分页
-const AUDIT_FETCH_SIZE = 100
 
 // 状态 tab：待发布当前发文链路不会产生，不放假 tab；草稿箱/审核中按用户习惯放已发布左侧
+// 「审核中」= auditStatus=1（首次发布待审与已发布文章的修改审核都计入）；被驳回的文章回落到草稿箱/已发布 tab 看「未通过」徽标
 const tabs = [
   { key: 'all', label: '全部' },
   { key: '0', label: '草稿箱' },
@@ -108,7 +113,7 @@ const displayRows = computed(() => (activeTab.value === '0' && pageNum.value ===
 const isLocalRow = (row: Article) => !!(row as LocalRow).localDraftId
 const rowKey = (row: Article) => (row as LocalRow).localDraftId || row.id
 
-// 各 tab 的文章数量：进页与写操作后刷新（只取 total，pageSize=1 最小开销）；审核中 = 审核中 + 审核失败 之和
+// 各 tab 的文章数量：进页与写操作后刷新（只取 total，pageSize=1 最小开销）；审核中 = auditStatus=1
 const counts = ref<Record<TabKey, number> | null>(null)
 const countText = (key: TabKey) => {
   const value = counts.value?.[key]
@@ -126,15 +131,14 @@ const loadCounts = async () => {
     const base = { userId: user.value.userId, pageNum: 1, pageSize: 1 }
     const countQuery = (overrides: Record<string, any>) =>
       fetchArticles({ ...base, ...overrides }).then((data) => data.total ?? 0)
-    const [all, published, draft, offline, auditing, rejected] = await Promise.all([
+    const [all, published, draft, offline, auditing] = await Promise.all([
       countQuery({}),
       countQuery({ publishStatus: '2' }),
       countQuery({ publishStatus: '0' }),
       countQuery({ publishStatus: '3' }),
-      countQuery({ auditStatus: '1' }),
-      countQuery({ auditStatus: '3' })
+      countQuery({ auditStatus: '1' })
     ])
-    counts.value = { all, '2': published, '0': draft, '3': offline, auditing: auditing + rejected }
+    counts.value = { all, '2': published, '0': draft, '3': offline, auditing }
   } catch {
     // 数量加载失败不阻塞列表，tab 不显示括号数字
   }
@@ -153,7 +157,7 @@ const buildQuery = (overrides: Record<string, any>) => {
   }
 }
 
-// 拉取当前页数据：审核中 tab 合并「审核中 + 审核失败」两个状态后前端分页，其余按 publishStatus 直查
+// 拉取当前页数据：审核中 tab 按 auditStatus=1 直查（首次发布待审与修改审核同一状态），其余按 publishStatus 直查
 const loadList = async () => {
   if (!user.value) {
     return
@@ -161,29 +165,15 @@ const loadList = async () => {
   loading.value = true
   loadError.value = ''
   try {
-    if (activeTab.value === 'auditing') {
-      const base = {
-        userId: user.value.userId,
-        pageNum: 1,
-        pageSize: AUDIT_FETCH_SIZE,
-        orderByColumn: 'createTime',
-        isAsc: 'descending',
-        ...(searchKeyword.value ? { title: searchKeyword.value } : {})
-      }
-      const [auditing, rejected] = await Promise.all([
-        fetchArticles({ ...base, auditStatus: '1' }),
-        fetchArticles({ ...base, auditStatus: '3' })
-      ])
-      const merged = [...(auditing.list || []), ...(rejected.list || [])].sort((a, b) =>
-        (b.createTime || '').localeCompare(a.createTime || '')
-      )
-      total.value = merged.length
-      rows.value = merged.slice((pageNum.value - 1) * PAGE_SIZE, pageNum.value * PAGE_SIZE)
-    } else {
-      const data = await fetchArticles(buildQuery(activeTab.value === 'all' ? {} : { publishStatus: activeTab.value }))
-      rows.value = data.list || []
-      total.value = data.total ?? rows.value.length
-    }
+    const data = await fetchArticles(
+      activeTab.value === 'all'
+        ? buildQuery({})
+        : activeTab.value === 'auditing'
+          ? buildQuery({ auditStatus: '1' })
+          : buildQuery({ publishStatus: activeTab.value })
+    )
+    rows.value = data.list || []
+    total.value = data.total ?? rows.value.length
   } catch (error: any) {
     loadError.value = error?.message || '加载失败，请稍后重试'
     rows.value = []
@@ -295,11 +285,80 @@ const goEdit = (row: Article) => {
   return navigateTo({ path: '/editor/new', query: { id: String(row.id) } })
 }
 
-// 下架 / 重新发布：后端 PUT 为补丁式更新，只传状态字段（title/subjectId 为 DTO 必填）不影响内容
+// 提交审核（列表行直接提交当前内容）：草稿/已下架且内容未过审时用；已发布文章的修改稿只能进编辑器改完再提交，
+// 管理角色仍走编辑器里的原保存/发布逻辑（免审直发，不产生审核提交）
+const submitAuditRow = async (row: Article) => {
+  if (row.publishStatus === '2' || isContentManager.value) {
+    return goEdit(row)
+  }
+  const rejected = row.auditStatus === '3'
+  const ok = await confirmAction({
+    title: rejected ? '重新提交审核' : '提交审核',
+    message: rejected
+      ? '重新提交后需审核通过才会公开，确定提交当前内容吗？也可以先编辑修改。'
+      : '提交后需审核通过才会公开，确定提交这篇文章吗？',
+    confirmText: '提交审核'
+  })
+  if (!ok) {
+    return
+  }
+  try {
+    // 列表行已带全量内容字段（content 由 /my/list 返回），直接送审；失败（限频/内容无变化等）展示服务端文案
+    await submitArticleAudit({
+      articleId: row.id!,
+      title: row.title || '',
+      content: row.content || '',
+      desc: row.desc || undefined,
+      cover: row.cover || undefined,
+      subjectId: row.subjectId,
+      source: row.source
+    })
+    showToast('已提交审核，通过后才会公开', 'success')
+    loadCounts()
+    return loadList()
+  } catch (error: any) {
+    showToast(error?.message || '提交审核失败，请稍后重试', 'error')
+  }
+}
+
+// 撤回审核：待审核记录 id 由 /my/list 回填（pendingAuditId），不行则提示服务端文案（记录可能刚被处理）
+const withdrawAuditRow = async (row: Article) => {
+  const auditId = row.pendingAuditId
+  if (!auditId) {
+    return
+  }
+  const ok = await confirmAction({
+    title: '撤回审核',
+    message:
+      row.publishStatus === '2'
+        ? '撤回后本次修改作废，可以重新编辑；线上仍展示原内容。确定撤回吗？'
+        : '撤回后本次提交作废，文章回到可编辑状态。确定撤回吗？',
+    confirmText: '撤回',
+    danger: true
+  })
+  if (!ok) {
+    return
+  }
+  try {
+    await withdrawArticleAudit(auditId)
+    showToast('已撤回审核', 'success')
+    loadCounts()
+    return loadList()
+  } catch (error: any) {
+    showToast(error?.message || '撤回失败，请稍后重试', 'error')
+  }
+}
+
+// 下架 / 重新上架：后端 PUT 为补丁式更新，只传状态字段（title/subjectId 为 DTO 必填）不影响内容；
+// 已下架但内容未过审的行卡不给「重新上架」按钮（服务端会 403），这里兜底改为进编辑器提交审核
 const togglePublish = async (row: Article) => {
+  if (row.publishStatus === '3' && !row.canRepublish) {
+    return goEdit(row)
+  }
   const target = row.publishStatus === '2' ? '3' : '2'
   try {
     await updateArticle({ id: row.id!, title: row.title ?? '', subjectId: row.subjectId, publishStatus: target })
+    showToast(target === '2' ? '已重新上架' : '已下架', 'success')
     loadCounts()
     return loadList()
   } catch (error: any) {
