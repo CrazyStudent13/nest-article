@@ -6,7 +6,8 @@
      - 左栏（约 2/3）：四个 tab——审核标准（长文本）/ 风险分类（表格）/ 版本历史（时间线）/ AI 接入（只读接入信息）。
        各类内容节奏不同，堆在一列会过长；tab 只切左侧，右栏的保存台与试跑始终可见；
        保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点，AI 接入 tab 标题带启用状态点；
-     - 右栏（约 1/3）：主操作保存卡、试跑——当前生效版本信息在顶部概览条、AI 接入信息在第四个 tab，不再重复卡片。
+     - 右栏（约 1/3）：主操作保存卡、试跑入口（打开抽屉面板多选文章批测试跑，结论明细在面板里，本页只显示最近一次摘要）——
+       当前生效版本信息在顶部概览条、AI 接入信息在第四个 tab，不再重复卡片。
      两栏等高拉伸：左栏白板撑满整列，右栏两张卡不参与压缩，底部与左栏对齐；整页统一滚动（外层 .app-main 是 overflow: hidden，
      页面自身就是滚动容器）。
 
@@ -105,37 +106,36 @@
           <div class="save-card__hint">保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</div>
         </el-card>
 
-        <!-- 试跑：用当前表单规则或已生效版本分析一篇文章，结论不落库 -->
+        <!-- 试跑：右栏只放入口与最近一次摘要，选文章 / 多篇试跑 / 逐条结论都在「试跑面板」抽屉里 -->
         <el-card v-if="canEdit" class="rule-card preview-card" shadow="never">
           <template #header>
             <div class="card-head">
               <span class="card-head__title">试跑</span>
-              <span class="card-head__hint">先用一篇文章验证规则</span>
+              <span class="card-head__hint">用一批文章验证规则</span>
             </div>
           </template>
           <template v-if="canListArticle">
-            <el-select v-model="articleId" :loading="articleSearching" :remote-method="searchArticles" class="preview-card__article" filterable placeholder="输入标题搜索文章" remote>
-              <el-option v-for="item in articleOptions" :key="item.id" :label="item.title" :value="item.id">
-                <div class="article-option">
-                  <span class="article-option__title">{{ item.title }}</span>
-                  <span class="article-option__author">{{ item.userInfo?.nickName || '' }}</span>
-                </div>
-              </el-option>
-            </el-select>
-            <el-radio-group v-model="previewSource" class="preview-card__source" size="small">
-              <el-radio-button value="form">用当前表单规则</el-radio-button>
-              <el-radio-button :disabled="!current" value="active">用已生效版本</el-radio-button>
-            </el-radio-group>
-            <el-button class="preview-card__run" :disabled="!runtime?.enabled || !articleId" :loading="previewing" type="primary" @click="handlePreview">开始试跑</el-button>
+            <el-button class="preview-card__open" :disabled="!runtime?.enabled" plain type="primary" @click="previewOpen = true">打开试跑面板</el-button>
             <div v-if="!runtime?.enabled" class="preview-card__hint">AI 辅助审核未启用，配置服务端 <code>AI_AUDIT_API_KEY</code> 后可试跑。</div>
-            <div v-if="previewStatus" v-loading="previewing" class="preview-card__result">
-              <audit-ai-card :ai-enabled="runtime?.enabled" :ai-error="previewError" :ai-status="previewStatus" :categories="previewCategories" :verdict="previewVerdict" />
+            <div v-else-if="lastPreviewSummary" class="preview-card__summary">
+              上次试跑：{{ lastPreviewSummary.total }} 篇<span v-if="lastPreviewSummary.highRisk"> · 高风险 {{ lastPreviewSummary.highRisk }} 篇</span>
+              <span v-if="lastPreviewSummary.failed"> · 失败 {{ lastPreviewSummary.failed }} 篇</span>
             </div>
-            <div class="preview-card__foot">结果不落库，仅供参考。</div>
+            <div class="preview-card__foot">可在面板里一次选多篇文章试跑，结论不落库、仅供参考。</div>
           </template>
           <div v-else class="preview-card__hint">试跑需要文章列表权限（post:article:list）才能选择文章。</div>
         </el-card>
       </aside>
+
+      <!-- 试跑面板：多选文章逐篇试跑，结论不落库 -->
+      <preview-drawer
+        v-model="previewOpen"
+        :build-payload="buildPreviewPayload"
+        :current="current"
+        :form-categories="form.categories"
+        :runtime="runtime"
+        @finished="handlePreviewFinished"
+      />
     </div>
 
     <!-- 版本详情（只读） -->
@@ -144,15 +144,12 @@
 </template>
 
 <script setup name="Audit-rule">
-import { AuditAiStatusEnum } from '@nest-article/shared';
-
-import { listArticle } from '@/api/post/article';
-import { activateAuditRule, getAuditRule, getCurrentAuditRule, listAuditRule, previewAuditRule, saveAuditRule } from '@/api/post/audit-rule';
+import { activateAuditRule, getAuditRule, getCurrentAuditRule, listAuditRule, saveAuditRule } from '@/api/post/audit-rule';
 import { checkPermi } from '@/utils/permission';
-import AuditAiCard from '@/views/post/article/components/AuditAiCard.vue';
 
 import AiAccessPanel from './components/AiAccessPanel.vue';
 import CategoryEditor from './components/CategoryEditor.vue';
+import PreviewDrawer from './components/PreviewDrawer.vue';
 import RuleOverview from './components/RuleOverview.vue';
 import VersionDetailDialog from './components/VersionDetailDialog.vue';
 import VersionTimeline from './components/VersionTimeline.vue';
@@ -397,79 +394,23 @@ const handleActivate = async (row) => {
   }
 };
 
-// ---------- 试跑 ----------
-// 规则来源：form = 当前表单里（可能未保存）的规则；active = 当前已生效版本（由 server 取）
-const previewSource = ref('form');
-const articleId = ref(undefined);
-const articleOptions = ref([]);
-const articleSearching = ref(false);
-const previewing = ref(false);
-// 试跑进度映射到审核记录的 AI 分析状态：分析中 / 已完成 / 分析失败（复用 AuditAiCard 展示）
-const previewStatus = ref(undefined);
-const previewVerdict = ref(null);
-const previewError = ref('');
+// ---------- 试跑面板 ----------
+// 试跑逻辑（选文章、多篇逐篇调用、结论展示）都在 PreviewDrawer 里；这里只提供入口状态、
+// 表单校验 + payload 构造，以及最近一次试跑的摘要。
+const previewOpen = ref(false);
+const lastPreviewSummary = ref(null);
 
-// 结论卡里的分类 key 要显示成名称：按当前来源取对应的分类列表
-const previewCategories = computed(() => (previewSource.value === 'form' ? form.categories : current.value?.categories || []));
-
-const resetPreview = () => {
-  previewStatus.value = undefined;
-  previewVerdict.value = null;
-  previewError.value = '';
+// 「用当前表单规则」时由父级先校验表单（未保存的草稿可能还不完整），返回 null 表示校验未通过
+const buildPreviewPayload = async () => {
+  if (!(await validateForm())) return null;
+  return buildRulePayload();
 };
 
-// 切换规则来源后旧结论不再对应，直接清掉
-watch(previewSource, () => resetPreview());
-
-const searchArticles = async (keyword = '') => {
-  articleSearching.value = true;
-  try {
-    const res = await listArticle({ title: keyword.trim() || undefined, pageNum: 1, pageSize: 20 });
-    articleOptions.value = res.data?.list || [];
-  } catch {
-    articleOptions.value = [];
-  } finally {
-    articleSearching.value = false;
-  }
-};
-
-const handlePreview = async () => {
-  if (!articleId.value) {
-    ElMessage.warning('请先选择要试跑的文章');
-    return;
-  }
-  if (!runtime.value?.enabled) {
-    ElMessage.warning('AI 辅助审核未启用，请先在服务端配置 AI_AUDIT_API_KEY');
-    return;
-  }
-  // 「用已生效版本」时不需要校验表单（未保存的草稿可能还不完整）
-  let payload = {};
-  if (previewSource.value === 'form') {
-    if (!(await validateForm())) return;
-    payload = buildRulePayload();
-  } else if (!current.value) {
-    ElMessage.warning('还没有生效的审核规则版本');
-    return;
-  }
-  previewing.value = true;
-  previewStatus.value = AuditAiStatusEnum.RUNNING;
-  previewVerdict.value = null;
-  previewError.value = '';
-  try {
-    const res = await previewAuditRule({ articleId: articleId.value, ...payload });
-    previewVerdict.value = res.data || null;
-    previewStatus.value = AuditAiStatusEnum.DONE;
-  } catch (error) {
-    // 业务失败 / 超时的提示由请求层弹出，这里把原因留给结论卡
-    previewStatus.value = AuditAiStatusEnum.FAILED;
-    previewError.value = error?.message || '试跑失败';
-  } finally {
-    previewing.value = false;
-  }
+const handlePreviewFinished = (summary) => {
+  lastPreviewSummary.value = summary;
 };
 
 // 初始化加载
-if (canListArticle) void searchArticles();
 void loadAll();
 </script>
 
@@ -729,18 +670,8 @@ void loadAll();
 
 // ---- 试跑 ----
 .preview-card {
-  &__article {
+  &__open {
     width: 100%;
-  }
-
-  &__source {
-    display: flex;
-    margin-top: 10px;
-  }
-
-  &__run {
-    width: 100%;
-    margin-top: 10px;
   }
 
   &__hint {
@@ -757,33 +688,20 @@ void loadAll();
     }
   }
 
-  &__result {
-    margin-top: 12px;
+  // 最近一次试跑摘要（真正的明细在试跑面板里）
+  &__summary {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background-color: var(--el-fill-color-lighter);
+    font-size: 12px;
+    color: var(--el-text-color-regular);
   }
 
   &__foot {
     margin-top: 8px;
     font-size: 12px;
     color: var(--el-text-color-placeholder);
-  }
-}
-
-.article-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-
-  &__title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__author {
-    flex-shrink: 0;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
   }
 }
 
