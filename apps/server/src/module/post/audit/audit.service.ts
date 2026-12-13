@@ -338,6 +338,12 @@ export class PostAuditService implements OnApplicationBootstrap {
         throw new BusinessException(500, '文章已删除，无法审核');
       }
 
+      // AI 只审文字：正文含图片时，通过前必须由审核人确认已人工看过图片（前端有勾选框，这里防绕过接口直接调）
+      const imageCount = countContentImages(record.content);
+      if (approve && imageCount > 0 && dto.imagesReviewed !== true) {
+        throw new BusinessException(400, `正文含 ${imageCount} 张图片，AI 不审核图片内容，请人工查看图片后再通过`);
+      }
+
       const now = new Date();
       const res = await manager.update(
         PostArticleAuditEntity,

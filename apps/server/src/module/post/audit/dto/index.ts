@@ -1,4 +1,4 @@
-import { IsArray, IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Matches, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Matches, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
@@ -113,6 +113,12 @@ export class ReviewArticleAuditDto {
   @IsString()
   @Length(0, 500)
   remark?: string;
+
+  // AI 只审文字，正文含图片时由审核人确认已人工查看图片；仅「通过」时需要，服务端强校验防绕过
+  @ApiProperty({ required: false, description: '是否已人工查看正文图片（正文含图片时通过必传 true）' })
+  @IsOptional()
+  @IsBoolean()
+  imagesReviewed?: boolean;
 }
 
 /**

@@ -394,6 +394,34 @@ describe('PostAuditService', () => {
   });
 
   describe('review', () => {
+    it('通过时正文含图片但未声明已看图：400，不写库（防绕过页面直接调接口）', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow({ content: '正文 ![配图](/profile/upload/a.png)' })).mockResolvedValueOnce(articleRow());
+
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99)).rejects.toMatchObject({
+        code: 400,
+        msg: expect.stringContaining('张图片'),
+      });
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('通过时正文含图片且已声明已看图：正常通过', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ content: '<img src="/profile/upload/a.png" />' }))
+        .mockResolvedValueOnce(articleRow());
+
+      const res = await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE, imagesReviewed: true } as any, 99);
+
+      expect(res.code).toBe(200);
+    });
+
+    it('驳回含图片的记录不要求已看图', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow({ content: '![配图](/profile/upload/a.png)' })).mockResolvedValueOnce(articleRow());
+
+      const res = await service.review({ auditId: 5, action: AuditReviewActionEnum.REJECT, remark: '图片含广告' } as any, 99);
+
+      expect(res.code).toBe(200);
+    });
+
     it('通过（首次发布）：快照覆盖文章行并发布、补发布时间，审核结果通知同事务写入', async () => {
       manager.findOne
         .mockResolvedValueOnce(auditRow())
