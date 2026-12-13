@@ -134,6 +134,7 @@
         :current="current"
         :form-categories="form.categories"
         :runtime="runtime"
+        :versions="versions"
         @finished="handlePreviewFinished"
       />
     </div>
