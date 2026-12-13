@@ -271,22 +271,22 @@ export interface AuditAiRuntime {
 }
 
 /**
- * AI 接入配置（管理端只读视图，GET /post/article/audit-rule/ai）：
- * 密钥只回显掩码，永不返回明文；「数据库未配置」时回显环境变量兜底值
+ * AI 接入配置行（管理端表格，GET /post/article/audit-rule/ai）：每行一套接入参数，
+ * 同一时间只有一行「使用中」（enabled=true），审核与试跑都用它；密钥只回显掩码，永不返回明文
  */
-export interface AuditAiConfigView {
-  /** 配置来源：db = 管理端保存；none = 未配置（AI 只从管理端配置，不再读取环境变量） */
-  source: 'db' | 'none';
-  /** 是否启用（数据库前缀 + 环境变量兜底后的最终状态） */
+export interface AuditAiConfigItem {
+  id: number;
+  /** 配置名称（如「DeepSeek 正式」） */
+  name: string;
+  /** 是否使用中（同一时间只有一行 true） */
   enabled: boolean;
-  /** 数据库里是否有保存的启用开关（用于区分「数据库配置」与「仅环境变量」） */
-  dbConfigured: boolean;
+  /** 接入厂商展示名（按接口地址推导，前端只展示） */
   provider: string;
   baseUrl: string;
   model: string;
   /** 密钥是否已配置（明文永不返回） */
   apiKeyConfigured: boolean;
-  /** 密钥掩码，如 sk-****abcd；未配置为空串 */
+  /** 密钥掩码，如 sk-12345*****abcd；未配置为空串 */
   apiKeyMasked: string;
   timeoutMs: number;
   extraBody: string;
@@ -296,9 +296,13 @@ export interface AuditAiConfigView {
   updateTime: string;
 }
 
-/** 保存 AI 接入配置（PUT /post/article/audit-rule/ai）：apiKey 留空表示不改动已保存的密钥 */
+/**
+ * 新建 / 编辑 AI 接入配置（POST /ai、PUT /ai/:id）：apiKey 留空表示不改动已保存的密钥
+ */
 export interface SaveAuditAiConfigPayload {
-  enabled: boolean;
+  name: string;
+  /** 使用中：保存后这一行成为唯一使用中的配置；不传 / false 不改变其它行 */
+  enabled?: boolean;
   baseUrl: string;
   model: string;
   apiKey?: string;
@@ -310,8 +314,9 @@ export interface SaveAuditAiConfigPayload {
   pollMs?: number;
 }
 
-/** 测试 AI 接入连接（POST /post/article/audit-rule/ai/test）：字段留空时用当前生效配置 */
+/** 测试 AI 接入连接（POST /ai/test）：优先用入参字段；带 id 时用该行已保存的密钥；都没有用当前使用中配置 */
 export interface TestAuditAiConfigPayload {
+  id?: number;
   baseUrl?: string;
   model?: string;
   apiKey?: string;
