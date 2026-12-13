@@ -5,15 +5,19 @@
 
 ## 未发布（dev 分支，随下版本发布）
 
-AI 接入管理端化（中版本）：AI 辅助审核的接口地址、模型、API Key 等从「只能改服务端 .env」改为在管理端「审核规则 → AI 接入」里配置——密钥加密落库、界面只回显掩码、支持测试连接，保存即热生效；环境变量保留为部署侧兜底（数据库配置优先，清除后回退 env）。
+AI 接入改为管理端配置（中版本）：AI 辅助审核的接口地址、模型、API Key 等从「只能改服务端 .env」改为在管理端「审核规则 → AI 接入」里配置——密钥加密落库、界面只回显掩码、支持测试连接，保存即热生效；**不再读取 `AI_AUDIT_*` 环境变量**，没有保存配置时 AI 关闭、审核照常人工。
 
 ### 新增
 
-- **AI 接入管理端配置（server/admin）**：新增单行配置表 `post_ai_audit_config` 与 `GET/PUT/DELETE /post/article/audit-rule/ai`、`POST /post/article/audit-rule/ai/test` 接口；密钥用 AES-256-GCM 加密存库（加密密钥由 `JWT_SECRETKEY` 派生，可用 `AI_AUDIT_SECRET` 覆盖），接口只返回掩码、明文永不返回；保存后热生效（后台轮询下个周期读取新配置，不需要重启）；「测试连接」用当前填写值发一次最小请求验证密钥/地址/模型。数据库配置优先，清除后回退 `AI_AUDIT_*` 环境变量；轮换 `JWT_SECRETKEY` 后已保存的密钥会解不开，需要在管理端重新填写一次。
+- **AI 接入管理端配置（server/admin）**：新增单行配置表 `post_ai_audit_config` 与 `GET/PUT/DELETE /post/article/audit-rule/ai`、`POST /post/article/audit-rule/ai/test` 接口；密钥用 AES-256-GCM 加密存库（加密密钥由 `JWT_SECRETKEY` 派生），接口只返回掩码、明文永不返回；保存后热生效（后台轮询下个周期读取新配置，不需要重启）；「测试连接」用当前填写值发一次最小请求验证密钥/地址/模型。页面为「状态摘要 + 基础设置 + 折叠的高级设置 + 测试/保存/清除」结构。
+
+### 变更
+
+- **移除 AI 相关的服务端配置项（server）**：删除 `AI_AUDIT_*` 环境变量、`aiAudit` 配置组（含启动 Joi 校验与 env yml 段）与 `AI_AUDIT_SECRET` 覆盖，AI 配置全部改由管理端维护；加密密钥固定由 `JWT_SECRETKEY` 派生。升级前请在管理端「AI 接入」里重新保存一次密钥，否则 AI 处于未配置状态（不影响人工审核）。
 
 ### 升级提示
 
-> **含数据库变更（新增一张表）**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 建表即可。**server 与 admin 需要重建/同批更新**（server 新增接口与表，admin 新增表单）；client 无变化。
+> **含数据库变更（新增一张表）+ 配置项移除**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 建表即可。**server 与 admin 需要重建/同批更新**（server 新增接口与表、移除 AI 环境变量；admin 新增配置表单）；client 无变化。升级后原先写在 `.env` 的 `AI_AUDIT_*` 不再生效，请在管理端重新配置 AI 接入。
 
 **存量库增量 SQL**（容器内灌中文 SQL 先 `SET NAMES utf8mb4`）：
 
