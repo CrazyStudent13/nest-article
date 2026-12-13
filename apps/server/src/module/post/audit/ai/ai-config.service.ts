@@ -7,11 +7,14 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { PostAiAuditConfigEntity } from '../entities/ai-config.entity';
 import { decryptSecret, encryptSecret, maskSecret } from './ai-config.crypto';
 
-/** 运行时真正生效的 AI 接入配置（密钥为明文，只在服务端内存里用，不对外返回） */
+/**
+ * 运行时真正生效的 AI 接入配置（密钥为明文，只在服务端内存里用，不对外返回）
+ * AI 配置只在管理端维护（数据库单行表），不再读取环境变量；未配置时默认关闭。
+ */
 export interface EffectiveAiAuditConfig {
   enabled: boolean;
-  /** db = 数据库里有配置（不论是否启用）；env = 仅环境变量；none = 都没配 */
-  source: 'db' | 'env' | 'none';
+  /** db = 数据库里有配置（不论是否启用）；none = 未配置 */
+  source: 'db' | 'none';
   baseUrl: string;
   model: string;
   apiKey: string;
@@ -63,7 +66,7 @@ const normalizeExtraBody = (value: unknown): string => {
 export class AiAuditConfigService implements OnModuleInit {
   private readonly logger = new Logger(AiAuditConfigService.name);
 
-  /** 运行时缓存：启动时与保存后刷新；未刷新前回退到环境变量（进程刚起时的安全默认） */
+  /** 运行时缓存：启动时与保存后刷新；未刷新前按「未配置」处理（进程刚起时的安全默认） */
   private cache: EffectiveAiAuditConfig | null = null;
 
   /** 当前数据库里的配置行（用于回显 updateBy / updateTime 与判断「是否配置过」） */
@@ -84,7 +87,7 @@ export class AiAuditConfigService implements OnModuleInit {
    * 缓存由 onModuleInit 与保存接口维护，因此热更新不需要重启。
    */
   getSync(): EffectiveAiAuditConfig {
-    return this.cache ?? this.fromEnv();
+    return this.cache ?? this.disabledConfig();
   }
 
   /** 重新加载数据库配置（启动、保存、清除、后台轮询时调用） */
@@ -93,14 +96,14 @@ export class AiAuditConfigService implements OnModuleInit {
     try {
       row = await this.configRepo.findOne({ where: { id: 1 } });
     } catch (error) {
-      // 读库失败不阻塞审核链路：回退环境变量，只记日志（不输出密钥）
-      this.logger.error(`读取 AI 接入配置失败，回退环境变量：${(error as Error)?.message ?? error}`);
+      // 读库失败不阻塞审核链路：按未配置处理，只记日志（不输出密钥）
+      this.logger.error(`读取 AI 接入配置失败，按未配置处理：${(error as Error)?.message ?? error}`);
       this.dbRow = null;
-      this.cache = this.fromEnv();
+      this.cache = this.disabledConfig();
       return this.cache;
     }
     this.dbRow = row;
-    this.cache = row ? this.fromRow(row) : this.fromEnv();
+    this.cache = row ? this.fromRow(row) : this.disabledConfig();
     return this.cache;
   }
 
@@ -159,7 +162,7 @@ export class AiAuditConfigService implements OnModuleInit {
     return this.getView();
   }
 
-  /** 清除数据库配置，回退到环境变量（部署侧仍是 env 管理模式） */
+  /** 清除数据库配置（AI 变为未配置，后台任务停止分析直到重新保存） */
   async reset(): Promise<AuditAiConfigView> {
     await this.configRepo.delete({ id: 1 });
     await this.refresh();
@@ -243,26 +246,22 @@ export class AiAuditConfigService implements OnModuleInit {
     return /deepseek/i.test(baseUrl) ? 'DeepSeek' : 'OpenAI 兼容';
   }
 
-  private fromEnv(): EffectiveAiAuditConfig {
-    const ai = this.nestConfigService.get<Record<string, any>>('aiAudit') || {};
-    const baseUrl = String(ai.baseUrl || '').replace(/\/+$/, '');
-    const model = String(ai.model || '');
-    const apiKey = String(ai.apiKey || '');
+  /** 未配置（数据库没有配置行）：AI 关闭，只提供默认数值供表单回显 */
+  private disabledConfig(): EffectiveAiAuditConfig {
     return {
-      enabled: !!(apiKey && baseUrl && model),
-      source: apiKey ? 'env' : 'none',
-      baseUrl,
-      model,
-      apiKey,
-      timeoutMs: clampNumber(ai.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 300000),
-      extraBody: String(ai.extraBody || ''),
-      maxInputChars: clampNumber(ai.maxInputChars, DEFAULT_MAX_INPUT_CHARS, 1000, 100000),
-      pollMs: clampNumber(ai.pollMs, DEFAULT_POLL_MS, 5000, 3600000),
+      enabled: false,
+      source: 'none',
+      baseUrl: '',
+      model: '',
+      apiKey: '',
+      timeoutMs: DEFAULT_TIMEOUT_MS,
+      extraBody: '',
+      maxInputChars: DEFAULT_MAX_INPUT_CHARS,
+      pollMs: DEFAULT_POLL_MS,
     };
   }
 
   private fromRow(row: PostAiAuditConfigEntity): EffectiveAiAuditConfig {
-    const env = this.fromEnv();
     let apiKey = '';
     if (row.apiKeyCipher) {
       try {
@@ -276,19 +275,19 @@ export class AiAuditConfigService implements OnModuleInit {
     return {
       enabled,
       source: 'db',
-      baseUrl: normalizeBaseUrlSafe(row.baseUrl || env.baseUrl),
-      model: row.model || env.model,
+      baseUrl: normalizeBaseUrlSafe(row.baseUrl),
+      model: row.model || '',
       apiKey,
-      timeoutMs: clampNumber(row.timeoutMs, env.timeoutMs, 1000, 300000),
-      extraBody: row.extraBody ?? env.extraBody,
-      maxInputChars: clampNumber(row.maxInputChars, env.maxInputChars, 1000, 100000),
-      pollMs: clampNumber(row.pollMs, env.pollMs, 5000, 3600000),
+      timeoutMs: clampNumber(row.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 300000),
+      extraBody: row.extraBody ?? '',
+      maxInputChars: clampNumber(row.maxInputChars, DEFAULT_MAX_INPUT_CHARS, 1000, 100000),
+      pollMs: clampNumber(row.pollMs, DEFAULT_POLL_MS, 5000, 3600000),
     };
   }
 
-  /** 加密密钥：AI_AUDIT_SECRET 可覆盖；默认由 JWT_SECRETKEY 派生（启动必填，无需新增部署配置） */
+  /** 加密密钥：固定由 JWT_SECRETKEY 派生（启动必填项，无需新增部署配置；轮换后需在管理端重填密钥） */
   private encryptionSecret(): string {
-    const secret = String(process.env.AI_AUDIT_SECRET || this.nestConfigService.get('jwt.secretkey') || '');
+    const secret = String(this.nestConfigService.get('jwt.secretkey') || '');
     if (!secret) {
       throw new BusinessException(500, '服务端缺少 JWT_SECRETKEY，无法加密保存 AI 密钥');
     }

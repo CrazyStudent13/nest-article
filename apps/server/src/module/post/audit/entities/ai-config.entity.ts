@@ -5,8 +5,8 @@ import { ApiProperty } from '@nestjs/swagger';
  * AI 辅助审核接入配置实体（单行表，id 固定 1）
  * 对应数据库表：post_ai_audit_config
  *
- * 密钥加密后落库（AES-256-GCM，密钥由 AI_AUDIT_SECRET 或 JWT_SECRETKEY 派生），
- * 接口只回显掩码；环境变量仍作为兜底，优先级：数据库配置（启用且有密钥） > 环境变量 > 未启用。
+ * 密钥加密后落库（AES-256-GCM，密钥由 JWT_SECRETKEY 派生），
+ * 接口只回显掩码；AI 配置只在管理端维护，不再读取环境变量。
  */
 @Entity('post_ai_audit_config', {
   comment: 'AI 辅助审核接入配置库（单行）',

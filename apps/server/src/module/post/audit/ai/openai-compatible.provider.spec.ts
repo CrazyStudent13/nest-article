@@ -93,7 +93,7 @@ describe('AuditAiProvider', () => {
 
     for (const invalid of ['not json', '[]', '"string"', '123']) {
       configService.getSync.mockReturnValue(config({ extraBody: invalid }));
-      await expect(service.chat(messages)).rejects.toThrow('AI_AUDIT_EXTRA_BODY 必须是合法的 JSON 对象');
+      await expect(service.chat(messages)).rejects.toThrow('附加请求体必须是合法的 JSON 对象');
     }
     // 非法配置在发请求之前就被拦下
     expect(fetchMock).toHaveBeenCalledTimes(4);

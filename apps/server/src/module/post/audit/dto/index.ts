@@ -264,7 +264,7 @@ export class TestAiAuditConfigDto {
   @Length(0, 64)
   model?: string;
 
-  @ApiProperty({ required: false, description: 'API Key（留空用已保存/环境变量的密钥）' })
+  @ApiProperty({ required: false, description: 'API Key（留空用已保存的密钥）' })
   @IsOptional()
   @IsString()
   @Length(0, 200)

@@ -260,7 +260,7 @@ describe('PostAuditRuleService', () => {
     it('AI 未启用：抛业务错误并提示未启用，不查文章', async () => {
       auditService.isAiEnabled.mockReturnValue(false);
 
-      await expect(service.preview({ articleId: 10 })).rejects.toMatchObject({ code: 500, msg: 'AI 辅助审核未启用，请先在服务端配置 AI_AUDIT_API_KEY' });
+      await expect(service.preview({ articleId: 10 })).rejects.toMatchObject({ code: 500, msg: 'AI 辅助审核未启用，请先在管理端「AI 接入」里配置' });
       expect(articleRepo.findOne).not.toHaveBeenCalled();
     });
 

@@ -4,7 +4,7 @@ import { encryptSecret } from './ai-config.crypto';
 
 /**
  * AI 接入配置解析与保存：
- * - 优先级：数据库配置（存在即生效，含「已停用」）> 环境变量 > 未配置
+ * - AI 配置只在管理端维护（数据库单行表）：有配置行即按它的启用状态生效，没有行就是「未配置」
  * - 管理端视图只回显掩码，明文密钥永远不出服务端
  * - 保存留空 apiKey 表示沿用旧密钥；clearApiKey 清空；启用但没密钥直接 400
  * - test() 用 mock fetch 覆盖成功/失败/超时文案
@@ -19,16 +19,6 @@ describe('AiAuditConfigService', () => {
   /** 模拟数据库里的单行配置：save/delete 会同步改它，refresh 读到的就是最新值 */
   let storedRow: PostAiAuditConfigEntity | null = null;
 
-  const envConfig = (overrides: Record<string, unknown> = {}) => ({
-    apiKey: '',
-    baseUrl: 'https://api.deepseek.com',
-    model: 'deepseek-flash',
-    timeoutMs: 60000,
-    extraBody: '{"thinking":{"type":"disabled"}}',
-    maxInputChars: 20000,
-    pollMs: 15000,
-    ...overrides,
-  });
   const dbRow = (overrides: Partial<PostAiAuditConfigEntity> = {}): PostAiAuditConfigEntity =>
     ({
       id: 1,
@@ -49,11 +39,7 @@ describe('AiAuditConfigService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    configService.get.mockImplementation((key: string) => {
-      if (key === 'aiAudit') return envConfig();
-      if (key === 'jwt.secretkey') return secretKey;
-      return undefined;
-    });
+    configService.get.mockImplementation((key: string) => (key === 'jwt.secretkey' ? secretKey : undefined));
     storedRow = null;
     configRepo.findOne.mockImplementation(async () => storedRow);
     configRepo.save.mockImplementation(async (row: PostAiAuditConfigEntity) => {
@@ -71,17 +57,12 @@ describe('AiAuditConfigService', () => {
     fetchMock.mockReset();
   });
 
-  it('数据库没有配置：回退环境变量；密钥为空时视为未启用', async () => {
+  it('数据库没有配置：按未配置处理（关闭），数值项回显默认值', async () => {
     await service.refresh();
-    expect(service.getSync()).toMatchObject({ enabled: false, source: 'none', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' });
-
-    configService.get.mockImplementation((key: string) => (key === 'aiAudit' ? envConfig({ apiKey: 'sk-env' }) : key === 'jwt.secretkey' ? secretKey : undefined));
-    await service.refresh();
-    expect(service.getSync()).toMatchObject({ enabled: true, source: 'env', apiKey: 'sk-env' });
+    expect(service.getSync()).toMatchObject({ enabled: false, source: 'none', baseUrl: '', model: '', apiKey: '', timeoutMs: 60000, maxInputChars: 20000, pollMs: 15000 });
   });
 
-  it('数据库有启用配置：优先于环境变量；视图只回显掩码，明文不出服务端', async () => {
-    configService.get.mockImplementation((key: string) => (key === 'aiAudit' ? envConfig({ apiKey: 'sk-env' }) : key === 'jwt.secretkey' ? secretKey : undefined));
+  it('数据库有启用配置：视图只回显掩码，明文不出服务端', async () => {
     storedRow = dbRow();
 
     const view = await service.refresh().then(() => service.getView());
@@ -91,8 +72,7 @@ describe('AiAuditConfigService', () => {
     expect(JSON.stringify(view)).not.toContain('sk-db-secret');
   });
 
-  it('数据库配置停用后不再回退环境变量（数据库配置即权威）', async () => {
-    configService.get.mockImplementation((key: string) => (key === 'aiAudit' ? envConfig({ apiKey: 'sk-env' }) : key === 'jwt.secretkey' ? secretKey : undefined));
+  it('数据库配置停用：source 仍为 db，但运行时不启用', async () => {
     storedRow = dbRow({ enabled: '0' });
 
     await service.refresh();
@@ -136,7 +116,7 @@ describe('AiAuditConfigService', () => {
     await expect(service.save({ enabled: false, baseUrl: 'https://api.deepseek.com', model: 'm', extraBody: '[1,2]' }, 'admin')).rejects.toMatchObject({ code: 400 });
   });
 
-  it('清除数据库配置：删除行并回退环境变量', async () => {
+  it('清除数据库配置：删除行后变为未配置', async () => {
     storedRow = dbRow();
     await service.refresh();
     expect(service.getView().source).toBe('db');
@@ -157,14 +137,13 @@ describe('AiAuditConfigService', () => {
 
   it('测试连接：成功返回 ok/耗时；失败信息脱敏且带状态码', async () => {
     await service.refresh();
-    configService.get.mockImplementation((key: string) => (key === 'aiAudit' ? envConfig({ apiKey: 'sk-env-secret' }) : key === 'jwt.secretkey' ? secretKey : undefined));
-    await service.refresh();
+    const input = { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: 'sk-env-secret' };
 
     fetchMock.mockResolvedValueOnce(okResponse());
-    await expect(service.test()).resolves.toMatchObject({ ok: true });
+    await expect(service.test(input)).resolves.toMatchObject({ ok: true });
 
     fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid key sk-env-secret' } }) } as unknown as Response);
-    const failed = await service.test({ apiKey: 'sk-env-secret' });
+    const failed = await service.test(input);
     expect(failed.ok).toBe(false);
     expect(failed.message).toContain('HTTP 401');
     expect(failed.message).not.toContain('sk-env-secret');

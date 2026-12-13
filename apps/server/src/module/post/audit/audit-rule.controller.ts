@@ -77,7 +77,7 @@ export class PostAuditRuleController {
   }
 
   /**
-   * AI 接入配置（只读视图：密钥只回显掩码；数据库未配置时回显环境变量兜底值）
+   * AI 接入配置（只读视图：密钥只回显掩码；未配置时返回空配置）
    */
   @ApiOperation({ summary: 'AI 接入配置-查看' })
   @RequirePermission('post:auditRule:list')
@@ -100,9 +100,9 @@ export class PostAuditRuleController {
   }
 
   /**
-   * 清除数据库里的 AI 接入配置，回退到服务端环境变量
+   * 清除数据库里的 AI 接入配置（AI 变为未配置）
    */
-  @ApiOperation({ summary: 'AI 接入配置-清除（回退环境变量）' })
+  @ApiOperation({ summary: 'AI 接入配置-清除' })
   @RequirePermission('post:auditRule:edit')
   @Delete('/ai')
   resetAiConfig() {

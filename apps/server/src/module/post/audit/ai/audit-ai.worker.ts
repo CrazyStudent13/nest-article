@@ -60,7 +60,7 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
   ) {}
 
   /**
-   * 启用状态可能来自环境变量，也可能来自管理端「AI 接入」里保存的数据库配置：
+   * 启用状态来自管理端「AI 接入」里保存的数据库配置：
    * 定时器始终启动（未启用时每轮直接跳过），这样在管理端保存配置后最多一个轮询周期内自动开始分析，不用重启。
    */
   onApplicationBootstrap() {
@@ -68,8 +68,8 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
     const pollMs = this.getPollInterval();
     this.timer = setInterval(() => void this.tick(), pollMs);
     if (!this.auditService.isAiEnabled()) {
-      // 新记录由提交接口直接标「未启用」；这里只等管理端保存配置或环境变量开启后自动接手
-      this.logger.log(`AI 辅助审核未启用（可在管理端「AI 接入」里配置或设置 AI_AUDIT_API_KEY），已起轮询等待启用（间隔 ${pollMs}ms）`);
+      // 新记录由提交接口直接标「未启用」；这里只等管理端保存配置后自动接手
+      this.logger.log(`AI 辅助审核未启用（可在管理端「AI 接入」里配置），已起轮询等待启用（间隔 ${pollMs}ms）`);
       return;
     }
     this.logger.log(`AI 辅助审核后台任务已启动，轮询间隔 ${pollMs}ms`);

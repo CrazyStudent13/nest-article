@@ -5,7 +5,7 @@ import type { AuditChatMessage } from './prompt.builder';
 /**
  * OpenAI 兼容的对话接口适配（chat/completions）
  * 只依赖通用字段（model / messages / response_format / max_tokens），不含任何厂商专有逻辑；
- * 以后换本地部署的模型时只改配置里的接口地址、模型名与附加请求体（AI_AUDIT_EXTRA_BODY），这里不用动
+ * 以后换本地部署的模型时只改配置里的接口地址、模型名与附加请求体（管理端「AI 接入」里的附加请求体），这里不用动
  */
 
 /** 单次请求的输出上限：结论是一小段 JSON，足够用，也能挡住异常的长输出 */
@@ -136,7 +136,7 @@ export class AuditAiProvider {
       }
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('AI_AUDIT_EXTRA_BODY 必须是合法的 JSON 对象');
+      throw new Error('附加请求体必须是合法的 JSON 对象');
     }
     return parsed as Record<string, unknown>;
   }

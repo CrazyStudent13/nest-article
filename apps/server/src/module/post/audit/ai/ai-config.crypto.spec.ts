@@ -1,7 +1,7 @@
 import { decryptSecret, deriveKey, encryptSecret, maskSecret } from './ai-config.crypto';
 
 /**
- * AI 接入密钥加解密：AES-256-GCM，密钥由服务端密钥（JWT_SECRETKEY / AI_AUDIT_SECRET）派生
+ * AI 接入密钥加解密：AES-256-GCM，密钥由服务端 JWT_SECRETKEY 派生
  * - 同一密钥可往返、密文带随机 iv（同明文两次加密结果不同）
  * - 换密钥后解密必须失败（提示重新填写，而不是把密文当明文用）
  */

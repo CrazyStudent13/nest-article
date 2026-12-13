@@ -46,7 +46,7 @@ describe('PostAuditAiAnalyzer', () => {
     expect(verdict.ruleId).toBeNull();
   });
 
-  it('送审上限取自配置 AI_AUDIT_MAX_INPUT_CHARS', async () => {
+  it('送审上限取自管理端配置', async () => {
     configService.getSync.mockReturnValue({ model: 'deepseek-flash', maxInputChars: 30 });
 
     const verdict = await analyzer.analyze({ title: '标题', content: '正文'.repeat(100) }, rule);

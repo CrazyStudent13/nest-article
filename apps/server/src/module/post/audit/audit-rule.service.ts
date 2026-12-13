@@ -160,7 +160,7 @@ export class PostAuditRuleService {
    */
   async preview(dto: PreviewAuditRuleDto) {
     if (!this.auditService.isAiEnabled()) {
-      throw new BusinessException(500, 'AI 辅助审核未启用，请先在服务端配置 AI_AUDIT_API_KEY');
+      throw new BusinessException(500, 'AI 辅助审核未启用，请先在管理端「AI 接入」里配置');
     }
     const article = await this.articleRepo.findOne({
       where: { id: dto.articleId, delFlag: '0' },

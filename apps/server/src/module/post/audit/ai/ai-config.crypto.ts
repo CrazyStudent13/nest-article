@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:cr
  * AI 接入配置的密钥加解密（AES-256-GCM）
  *
  * 目的：管理端保存的 API Key 不落明文。加密密钥由服务端已有的 JWT_SECRETKEY 派生（HKDF，固定盐与用途串），
- * 因此不需要部署侧再配新环境变量；也支持可选的 AI_AUDIT_SECRET 覆盖（用于轮换 / 隔离）。
+ * AI 配置全部在管理端维护，部署侧不需要新增任何环境变量。
  * 注意：轮换 JWT_SECRETKEY 会导致已保存的密钥解不开，需要在管理端重新填一次（CHANGELOG 已写明）。
  */
 
@@ -32,7 +32,7 @@ export const encryptSecret = (plain: string, secret: string): string => {
 };
 
 /**
- * 解密：失败（密钥换了 / 密文被改）时抛错，由调用方决定是回退环境变量还是提示重新填写
+ * 解密：失败（JWT_SECRETKEY 轮换 / 密文被改）时抛错，由调用方提示重新填写
  */
 export const decryptSecret = (encoded: string, secret: string): string => {
   if (!encoded) return '';
