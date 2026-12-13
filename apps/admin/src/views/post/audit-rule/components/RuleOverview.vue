@@ -33,11 +33,8 @@
           <el-tooltip placement="bottom-end">
             <template #content>
               <div class="overview__ai-tip">
-                <template v-if="runtime.enabled">
-                  <div>模型：{{ runtime.model || '—' }}</div>
-                  <div>接口：{{ runtime.baseUrl || '—' }}</div>
-                </template>
-                <div v-else>服务端未配置 AI 接入参数（AI_AUDIT_API_KEY 等），审核记录不会经过 AI 分析</div>
+                <div v-if="!runtime.enabled">服务端未配置 AI 接入参数（AI_AUDIT_API_KEY 等），审核记录不会经过 AI 分析</div>
+                <div>AI 只给风险参考，不改变审核状态；接入厂商 / 模型 / 接口见左侧「AI 接入」tab。</div>
               </div>
             </template>
             <el-tag :type="runtime.enabled ? 'success' : 'info'" disable-transitions effect="light" size="small">{{ runtime.enabled ? '已启用' : '未启用' }}</el-tag>

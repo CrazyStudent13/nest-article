@@ -3,11 +3,11 @@
 
      页面结构改为「顶部概览条 + 两栏工作台」：
      - 概览条：当前生效版本徽标、风险分类数、更新时间 / 人、AI 接入状态、未保存提示与「查看完整规则」入口；
-     - 左栏（约 2/3）：三个 tab——审核标准（长文本）/ 风险分类（行卡片）/ 版本历史（时间线）。
-       三类动作节奏不同，堆在一列会过长；tab 只切左侧，右栏的保存台与状态始终可见；
-       保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点；
-     - 右栏（约 1/3）：主操作保存卡、AI 接入、试跑——当前生效版本的完整信息已并入顶部概览条，不再重复一张卡。
-     两栏等高拉伸：左栏白板撑满整列，右栏四张卡不参与压缩，底部与左栏对齐；整页统一滚动（外层 .app-main 是 overflow: hidden，
+     - 左栏（约 2/3）：四个 tab——审核标准（长文本）/ 风险分类（表格）/ 版本历史（时间线）/ AI 接入（只读接入信息）。
+       各类内容节奏不同，堆在一列会过长；tab 只切左侧，右栏的保存台与试跑始终可见；
+       保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点，AI 接入 tab 标题带启用状态点；
+     - 右栏（约 1/3）：主操作保存卡、试跑——当前生效版本信息在顶部概览条、AI 接入信息在第四个 tab，不再重复卡片。
+     两栏等高拉伸：左栏白板撑满整列，右栏两张卡不参与压缩，底部与左栏对齐；整页统一滚动（外层 .app-main 是 overflow: hidden，
      页面自身就是滚动容器）。
 
      权限：post:auditRule:list 进页面；edit 才可保存 / 恢复生效 / 试跑；查看历史版本详情另需 query。
@@ -72,6 +72,17 @@
               <!-- 版本历史（时间线） -->
               <version-timeline :activating="activating" :can-edit="canEdit" :can-query-rule="canQueryRule" :current="current" :versions="versions" @activate="handleActivate" @view="handleView" />
             </el-tab-pane>
+
+            <el-tab-pane name="ai">
+              <template #label>
+                <span class="rule-tab">
+                  AI 接入
+                  <i class="rule-tab__ai-dot" :class="{ 'is-on': runtime?.enabled }" />
+                </span>
+              </template>
+              <!-- AI 接入（只读；参数在服务端环境变量，换厂商只改服务端配置） -->
+              <ai-access-panel :runtime="runtime" />
+            </el-tab-pane>
           </el-tabs>
         </el-form>
       </div>
@@ -92,31 +103,6 @@
           <el-button class="save-card__primary" :disabled="!dirty || loading" :loading="saving" type="primary" @click="handleSave">保存并生效</el-button>
           <el-button class="save-card__secondary" :disabled="loading || saving" @click="handleReset">放弃修改</el-button>
           <div class="save-card__hint">保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</div>
-        </el-card>
-
-        <!-- AI 接入（只读，连接参数在服务端环境变量里配置） -->
-        <el-card class="rule-card ai-panel" shadow="never">
-          <template #header>
-            <div class="card-head">
-              <span class="card-head__title">AI 接入</span>
-              <el-tag v-if="runtime" :type="runtime.enabled ? 'success' : 'info'" disable-transitions effect="light" size="small">{{ runtime.enabled ? '已启用' : '未启用' }}</el-tag>
-            </div>
-          </template>
-          <template v-if="runtime">
-            <div class="ai-panel__row">
-              <span class="ai-panel__label">模型</span>
-              <span class="ai-panel__value">{{ runtime.model || '—' }}</span>
-            </div>
-            <div class="ai-panel__row">
-              <span class="ai-panel__label">接口</span>
-              <el-tooltip :content="runtime.baseUrl || '未配置'" :disabled="!runtime.baseUrl" placement="top">
-                <span class="ai-panel__value ai-panel__value--ellipsis">{{ runtime.baseUrl || '—' }}</span>
-              </el-tooltip>
-            </div>
-            <div class="ai-panel__hint">AI 只给建议，最终由人工审核。</div>
-            <div v-if="!runtime.enabled" class="ai-panel__hint">服务端未配置 <code>AI_AUDIT_API_KEY</code> 等参数，审核记录不会经过 AI 分析。</div>
-          </template>
-          <div v-else class="empty-hint">AI 接入状态加载中…</div>
         </el-card>
 
         <!-- 试跑：用当前表单规则或已生效版本分析一篇文章，结论不落库 -->
@@ -165,6 +151,7 @@ import { activateAuditRule, getAuditRule, getCurrentAuditRule, listAuditRule, pr
 import { checkPermi } from '@/utils/permission';
 import AuditAiCard from '@/views/post/article/components/AuditAiCard.vue';
 
+import AiAccessPanel from './components/AiAccessPanel.vue';
 import CategoryEditor from './components/CategoryEditor.vue';
 import RuleOverview from './components/RuleOverview.vue';
 import VersionDetailDialog from './components/VersionDetailDialog.vue';
@@ -612,6 +599,18 @@ void loadAll();
     border-radius: 50%;
     background-color: var(--el-color-danger);
   }
+
+  // AI 接入 tab 的状态点：已启用绿、未启用灰
+  &__ai-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--el-color-info-light-5);
+
+    &.is-on {
+      background-color: var(--el-color-success);
+    }
+  }
 }
 
 .card-head {
@@ -728,49 +727,6 @@ void loadAll();
   }
 }
 
-// ---- AI 接入 ----
-.ai-panel {
-  &__row {
-    display: flex;
-    gap: 8px;
-    margin-top: 10px;
-    font-size: 13px;
-  }
-
-  &__label {
-    flex: 0 0 36px;
-    color: var(--el-text-color-secondary);
-  }
-
-  &__value {
-    flex: 1;
-    min-width: 0;
-    color: var(--el-text-color-primary);
-    overflow-wrap: anywhere;
-
-    &--ellipsis {
-      display: block;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  }
-
-  &__hint {
-    margin-top: 10px;
-    font-size: 12px;
-    line-height: 18px;
-    color: var(--el-text-color-secondary);
-
-    code {
-      padding: 1px 4px;
-      border-radius: 3px;
-      background-color: var(--el-fill-color);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    }
-  }
-}
-
 // ---- 试跑 ----
 .preview-card {
   &__article {
@@ -831,9 +787,4 @@ void loadAll();
   }
 }
 
-.empty-hint {
-  padding: 6px 0;
-  font-size: 12px;
-  color: var(--el-text-color-placeholder);
-}
 </style>
