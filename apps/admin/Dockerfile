@@ -43,6 +43,14 @@ FROM nginx:alpine
 COPY apps/admin/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/apps/admin/dist /usr/share/nginx/html
 
+# 接口文档静态页与资产烤进镜像：/docs（Redoc 页）、/swagger-ui/（Swagger UI 页 + 资产）在 nginx 里按
+# /usr/share/nginx/html 下的文件直出。本地 compose 是挂载 deploy/nginx 下的同源文件，而发布镜像没有挂载，
+# 缺了这些文件会让 /docs、/swagger-ui/ 直接 404；这里与 deploy/nginx 保持同一份来源，部署侧不再依赖挂载。
+COPY deploy/nginx/api-docs.html /usr/share/nginx/html/api-docs.html
+COPY deploy/nginx/redoc.html /usr/share/nginx/html/redoc.html
+COPY deploy/nginx/redoc /usr/share/nginx/html/redoc
+COPY deploy/nginx/swagger-ui /usr/share/nginx/html/swagger-ui
+
 EXPOSE 80
 
 CMD ["nginx", "-g", "daemon off;"]
