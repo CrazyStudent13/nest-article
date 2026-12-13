@@ -164,6 +164,8 @@ export interface ReviewArticleAuditPayload {
   action: string;
   /** 驳回理由（驳回时必填） */
   remark?: string;
+  /** 正文含图片时，通过必须传 true（AI 不审核图片内容，需审核人确认已人工查看；server 会强校验） */
+  imagesReviewed?: boolean;
 }
 
 /**
