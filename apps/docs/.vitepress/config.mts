@@ -42,6 +42,7 @@ export default defineConfig({
           text: 'Client 端',
           items: [
             { text: '概览', link: '/client/overview' },
+            { text: '发布与审核流程', link: '/client/publish-audit' },
             { text: '开发约定', link: '/client/conventions' },
             { text: '计数口径约定', link: '/client/counters' },
             { text: '关注模块约定', link: '/client/follow' },
