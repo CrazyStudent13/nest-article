@@ -3,7 +3,9 @@
 
      页面结构改为「顶部概览条 + 两栏工作台」：
      - 概览条：当前生效版本徽标、风险分类数、更新时间 / 人、AI 接入状态与未保存提示；
-     - 左栏（约 2/3）：审核标准、风险分类行卡片列表、版本时间线——编辑与回溯都在这里；
+     - 左栏（约 2/3）：三个 tab——审核标准（长文本）/ 风险分类（行卡片）/ 版本历史（时间线）。
+       三类动作节奏不同，堆在一列会过长；tab 只切左侧，右栏的保存台与状态始终可见；
+       保存校验失败会自动切到出错的那个 tab，分类 tab 标题上还有错误红点；
      - 右栏（sticky，约 1/3）：主操作保存卡、当前生效版本、AI 接入、试跑——收藏操作与状态，不再埋在长表单底部。
      页面自身是滚动容器，这样右栏的 position: sticky 才能生效（外层 .app-main 是 overflow: hidden，body 滚动时 sticky 不粘）。
 
@@ -14,39 +16,63 @@
     <rule-overview :current="current" :dirty="dirty" :runtime="runtime" />
 
     <div class="audit-workbench">
-      <!-- 左栏：编辑区 + 版本历史 -->
+      <!-- 左栏：三个 tab 分别是「审核标准 / 风险分类 / 版本历史」——三类动作节奏不同，堆一列会过长，
+           而右栏的保存台、dirty 提示、AI 状态、试跑在任何 tab 下都要可见，所以只拆左侧、右栏常驻 -->
       <div class="audit-workbench__main">
         <el-form ref="formRef" v-no-enter class="audit-rule__form" :model="form" :rules="rules" label-position="top" @submit.prevent>
-          <!-- 审核标准 -->
-          <el-card class="rule-card standards-card" shadow="never">
-            <template #header>
-              <div class="card-head">
-                <div class="card-head__title-wrap">
-                  <span class="card-head__title">审核标准</span>
-                  <span class="card-head__hint">这是 AI 判断违规的依据，越具体越准</span>
-                </div>
-              </div>
-            </template>
-            <el-form-item class="standards-item" prop="standards">
-              <el-input
-                v-model="form.standards"
-                :autosize="{ minRows: 12, maxRows: 22 }"
-                :disabled="!canEdit"
-                :maxlength="5000"
-                class="standards-input"
-                placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
-                type="textarea"
-              />
-            </el-form-item>
-            <div class="standards-count" :class="{ 'standards-count--warning': standardsCount > 4500 }">{{ standardsCount }} / 5000</div>
-          </el-card>
+          <el-tabs v-model="activeTab" class="rule-tabs">
+            <el-tab-pane name="standards">
+              <template #label>
+                <span class="rule-tab">审核标准</span>
+              </template>
+              <el-card class="rule-card standards-card" shadow="never">
+                <template #header>
+                  <div class="card-head">
+                    <div class="card-head__title-wrap">
+                      <span class="card-head__title">审核标准</span>
+                      <span class="card-head__hint">这是 AI 判断违规的依据，越具体越准</span>
+                    </div>
+                  </div>
+                </template>
+                <el-form-item class="standards-item" prop="standards">
+                  <el-input
+                    v-model="form.standards"
+                    :autosize="{ minRows: 12, maxRows: 22 }"
+                    :disabled="!canEdit"
+                    :maxlength="5000"
+                    class="standards-input"
+                    placeholder="用站长自己的话写明什么内容可以发布、什么不可以，AI 按它评估风险（只评估、不决定是否通过）"
+                    type="textarea"
+                  />
+                </el-form-item>
+                <div class="standards-count" :class="{ 'standards-count--warning': standardsCount > 4500 }">{{ standardsCount }} / 5000</div>
+              </el-card>
+            </el-tab-pane>
 
-          <!-- 风险分类（行卡片列表） -->
-          <category-editor v-model="form.categories" :disabled="!canEdit" @rows-changed="clearValidate" />
+            <el-tab-pane name="categories">
+              <template #label>
+                <span class="rule-tab">
+                  风险分类
+                  <i class="rule-tab__badge">{{ form.categories.length }}</i>
+                  <i v-if="categoryHasError" class="rule-tab__dot" />
+                </span>
+              </template>
+              <!-- 风险分类（行卡片列表） -->
+              <category-editor v-model="form.categories" :disabled="!canEdit" @rows-changed="handleRowsChanged" />
+            </el-tab-pane>
+
+            <el-tab-pane name="history">
+              <template #label>
+                <span class="rule-tab">
+                  版本历史
+                  <i class="rule-tab__badge">{{ versions.length }}</i>
+                </span>
+              </template>
+              <!-- 版本历史（时间线） -->
+              <version-timeline :activating="activating" :can-edit="canEdit" :can-query-rule="canQueryRule" :current="current" :versions="versions" @activate="handleActivate" @view="handleView" />
+            </el-tab-pane>
+          </el-tabs>
         </el-form>
-
-        <!-- 版本历史（时间线） -->
-        <version-timeline :activating="activating" :can-edit="canEdit" :can-query-rule="canQueryRule" :current="current" :versions="versions" @activate="handleActivate" @view="handleView" />
       </div>
 
       <!-- 右栏：sticky 操作台 -->
@@ -168,6 +194,10 @@ const canListArticle = checkPermi(['post:article:list']);
 
 // ---------- 规则表单（载入当前生效版本，保存即生成新版本） ----------
 const formRef = ref(null);
+// 左栏 tab：审核标准 / 风险分类 / 版本历史（el-tab-pane 默认 v-show 不卸载，编辑状态与校验提示都保留）
+const activeTab = ref('standards');
+// 分类 tab 上的错误红点：保存校验失败且错误落在分类字段时点亮，提示用户切过去看
+const categoryHasError = ref(false);
 const form = reactive({ standards: '', categories: [], note: '' });
 // 当前生效规则（从未配置过时为 null）与 AI 接入状态
 const current = ref(null);
@@ -223,10 +253,17 @@ const nextVersion = computed(() => {
 // 新增 / 删除分类后行的下标变了：清掉错位的校验提示
 const clearValidate = () => nextTick(() => formRef.value?.clearValidate());
 
+// 分类增删后：清掉校验提示与 tab 红点
+const handleRowsChanged = () => {
+  categoryHasError.value = false;
+  clearValidate();
+};
+
 const fillForm = (rule) => {
   form.standards = rule?.standards || '';
   form.categories = (rule?.categories || []).map((item) => ({ key: item.key || '', name: item.name || '', level: item.level || 'medium', description: item.description || '' }));
   form.note = '';
+  categoryHasError.value = false;
   clearValidate();
 };
 
@@ -243,11 +280,26 @@ const buildSavePayload = () => ({
 const validateForm = async () => {
   // 删除按钮在只剩一条时禁用，但「从未配置过规则」的空表单仍可能没有分类，这里兜底
   if (!form.categories.length) {
+    activeTab.value = 'categories';
     ElMessage.warning('至少保留一个风险分类');
     return false;
   }
-  const valid = await formRef.value.validate().catch(() => false);
-  if (!valid) ElMessage.warning('请先修正规则表单里标出的问题');
+  // validate() 失败时会带回错误字段：自动切到出错的那个 tab，避免用户在别的 tab 里找不到红字
+  let invalidFields = null;
+  const valid = await formRef.value.validate().catch((fields) => {
+    invalidFields = fields;
+    return false;
+  });
+  if (!valid) {
+    const failedKeys = Object.keys(invalidFields || {});
+    const categoryFailed = failedKeys.some((key) => key.startsWith('categories.'));
+    categoryHasError.value = categoryFailed;
+    if (failedKeys.some((key) => key === 'standards')) activeTab.value = 'standards';
+    else if (categoryFailed) activeTab.value = 'categories';
+    ElMessage.warning('请先修正规则表单里标出的问题');
+  } else {
+    categoryHasError.value = false;
+  }
   return valid;
 };
 
@@ -514,6 +566,60 @@ void loadAll();
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+// 左栏 tab：标题作为小节导航；tab 里的卡片去掉外框，避免「tab + 卡片」双层容器看起来发闷
+.rule-tabs {
+  :deep(.el-tabs__header) {
+    margin-bottom: 16px;
+  }
+
+  :deep(.el-tabs__item) {
+    height: 42px;
+    font-size: 14px;
+  }
+
+  :deep(.el-tabs__content) {
+    overflow: visible;
+  }
+
+  :deep(.el-tab-pane > .rule-card) {
+    border: none;
+    border-radius: 0;
+    background-color: transparent;
+
+    > .el-card__header {
+      padding: 0 0 12px;
+      border-bottom: 1px solid var(--el-border-color-lighter);
+    }
+
+    > .el-card__body {
+      padding: 16px 0 0;
+    }
+  }
+}
+
+.rule-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  &__badge {
+    padding: 0 6px;
+    border-radius: 8px;
+    background-color: var(--el-fill-color);
+    color: var(--el-text-color-secondary);
+    font-size: 12px;
+    font-style: normal;
+    line-height: 18px;
+  }
+
+  &__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--el-color-danger);
+  }
 }
 
 .card-head {
