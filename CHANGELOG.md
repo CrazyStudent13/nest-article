@@ -5,27 +5,28 @@
 
 ## 未发布（dev 分支，随下版本发布）
 
-AI 接入改为管理端配置（中版本）：AI 辅助审核的接口地址、模型、API Key 等从「只能改服务端 .env」改为在管理端「审核规则 → AI 接入」里配置——密钥加密落库、界面只回显掩码、支持测试连接，保存即热生效；**不再读取 `AI_AUDIT_*` 环境变量**，没有保存配置时 AI 关闭、审核照常人工。
+AI 接入改为管理端配置（中版本）：AI 辅助审核的接口地址、模型、API Key 等从「只能改服务端 .env」改为在管理端「审核规则 → AI 接入」里维护——配置按表格管理，可存多份（不同厂商各一份），**同一时间只有一份「使用中」**，审核与试跑都用它；密钥加密落库、界面只回显掩码、支持测试连接，保存即热生效；**不再读取 `AI_AUDIT_*` 环境变量**，没有使用中的配置时 AI 关闭、审核照常人工。
 
 ### 新增
 
-- **AI 接入管理端配置（server/admin）**：新增单行配置表 `post_ai_audit_config` 与 `GET/PUT/DELETE /post/article/audit-rule/ai`、`POST /post/article/audit-rule/ai/test` 接口；密钥用 AES-256-GCM 加密存库（加密密钥由 `JWT_SECRETKEY` 派生），接口只返回掩码、明文永不返回；保存后热生效（后台轮询下个周期读取新配置，不需要重启）；「测试连接」用当前填写值发一次最小请求验证密钥/地址/模型。页面为「状态摘要 + 基础设置 + 折叠的高级设置 + 测试/保存/清除」结构。
+- **AI 接入管理端配置（server/admin）**：新增配置表 `post_ai_audit_config`（多行：每行一套 接口地址 / 模型 / 密钥 / 高级参数，含配置名称，同一时间只有一行「使用中」）与接口 `GET /post/article/audit-rule/ai`（列表）、`POST /ai`（新建）、`PUT /ai/:id`（编辑，不传 `enabled` 保持原启停）、`PUT /ai/:id/enabled`（启用 / 停用）、`DELETE /ai/:id`（删除）、`POST /ai/test`（测试连接，可带 `id` 用该行已保存的密钥）；密钥用 AES-256-GCM 加密存库（加密密钥由 `JWT_SECRETKEY` 派生），接口只返回掩码、明文永不返回；保存 / 启停 / 删除后热生效（后台轮询下个周期读取使用中的配置，不需要重启）。管理端页面是配置表格：配置名称 / 接口地址与模型 / 掩码密钥（`sk-12345*****abcd`，与 DeepSeek 控制台一致）/ 状态 / 最后修改 / 操作（启用、停用、编辑、删除；启停只在列表里操作）；新建 / 编辑弹窗里密钥留空表示不改、可勾选清除，高级设置（超时 / 送审上限 / 轮询间隔 / 附加请求体）收在带边框的展开条里，测试连接用当前填写值或该行已保存的密钥发一次最小请求；新建第一份配置建完即启用，之后新建的默认备用。
 
 ### 变更
 
-- **移除 AI 相关的服务端配置项（server）**：删除 `AI_AUDIT_*` 环境变量、`aiAudit` 配置组（含启动 Joi 校验与 env yml 段）与 `AI_AUDIT_SECRET` 覆盖，AI 配置全部改由管理端维护；加密密钥固定由 `JWT_SECRETKEY` 派生。升级前请在管理端「AI 接入」里重新保存一次密钥，否则 AI 处于未配置状态（不影响人工审核）。
+- **移除 AI 相关的服务端配置项（server）**：删除 `AI_AUDIT_*` 环境变量、`aiAudit` 配置组（含启动 Joi 校验与 env yml 段）与 `AI_AUDIT_SECRET` 覆盖，AI 配置全部改由管理端维护；加密密钥固定由 `JWT_SECRETKEY` 派生。升级前请在管理端「AI 接入」里新建一份配置并启用，否则 AI 处于未启用状态（不影响人工审核）。
 
 ### 升级提示
 
-> **含数据库变更（新增一张表）+ 配置项移除**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 建表即可。**server 与 admin 需要重建/同批更新**（server 新增接口与表、移除 AI 环境变量；admin 新增配置表单）；client 无变化。升级后原先写在 `.env` 的 `AI_AUDIT_*` 不再生效，请在管理端重新配置 AI 接入。
+> **含数据库变更（新增一张表）+ 配置项移除**——全新导入跑 init.sql 无需处理；存量库勿重跑全量 init.sql（drop 重建），按下方增量 SQL 建表即可；之前已按单行版建过 `post_ai_audit_config` 的，改执行后面的 ALTER 段。**server 与 admin 需要重建/同批更新**（server 新增接口与表、移除 AI 环境变量；admin 新增配置表格）；client 无变化。升级后原先写在 `.env` 的 `AI_AUDIT_*` 不再生效，请在管理端重新配置 AI 接入。
 
 **存量库增量 SQL**（容器内灌中文 SQL 先 `SET NAMES utf8mb4`）：
 
 ```sql
--- 34 号表：AI 辅助审核接入配置（单行，id 固定 1；密钥加密后落库）
+-- 34 号表：AI 辅助审核接入配置（多行，同一时间一行使用中；密钥加密后落库）
 create table if not exists post_ai_audit_config (
-  id int not null comment '固定 1（单行配置）',
-  enabled char(1) default '0' comment '是否启用（0 否 1 是）',
+  id int not null auto_increment comment '配置ID',
+  name varchar(30) not null default '' comment '配置名称',
+  enabled char(1) default '0' comment '是否使用中（0 否 1 是，同一时间只有一行）',
   base_url varchar(255) default '' comment 'OpenAI 兼容接口地址',
   model varchar(64) default '' comment '模型名',
   api_key_cipher varchar(1024) default '' comment '加密后的 API Key（AES-256-GCM）',
@@ -37,7 +38,14 @@ create table if not exists post_ai_audit_config (
   update_by varchar(64) default '' comment '最后修改人',
   update_time datetime default current_timestamp on update current_timestamp comment '最后修改时间',
   primary key (id)
-) engine = innodb comment = 'AI 辅助审核接入配置库（单行）';
+) engine = innodb comment = 'AI 辅助审核接入配置（多行，同一时间一行使用中）';
+
+-- 之前已按单行版建过表的，改为执行这段（保留原有配置数据）：
+alter table post_ai_audit_config
+  modify column id int not null auto_increment comment '配置ID',
+  add column name varchar(30) not null default '' comment '配置名称' after id,
+  comment = 'AI 辅助审核接入配置（多行，同一时间一行使用中）';
+update post_ai_audit_config set name = '默认配置' where name = '';
 ```
 
 ## v1.17.1（2026-12-13）
