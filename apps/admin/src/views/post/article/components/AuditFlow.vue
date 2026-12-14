@@ -1,28 +1,55 @@
-<!-- 审核流程条（审核抽屉顶部）：用 AntV G6 把「提交 → AI 参考 → 人工审核 →（通过 / 驳回）」画成
+<!-- 审核流程条（审核抽屉顶部）：用原生 SVG 折线 + HTML 节点 + CSS 动画把「提交 → AI 参考 → 人工审核 →（通过 / 驳回）」画成
      固定拓扑的流程图，让审核人一眼看出这条记录走到哪一步、AI 有没有给结论、通过后线上会变成什么样。
      人工审核之后两条分支都画出来：实际走的那条按结果高亮（流动虚线），另一条灰显，避免一条直线看不出走向；
      驳回分支再往后接「退回作者 →（修改后）作者重新提交 →（重新送审）提交」的闭环，驳回态整圈亮起。
      当前步骤是静态高亮（主蓝描边 + 固定柔光），只有边做流动虚线动画，节点不闪。
      语义（节点状态 / 文案）由本文件从 record 计算并走字典文案（useAuditDict），
-     渲染（固定坐标、配色、节点/边形状、动画）在同目录 auditFlowGraph.ts。
-     画布纯展示不绑定交互；抽屉隐藏时暂停动画循环，卸载时销毁图并清掉观察器。 -->
+     坐标与边路径在同目录 auditFlowLayout.ts；渲染无第三方图形库依赖（不再下载 G6），
+      边动画交给 CSS，无 JS 逐帧循环。 -->
 <template>
-  <div v-if="record" ref="rootRef" class="audit-flow" :style="{ height: `${AUDIT_FLOW_HEIGHT}px` }">
-    <div ref="canvasRef" class="audit-flow__canvas" />
+  <div v-if="record" ref="rootRef" class="audit-flow" :style="{ height: `${AUDIT_FLOW_HEIGHT}px` }" role="group" aria-label="审核流程图">
+    <div v-if="scene" class="audit-flow__scene" :style="{ width: `${scene.width}px`, height: `${AUDIT_FLOW_HEIGHT}px` }">
+      <svg class="audit-flow__edges" :width="scene.width" :height="AUDIT_FLOW_HEIGHT" :viewBox="`0 0 ${scene.width} ${AUDIT_FLOW_HEIGHT}`" aria-hidden="true">
+        <g v-for="edge in scene.edges" :key="edge.id" class="audit-flow__edge" :class="`is-${edge.tone}`">
+          <path :d="edge.d" class="audit-flow__edge-line" :class="{ 'is-dashed': edge.dashed, 'is-animated': edge.animated }" />
+          <polygon :points="edge.arrow" class="audit-flow__edge-arrow" />
+        </g>
+      </svg>
+      <div
+        v-for="node in scene.nodes"
+        :key="node.id"
+        class="audit-flow__node"
+        :class="`is-${node.state}`"
+        :style="{ left: `${node.left}px`, top: `${node.top}px`, width: `${node.width}px`, height: `${node.height}px` }"
+      >
+        <span class="audit-flow__mark" aria-hidden="true">{{ node.mark }}</span>
+        <span class="audit-flow__text">
+          <span class="audit-flow__title">{{ node.title }}</span>
+          <span class="audit-flow__hint">{{ node.hint }}</span>
+        </span>
+      </div>
+      <template v-for="edge in scene.edges" :key="`label-${edge.id}`">
+        <span
+          v-if="edge.label"
+          class="audit-flow__label"
+          :class="`is-${edge.tone}`"
+          :style="{ left: `${edge.labelX}px`, top: `${edge.labelY}px` }"
+        >{{ edge.label }}</span>
+      </template>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Graph } from '@antv/g6';
 import { AuditAiStatusEnum, AuditRecordKindEnum, AuditRecordStatusEnum, PublishStatusEnum } from '@nest-article/shared';
 import dayjs from 'dayjs';
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
-import { AUDIT_FLOW_HEIGHT, applyAuditFlowMotion, auditFlowMotionOf, buildAuditFlowGraphData, createAuditFlowGraphOptions } from './auditFlowGraph';
+import { AUDIT_FLOW_HEIGHT, buildAuditFlowScene } from './auditFlowLayout';
 import { riskLabel } from './auditOptions';
 import { useAuditDict } from './useAuditDict';
 
-import type { AuditFlowEdgeView, AuditFlowNodeView, AuditFlowView } from './auditFlowGraph';
+import type { AuditFlowEdgeView, AuditFlowNodeView, AuditFlowView } from './auditFlowLayout';
 
 const props = defineProps<{
   /** 审核记录（detail.record，含 status / kind / aiStatus / 风险等级与各时间） */
@@ -137,7 +164,7 @@ const view = computed<AuditFlowView | null>(() => {
     { id: 'review-approve', source: 'review', target: 'approve', label: '通过', tone: isApproved ? 'success' : 'muted', animated: isApproved },
     { id: 'review-reject', source: 'review', target: 'reject', label: '驳回', tone: isRejected ? 'danger' : 'muted', animated: isRejected },
     // 闭环：退回作者 → 作者重新提交 → 提交。驳回态这一圈用危险 / 警告色 + 流动虚线；
-    // 回环边（作者重新提交 → 提交）用正交折线从下排绕回上排，见 auditFlowGraph.ts 的 AuditFlowLoopbackEdge
+    // 回环边（作者重新提交 → 提交）用正交折线从下排绕回上排，折点见 auditFlowLayout.ts 的 loopbackPoints
     { id: 'reject-resubmit', source: 'reject', target: 'resubmit', label: '修改后', tone: isRejected ? 'danger' : 'muted', animated: isRejected },
     { id: 'resubmit-submit', source: 'resubmit', target: 'submit', shape: 'loopback', label: '重新送审', tone: isRejected ? 'warning' : 'muted', animated: isRejected },
   ];
@@ -145,191 +172,36 @@ const view = computed<AuditFlowView | null>(() => {
   return { nodes, edges };
 });
 
-// ---------- G6 生命周期 ----------
+// ---------- 原生渲染：只需要测容器宽度 + 用纯函数算坐标 ----------
 const rootRef = ref<HTMLDivElement>();
-const canvasRef = ref<HTMLDivElement>();
+/** 容器内容宽度：ResizeObserver 驱动，宽度变化时重新计算坐标（极窄时按原规则右侧裁切） */
+const containerWidth = ref(0);
 
-let graph: Graph | null = null;
-/** 当前画布宽度（resize 用，避免同一个宽度反复 resize） */
-let graphWidth = 0;
-/** 动画循环句柄与起始时间（虚线流动按已流逝时间计算，掉帧时速度不变） */
-let rafId = 0;
-let animationStart = 0;
-let lastFrameAt = 0;
-/** graph.draw 是异步的：同一时刻只保留一个绘制任务，避免逐帧绘制堆叠 */
-let drawing = false;
-/** 抽屉隐藏（不在视口内）时暂停动画，避免后台空转 */
-let visible = true;
-/** 串行化数据刷新：G6 的 render/draw 都是异步的，切换记录时多次触发要排队而不是并发 */
-let syncing = false;
-let syncQueued = false;
-
-let resizeObserver: ResizeObserver | null = null;
-let intersectionObserver: IntersectionObserver | null = null;
-
-/** 容器当前可用宽度（隐藏时为 0，交给可见性/尺寸观察器稍后重试） */
-const canvasWidth = () => {
-  const width = rootRef.value?.clientWidth ?? 0;
-  return width >= 1 ? Math.round(width) : 0;
-};
-
-/** 逐帧目标：只有激活的边（流动虚线）；当前节点高亮是静态样式，不参与动画 */
-const motion = computed(() => (view.value ? auditFlowMotionOf(view.value) : { edgeIds: [] }));
-
-const hasMotion = () => motion.value.edgeIds.length > 0;
-
-/** 只重绘一次：绘制期间新的样式改动留在 model 里，等本次 draw 结束后的下一帧带走 */
-const redraw = () => {
-  if (!graph || graph.destroyed || drawing) return;
-  drawing = true;
-  void graph
-    .draw()
-    .catch(() => undefined)
-    .finally(() => {
-      drawing = false;
-    });
-};
-
-const stopAnimation = () => {
-  if (rafId) cancelAnimationFrame(rafId);
-  rafId = 0;
-  lastFrameAt = 0;
-};
-
-const animationFrame = (timestamp: number) => {
-  rafId = requestAnimationFrame(animationFrame);
-  if (!graph || graph.destroyed) return;
-  // 数据刷新期间不动画：等 setData + draw 落定后再继续，避免和刷新抢同一批元素
-  if (syncing) return;
-  // ~30fps 足够表现虚线流动，省 CPU；时间差封顶防止切回标签页时跳变
-  if (lastFrameAt && timestamp - lastFrameAt < 33) return;
-  const elapsed = timestamp - animationStart;
-  lastFrameAt = timestamp;
-  applyAuditFlowMotion(graph, motion.value, elapsed);
-  redraw();
-};
-
-/** 有动画目标且画布可见时才转 rAF，否则完全停掉（静态图不空转） */
-const refreshAnimation = () => {
-  if (!graph || graph.destroyed || !visible || !hasMotion()) {
-    stopAnimation();
-    return;
-  }
-  if (!rafId) {
-    animationStart = performance.now();
-    lastFrameAt = 0;
-    rafId = requestAnimationFrame(animationFrame);
-  }
-};
-
-const destroyGraph = () => {
-  stopAnimation();
-  if (graph) {
-    graph.destroy();
-    graph = null;
-  }
-  graphWidth = 0;
-  drawing = false;
-};
-
-/** 一次完整的数据同步：首次建图 / 宽度变化时 resize / 其余情况 setData 后重绘（不销毁重建） */
-const applyGraph = async () => {
+/** 场景纯数据：节点坐标、边折线、箭头与标签位置；数据或宽度变化时自动重算 */
+const scene = computed(() => {
   const current = view.value;
-  if (!current) {
-    destroyGraph();
-    return;
-  }
-  await nextTick();
-  if (graph?.destroyed) graph = null;
-  const currentView = view.value;
-  const element = canvasRef.value;
-  const width = canvasWidth();
-  if (!currentView || !element || !width) return;
-  const data = buildAuditFlowGraphData(currentView, width);
-
-  if (!graph) {
-    graph = new Graph({
-      container: element,
-      width,
-      height: AUDIT_FLOW_HEIGHT,
-      data,
-      ...createAuditFlowGraphOptions(),
-    });
-    graphWidth = width;
-    try {
-      await graph.render();
-    } catch {
-      // 容器在渲染前被卸载（抽屉快速关闭）时忽略，下一次可见时会重新建图
-    }
-    refreshAnimation();
-    return;
-  }
-
-  if (width !== graphWidth) {
-    graphWidth = width;
-    graph.resize(width, AUDIT_FLOW_HEIGHT);
-  }
-  graph.setData(data);
-  await graph.draw().catch(() => undefined);
-  refreshAnimation();
-};
-
-const syncGraph = () => {
-  if (syncing) {
-    syncQueued = true;
-    return;
-  }
-  syncing = true;
-  void (async () => {
-    try {
-      do {
-        syncQueued = false;
-        await applyGraph();
-      } while (syncQueued);
-    } finally {
-      syncing = false;
-    }
-  })();
-};
-
-/** 抽屉 / 窗口宽度变化：只改画布尺寸并按新宽度重算坐标，不重建图 */
-const handleResize = () => {
-  if (!graph || graph.destroyed) return;
-  const width = canvasWidth();
-  if (!width || width === graphWidth) return;
-  syncGraph();
-};
-
-/** 抽屉被移出视口（关闭动画 / display:none）时暂停动画；回来时恢复 */
-const handleVisibility = (entries: IntersectionObserverEntry[]) => {
-  visible = Boolean(entries[0]?.isIntersecting);
-  if (visible) refreshAnimation();
-  else stopAnimation();
-};
-
-onMounted(async () => {
-  if (typeof ResizeObserver !== 'undefined' && rootRef.value) {
-    resizeObserver = new ResizeObserver(handleResize);
-    resizeObserver.observe(rootRef.value);
-  }
-  if (typeof IntersectionObserver !== 'undefined' && rootRef.value) {
-    intersectionObserver = new IntersectionObserver(handleVisibility);
-    intersectionObserver.observe(rootRef.value);
-  }
-  await nextTick();
-  syncGraph();
+  if (!current || containerWidth.value < 1) return null;
+  return buildAuditFlowScene(current, containerWidth.value);
 });
 
-// 记录 / AI 开关 / 线上行任何变化都重算语义；字典文案补上时也会触发（view 里读了字典 ref）
-watch(view, syncGraph);
+let resizeObserver: ResizeObserver | null = null;
+
+const measureWidth = () => {
+  const width = Math.round(rootRef.value?.clientWidth ?? 0);
+  if (width !== containerWidth.value) containerWidth.value = width;
+};
+
+onMounted(() => {
+  measureWidth();
+  if (typeof ResizeObserver !== 'undefined' && rootRef.value) {
+    resizeObserver = new ResizeObserver(measureWidth);
+    resizeObserver.observe(rootRef.value);
+  }
+});
 
 onBeforeUnmount(() => {
-  syncQueued = false;
   resizeObserver?.disconnect();
-  intersectionObserver?.disconnect();
   resizeObserver = null;
-  intersectionObserver = null;
-  destroyGraph();
 });
 </script>
 
@@ -343,10 +215,227 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-// G6 画布撑满外框；只做展示、不参与鼠标交互（避免挡住抽屉滚动 / 选中）
-.audit-flow__canvas {
-  width: 100%;
-  height: 100%;
+.audit-flow__scene {
+  position: relative;
+  margin: 0 auto;
   pointer-events: none;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+}
+
+// ---------- 边：SVG 折线 + 三角箭头 ----------
+.audit-flow__edges {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.audit-flow__edge {
+  --flow-tone: #c8c9cc;
+  --flow-soft: #f7f8fa;
+  animation: audit-flow-enter 320ms ease-out both;
+}
+
+.audit-flow__edge-line {
+  fill: none;
+  stroke: var(--flow-tone);
+  stroke-width: 2;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+
+.audit-flow__edge-arrow {
+  fill: var(--flow-tone);
+}
+
+.audit-flow__edge-line.is-dashed {
+  stroke-dasharray: 6 6;
+}
+
+// 流动虚线完全交给浏览器 CSS 动画（不再用 JS 逐帧 draw），900ms 走完一个 12px 图案周期
+.audit-flow__edge-line.is-animated {
+  animation: audit-flow-dash 900ms linear infinite;
+}
+
+// 语义色调：success 走过的路 / primary 正在走的干线 / warning 待作者重提 / danger 驳回 / muted 没走的分支
+.audit-flow__edge.is-success,
+.audit-flow__label.is-success {
+  --flow-tone: #67c23a;
+  --flow-soft: #f0f9eb;
+}
+
+.audit-flow__edge.is-primary,
+.audit-flow__label.is-primary {
+  --flow-tone: #409eff;
+  --flow-soft: #ecf5ff;
+}
+
+.audit-flow__edge.is-warning,
+.audit-flow__label.is-warning {
+  --flow-tone: #e6a23c;
+  --flow-soft: #fdf6ec;
+}
+
+.audit-flow__edge.is-danger,
+.audit-flow__label.is-danger {
+  --flow-tone: #f56c6c;
+  --flow-soft: #fef0f0;
+}
+
+.audit-flow__edge.is-muted,
+.audit-flow__label.is-muted {
+  --flow-tone: #c8c9cc;
+  --flow-soft: #f7f8fa;
+}
+
+// 边上的小标签（通过 / 驳回 / 修改后 / 重新送审）：带同色浅底的圆角胶囊，盖住身后的线
+.audit-flow__label {
+  --flow-tone: #c8c9cc;
+  --flow-soft: #f7f8fa;
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  padding: 2px 6px;
+  border-radius: 9px;
+  background-color: var(--flow-soft);
+  color: var(--flow-tone);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  animation: audit-flow-enter 320ms ease-out both;
+}
+
+// ---------- 节点：圆角矩形 + 左侧状态符号 + 两行文字（步骤名 / 说明） ----------
+.audit-flow__node {
+  position: absolute;
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: 6px 10px 0 6px;
+  border: 2px solid var(--flow-stroke);
+  border-radius: 10px;
+  background-color: var(--flow-fill);
+  animation: audit-flow-enter 320ms ease-out both;
+}
+
+.audit-flow__node.is-pending,
+.audit-flow__node.is-muted {
+  border-style: dashed;
+}
+
+.audit-flow__mark {
+  flex: none;
+  width: 12px;
+  margin-right: 4px;
+  color: var(--flow-mark);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+.audit-flow__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.audit-flow__title {
+  overflow: hidden;
+  color: var(--flow-title);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// 说明文字：允许两行（如「修改稿退回作者，线上仍是旧版」），仍放不下就省略号
+.audit-flow__hint {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 1px;
+  overflow: hidden;
+  color: var(--flow-hint);
+  font-size: 11px;
+  line-height: 13px;
+  overflow-wrap: anywhere;
+}
+
+.audit-flow__node.is-done {
+  --flow-fill: #f0f9eb;
+  --flow-stroke: #67c23a;
+  --flow-title: #67c23a;
+  --flow-hint: #909399;
+  --flow-mark: #67c23a;
+}
+
+.audit-flow__node.is-current {
+  --flow-fill: #ecf5ff;
+  --flow-stroke: #409eff;
+  --flow-title: #409eff;
+  --flow-hint: #606266;
+  --flow-mark: #409eff;
+  // 当前步骤：主蓝描边 + 固定柔和外发光（静态样式，不随时间变化）
+  box-shadow: 0 2px 12px rgba(64, 158, 255, 0.24);
+}
+
+.audit-flow__node.is-pending {
+  --flow-fill: #ffffff;
+  --flow-stroke: #dcdfe6;
+  --flow-title: #606266;
+  --flow-hint: #909399;
+  --flow-mark: #dcdfe6;
+}
+
+.audit-flow__node.is-warning {
+  --flow-fill: #fdf6ec;
+  --flow-stroke: #e6a23c;
+  --flow-title: #e6a23c;
+  --flow-hint: #909399;
+  --flow-mark: #e6a23c;
+}
+
+.audit-flow__node.is-error {
+  --flow-fill: #fef0f0;
+  --flow-stroke: #f56c6c;
+  --flow-title: #f56c6c;
+  --flow-hint: #909399;
+  --flow-mark: #f56c6c;
+}
+
+.audit-flow__node.is-muted {
+  --flow-fill: #f7f8fa;
+  --flow-stroke: #e4e7ed;
+  --flow-title: #a8abb2;
+  --flow-hint: #a8abb2;
+  --flow-mark: #a8abb2;
+}
+
+@keyframes audit-flow-dash {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+@keyframes audit-flow-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// 尊重系统「减少动态效果」：停掉虚线流动与淡入
+@media (prefers-reduced-motion: reduce) {
+  .audit-flow__edge,
+  .audit-flow__label,
+  .audit-flow__node,
+  .audit-flow__edge-line.is-animated {
+    animation: none;
+  }
 }
 </style>

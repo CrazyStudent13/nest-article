@@ -16,7 +16,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@antv/g6": "^5.1.1",
     "@element-plus/icons-vue": "2.3.2",
     "@nest-article/editor": "workspace:*",
     "@nest-article/markdown": "workspace:*",

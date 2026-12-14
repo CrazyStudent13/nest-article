@@ -192,30 +192,9 @@ import { getImageUrl } from '@/utils/image';
 import { checkPermi } from '@/utils/permission';
 
 import AuditAiCard from './AuditAiCard.vue';
+import AuditFlow from './AuditFlow.vue';
 import { channelLabel, riskLabel } from './auditOptions';
 import { useAuditDict } from './useAuditDict';
-
-// 流程图（G6 + 画布代码）走异步组件：抽屉打开后才下载独立 chunk，不进文章管理页首屏包。
-// 占位高度必须与 auditFlowGraph.ts 的 AUDIT_FLOW_HEIGHT 一致，抽屉打开时不会因流程图加载而跳动；
-// 这里不能 import auditFlowGraph.ts（它会静态带出 @antv/g6），否则拆包失效。
-const AUDIT_FLOW_HEIGHT = 200;
-const AuditFlowLoading = defineComponent({
-  name: 'AuditFlowLoading',
-  render: () =>
-    h('div', {
-      style: {
-        height: `${AUDIT_FLOW_HEIGHT}px`,
-        border: '1px solid var(--el-border-color-lighter)',
-        borderRadius: '6px',
-        backgroundColor: 'var(--el-fill-color-blank)'
-      }
-    })
-});
-const AuditFlow = defineAsyncComponent({
-  loader: () => import('./AuditFlow.vue'),
-  loadingComponent: AuditFlowLoading,
-  delay: 0
-});
 
 // previewOpen：父级的全屏预览（ArticlePreview）正开着——此时 ESC 只关预览，不关抽屉（见模板上的 close-on-press-escape）
 defineProps({
