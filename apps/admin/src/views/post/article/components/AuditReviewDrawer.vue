@@ -68,24 +68,30 @@
             </div>
             <!-- 当前记录在最上，其下是同一篇文章的其它审核记录（最新在前）；元信息与待审核处理区都收进当前条目 -->
             <el-timeline class="review-timeline">
-              <el-timeline-item v-for="item in timeline" :key="item.id" :timestamp="formatTime(item.createTime)" :type="timelineType(item.status)" placement="top">
+              <el-timeline-item v-for="item in timeline" :key="item.id" :type="timelineType(item.status)" hide-timestamp placement="top">
                 <div class="history-item" :class="{ 'is-current': item.id === record.id }">
-                  <div class="history-item__head">
+                  <!-- 第一行：提交时间 + 状态标签；记录类型弱化后放右侧，不再和状态、标题挤在一起 -->
+                  <div class="history-item__top">
+                    <span class="history-item__time">{{ formatTime(item.createTime) }}</span>
                     <dict-tag type="post_audit_record_status" :value="item.status" />
-                    <span class="history-item__kind">{{ kindLabel(item.kind) }}</span>
-                    <el-tag v-if="item.channel !== AuditChannelEnum.MANUAL" disable-transitions effect="plain" size="small" type="info">{{ channelLabel(item.channel) }}</el-tag>
-                    <span v-if="item.id === record.id" class="history-item__current">当前记录</span>
+                    <span class="history-item__top-right">
+                      <span class="history-item__kind">{{ kindLabel(item.kind) }}</span>
+                      <el-tag v-if="item.channel !== AuditChannelEnum.MANUAL" disable-transitions effect="plain" size="small" type="info">{{ channelLabel(item.channel) }}</el-tag>
+                    </span>
                   </div>
-                  <div class="history-item__title">{{ item.title }}</div>
 
-                  <!-- 当前记录的文章信息：压缩到标题下方的同一行小字（作者 · 专栏 · 来源）；
-                       修改稿与线上不一致时仍标注「（原：…）」。文章状态不在这里重复：待审核首次提交必然是待发布 -->
+                  <!-- 第二行：书名号包住文章标题，来源类型用数据字典标签紧挨标题；修改稿来源与线上不一致时附小字「原：…」 -->
+                  <div class="history-item__title-row">
+                    <span class="history-item__title">《{{ item.title }}》</span>
+                    <dict-tag type="post_article_source" :value="item.source" />
+                    <span v-if="item.id === record.id && sourceOriginalText" class="history-item__source-origin">原：{{ sourceOriginalText }}</span>
+                  </div>
+
+                  <!-- 当前记录只保留作者 · 专栏这一行 12px 小字；文章状态不重复（待审核首次提交必然是待发布） -->
                   <div v-if="item.id === record.id" class="history-item__byline">
                     <span class="history-item__byline-author" :title="`作者：${record.authorName || '已注销用户'}`">{{ record.authorName || '已注销用户' }}</span>
                     <span class="history-item__byline-dot">·</span>
                     <span :title="`专栏：${subjectText}`">{{ subjectText }}</span>
-                    <span class="history-item__byline-dot">·</span>
-                    <span :title="`来源：${sourceText}`">{{ sourceText }}</span>
                   </div>
 
                   <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由、审核备注或自动通过的说明 -->
@@ -483,12 +489,13 @@ const subjectText = computed(() => {
   return isRevision.value && liveSubjectId !== (r.subjectId ?? 0) ? `${submitted}（原：${subjectTitle(liveSubjectId)}）` : submitted;
 });
 
-const sourceText = computed(() => {
+// 当前修改稿的来源与线上不一致时，在来源字典标签后补一段「原：…」小字
+const sourceOriginalText = computed(() => {
   const r = record.value;
-  if (!r) return '';
-  const submitted = getDictLabel('post_article_source', r.source) || '未设置';
+  if (!r || !isRevision.value) return '';
   const liveSource = liveMeta.value?.source;
-  return isRevision.value && liveSource && liveSource !== r.source ? `${submitted}（原：${getDictLabel('post_article_source', liveSource)}）` : submitted;
+  if (!liveSource || liveSource === r.source) return '';
+  return getDictLabel('post_article_source', liveSource) || liveSource;
 });
 
 const timelineType = (status) => ({ [AuditRecordStatusEnum.APPROVED]: 'success', [AuditRecordStatusEnum.REJECTED]: 'error', [AuditRecordStatusEnum.PENDING]: 'warning' }[status] || 'info');
@@ -845,43 +852,62 @@ defineExpose({ openAudit });
     background-color: var(--el-fill-color-lighter);
   }
 
-  &__head {
+  // 第一行：提交时间 + 状态标签；记录类型弱化右对齐
+  &__top {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 10px;
+    gap: 4px 8px;
+    min-height: 24px;
+  }
+
+  &__time {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__top-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
   }
 
   &__kind {
-    padding-left: 2px;
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }
 
-  // 「当前记录」做成胶囊徽标：与状态标签同一行但不抢视线
-  &__current {
-    padding: 0 8px;
-    border-radius: 10px;
-    background-color: var(--el-color-primary-light-9);
-    color: var(--el-color-primary);
-    font-size: 12px;
-    line-height: 20px;
+  // 第二行：《文章标题》 + 来源字典标签（+ 修改稿来源变化时的小字原值）
+  &__title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    margin-top: 5px;
   }
 
   &__title {
-    margin-top: 6px;
-    font-weight: 500;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.5;
     color: var(--el-text-color-primary);
     overflow-wrap: anywhere;
   }
 
-  // 当前记录的标题署名行：作者 · 专栏 · 来源压成一行 12px 小字（不再单独占一个信息块）
+  &__source-origin {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+
+  // 当前记录的标题署名行：作者 · 专栏压成一行 12px 小字（来源已在标题旁用字典标签展示）
   &__byline {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 2px 6px;
-    margin-top: 4px;
+    margin-top: 2px;
     font-size: 12px;
     line-height: 1.55;
     color: var(--el-text-color-secondary);
@@ -939,11 +965,6 @@ defineExpose({ openAudit });
     padding-bottom: 2px;
   }
 
-  .el-timeline-item__timestamp {
-    margin-bottom: 6px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
 }
 
 .review-footer {
