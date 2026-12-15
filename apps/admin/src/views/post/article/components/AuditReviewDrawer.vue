@@ -80,18 +80,18 @@
                     </span>
                   </div>
 
-                  <!-- 第二行：书名号包住文章标题，来源类型用数据字典标签紧挨标题；修改稿来源与线上不一致时附小字「原：…」 -->
-                  <div class="history-item__title-row">
-                    <span class="history-item__title">《{{ item.title }}》</span>
-                    <dict-tag type="post_article_source" :value="item.source" />
-                    <span v-if="item.id === record.id && sourceOriginalText" class="history-item__source-origin">原：{{ sourceOriginalText }}</span>
-                  </div>
-
-                  <!-- 当前记录只保留作者 · 专栏这一行 12px 小字；文章状态不重复（待审核首次提交必然是待发布） -->
-                  <div v-if="item.id === record.id" class="history-item__byline">
-                    <span class="history-item__byline-author" :title="`作者：${record.authorName || '已注销用户'}`">{{ record.authorName || '已注销用户' }}</span>
-                    <span class="history-item__byline-dot">·</span>
-                    <span :title="`专栏：${subjectText}`">{{ subjectText }}</span>
+                  <!-- 第二行：左侧书名号标题 + 来源字典标签（修改稿来源变化附「原：…」小字），当前记录的作者 · 专栏右对齐同一行 -->
+                  <div class="history-item__title-line">
+                    <div class="history-item__title-row">
+                      <span class="history-item__title">《{{ item.title }}》</span>
+                      <dict-tag type="post_article_source" :value="item.source" />
+                      <span v-if="item.id === record.id && sourceOriginalText" class="history-item__source-origin">原：{{ sourceOriginalText }}</span>
+                    </div>
+                    <div v-if="item.id === record.id" class="history-item__byline">
+                      <span class="history-item__byline-author" :title="`作者：${record.authorName || '已注销用户'}`">{{ record.authorName || '已注销用户' }}</span>
+                      <span class="history-item__byline-dot">·</span>
+                      <span :title="`专栏：${subjectText}`">{{ subjectText }}</span>
+                    </div>
                   </div>
 
                   <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由、审核备注或自动通过的说明 -->
@@ -879,13 +879,22 @@ defineExpose({ openAudit });
     color: var(--el-text-color-secondary);
   }
 
-  // 第二行：《文章标题》 + 来源字典标签（+ 修改稿来源变化时的小字原值）
+  // 第二行：左侧《文章标题》+ 来源字典标签，当前记录的作者 · 专栏右对齐在同一行（窄了自动换行）
+  &__title-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 3px 10px;
+    margin-top: 4px;
+  }
+
   &__title-row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 4px 6px;
-    margin-top: 5px;
+    min-width: 0;
   }
 
   &__title {
@@ -901,13 +910,14 @@ defineExpose({ openAudit });
     color: var(--el-text-color-secondary);
   }
 
-  // 当前记录的标题署名行：作者 · 专栏压成一行 12px 小字（来源已在标题旁用字典标签展示）
+  // 当前记录的署名：作者 · 专栏压成一行 12px 小字，与标题同一行右对齐（来源已在标题旁用字典标签展示）
   &__byline {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 2px 6px;
-    margin-top: 2px;
+    margin-left: auto;
+    min-width: 0;
     font-size: 12px;
     line-height: 1.55;
     color: var(--el-text-color-secondary);
