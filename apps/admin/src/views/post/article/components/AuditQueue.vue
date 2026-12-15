@@ -77,7 +77,7 @@
         </template>
       </el-table-column>
       <el-table-column label="提交时间" width="170">
-        <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
+        <template #default="{ row }">{{ formatDateTime(row.createTime) || '—' }}</template>
       </el-table-column>
       <!-- 状态：已办结的记录悬浮看审核人 / 时间 / 理由 -->
       <el-table-column label="状态" width="90">
@@ -86,7 +86,7 @@
             <template #content>
               {{ row.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人：${row.reviewerName || '—'}` }}
               <br />
-              时间：{{ formatTime(row.reviewTime || row.finishTime) }}
+              时间：{{ formatDateTime(row.reviewTime || row.finishTime) || '—' }}
               <br />
               <template v-if="row.reviewRemark">理由：{{ row.reviewRemark }}</template>
             </template>
@@ -114,13 +114,13 @@
 <script setup>
 import { Edit, Refresh, Search, View } from '@element-plus/icons-vue';
 import { AuditRecordStatusEnum } from '@nest-article/shared';
+import { formatDateTime } from '@nest-article/utils';
 
 import { listArticleAudit } from '@/api/post/audit';
 import { getCurrentAuditRule } from '@/api/post/audit-rule';
 import { AUDIT_RISK_OPTIONS, AUDIT_STATUS_ALL, riskLabel, riskTagType } from '@/composables/post/auditOptions';
 import { useAuditDict } from '@/composables/post/useAuditDict';
 import { useCrud } from '@/composables/useCrud';
-import { formatTime } from '@/utils/format';
 import { checkPermi } from '@/utils/permission';
 
 import AuditReviewDrawer from './AuditReviewDrawer.vue';

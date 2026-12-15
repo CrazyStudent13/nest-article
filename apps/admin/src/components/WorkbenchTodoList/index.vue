@@ -44,7 +44,7 @@
           <template #default="{ row }">{{ row.submitterName || '—' }}</template>
         </el-table-column>
         <el-table-column :label="queryParams.tab === 'done' ? '办结时间' : '提交时间'" width="150">
-          <template #default="{ row }">{{ formatTime(queryParams.tab === 'done' ? row.finishTime : row.submitTime) }}</template>
+          <template #default="{ row }">{{ formatDateTime(queryParams.tab === 'done' ? row.finishTime : row.submitTime, 'YYYY-MM-DD HH:mm') || '—' }}</template>
         </el-table-column>
       </el-table>
     </div>
@@ -61,6 +61,7 @@
 
 <script setup>
 import { Search } from '@element-plus/icons-vue';
+import { formatDateTime } from '@nest-article/utils';
 
 import { listWorkbenchTodos, markTodoRead } from '@/api/post/workbench';
 import { addDateRange } from '@/composables/useCommon';
@@ -86,8 +87,6 @@ const queryParams = reactive({
   tab: 'pending',
   source: ''
 });
-
-const formatTime = (value) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '—');
 
 const fetchList = async () => {
   loading.value = true;

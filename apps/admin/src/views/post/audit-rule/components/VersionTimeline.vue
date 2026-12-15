@@ -25,7 +25,7 @@
               <el-button v-if="row.isActive !== '1' && canEdit" :loading="activating === row.id" link type="primary" @click="emit('activate', row)">恢复生效</el-button>
             </span>
           </div>
-          <div class="version-item__meta">{{ row.categories?.length ?? 0 }} 个分类 · {{ row.createBy || '—' }} · {{ formatTime(row.createTime) }}</div>
+          <div class="version-item__meta">{{ row.categories?.length ?? 0 }} 个分类 · {{ row.createBy || '—' }} · {{ formatDateTime(row.createTime) || '—' }}</div>
         </div>
       </li>
     </ul>
@@ -33,7 +33,7 @@
 </template>
 
 <script setup>
-import { formatTime } from '@/utils/format';
+import { formatDateTime } from '@nest-article/utils';
 
 defineProps({
   // 版本历史（按版本号降序，服务端已排序）

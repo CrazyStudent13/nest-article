@@ -13,7 +13,7 @@
         </el-descriptions-item>
         <el-descriptions-item label="风险分类">{{ rule.categories?.length ?? 0 }} 个</el-descriptions-item>
         <el-descriptions-item label="创建人">{{ rule.createBy || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="创建时间">{{ formatTime(rule.createTime) }}</el-descriptions-item>
+        <el-descriptions-item label="创建时间">{{ formatDateTime(rule.createTime) || '—' }}</el-descriptions-item>
         <el-descriptions-item label="版本说明">{{ rule.note || '—' }}</el-descriptions-item>
       </el-descriptions>
 
@@ -43,8 +43,9 @@
 </template>
 
 <script setup>
+import { formatDateTime } from '@nest-article/utils';
+
 import { levelLabel } from '@/composables/post/auditOptions';
-import { formatTime } from '@/utils/format';
 
 import { levelTagType } from './ruleDisplay';
 

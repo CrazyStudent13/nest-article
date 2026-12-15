@@ -68,7 +68,7 @@
           <template #default="{ row }"><dict-tag type="post_article_audit_status" :value="row.auditStatus" /></template>
         </el-table-column>
         <el-table-column label="创建时间" width="160">
-          <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
+          <template #default="{ row }">{{ formatDateTime(row.createTime) || '—' }}</template>
         </el-table-column>
       </el-table>
 
@@ -134,13 +134,13 @@
 </template>
 
 <script setup>
+import { formatDateTime } from '@nest-article/utils';
 import { ElMessage } from 'element-plus';
 
 import { listArticle } from '@/api/post/article';
 import { getAuditRule, previewAuditRule } from '@/api/post/audit-rule';
 import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
 import { useDict } from '@/composables/useDict';
-import { formatTime } from '@/utils/format';
 
 const MAX_ARTICLES = 5;
 
