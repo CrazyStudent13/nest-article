@@ -23,7 +23,7 @@
 
       <template v-else-if="record">
         <!-- 审核流程条：一眼看清这条记录走到哪一步、AI 有没有结论、通过后线上会变成什么样 -->
-        <audit-flow :record="record" :ai-enabled="detail.aiEnabled" :live="detail.live" />
+        <article-audit-flow :record="record" :ai-enabled="detail.aiEnabled" :live="detail.live" />
 
         <div class="review-columns">
           <!-- 中间主区域：AI 审核意见 -->
@@ -172,15 +172,16 @@ import { getArticleAudit, reanalyzeArticleAudit, reviewArticleAudit } from '@/ap
 import { getAuditRule } from '@/api/post/audit-rule';
 import { listSubject } from '@/api/post/subject';
 import { markTodoRead } from '@/api/post/workbench';
+import { useAuditDict } from '@/composables/post/useAuditDict';
 import { useDict } from '@/composables/useDict';
 import { getImageUrl } from '@/utils/image';
 import { checkPermi } from '@/utils/permission';
 
+import ArticleAuditFlow from '../audit/ArticleAuditFlow.vue';
+
 import AuditConfirmDialog from './AuditConfirmDialog.vue';
-import AuditFlow from './AuditFlow.vue';
 import AuditOpinionPanel from './AuditOpinionPanel.vue';
 import AuditRecordCard from './AuditRecordCard.vue';
-import { useAuditDict } from './useAuditDict';
 
 // 审核记录「类型」的文案：字典优先，字典缺失时回落到共享枚举文案（状态标签直接走 <dict-tag>）
 const { kindLabel } = useAuditDict();

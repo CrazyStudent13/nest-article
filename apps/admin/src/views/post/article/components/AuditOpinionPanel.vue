@@ -109,8 +109,8 @@
 import { AuditAiStatusEnum, AuditRiskLevelEnum } from '@nest-article/shared';
 import { computed } from 'vue';
 
-import { riskLabel, riskTagType } from './auditOptions';
-import { useAuditDict } from './useAuditDict';
+import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
+import { useAuditDict } from '@/composables/post/useAuditDict';
 
 const props = defineProps({
   aiEnabled: { type: Boolean, default: true },

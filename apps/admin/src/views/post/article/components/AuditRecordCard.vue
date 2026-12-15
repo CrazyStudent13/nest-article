@@ -59,10 +59,9 @@ import { InfoFilled } from '@element-plus/icons-vue';
 import { AuditChannelEnum, AuditRecordStatusEnum } from '@nest-article/shared';
 import { computed } from 'vue';
 
+import { channelLabel } from '@/composables/post/auditOptions';
+import { useAuditDict } from '@/composables/post/useAuditDict';
 import { formatTime } from '@/utils/format';
-
-import { channelLabel } from './auditOptions';
-import { useAuditDict } from './useAuditDict';
 
 const props = defineProps({
   // 审核记录（列表/历史里的 ArticleAuditRecord 行 + 回填字段）

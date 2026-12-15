@@ -117,13 +117,13 @@ import { AuditRecordStatusEnum } from '@nest-article/shared';
 
 import { listArticleAudit } from '@/api/post/audit';
 import { getCurrentAuditRule } from '@/api/post/audit-rule';
+import { AUDIT_RISK_OPTIONS, AUDIT_STATUS_ALL, riskLabel, riskTagType } from '@/composables/post/auditOptions';
+import { useAuditDict } from '@/composables/post/useAuditDict';
 import { useCrud } from '@/composables/useCrud';
 import { formatTime } from '@/utils/format';
 import { checkPermi } from '@/utils/permission';
 
-import { AUDIT_RISK_OPTIONS, AUDIT_STATUS_ALL, riskLabel, riskTagType } from './auditOptions';
 import AuditReviewDrawer from './AuditReviewDrawer.vue';
-import { useAuditDict } from './useAuditDict';
 
 // 状态 / 类型 / AI 分析三组筛选的文案：字典优先，字典缺失时回落到共享枚举文案
 const { statusOptions, kindOptions, aiStatusOptions } = useAuditDict();

@@ -66,7 +66,7 @@ import { CircleCheckFilled, CircleCloseFilled, InfoFilled, WarningFilled } from 
 import { AuditReviewActionEnum, AuditRiskLevelEnum } from '@nest-article/shared';
 import { computed } from 'vue';
 
-import { riskLabel, riskTagType } from './auditOptions';
+import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

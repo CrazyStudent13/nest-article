@@ -66,8 +66,8 @@
 <script setup>
 import { AuditAiStatusEnum } from '@nest-article/shared';
 
-import { riskLabel, riskTagType } from './auditOptions';
-import { useAuditDict } from './useAuditDict';
+import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
+import { useAuditDict } from '@/composables/post/useAuditDict';
 
 const props = defineProps({
   // AI 分析状态，取值见 AuditAiStatusEnum（试跑场景由调用方按请求进度给出）
