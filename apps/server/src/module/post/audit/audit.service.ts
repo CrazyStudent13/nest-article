@@ -393,16 +393,14 @@ export class PostAuditService implements OnApplicationBootstrap {
         if (approve && acceptedCount > 0) {
           throw new BusinessException(400, `有 ${acceptedCount} 条批注标记为「要求修改」，请驳回并退回作者修改`);
         }
-        if (!approve && !remark && acceptedCount === 0) {
-          throw new BusinessException(500, '请填写驳回理由');
-        }
       } else {
         if (annotationInputs.length) {
           throw new BusinessException(400, '当前审核记录没有需要处理的 AI 批注');
         }
-        if (!approve && !remark) {
-          throw new BusinessException(500, '请填写驳回理由');
-        }
+      }
+      // 无可反馈的「要求修改」批注时，驳回理由必填（有批注时可直接以批注退回，无需另写理由）
+      if (!approve && !remark && acceptedCount === 0) {
+        throw new BusinessException(500, '请填写驳回理由');
       }
 
       const now = new Date();

@@ -24,7 +24,7 @@
           <span>{{ effectText }}</span>
         </div>
 
-        <div v-if="showAiRisk" class="audit-confirm__risk" :class="riskTone === 'danger' ? 'is-danger' : 'is-warning'">
+        <div v-if="aiRiskTone" class="audit-confirm__risk" :class="`is-${aiRiskTone}`">
           <div class="audit-confirm__risk-head">
             <el-icon><WarningFilled /></el-icon>
             <span class="audit-confirm__risk-title">AI 风险提示</span>
@@ -92,8 +92,10 @@ const visible = computed({
 });
 
 const isApprove = computed(() => props.action === AuditReviewActionEnum.APPROVE);
-const showAiRisk = computed(() => isApprove.value && [AuditRiskLevelEnum.MEDIUM, AuditRiskLevelEnum.HIGH].includes(props.riskLevel));
-const riskTone = computed(() => (props.riskLevel === AuditRiskLevelEnum.HIGH ? 'danger' : 'warning'));
+const aiRiskTone = computed(() => {
+  if (!isApprove.value || ![AuditRiskLevelEnum.MEDIUM, AuditRiskLevelEnum.HIGH].includes(props.riskLevel)) return '';
+  return props.riskLevel === AuditRiskLevelEnum.HIGH ? 'danger' : 'warning';
+});
 const rejectEffectText = computed(() => (props.acceptedCount > 0 ? `将退回作者修改，并把 ${props.acceptedCount} 条「要求修改」批注反馈给作者。` : '将退回作者修改。'));
 
 const confirm = () => {

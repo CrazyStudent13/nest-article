@@ -159,7 +159,7 @@
     :risk-level="record?.riskLevel"
     :target-name="targetName"
     :title="record?.title || ''"
-    @confirm="handleConfirmReview" />
+    @confirm="submitReview(confirmAction)" />
 </template>
 
 <script setup>
@@ -264,35 +264,33 @@ const allIgnored = computed(() => drafts.value.length > 0 && drafts.value.every(
 /** 记录上本次有效的 AI 命中（只有 AI 完成才有效；重新分析中的旧命中不展示、不参与校验） */
 const effectiveHits = (r) => (r && r.aiStatus === AuditAiStatusEnum.DONE && Array.isArray(r.aiHits) ? r.aiHits : []);
 
+/** 一条命中对应的草稿；saved 为已办结记录落库的处理结果（待审核时没有） */
+const toDraft = (hit, saved) => ({
+  decision: saved?.decision || '',
+  note: saved?.note ?? hit.note ?? '',
+  label: saved?.label || '',
+  tag: hit.tag,
+  excerpt: hit.excerpt,
+  hitNote: hit.note || ''
+});
+const isSameHit = (draft, hit) => draft.tag === hit.tag && draft.excerpt === hit.excerpt && draft.hitNote === (hit.note || '');
+
 /** 按记录同步草稿：待审核时保留审核人已改的决策/文字（AI 命中未变），已办结时回落为落库的最终处理结果 */
 const syncDrafts = (r) => {
   const nextHits = effectiveHits(r);
   if (!r || r.status !== AuditRecordStatusEnum.PENDING) {
     const savedList = Array.isArray(r?.reviewAnnotations) ? r.reviewAnnotations : [];
-    drafts.value = nextHits.map((hit, index) => {
-      const saved = savedList.find((item) => item.hitIndex === index);
-      return {
-        decision: saved?.decision || '',
-        note: saved?.note ?? hit.note ?? '',
-        label: saved?.label || '',
-        tag: hit.tag,
-        excerpt: hit.excerpt,
-        hitNote: hit.note || ''
-      };
-    });
+    drafts.value = nextHits.map((hit, index) =>
+      toDraft(
+        hit,
+        savedList.find((item) => item.hitIndex === index)
+      )
+    );
     return;
   }
   const current = drafts.value;
-  const unchanged = current.length === nextHits.length && nextHits.every((hit, index) => current[index].tag === hit.tag && current[index].excerpt === hit.excerpt && current[index].hitNote === (hit.note || ''));
-  if (!unchanged) {
-    drafts.value = nextHits.map((hit) => ({
-      decision: '',
-      note: hit.note || '',
-      label: '',
-      tag: hit.tag,
-      excerpt: hit.excerpt,
-      hitNote: hit.note || ''
-    }));
+  if (current.length !== nextHits.length || !nextHits.every((hit, index) => isSameHit(current[index], hit))) {
+    drafts.value = nextHits.map((hit) => toDraft(hit));
   }
 };
 
@@ -343,32 +341,21 @@ const previewFlagText = computed(() => {
 
 const previewing = computed(() => {
   const r = record.value || {};
-  if (version.value === 'live' && detail.value?.live) {
-    const live = detail.value.live;
-    return {
-      title: live.title || '',
-      desc: live.desc || '',
-      cover: live.cover || '',
-      content: live.content || '',
-      publishTime: live.publishTime ? String(live.publishTime).slice(0, 16) : '',
-      subjectTitle: subjectTitle(liveMeta.value?.subjectId ?? r.subjectId)
-    };
-  }
+  const live = version.value === 'live' ? detail.value?.live : null;
+  const source = live || r;
   return {
-    title: r.title || '',
-    desc: r.desc || '',
-    cover: r.cover || '',
-    content: r.content || '',
-    publishTime: '',
-    subjectTitle: subjectTitle(r.subjectId)
+    title: source.title || '',
+    desc: source.desc || '',
+    cover: source.cover || '',
+    content: source.content || '',
+    publishTime: live?.publishTime ? String(live.publishTime).slice(0, 16) : '',
+    subjectTitle: subjectTitle(live ? (liveMeta.value?.subjectId ?? r.subjectId) : r.subjectId)
   };
 });
 const previewCoverUrl = computed(() => getImageUrl(previewing.value.cover || ''));
 
 const handleVersionChange = (value) => {
-  if (value === 'live') {
-    previewActiveAnnotationId.value = null;
-  }
+  if (value === 'live') previewActiveAnnotationId.value = null;
 };
 
 /** 点命中「查看详情」/「查看全文」：打开带批注的全屏预览；命中条目强制看修改稿（批注只针对快照） */
@@ -556,8 +543,9 @@ const isOffline = computed(() => record.value?.articlePublishStatus === PublishS
 const targetName = computed(() => (isRevision.value ? '这份修改稿' : '这篇首次提交的文章'));
 
 // 通过按钮的禁用原因：逐条批注全处理 + 没有「要求修改」+ 含图时已勾选人工看过
+const pendingTip = computed(() => `还有 ${pendingCount.value} 条 AI 批注待确认，请先在「查看详情」里逐条处理`);
 const approveBlockReason = computed(() => {
-  if (!allHandled.value) return `还有 ${pendingCount.value} 条 AI 批注待确认，请先在「查看详情」里逐条处理`;
+  if (!allHandled.value) return pendingTip.value;
   if (acceptedCount.value > 0) return `有 ${acceptedCount.value} 条批注标记为「要求修改」，请驳回并退回作者修改`;
   if (imageConfirmRequired.value && !imagesReviewed.value) return '正文含图片，请先勾选「已人工查看正文图片」';
   return '';
@@ -570,26 +558,18 @@ const approveEffect = computed(() => {
   return isRevision.value ? '通过后线上内容将替换为这份修改稿。' : '通过后文章将对外发布。';
 });
 
-const handleApprove = async () => {
-  if (!allHandled.value) {
-    ElMessage.warning(`还有 ${pendingCount.value} 条 AI 批注待确认，请先在「查看详情」里逐条处理`);
-    return;
-  }
-  if (acceptedCount.value > 0) {
-    ElMessage.warning(`有 ${acceptedCount.value} 条批注标记为「要求修改」，不能通过，请驳回并退回作者修改`);
-    return;
-  }
-  if (imageConfirmRequired.value && !imagesReviewed.value) {
-    ElMessage.warning('正文含图片，请先勾选「已人工查看正文图片」');
+const handleApprove = () => {
+  if (approveBlockReason.value) {
+    ElMessage.warning(approveBlockReason.value);
     return;
   }
   confirmAction.value = AuditReviewActionEnum.APPROVE;
   confirmOpen.value = true;
 };
 
-const handleReject = async () => {
+const handleReject = () => {
   if (!allHandled.value) {
-    ElMessage.warning(`还有 ${pendingCount.value} 条 AI 批注待确认，请先在「查看详情」里逐条处理`);
+    ElMessage.warning(pendingTip.value);
     return;
   }
   // 没有「要求修改」批注时，驳回理由必填；有批注时可直接以批注作为退回理由（理由选填）
@@ -603,10 +583,6 @@ const handleReject = async () => {
 };
 
 // 弹窗点「确定通过 / 确定驳回」后提交（弹窗自身先收起）；请求结果、失败重拉仍走 submitReview 原逻辑
-const handleConfirmReview = async () => {
-  await submitReview(confirmAction.value);
-};
-
 const submitReview = async (action) => {
   const approve = action === AuditReviewActionEnum.APPROVE;
   submitting.value = true;

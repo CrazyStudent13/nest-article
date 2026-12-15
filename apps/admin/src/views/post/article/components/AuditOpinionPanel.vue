@@ -43,9 +43,9 @@
           <div class="opinion-hits__summary">
             <span class="opinion-hits__title">逐条批注</span>
             <span class="opinion-hits__count">共 {{ hits.length }} 条</span>
-            <span v-if="actionable" class="opinion-hits__progress" :class="{ 'is-done': allHandled }">已处理 {{ handledCount }}/{{ hits.length }}</span>
+            <span v-if="actionable" class="opinion-hits__progress" :class="{ 'is-done': summary.allHandled }">已处理 {{ summary.handled }}/{{ hits.length }}</span>
           </div>
-          <el-button v-if="actionable" :disabled="allIgnored" size="small" @click="emit('ignore-all')">全部忽略</el-button>
+          <el-button v-if="actionable" :disabled="summary.allIgnored" size="small" @click="emit('ignore-all')">全部忽略</el-button>
         </div>
         <p v-if="actionable" class="opinion-hits__tip">点「查看详情」到原文里看标红位置并逐条选择「要求修改」或「忽略」；全部处理完才能提交审核结论。</p>
         <p v-else class="opinion-hits__tip">本条审核已办结，以下为审核时对每条 AI 批注的最终处理。</p>
@@ -66,8 +66,8 @@
         </div>
 
         <div v-if="actionable" class="opinion-hits__state" :class="`is-${summaryTone}`">
-          <template v-if="!allHandled">还有 {{ pendingCount }} 条 AI 批注待确认，全部处理完才能提交审核结论。</template>
-          <template v-else-if="acceptedCount > 0">已确认 {{ acceptedCount }} 条「要求修改」，将随驳回反馈给作者；本次需「驳回」退回修改。</template>
+          <template v-if="!summary.allHandled">还有 {{ summary.pending }} 条 AI 批注待确认，全部处理完才能提交审核结论。</template>
+          <template v-else-if="summary.accepted > 0">已确认 {{ summary.accepted }} 条「要求修改」，将随驳回反馈给作者；本次需「驳回」退回修改。</template>
           <template v-else>全部 AI 批注已忽略，可以通过并发布。</template>
         </div>
       </div>
@@ -166,24 +166,25 @@ const riskTone = computed(() => {
 
 const tagName = (key) => props.categories?.find((item) => item.key === key)?.name || key;
 
-const decisionOf = (index) => props.decisions[index] || '';
-const decisionState = (index) => {
-  const decision = decisionOf(index);
-  return decision === 'accept' ? 'accept' : decision === 'ignore' ? 'ignore' : 'pending';
+const DECISION_META = {
+  accept: { label: '要求修改', state: 'accept', tagType: 'danger' },
+  ignore: { label: '忽略', state: 'ignore', tagType: 'info' }
 };
-const decisionLabel = (index) => ({ accept: '要求修改', ignore: '忽略' })[decisionOf(index)] || '待确认';
-const decisionTagType = (index) => ({ accept: 'danger', ignore: 'info' })[decisionOf(index)] || 'warning';
+const PENDING_META = { label: '待确认', state: 'pending', tagType: 'warning' };
 
-const handledCount = computed(() => hits.value.filter((_, index) => !!decisionOf(index)).length);
-const pendingCount = computed(() => hits.value.length - handledCount.value);
-const acceptedCount = computed(() => hits.value.filter((_, index) => decisionOf(index) === 'accept').length);
-const allHandled = computed(() => hits.value.every((_, index) => !!decisionOf(index)));
-const allIgnored = computed(() => hits.value.length > 0 && hits.value.every((_, index) => decisionOf(index) === 'ignore'));
+const decisionOf = (index) => props.decisions[index] || '';
+const decisionMeta = (index) => DECISION_META[decisionOf(index)] || PENDING_META;
+const decisionState = (index) => decisionMeta(index).state;
+const decisionLabel = (index) => decisionMeta(index).label;
+const decisionTagType = (index) => decisionMeta(index).tagType;
 
-const summaryTone = computed(() => {
-  if (!allHandled.value) return 'pending';
-  return acceptedCount.value > 0 ? 'danger' : 'success';
+const summary = computed(() => {
+  const list = hits.value.map((_, index) => decisionOf(index));
+  const handled = list.filter(Boolean).length;
+  const accepted = list.filter((decision) => decision === 'accept').length;
+  return { handled, pending: list.length - handled, accepted, allHandled: handled === list.length, allIgnored: list.length > 0 && handled === list.length && accepted === 0 };
 });
+const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summary.value.accepted > 0 ? 'danger' : 'success'));
 </script>
 
 <style lang="scss" scoped>
