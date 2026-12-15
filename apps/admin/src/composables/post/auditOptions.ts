@@ -21,7 +21,7 @@ export interface AuditOption {
 type TagType = 'primary' | 'success' | 'info' | 'warning' | 'danger';
 
 /** 按取值查文案；查不到或没有取值时原样返回（空值返回空串） */
-const labelOf = (labels: Readonly<Record<string, string>>, value?: string | null): string => (value ? labels[value] ?? value : '');
+const labelOf = (labels: Readonly<Record<string, string>>, value?: string | null): string => (value ? (labels[value] ?? value) : '');
 
 /** 审核队列「状态」筛选的全部状态取值（server ListArticleAuditDto 的特殊值：不过滤状态） */
 export const AUDIT_STATUS_ALL = 'all';
@@ -30,16 +30,16 @@ export const AUDIT_STATUS_ALL = 'all';
 export const AUDIT_RISK_OPTIONS: AuditOption[] = [
   ...[AuditRiskLevelEnum.HIGH, AuditRiskLevelEnum.MEDIUM, AuditRiskLevelEnum.LOW, AuditRiskLevelEnum.NONE].map((value) => ({
     value,
-    label: AUDIT_RISK_LEVEL_LABELS[value],
+    label: AUDIT_RISK_LEVEL_LABELS[value]
   })),
-  { value: 'none', label: '未给出结论' },
+  { value: 'none', label: '未给出结论' }
 ];
 
 /** 风险分类的严重级别选项（规则页表格下拉），取值与 server AuditRuleCategoryDto.level 一致 */
 export const AUDIT_LEVEL_OPTIONS: AuditOption[] = [
   { value: 'low', label: '低' },
   { value: 'medium', label: '中' },
-  { value: 'high', label: '高' },
+  { value: 'high', label: '高' }
 ];
 
 /** AI 风险等级 → 标签配色（「无风险」取中性灰：AI 结论只是参考，不用绿色给出「可以放行」的暗示） */
@@ -58,7 +58,7 @@ export const levelLabel = (level?: string | null) => AUDIT_LEVEL_OPTIONS.find((i
 const AUDIT_CHANNEL_LABELS: Record<string, string> = {
   [AuditChannelEnum.MANUAL]: '作者提交',
   [AuditChannelEnum.MANAGER]: '管理角色直发',
-  [AuditChannelEnum.LEGACY]: '存量文章迁入',
+  [AuditChannelEnum.LEGACY]: '存量文章迁入'
 };
 
 export const channelLabel = (channel?: string | null) => AUDIT_CHANNEL_LABELS[channel || ''] ?? channel ?? '';

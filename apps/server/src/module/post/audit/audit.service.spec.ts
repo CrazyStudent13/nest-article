@@ -6,6 +6,7 @@ import {
   AuditRecordKindEnum,
   AuditRecordStatusEnum,
   AuditReviewActionEnum,
+  AuditReviewAnnotationDecisionEnum,
   AuditStatusEnum,
   PublishStatusEnum,
 } from '@nest-article/shared';
@@ -590,6 +591,156 @@ describe('PostAuditService', () => {
       expect(manager.update).toHaveBeenCalledTimes(1);
       expect(manager.insert).not.toHaveBeenCalled();
     });
+
+    /** 已出 AI 结论且带两条命中的待审核记录 */
+    const aiHits = [
+      { excerpt: '一段夸大宣传的文案', tag: 'ad', note: 'AI 认为这句话涉嫌夸大宣传' },
+      { excerpt: '一个可疑外链', tag: 'ad', note: 'AI 认为这个外链来源可疑' },
+    ];
+    const aiDoneRow = (overrides: Record<string, any> = {}) =>
+      auditRow({
+        aiStatus: AuditAiStatusEnum.DONE,
+        aiRuleId: 77,
+        aiHits,
+        riskLevel: '2',
+        riskTags: ['ad'],
+        aiReason: '存在夸大宣传',
+        ...overrides,
+      });
+    const ruleRow = { id: 77, categories: [{ key: 'ad', name: '广告营销', level: 'medium', description: '' }] };
+
+    it('有 AI 命中但未逐条处理（未传 / 少传）：400，拒绝写入审核结论', async () => {
+      manager.findOne.mockResolvedValueOnce(aiDoneRow()).mockResolvedValueOnce(articleRow());
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99)).rejects.toMatchObject({
+        code: 400,
+        msg: expect.stringContaining('逐条处理全部 AI 批注'),
+      });
+      manager.findOne.mockResolvedValueOnce(aiDoneRow()).mockResolvedValueOnce(articleRow());
+      await expect(
+        service.review(
+          { auditId: 5, action: AuditReviewActionEnum.APPROVE, annotations: [{ hitIndex: 0, decision: 'ignore' }] } as any,
+          99,
+        ),
+      ).rejects.toMatchObject({ code: 400, msg: expect.stringContaining('逐条处理全部 AI 批注') });
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('批注下标重复 / 越界 / 处理结果非法：400，拒绝写入', async () => {
+      const cases = [
+        [
+          { hitIndex: 0, decision: 'ignore' },
+          { hitIndex: 0, decision: 'ignore' },
+        ],
+        [
+          { hitIndex: 0, decision: 'ignore' },
+          { hitIndex: 5, decision: 'ignore' },
+        ],
+        [
+          { hitIndex: 0, decision: 'ignore' },
+          { hitIndex: 1, decision: 'unknown' },
+        ],
+      ];
+      for (const annotations of cases) {
+        manager.findOne.mockResolvedValueOnce(aiDoneRow()).mockResolvedValueOnce(articleRow()).mockResolvedValueOnce(ruleRow);
+        await expect(
+          service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE, annotations } as any, 99),
+        ).rejects.toMatchObject({ code: 400 });
+      }
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('有批注标记「要求修改」时不能通过：400 提示驳回；改为全部忽略才可通过', async () => {
+      manager.findOne.mockResolvedValueOnce(aiDoneRow()).mockResolvedValueOnce(articleRow()).mockResolvedValueOnce(ruleRow);
+      await expect(
+        service.review(
+          {
+            auditId: 5,
+            action: AuditReviewActionEnum.APPROVE,
+            annotations: [
+              { hitIndex: 0, decision: AuditReviewAnnotationDecisionEnum.ACCEPT, note: '请改写' },
+              { hitIndex: 1, decision: AuditReviewAnnotationDecisionEnum.IGNORE },
+            ],
+          } as any,
+          99,
+        ),
+      ).rejects.toMatchObject({ code: 400, msg: expect.stringContaining('要求修改') });
+      expect(manager.update).not.toHaveBeenCalled();
+
+      manager.findOne.mockResolvedValueOnce(aiDoneRow()).mockResolvedValueOnce(articleRow()).mockResolvedValueOnce(ruleRow);
+      const res = await service.review(
+        {
+          auditId: 5,
+          action: AuditReviewActionEnum.APPROVE,
+          annotations: [
+            { hitIndex: 1, decision: AuditReviewAnnotationDecisionEnum.IGNORE },
+            { hitIndex: 0, decision: AuditReviewAnnotationDecisionEnum.IGNORE },
+          ],
+        } as any,
+        99,
+      );
+      expect(res.code).toBe(200);
+      const recordUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleAuditEntity);
+      expect(recordUpdate?.[2]).toMatchObject({ status: AuditRecordStatusEnum.APPROVED, reviewAnnotations: expect.any(Array) });
+      expect((recordUpdate?.[2] as any).reviewAnnotations).toEqual([
+        { hitIndex: 0, decision: 'ignore', tag: 'ad', label: '广告营销', excerpt: aiHits[0].excerpt, note: aiHits[0].note },
+        { hitIndex: 1, decision: 'ignore', tag: 'ad', label: '广告营销', excerpt: aiHits[1].excerpt, note: aiHits[1].note },
+      ]);
+    });
+
+    it('驳回：全部忽略时仍需填写驳回理由', async () => {
+      manager.findOne.mockResolvedValueOnce(aiDoneRow()).mockResolvedValueOnce(articleRow()).mockResolvedValueOnce(ruleRow);
+      await expect(
+        service.review(
+          {
+            auditId: 5,
+            action: AuditReviewActionEnum.REJECT,
+            annotations: [
+              { hitIndex: 0, decision: 'ignore' },
+              { hitIndex: 1, decision: 'ignore' },
+            ],
+          } as any,
+          99,
+        ),
+      ).rejects.toMatchObject({ code: 500, msg: '请填写驳回理由' });
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('驳回：有「要求修改」批注时可不写总理由；保存全部处理结果并只把「要求修改」写进通知', async () => {
+      manager.findOne.mockResolvedValueOnce(aiDoneRow()).mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING })).mockResolvedValueOnce(ruleRow);
+      const res = await service.review(
+        {
+          auditId: 5,
+          action: AuditReviewActionEnum.REJECT,
+          annotations: [
+            { hitIndex: 0, decision: AuditReviewAnnotationDecisionEnum.ACCEPT, note: '  这句话没有依据，请补充来源  ' },
+            { hitIndex: 1, decision: AuditReviewAnnotationDecisionEnum.IGNORE, note: '不反馈给作者' },
+          ],
+        } as any,
+        99,
+      );
+      expect(res.code).toBe(200);
+      const recordUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleAuditEntity);
+      expect(recordUpdate?.[2]).toMatchObject({ status: AuditRecordStatusEnum.REJECTED, reviewRemark: null });
+      expect((recordUpdate?.[2] as any).reviewAnnotations).toEqual([
+        { hitIndex: 0, decision: 'accept', tag: 'ad', label: '广告营销', excerpt: aiHits[0].excerpt, note: '这句话没有依据，请补充来源' },
+        { hitIndex: 1, decision: 'ignore', tag: 'ad', label: '广告营销', excerpt: aiHits[1].excerpt, note: '不反馈给作者' },
+      ]);
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[2]).toMatchObject({ auditStatus: AuditStatusEnum.REJECTED, auditRemark: null });
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(notice.noticeContent).toContain('1 条「要求修改」批注');
+      expect(notice.noticeContent).not.toContain('不反馈给作者');
+    });
+
+    it('重新分析中（aiStatus 非 DONE）残留的旧 aiHits 不作为本次命中：无需传批注即可审核', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ aiStatus: AuditAiStatusEnum.RUNNING, aiHits, aiRuleId: 77 }))
+        .mockResolvedValueOnce(articleRow());
+      const res = await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+      expect(res.code).toBe(200);
+      const recordUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleAuditEntity);
+      expect((recordUpdate?.[2] as any).reviewAnnotations).toBeNull();
+    });
   });
 
   describe('isContentApproved', () => {
@@ -928,6 +1079,33 @@ describe('PostAuditService', () => {
       const res = await service.findMyLatest(10, author() as any);
 
       expect(res.data).toBeNull();
+    });
+
+    it('驳回时只返回审核人确认「要求修改」的批注（忽略项与决策字段不下发作者）', async () => {
+      articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7 });
+      auditRepo.findOne.mockResolvedValue(
+        auditRow({
+          status: AuditRecordStatusEnum.REJECTED,
+          reviewRemark: null,
+          reviewAnnotations: [
+            { hitIndex: 0, decision: 'accept', tag: 'ad', label: '广告营销', excerpt: '原文片段', note: '请修改这句' },
+            { hitIndex: 1, decision: 'ignore', tag: 'ad', label: '广告营销', excerpt: '另一片段', note: '内部忽略项' },
+          ],
+        }),
+      );
+      const res = await service.findMyLatest(10, author() as any);
+      expect(res.data.feedbackAnnotations).toEqual([{ tag: 'ad', label: '广告营销', excerpt: '原文片段', note: '请修改这句' }]);
+      expect(JSON.stringify(res.data)).not.toContain('内部忽略项');
+    });
+
+    it('通过 / 待审核时即使记录上有批注数据也不下发作者反馈', async () => {
+      articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7 });
+      const annotations = [{ hitIndex: 0, decision: 'accept', tag: 'ad', label: '广告营销', excerpt: '原文片段', note: '请修改这句' }];
+      for (const status of [AuditRecordStatusEnum.APPROVED, AuditRecordStatusEnum.PENDING]) {
+        auditRepo.findOne.mockResolvedValue(auditRow({ status, reviewAnnotations: annotations }));
+        const res = await service.findMyLatest(10, author() as any);
+        expect(res.data.feedbackAnnotations).toEqual([]);
+      }
     });
   });
 

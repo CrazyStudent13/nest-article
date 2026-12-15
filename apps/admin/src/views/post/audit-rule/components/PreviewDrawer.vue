@@ -1,4 +1,4 @@
-﻿<!-- 试跑面板（右侧抽屉，最宽 1400px、窄屏按 96vw 收窄）：用某个规则版本对一批文章逐篇调用模型试跑。
+<!-- 试跑面板（右侧抽屉，最宽 1400px、窄屏按 96vw 收窄）：用某个规则版本对一批文章逐篇调用模型试跑。
      单栏纵向流：顶部是规则来源与试跑操作，中间是整宽的文章选择区（筛选 + 分页 + 多选，上限 5 篇、跨页保留），
      点「开始试跑」后结论以折叠列表出现在列表下方并自动滚过去：每篇一行（标题 + 风险标签），默认全部收起，
      点开才看模型 / 命中分类 / 理由与原文命中；逐篇串行调用、边跑边出。
@@ -138,9 +138,9 @@ import { ElMessage } from 'element-plus';
 
 import { listArticle } from '@/api/post/article';
 import { getAuditRule, previewAuditRule } from '@/api/post/audit-rule';
+import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
 import { useDict } from '@/composables/useDict';
 import { formatTime } from '@/utils/format';
-import { riskLabel, riskTagType } from '@/views/post/article/components/auditOptions';
 
 const MAX_ARTICLES = 5;
 

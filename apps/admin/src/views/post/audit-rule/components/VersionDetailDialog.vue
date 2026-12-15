@@ -43,8 +43,8 @@
 </template>
 
 <script setup>
+import { levelLabel } from '@/composables/post/auditOptions';
 import { formatTime } from '@/utils/format';
-import { levelLabel } from '@/views/post/article/components/auditOptions';
 
 import { levelTagType } from './ruleDisplay';
 

@@ -13,14 +13,7 @@
  *
  * 注意：useDict 是 composable，useAuditDict 只能在 setup 里调用。
  */
-import {
-  AUDIT_AI_STATUS_LABELS,
-  AUDIT_RECORD_KIND_LABELS,
-  AUDIT_RECORD_STATUS_LABELS,
-  AuditAiStatusEnum,
-  AuditRecordKindEnum,
-  AuditRecordStatusEnum,
-} from '@nest-article/shared';
+import { AUDIT_AI_STATUS_LABELS, AUDIT_RECORD_KIND_LABELS, AUDIT_RECORD_STATUS_LABELS, AuditAiStatusEnum, AuditRecordKindEnum, AuditRecordStatusEnum } from '@nest-article/shared';
 
 import { useDict } from '@/composables/useDict';
 
@@ -58,8 +51,7 @@ const dictLabelOf = (items: Ref<DictItem[] | undefined>, labels: Readonly<Record
 };
 
 /** 生成下拉选项：value 与顺序固定来自枚举，label 走字典、共享文案兜底 */
-const toDictOptions = (values: string[], items: Ref<DictItem[] | undefined>, labels: Readonly<Record<string, string>>): AuditOption[] =>
-  values.map((value) => ({ value, label: dictLabelOf(items, labels, value) }));
+const toDictOptions = (values: string[], items: Ref<DictItem[] | undefined>, labels: Readonly<Record<string, string>>): AuditOption[] => values.map((value) => ({ value, label: dictLabelOf(items, labels, value) }));
 
 /**
  * 文章审核的字典文案与筛选选项

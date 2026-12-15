@@ -8,6 +8,9 @@
 // biome-ignore lint: disable
 export {}
 declare global {
+  const AUDIT_LEVEL_OPTIONS: typeof import('./src/composables/post/auditOptions').AUDIT_LEVEL_OPTIONS
+  const AUDIT_RISK_OPTIONS: typeof import('./src/composables/post/auditOptions').AUDIT_RISK_OPTIONS
+  const AUDIT_STATUS_ALL: typeof import('./src/composables/post/auditOptions').AUDIT_STATUS_ALL
   const EffectScope: typeof import('vue').EffectScope
   const ElLoading: typeof import('element-plus/es').ElLoading
   const ElMessage: typeof import('element-plus/es').ElMessage
@@ -16,6 +19,7 @@ declare global {
   const acceptHMRUpdate: typeof import('pinia').acceptHMRUpdate
   const addDateRange: typeof import('./src/composables/useCommon').addDateRange
   const authCodeInfo: typeof import('./src/composables/auth/useLogin').authCodeInfo
+  const channelLabel: typeof import('./src/composables/post/auditOptions').channelLabel
   const clearValidate: typeof import('./src/composables/useForm').clearValidate
   const computed: typeof import('vue').computed
   const createApp: typeof import('vue').createApp
@@ -44,6 +48,7 @@ declare global {
   const isRef: typeof import('vue').isRef
   const isRelogin: typeof import('./src/composables/useRequest').isRelogin
   const isShallow: typeof import('vue').isShallow
+  const levelLabel: typeof import('./src/composables/post/auditOptions').levelLabel
   const loginLoading: typeof import('./src/composables/auth/useLogin').loginLoading
   const mapActions: typeof import('pinia').mapActions
   const mapGetters: typeof import('pinia').mapGetters
@@ -76,6 +81,8 @@ declare global {
   const requestEnvelope: typeof import('./src/composables/useRequest').requestEnvelope
   const resetForm: typeof import('./src/composables/useForm').resetForm
   const resolveComponent: typeof import('vue').resolveComponent
+  const riskLabel: typeof import('./src/composables/post/auditOptions').riskLabel
+  const riskTagType: typeof import('./src/composables/post/auditOptions').riskTagType
   const routeLoading: typeof import('./src/composables/useRouteLoading').routeLoading
   const runLogin: typeof import('./src/composables/auth/useLogin').runLogin
   const setActivePinia: typeof import('pinia').setActivePinia
@@ -96,6 +103,7 @@ declare global {
   const useArticle: typeof import('./src/composables/post/useArticle').useArticle
   const useArticleEditor: typeof import('./src/composables/post/useArticleEditor').useArticleEditor
   const useAttrs: typeof import('vue').useAttrs
+  const useAuditDict: typeof import('./src/composables/post/useAuditDict').useAuditDict
   const useAuth: typeof import('./src/composables/useAuth').useAuth
   const useCommonForm: typeof import('./src/composables/useForm').useCommonForm
   const useCrud: typeof import('./src/composables/useCrud').useCrud
@@ -151,6 +159,9 @@ declare global {
   export type { LoginForm, AuthCodeInfo } from './src/composables/auth/useLogin'
   import('./src/composables/auth/useLogin')
   // @ts-ignore
+  export type { AuditOption } from './src/composables/post/auditOptions'
+  import('./src/composables/post/auditOptions')
+  // @ts-ignore
   export type { UseArticleReturn } from './src/composables/post/useArticle'
   import('./src/composables/post/useArticle')
 }
@@ -160,6 +171,9 @@ import { UnwrapRef } from 'vue'
 declare module 'vue' {
   interface GlobalComponents {}
   interface ComponentCustomProperties {
+    readonly AUDIT_LEVEL_OPTIONS: UnwrapRef<typeof import('./src/composables/post/auditOptions')['AUDIT_LEVEL_OPTIONS']>
+    readonly AUDIT_RISK_OPTIONS: UnwrapRef<typeof import('./src/composables/post/auditOptions')['AUDIT_RISK_OPTIONS']>
+    readonly AUDIT_STATUS_ALL: UnwrapRef<typeof import('./src/composables/post/auditOptions')['AUDIT_STATUS_ALL']>
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly ElLoading: UnwrapRef<typeof import('element-plus/es')['ElLoading']>
     readonly ElMessage: UnwrapRef<typeof import('element-plus/es')['ElMessage']>
@@ -168,6 +182,7 @@ declare module 'vue' {
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly addDateRange: UnwrapRef<typeof import('./src/composables/useCommon')['addDateRange']>
     readonly authCodeInfo: UnwrapRef<typeof import('./src/composables/auth/useLogin')['authCodeInfo']>
+    readonly channelLabel: UnwrapRef<typeof import('./src/composables/post/auditOptions')['channelLabel']>
     readonly clearValidate: UnwrapRef<typeof import('./src/composables/useForm')['clearValidate']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
@@ -196,6 +211,7 @@ declare module 'vue' {
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isRelogin: UnwrapRef<typeof import('./src/composables/useRequest')['isRelogin']>
     readonly isShallow: UnwrapRef<typeof import('vue')['isShallow']>
+    readonly levelLabel: UnwrapRef<typeof import('./src/composables/post/auditOptions')['levelLabel']>
     readonly loginLoading: UnwrapRef<typeof import('./src/composables/auth/useLogin')['loginLoading']>
     readonly mapActions: UnwrapRef<typeof import('pinia')['mapActions']>
     readonly mapGetters: UnwrapRef<typeof import('pinia')['mapGetters']>
@@ -228,6 +244,8 @@ declare module 'vue' {
     readonly requestEnvelope: UnwrapRef<typeof import('./src/composables/useRequest')['requestEnvelope']>
     readonly resetForm: UnwrapRef<typeof import('./src/composables/useForm')['resetForm']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
+    readonly riskLabel: UnwrapRef<typeof import('./src/composables/post/auditOptions')['riskLabel']>
+    readonly riskTagType: UnwrapRef<typeof import('./src/composables/post/auditOptions')['riskTagType']>
     readonly routeLoading: UnwrapRef<typeof import('./src/composables/useRouteLoading')['routeLoading']>
     readonly runLogin: UnwrapRef<typeof import('./src/composables/auth/useLogin')['runLogin']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
@@ -248,6 +266,7 @@ declare module 'vue' {
     readonly useArticle: UnwrapRef<typeof import('./src/composables/post/useArticle')['useArticle']>
     readonly useArticleEditor: UnwrapRef<typeof import('./src/composables/post/useArticleEditor')['useArticleEditor']>
     readonly useAttrs: UnwrapRef<typeof import('vue')['useAttrs']>
+    readonly useAuditDict: UnwrapRef<typeof import('./src/composables/post/useAuditDict')['useAuditDict']>
     readonly useAuth: UnwrapRef<typeof import('./src/composables/useAuth')['useAuth']>
     readonly useCommonForm: UnwrapRef<typeof import('./src/composables/useForm')['useCommonForm']>
     readonly useCrud: UnwrapRef<typeof import('./src/composables/useCrud')['useCrud']>

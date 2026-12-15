@@ -6327,6 +6327,7 @@ create table
     review_user_id int default null comment '审核人ID',
     review_time datetime default null comment '审核时间',
     review_remark varchar(500) default null comment '审核备注（驳回理由）',
+    review_annotations json default null comment '审核批注处理结果（JSON 数组：hitIndex/decision/tag/label/excerpt/note）',
     -- AI 结论只是给审核人的参考，失败不影响人工审核
     ai_status char(1) default '0' comment 'AI 分析状态（0 排队 1 分析中 2 完成 3 失败 4 未启用）',
     risk_level char(1) default null comment 'AI 风险等级（0 无 1 低 2 中 3 高）',
