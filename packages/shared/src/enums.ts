@@ -141,6 +141,22 @@ export enum AuditReviewActionEnum {
   REJECT = 'reject',
 }
 
+/**
+ * 审核人对每条 AI 批注的处理结果（ReviewArticleAuditPayload.annotations[].decision）
+ * - ACCEPT：采纳为「要求修改」，会随驳回反馈给作者（有 ACCEPT 时整体结论只能是驳回）
+ * - IGNORE：忽略，仅审核人可见，永不返回给作者
+ */
+export enum AuditReviewAnnotationDecisionEnum {
+  ACCEPT = 'accept',
+  IGNORE = 'ignore',
+}
+
+/** 逐条批注处理结果展示文案 */
+export const AUDIT_REVIEW_ANNOTATION_DECISION_LABELS: Record<AuditReviewAnnotationDecisionEnum, string> = {
+  [AuditReviewAnnotationDecisionEnum.ACCEPT]: '要求修改',
+  [AuditReviewAnnotationDecisionEnum.IGNORE]: '忽略',
+};
+
 /** 文章审核记录状态展示文案 */
 export const AUDIT_RECORD_STATUS_LABELS: Record<AuditRecordStatusEnum, string> = {
   [AuditRecordStatusEnum.PENDING]: '待审核',
