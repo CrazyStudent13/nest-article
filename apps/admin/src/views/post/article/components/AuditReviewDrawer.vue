@@ -173,6 +173,20 @@
     :subject-title="previewing.subjectTitle"
     :title="previewing.title"
   >
+    <!-- 审核中：预览左侧批注栏顶部也放「全部忽略」，进入预览逐条处理时不用退回抽屉找快捷入口 -->
+    <template v-if="isPending" #annotations-header="{ count }">
+      <div class="preview-annotations-head">
+        <span class="preview-annotations-head__title">AI 审核意见</span>
+        <span class="preview-annotations-head__count">{{ count }} 条</span>
+        <el-button
+          :disabled="!count || allIgnored"
+          class="preview-annotations-head__ignore-all"
+          size="small"
+          @click="handleIgnoreAll"
+        >全部忽略</el-button>
+      </div>
+    </template>
+
     <!-- 审核中：左侧批注卡可编辑文字、逐条选择「要求修改 / 忽略」；已办结记录用内置只读卡片 -->
     <template v-if="isPending" #annotation-card="{ annotation, order, active }">
       <div class="draft-card" :class="[`is-${draftDecision(annotation.id)}`, { 'is-active': active }]">
@@ -314,6 +328,9 @@ const decisions = computed(() => drafts.value.map((draft) => draft.decision || '
 const acceptedCount = computed(() => drafts.value.filter((draft) => draft.decision === AuditReviewAnnotationDecisionEnum.ACCEPT).length);
 const pendingCount = computed(() => drafts.value.filter((draft) => !draft.decision).length);
 const allHandled = computed(() => drafts.value.every((draft) => !!draft.decision));
+const allIgnored = computed(
+  () => drafts.value.length > 0 && drafts.value.every((draft) => draft.decision === AuditReviewAnnotationDecisionEnum.IGNORE),
+);
 
 /** 记录上本次有效的 AI 命中（只有 AI 完成才有效；重新分析中的旧命中不展示、不参与校验） */
 const effectiveHits = (r) => (r && r.aiStatus === AuditAiStatusEnum.DONE && Array.isArray(r.aiHits) ? r.aiHits : []);
@@ -941,6 +958,32 @@ defineExpose({ openAudit });
 }
 
 // ---------- 全屏预览左侧的审核批注编辑卡（slot 内容，作用域样式随本组件） ----------
+.preview-annotations-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+
+  &__title {
+    flex-shrink: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--color-text-1, #1f2329);
+  }
+
+  &__count {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--color-text-3, #86909c);
+  }
+
+  &__ignore-all {
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+}
+
 .draft-card {
   --draft-tone: var(--el-color-danger);
   --draft-soft: var(--el-color-danger-light-9);
