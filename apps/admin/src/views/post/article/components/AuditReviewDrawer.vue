@@ -80,18 +80,42 @@
                     </span>
                   </div>
 
-                  <!-- 第二行：左侧书名号标题 + 来源字典标签（修改稿来源变化附「原：…」小字），当前记录的作者 · 专栏右对齐同一行 -->
-                  <div class="history-item__title-line">
-                    <div class="history-item__title-row">
-                      <span class="history-item__title">《{{ item.title }}》</span>
-                      <dict-tag type="post_article_source" :value="item.source" />
-                      <span v-if="item.id === record.id && sourceOriginalText" class="history-item__source-origin">原：{{ sourceOriginalText }}</span>
-                    </div>
-                    <div v-if="item.id === record.id" class="history-item__byline">
-                      <span class="history-item__byline-author" :title="`作者：${record.authorName || '已注销用户'}`">{{ record.authorName || '已注销用户' }}</span>
-                      <span class="history-item__byline-dot">·</span>
-                      <span :title="`专栏：${subjectText}`">{{ subjectText }}</span>
-                    </div>
+                  <!-- 第二行：书名号标题 + 来源字典标签；当前记录的作者 / 专栏 / 修改稿来源差异收进标题旁的 ⓘ tooltip -->
+                  <div class="history-item__title-row">
+                    <span class="history-item__title">《{{ item.title }}》</span>
+                    <dict-tag type="post_article_source" :value="item.source" />
+                    <el-tooltip
+                      v-if="item.id === record.id"
+                      :show-after="120"
+                      :hide-after="60"
+                      :trigger="['hover', 'focus']"
+                      effect="light"
+                      placement="bottom-start"
+                    >
+                      <button
+                        type="button"
+                        class="history-item__meta-trigger"
+                        :aria-label="`查看作者、专栏和来源信息：${record.authorName || '已注销用户'}，${subjectText}，${sourceTooltipText}`"
+                      >
+                        <el-icon><InfoFilled /></el-icon>
+                      </button>
+                      <template #content>
+                        <div class="history-meta-tooltip">
+                          <div class="history-meta-tooltip__row">
+                            <span class="history-meta-tooltip__label">作者</span>
+                            <span class="history-meta-tooltip__value">{{ record.authorName || '已注销用户' }}</span>
+                          </div>
+                          <div class="history-meta-tooltip__row">
+                            <span class="history-meta-tooltip__label">专栏</span>
+                            <span class="history-meta-tooltip__value">{{ subjectText }}</span>
+                          </div>
+                          <div class="history-meta-tooltip__row">
+                            <span class="history-meta-tooltip__label">来源</span>
+                            <span class="history-meta-tooltip__value">{{ sourceTooltipText }}</span>
+                          </div>
+                        </div>
+                      </template>
+                    </el-tooltip>
                   </div>
 
                   <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由、审核备注或自动通过的说明 -->
@@ -224,7 +248,7 @@
 </template>
 
 <script setup>
-import { WarningFilled } from '@element-plus/icons-vue';
+import { InfoFilled, WarningFilled } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
 import {
   AuditAiStatusEnum,
@@ -489,13 +513,16 @@ const subjectText = computed(() => {
   return isRevision.value && liveSubjectId !== (r.subjectId ?? 0) ? `${submitted}（原：${subjectTitle(liveSubjectId)}）` : submitted;
 });
 
-// 当前修改稿的来源与线上不一致时，在来源字典标签后补一段「原：…」小字
-const sourceOriginalText = computed(() => {
+// tooltip 里的来源说明：修改稿来源与线上不一致时附上「原：…」；标题旁的字典标签仍只显示当前来源类型
+const sourceTooltipText = computed(() => {
   const r = record.value;
-  if (!r || !isRevision.value) return '';
+  if (!r) return '';
+  const submitted = getDictLabel('post_article_source', r.source) || '未设置';
+  if (!isRevision.value) return submitted;
   const liveSource = liveMeta.value?.source;
-  if (!liveSource || liveSource === r.source) return '';
-  return getDictLabel('post_article_source', liveSource) || liveSource;
+  if (!liveSource || liveSource === r.source) return submitted;
+  const original = getDictLabel('post_article_source', liveSource) || liveSource;
+  return `${submitted}（原：${original}）`;
 });
 
 const timelineType = (status) => ({ [AuditRecordStatusEnum.APPROVED]: 'success', [AuditRecordStatusEnum.REJECTED]: 'error', [AuditRecordStatusEnum.PENDING]: 'warning' }[status] || 'info');
@@ -887,21 +914,13 @@ defineExpose({ openAudit });
     color: var(--el-text-color-secondary);
   }
 
-  // 第二行：左侧《文章标题》+ 来源字典标签，当前记录的作者 · 专栏右对齐在同一行（窄了自动换行）
-  &__title-line {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 3px 10px;
-    margin-top: 4px;
-  }
-
+  // 第二行：《文章标题》+ 来源字典标签，当前记录追加一个 ⓘ 元信息 tooltip 触发按钮
   &__title-row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 4px 6px;
+    margin-top: 4px;
     min-width: 0;
   }
 
@@ -913,30 +932,30 @@ defineExpose({ openAudit });
     overflow-wrap: anywhere;
   }
 
-  &__source-origin {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  // 当前记录的署名：作者 · 专栏压成一行 12px 小字，与标题同一行右对齐（来源已在标题旁用字典标签展示）
-  &__byline {
-    display: flex;
+  &__meta-trigger {
+    flex-shrink: 0;
+    display: inline-flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 2px 6px;
-    margin-left: auto;
-    min-width: 0;
-    font-size: 12px;
-    line-height: 1.55;
-    color: var(--el-text-color-secondary);
-  }
-
-  &__byline-author {
-    color: var(--el-text-color-regular);
-  }
-
-  &__byline-dot {
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background-color: transparent;
     color: var(--el-text-color-placeholder);
+    font-size: 14px;
+    cursor: help;
+    transition:
+      color 0.15s ease,
+      background-color 0.15s ease;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--el-color-primary);
+      background-color: var(--el-color-primary-light-9);
+      outline: none;
+    }
   }
 
   &__meta {
@@ -967,6 +986,36 @@ defineExpose({ openAudit });
     font-size: 13px;
     font-weight: 600;
     color: var(--el-text-color-primary);
+  }
+}
+
+// ⓘ tooltip 内容（slot 内容随本组件作用域；teleport 到 body 后仍带 data-v 属性）
+.history-meta-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 184px;
+  max-width: 280px;
+  padding: 1px 0;
+  font-size: 12px;
+  line-height: 1.55;
+
+  &__row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  &__label {
+    flex: none;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__value {
+    min-width: 0;
+    color: var(--el-text-color-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
 }
 
