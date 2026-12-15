@@ -64,7 +64,6 @@
 <script setup>
 import { CircleCheckFilled, CircleCloseFilled, InfoFilled, WarningFilled } from '@element-plus/icons-vue';
 import { AuditReviewActionEnum, AuditRiskLevelEnum } from '@nest-article/shared';
-import { computed } from 'vue';
 
 import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
 

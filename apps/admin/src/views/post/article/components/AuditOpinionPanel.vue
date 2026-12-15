@@ -107,7 +107,6 @@
 
 <script setup>
 import { AuditAiStatusEnum, AuditRiskLevelEnum } from '@nest-article/shared';
-import { computed } from 'vue';
 
 import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
 import { useAuditDict } from '@/composables/post/useAuditDict';

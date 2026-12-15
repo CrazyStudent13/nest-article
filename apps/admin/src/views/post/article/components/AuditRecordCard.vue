@@ -57,7 +57,6 @@
 <script setup>
 import { InfoFilled } from '@element-plus/icons-vue';
 import { AuditChannelEnum, AuditRecordStatusEnum } from '@nest-article/shared';
-import { computed } from 'vue';
 
 import { channelLabel } from '@/composables/post/auditOptions';
 import { useAuditDict } from '@/composables/post/useAuditDict';
