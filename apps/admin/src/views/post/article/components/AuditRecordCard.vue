@@ -43,7 +43,7 @@
     </div>
 
     <!-- 已办结记录：审核人、办结时间与备注（撤回显示作者撤回时间） -->
-    <div v-if="!isPending" class="audit-record-card__meta">{{ item.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人 ${item.reviewerName || '—'}` }} · {{ formatTime(item.finishTime) }}</div>
+    <div v-if="!isPending" class="audit-record-card__meta">{{ item.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人 ${item.reviewerName || '—'}` }} · {{ formatDateTime(item.finishTime) || '—' }}</div>
     <div v-if="item.reviewRemark" class="audit-record-card__remark">{{ item.reviewRemark }}</div>
 
     <!-- 当前待审核记录的审核处理：总体备注 / 驳回理由输入区由宿主提供内容 -->
@@ -57,11 +57,10 @@
 <script setup>
 import { InfoFilled } from '@element-plus/icons-vue';
 import { AuditChannelEnum, AuditRecordStatusEnum } from '@nest-article/shared';
-import { computed } from 'vue';
+import { formatDateTime } from '@nest-article/utils';
 
 import { channelLabel } from '@/composables/post/auditOptions';
 import { useAuditDict } from '@/composables/post/useAuditDict';
-import { formatTime } from '@/utils/format';
 
 const props = defineProps({
   // 审核记录（列表/历史里的 ArticleAuditRecord 行 + 回填字段）
@@ -82,7 +81,7 @@ const isPending = computed(() => props.item.status === AuditRecordStatusEnum.PEN
 // 当前待审核记录的状态在抽屉顶部标题栏已展示，卡片内不再重复；已办结记录/历史记录保留状态标签
 const showStatus = computed(() => !(props.current && isPending.value));
 const kindText = computed(() => kindLabel(props.item.kind));
-const submitTimeText = computed(() => formatTime(props.item.createTime));
+const submitTimeText = computed(() => formatDateTime(props.item.createTime) || '—');
 const metaAriaLabel = computed(() => `查看提交时间、作者、专栏和来源信息：${submitTimeText.value}，${props.authorName}，${props.subjectText}，${props.sourceText}`);
 </script>
 

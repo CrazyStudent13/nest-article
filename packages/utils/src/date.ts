@@ -1,7 +1,7 @@
 /**
  * 日期格式化工具（dayjs 封装）
  *
- * 收敛 client 各组件重复的「dayjs format + Invalid Date 回退空串」模式。
+ * 收敛 client / admin 各组件重复的「dayjs format + Invalid Date 回退空串」模式。
  * 注意：server 的 FormatDate/GetNowDate/FormatObjectDate 带独立的 dayjs 时区
  * 插件设置（Asia/Beijing），语义耦合 server 环境，保留在 server 本地不迁移。
  */

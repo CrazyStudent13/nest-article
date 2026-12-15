@@ -25,8 +25,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-
 import { buildAuditFlowScene, getAuditFlowHeight } from './auditFlowLayout';
 
 import type { AuditFlowLayoutSpec, AuditFlowView } from './types';

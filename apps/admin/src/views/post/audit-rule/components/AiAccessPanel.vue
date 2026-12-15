@@ -36,7 +36,7 @@
         <template #default="{ row }">
           <div class="ai-access__cell-line">
             <span>{{ row.updateBy || '—' }}</span>
-            <span class="ai-access__sub">{{ formatTime(row.updateTime) }}</span>
+            <span class="ai-access__sub">{{ formatDateTime(row.updateTime) || '—' }}</span>
           </div>
         </template>
       </el-table-column>
@@ -124,6 +124,7 @@
 
 <script setup>
 import { ArrowRight } from '@element-plus/icons-vue';
+import { formatDateTime } from '@nest-article/utils';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
 import {
@@ -134,7 +135,6 @@ import {
   testAiAuditConfig,
   updateAiAuditConfig
 } from '@/api/post/audit-rule';
-import { formatTime } from '@/utils/format';
 
 defineProps({
   canEdit: { type: Boolean, default: false }

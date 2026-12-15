@@ -11,7 +11,7 @@
         <!-- 元信息行：与文章页同规格——发布人/时间/类型，入口靠右 -->
         <div class="meta-line">
           <span class="meta-author">{{ notice.createBy || '系统' }}</span>
-          <time class="meta-time">{{ formatTime(notice.createTime) }}</time>
+          <time class="meta-time">{{ formatDateTime(notice.createTime, 'YYYY-MM-DD HH:mm') }}</time>
           <span class="notice-badge" :class="badge.cls">
             {{ badge.label }}
           </span>
@@ -46,7 +46,7 @@
           <dl class="info-list">
             <div class="info-row">
               <dt>发布时间</dt>
-              <dd>{{ formatTime(notice.createTime) }}</dd>
+              <dd>{{ formatDateTime(notice.createTime, 'YYYY-MM-DD HH:mm') }}</dd>
             </div>
             <div v-if="notice.createBy" class="info-row">
               <dt>发布人</dt>
@@ -63,7 +63,7 @@
               <NuxtLink class="more-link" :to="{ path: '/notice/detail', query: { id: String(item.noticeId) } }">
                 {{ item.noticeTitle || '系统消息' }}
               </NuxtLink>
-              <time class="more-time">{{ formatShortTime(item.createTime) }}</time>
+              <time class="more-time">{{ formatDateTime(item.createTime, 'MM-DD') }}</time>
             </li>
           </ul>
         </section>
@@ -73,7 +73,8 @@
 </template>
 
 <script setup lang="ts">
-import dayjs from 'dayjs'
+import { formatDateTime } from '@nest-article/utils'
+
 import type { NoticeItem } from '~/composables/social/useNotice'
 
 // 数据依赖客户端 token，守卫先行避免未登录发必 401 的请求；hideSiteFooter：阅读页不渲染窄屏页脚（正文卡撑满视口，与文章详情同口径）
@@ -146,22 +147,6 @@ const loadMoreNotices = async () => {
   } catch {
     moreNotices.value = []
   }
-}
-
-const formatTime = (value?: string | null) => {
-  if (!value) {
-    return ''
-  }
-  const formatted = dayjs(value).format('YYYY-MM-DD HH:mm')
-  return formatted === 'Invalid Date' ? '' : formatted
-}
-
-const formatShortTime = (value?: string | null) => {
-  if (!value) {
-    return ''
-  }
-  const formatted = dayjs(value).format('MM-DD')
-  return formatted === 'Invalid Date' ? '' : formatted
 }
 
 useHead(() => ({ title: notice.value?.noticeTitle ? `${notice.value.noticeTitle} - ${SITE_NAME}` : `通知详情 - ${SITE_NAME}` }))
