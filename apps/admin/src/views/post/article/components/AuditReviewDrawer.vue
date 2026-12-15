@@ -70,8 +70,9 @@
             <el-timeline class="review-timeline">
               <el-timeline-item v-for="item in timeline" :key="item.id" :type="timelineType(item.status)" hide-timestamp placement="top">
                 <div class="history-item" :class="{ 'is-current': item.id === record.id }">
-                  <!-- 第一行：提交时间 + 状态标签；记录类型弱化后放右侧，不再和状态、标题挤在一起 -->
-                  <div class="history-item__top">
+                  <!-- 历史记录的第一行：提交时间 + 状态标签，记录类型弱化右对齐。
+                       当前记录不渲染这一行：状态已在抽屉顶部展示，提交时间收进 ⓘ tooltip，标题直接占据首行 -->
+                  <div v-if="item.id !== record.id" class="history-item__top">
                     <span class="history-item__time">{{ formatTime(item.createTime) }}</span>
                     <dict-tag type="post_audit_record_status" :value="item.status" />
                     <span class="history-item__top-right">
@@ -80,8 +81,9 @@
                     </span>
                   </div>
 
-                  <!-- 第二行：书名号标题 + 来源字典标签；当前记录的作者 / 专栏 / 修改稿来源差异收进标题旁的 ⓘ tooltip -->
-                  <div class="history-item__title-row">
+                  <!-- 书名号标题 + 来源字典标签。当前记录：标题直接作为首行，类型弱化右对齐；
+                       提交时间 / 作者 / 专栏 / 修改稿来源差异都收进标题旁的 ⓘ tooltip -->
+                  <div class="history-item__title-row" :class="{ 'is-current-title': item.id === record.id }">
                     <span class="history-item__title">《{{ item.title }}》</span>
                     <dict-tag type="post_article_source" :value="item.source" />
                     <el-tooltip
@@ -95,12 +97,16 @@
                       <button
                         type="button"
                         class="history-item__meta-trigger"
-                        :aria-label="`查看作者、专栏和来源信息：${record.authorName || '已注销用户'}，${subjectText}，${sourceTooltipText}`"
+                        :aria-label="`查看提交时间、作者、专栏和来源信息：${formatTime(record.createTime)}，${record.authorName || '已注销用户'}，${subjectText}，${sourceTooltipText}`"
                       >
                         <el-icon><InfoFilled /></el-icon>
                       </button>
                       <template #content>
                         <div class="history-meta-tooltip">
+                          <div class="history-meta-tooltip__row">
+                            <span class="history-meta-tooltip__label">提交时间</span>
+                            <span class="history-meta-tooltip__value">{{ formatTime(record.createTime) }}</span>
+                          </div>
                           <div class="history-meta-tooltip__row">
                             <span class="history-meta-tooltip__label">作者</span>
                             <span class="history-meta-tooltip__value">{{ record.authorName || '已注销用户' }}</span>
@@ -116,6 +122,10 @@
                         </div>
                       </template>
                     </el-tooltip>
+                    <span v-if="item.id === record.id" class="history-item__top-right">
+                      <span class="history-item__kind">{{ kindLabel(item.kind) }}</span>
+                      <el-tag v-if="item.channel !== AuditChannelEnum.MANUAL" disable-transitions effect="plain" size="small" type="info">{{ channelLabel(item.channel) }}</el-tag>
+                    </span>
                   </div>
 
                   <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由、审核备注或自动通过的说明 -->
@@ -931,6 +941,11 @@ defineExpose({ openAudit });
     gap: 4px 6px;
     margin-top: 4px;
     min-width: 0;
+
+    // 当前记录没有上面的时间/状态行，标题即首行，不再留顶部间距
+    &.is-current-title {
+      margin-top: 0;
+    }
   }
 
   &__title {
@@ -1017,6 +1032,7 @@ defineExpose({ openAudit });
 
   &__label {
     flex: none;
+    width: 48px;
     color: var(--el-text-color-secondary);
   }
 
