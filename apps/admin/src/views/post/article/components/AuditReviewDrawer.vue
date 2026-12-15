@@ -245,6 +245,21 @@
       </div>
     </template>
   </ArticlePreview>
+
+  <!-- 审核结论二次确认（通过 / 驳回共用，结构化排版） -->
+  <AuditConfirmDialog
+    v-model="confirmOpen"
+    :action="confirmAction"
+    :accepted-count="acceptedCount"
+    :ai-reason="record?.aiReason || ''"
+    :effect-text="approveEffect"
+    :offline="isOffline"
+    :remark="remark.trim()"
+    :risk-level="record?.riskLevel"
+    :target-name="targetName"
+    :title="record?.title || ''"
+    @confirm="handleConfirmReview"
+  />
 </template>
 
 <script setup>
@@ -256,7 +271,6 @@ import {
   AuditRecordKindEnum,
   AuditRecordStatusEnum,
   AuditReviewActionEnum,
-  AuditRiskLevelEnum,
   AuditReviewAnnotationDecisionEnum,
   PublishStatusEnum,
 } from '@nest-article/shared';
@@ -271,9 +285,10 @@ import { formatTime } from '@/utils/format';
 import { getImageUrl } from '@/utils/image';
 import { checkPermi } from '@/utils/permission';
 
+import AuditConfirmDialog from './AuditConfirmDialog.vue';
 import AuditFlow from './AuditFlow.vue';
 import AuditOpinionPanel from './AuditOpinionPanel.vue';
-import { channelLabel, riskLabel } from './auditOptions';
+import { channelLabel } from './auditOptions';
 import { useAuditDict } from './useAuditDict';
 
 // 审核记录「类型」的文案：字典优先，字典缺失时回落到共享枚举文案（状态标签直接走 <dict-tag>）
@@ -308,6 +323,9 @@ const imagesReviewed = ref(false);
 // 带批注的全屏预览（由本抽屉持有）
 const auditPreviewOpen = ref(false);
 const previewActiveAnnotationId = ref(null);
+// 审核结论二次确认弹窗
+const confirmOpen = ref(false);
+const confirmAction = ref(AuditReviewActionEnum.APPROVE);
 
 /**
  * 审核人对每条 AI 命中的草稿处理：下标与 verdict.hits 一一对应
@@ -591,6 +609,7 @@ watch(open, (val) => {
   if (!val) {
     stopPolling();
     auditPreviewOpen.value = false;
+    confirmOpen.value = false;
   }
 });
 
@@ -619,6 +638,7 @@ const openAudit = async (target) => {
   drafts.value = [];
   auditPreviewOpen.value = false;
   previewActiveAnnotationId.value = null;
+  confirmOpen.value = false;
   remark.value = '';
   imagesReviewed.value = false;
   aiStatusOnOpen.value = undefined;
@@ -632,22 +652,13 @@ const openAudit = async (target) => {
 const handleClosed = () => {
   stopPolling();
   auditPreviewOpen.value = false;
+  confirmOpen.value = false;
   // 停留期间 AI 结论有更新（队列的风险列与排序会变）：通知队列刷新
   if (needRefresh) emit('success');
   needRefresh = false;
 };
 
 // ---------- 审核动作 ----------
-const confirmDialog = (message, title, confirmButtonText) =>
-  ElMessageBox.confirm(h('div', { style: 'white-space: pre-line;' }, message), title, {
-    confirmButtonText,
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(
-    () => true,
-    () => false
-  );
-
 // 文章当前是否已下架：已下架的文章通过时保持下架（举报下架的内容不能借审核重新上线），确认框与结果提示据此说明
 const isOffline = computed(() => record.value?.articlePublishStatus === PublishStatusEnum.OFFLINE);
 const targetName = computed(() => (isRevision.value ? '这份修改稿' : '这篇首次提交的文章'));
@@ -671,13 +682,6 @@ const approveEffect = computed(() => {
   return isRevision.value ? '通过后线上内容将替换为这份修改稿。' : '通过后文章将对外发布。';
 });
 
-// AI 给出中 / 高风险时在确认框里再提醒一次（结论只是参考，但值得审核人看一眼理由）
-const aiTip = computed(() => {
-  const r = record.value;
-  if (!verdict.value || ![AuditRiskLevelEnum.MEDIUM, AuditRiskLevelEnum.HIGH].includes(r.riskLevel)) return '';
-  return `AI 提示${riskLabel(r.riskLevel)}：${r.aiReason || '未给出理由'}\n请确认已人工核对正文。`;
-});
-
 const handleApprove = async () => {
   if (!allHandled.value) {
     ElMessage.warning(`还有 ${pendingCount.value} 条 AI 批注待确认，请先在「查看详情」里逐条处理`);
@@ -691,8 +695,8 @@ const handleApprove = async () => {
     ElMessage.warning('正文含图片，请先勾选「已人工查看正文图片」');
     return;
   }
-  const ok = await confirmDialog([`确认通过${targetName.value}「${record.value.title}」？${approveEffect.value}`, aiTip.value].filter(Boolean).join('\n'), '通过确认', '确定通过');
-  if (ok) await submitReview(AuditReviewActionEnum.APPROVE);
+  confirmAction.value = AuditReviewActionEnum.APPROVE;
+  confirmOpen.value = true;
 };
 
 const handleReject = async () => {
@@ -706,10 +710,13 @@ const handleReject = async () => {
     remarkRef.value?.focus();
     return;
   }
-  const feedbackTip = acceptedCount.value > 0 ? `将把 ${acceptedCount.value} 条「要求修改」批注反馈给作者。` : '';
-  const remarkTip = remark.value.trim() ? (acceptedCount.value > 0 ? '总体备注也会通过系统通知发给作者。' : '驳回理由会通过系统通知发给作者。') : '';
-  const ok = await confirmDialog(`确认驳回${targetName.value}「${record.value.title}」？${feedbackTip}${remarkTip}`, '驳回确认', '确定驳回');
-  if (ok) await submitReview(AuditReviewActionEnum.REJECT);
+  confirmAction.value = AuditReviewActionEnum.REJECT;
+  confirmOpen.value = true;
+};
+
+// 弹窗点「确定通过 / 确定驳回」后提交（弹窗自身先收起）；请求结果、失败重拉仍走 submitReview 原逻辑
+const handleConfirmReview = async () => {
+  await submitReview(confirmAction.value);
 };
 
 const submitReview = async (action) => {
