@@ -196,6 +196,9 @@ const summaryTone = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  // 父级 review-main 是纵向 flex 滚动容器：必须禁止本面板收缩，否则面板盒子只有一屏高，
+  // 内容虽溢出可滚，但 sticky 头部会被面板底边提前顶走（滚到后半段就消失）
+  flex-shrink: 0;
   min-height: 100%;
   padding: 20px 24px 22px;
   box-sizing: border-box;
