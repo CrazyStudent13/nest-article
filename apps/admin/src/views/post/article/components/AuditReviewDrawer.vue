@@ -775,6 +775,9 @@ defineExpose({ openAudit });
   flex: 1;
   min-width: 0;
   overflow-y: auto;
+  // 给滚动条留出独立槽位：吸顶的 AI 审核意见栏在滚动条左侧收口，不贴着/不盖住滚动条
+  scrollbar-gutter: stable;
+  padding-right: 8px;
   display: flex;
   flex-direction: column;
 }
