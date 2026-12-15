@@ -1,5 +1,3 @@
-import { getCurrentInstance } from 'vue';
-
 import type { FormInstance, FormRules } from 'element-plus';
 
 /**

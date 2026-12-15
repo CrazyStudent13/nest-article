@@ -146,8 +146,8 @@
       </div>
 
       <!-- 审核队列：首次切到才挂载（不为用不到的 tab 发请求），之后 v-show 保留筛选与分页状态；
-           previewOpen 回传给审核抽屉——全屏预览开着时 ESC 只关预览 -->
-      <audit-queue v-if="auditMounted" v-show="activeTab === 'audit'" ref="auditQueueRef" class="article-pane" :preview-open="previewOpen" @preview="handleAuditPreview" />
+           审核抽屉自带带批注的全屏预览（共享 ArticlePreview），不再复用本页的普通文章预览 -->
+      <audit-queue v-if="auditMounted" v-show="activeTab === 'audit'" ref="auditQueueRef" class="article-pane" />
     </el-card>
 
     <article-form v-model="article.open" :title="article.title" :initial-data="article.form" :subject-list="subject.state.list" @success="handleArticleSuccess" @preview="openPreview" />
@@ -329,12 +329,7 @@ const openPreview = (articleData, subjectTitle = '') => {
   }
 };
 
-// 审核抽屉的全屏预览：抽屉里自渲染正文，全屏版式仍走 ArticlePreview
-const handleAuditPreview = (payload) => {
-  openPreview(payload, payload.subjectTitle);
-};
-
-// 列表行预览取详情（列表行不含正文），抽屉预览直接带当前表单值 + 已加载正文
+// 列表行预览取详情（列表行不含正文）；审核抽屉的带批注预览由抽屉自己持有，不走这里
 const handlePreview = async (row) => {
   const articleId = row.id || row.articleId;
   if (!articleId) {

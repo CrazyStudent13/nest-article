@@ -84,7 +84,7 @@
 <script setup>
 import { Plus } from '@element-plus/icons-vue';
 
-import { AUDIT_LEVEL_OPTIONS, levelLabel } from '@/views/post/article/components/auditOptions';
+import { AUDIT_LEVEL_OPTIONS, levelLabel } from '@/composables/post/auditOptions';
 
 import { levelTagType } from './ruleDisplay';
 

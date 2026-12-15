@@ -70,7 +70,7 @@ export default defineConfig(({ mode, command }: ConfigEnv): UserConfig => {
     build: {
       assetsDir: 'static',
       // 构建警告阈值（kib）。最大合法 chunk 为 mermaid（约 5M，图表依赖闭包，仅文章含 ```mermaid
-      // 时动态加载，独立分包）；其余大件 vendor（约 1.2M）/echarts（约 1M）/katex（约 0.5M）。
+      // 时动态加载，独立分包）；其余大件 echarts（约 1M）/element-plus（约 0.8M）/katex（约 0.5M）。
       // 阈值略高于最大合法件保证"已知良好状态零警告"——超阈值即意外膨胀，需人工甄别，禁止调高了事
       chunkSizeWarningLimit: 5200,
       // build时启用/禁用 CSS 代码拆分
@@ -120,32 +120,26 @@ export default defineConfig(({ mode, command }: ConfigEnv): UserConfig => {
                 priority: 4
               },
               {
-                // mermaid 图表及其依赖闭包（76 包，仅文章含 ```mermaid 时经动态 import 加载）——
-                // 独立分包避免 3MB+ 落进 vendor 初始包；闭包成员随 mermaid 升级需复核
+                // mermaid 图表及其依赖闭包（仅文章含 ```mermaid 时经动态 import 加载）——
+                // 独立分包，闭包成员随 mermaid 升级需复核。
                 name: 'mermaid',
-                test: /node_modules[\\/](mermaid|@mermaid-js[\\/][^\\/]+|@chevrotain[\\/][^\\/]+|@braintree[\\/][^\\/]+|@upsetjs[\\/][^\\/]+|@iconify[\\/][^\\/]+|@antfu[\\/][^\\/]+|d3(-[a-z0-9]+)?|cytoscape(-[a-z-]+)?|chevrotain|commander|cose-base|dagre-d3-es|delaunator|dompurify|elkjs|es-toolkit|hachure-fill|iconv-lite|import-meta-resolve|internmap|khroma|layout-base|lodash-es|marked|package-manager-detector|path-data-parser|points-on-(curve|path)|robust-predicates|roughjs|rw|safer-buffer|stylis|tinyexec|ts-dedent)[\\/]/,
-                priority: 4
-              },
-              {
-                // G6 只在审核抽屉打开时动态加载（AuditFlow.vue 走 defineAsyncComponent）：
-                // 单独分组避免被下面的 vendor 兜底捕获进首屏包；@antv/* 仅 G6 使用，不会误伤 echarts（zrender）
-                // 必须关掉依赖递归：否则 G6 的 @babel/runtime 等公共 helper 会被卷进本组，
-                // 首屏 app 代码一起 import 这些 helper，反而把整个 g6 包拖成首屏依赖
-                name: 'g6',
-                test: /node_modules[\\/]@antv[\\/]/,
-                priority: 5,
+                test: /node_modules[\\/](mermaid|@mermaid-js[\\/][^\\/]+|@chevrotain[\\/][^\\/]+|@braintree[\\/][^\\/]+|@upsetjs[\\/][^\\/]+|@iconify[\\/][^\\/]+|@antfu[\\/][^\\/]+|d3(-[a-z0-9]+)?|cytoscape(-[a-z-]+)?|chevrotain|commander|cose-base|dagre-d3-es|delaunator|dompurify|elkjs|es-toolkit|hachure-fill|iconv-lite|import-meta-resolve|internmap|khroma|layout-base|marked|package-manager-detector|path-data-parser|points-on-(curve|path)|robust-predicates|roughjs|rw|safer-buffer|stylis|tinyexec|ts-dedent)[\\/]/,
+                priority: 4,
+                // 关键：不能把 mermaid 的公共依赖（dayjs / lodash-es 等）递归卷进本组。
+                // 否则 entry / element-plus 为了用 dayjs 等会静态 import 整个 mermaid chunk，
+                // index.html 的 modulepreload 会把 1.4MB(gzip) 的 mermaid 拖进首屏。
+                // lodash-es 也被 element-plus 使用，不放进 mermaid 组，让默认分包按使用方共享。
                 includeDependenciesRecursively: false
               },
               {
                 name: 'vue-vendor',
                 test: /node_modules[\\/](@vue|vue|vue-router|pinia|vue-demi|@vueuse)[\\/]/,
                 priority: 2
-              },
-              {
-                // 其余第三方库兜底
-                name: 'vendor',
-                test: /node_modules[\\/]/
               }
+              // 不再设「其余第三方库全进 vendor」的兜底组：
+              // 兜底组会把仅网关/懒加载路由才用到的依赖（markdown-it、d3、dayjs 插件等）
+              // 收进同一个被 entry 静态引用的 vendor chunk，导致 index.html 预加载整包。
+              // 交给 rolldown 默认分包后，只有真正被首屏依赖的模块才进首屏，其余跟随懒加载路由。
             ]
           }
         }

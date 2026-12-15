@@ -8,9 +8,11 @@ import {
   AuditRecordKindEnum,
   AuditRecordStatusEnum,
   AuditReviewActionEnum,
+  AuditReviewAnnotationDecisionEnum,
   AuditStatusEnum,
   PublishStatusEnum,
 } from '@nest-article/shared';
+import type { AuditAiHit, AuditReviewAnnotation, AuditRuleCategory } from '@nest-article/shared';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, assertValidSubject, isContentManager, paginate } from 'src/common/query';
@@ -22,6 +24,7 @@ import { UserDto } from 'src/module/system/user/user.decorator';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { PostArticleAuditEntity } from './entities/audit.entity';
+import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
 import { ListArticleAuditDto, ReviewArticleAuditDto, SubmitArticleAuditDto } from './dto/index';
 import { computeContentHash, countContentImages, normalizeContent, parseJsonColumn } from './audit.util';
 import { AiAuditConfigService } from './ai/ai-config.service';
@@ -65,7 +68,7 @@ export interface AuditAiRunner {
  * 待审核 → 已通过 / 未通过 / 已撤回（三种终态不可逆）
  * - 提交：新文章直接建成「待发布」，草稿/已下架文章先写入内容，已发布文章只存修改稿（线上旧版不动）
  * - 通过：快照覆盖文章行并发布（首次发布写入发布时间；已下架的文章保持下架）
- * - 驳回：理由必填；修改稿驳回不动线上内容
+ * - 驳回：无「要求修改」批注时理由必填，有批注时可直接以批注退回；修改稿驳回不动线上内容
  * - 人工结论全部走条件更新（status='0'）做乐观锁，与通知同事务落库（同举报/反馈处理口径）
  *
  * 文章表上的 audit_status 等四列是「最新审核结论」的缓存，随记录在同一事务里更新，
@@ -315,7 +318,10 @@ export class PostAuditService implements OnApplicationBootstrap {
   /**
    * 人工审核（通过 / 驳回）
    * - 通过：快照（含专栏归属与来源）覆盖文章行；未下架的置为已发布并补首次发布时间，已下架的保持下架
-   * - 驳回：理由必填；修改稿驳回不动线上内容，首次发布驳回回到提交前的非公开状态
+   * - 驳回：没有「要求修改」批注时理由必填；有「要求修改」批注时可直接以批注作为退回理由（总体理由可不再另写）；
+   *   修改稿驳回不动线上内容，首次发布驳回回到提交前的非公开状态
+   * - 逐条批注：记录有 AI 命中时每条必须标为 accept（要求修改）或 ignore（忽略）；有 accept 时整体只能驳回。
+   *   审核人确认后的批注随审核记录落库：管理端回查看完整处理结果，作者端只在驳回时拿到 accept 的条目
    * - 结论与作者通知同事务落库；条件更新（status='0'）保证并发审核只有一方生效
    * @param dto 审核动作与理由
    * @param reviewerUserId 审核人 userId
@@ -323,7 +329,9 @@ export class PostAuditService implements OnApplicationBootstrap {
   async review(dto: ReviewArticleAuditDto, reviewerUserId: number) {
     const approve = dto.action === AuditReviewActionEnum.APPROVE;
     const remark = dto.remark?.trim() || '';
-    if (!approve && !remark) {
+    const annotationInputs = Array.isArray(dto.annotations) ? dto.annotations : [];
+    const hasAcceptedInput = annotationInputs.some((item) => item?.decision === AuditReviewAnnotationDecisionEnum.ACCEPT);
+    if (!approve && !remark && !hasAcceptedInput) {
       throw new BusinessException(500, '请填写驳回理由');
     }
 
@@ -343,7 +351,60 @@ export class PostAuditService implements OnApplicationBootstrap {
         throw new BusinessException(400, `正文含 ${imageCount} 张图片，AI 不审核图片内容，请人工查看图片后再通过`);
       }
 
+      // 只有 AI 结论完成时 aiHits 才是本次有效命中（重新分析中可能残留上一次的命中，不作为本次审核依据）
+      const hits: AuditAiHit[] = record.aiStatus === AuditAiStatusEnum.DONE && Array.isArray(record.aiHits) ? record.aiHits : [];
+      let reviewAnnotations: AuditReviewAnnotation[] | null = null;
+      let acceptedCount = 0;
+      if (hits.length) {
+        if (annotationInputs.length !== hits.length) {
+          throw new BusinessException(400, '请先逐条处理全部 AI 批注（要求修改或忽略）再提交审核结论');
+        }
+        // 分类展示名以分析时所用规则版本为准；规则版本取不到时退回分类 key
+        const rule = record.aiRuleId
+          ? await manager.findOne(PostArticleAuditRuleEntity, { where: { id: record.aiRuleId } })
+          : null;
+        const categories: AuditRuleCategory[] = parseJsonColumn<AuditRuleCategory[] | null>(rule?.categories, null) || [];
+        const seen = new Set<number>();
+        const collected: AuditReviewAnnotation[] = [];
+        for (const input of annotationInputs) {
+          const index = input?.hitIndex;
+          if (!Number.isInteger(index) || index < 0 || index >= hits.length || seen.has(index)) {
+            throw new BusinessException(400, 'AI 批注处理结果与当前记录不一致，请刷新后重试');
+          }
+          if (input.decision !== AuditReviewAnnotationDecisionEnum.ACCEPT && input.decision !== AuditReviewAnnotationDecisionEnum.IGNORE) {
+            throw new BusinessException(400, 'AI 批注处理结果不合法');
+          }
+          seen.add(index);
+          const hit = hits[index];
+          const inputNote = typeof input.note === 'string' ? input.note.trim() : '';
+          const note = Array.from(inputNote || hit.note || '').slice(0, 200).join('');
+          collected.push({
+            hitIndex: index,
+            decision: input.decision,
+            tag: hit.tag,
+            label: categories.find((item) => item?.key === hit.tag)?.name || hit.tag,
+            excerpt: hit.excerpt,
+            note,
+          });
+        }
+        collected.sort((a, b) => a.hitIndex - b.hitIndex);
+        reviewAnnotations = collected;
+        acceptedCount = collected.filter((item) => item.decision === AuditReviewAnnotationDecisionEnum.ACCEPT).length;
+        if (approve && acceptedCount > 0) {
+          throw new BusinessException(400, `有 ${acceptedCount} 条批注标记为「要求修改」，请驳回并退回作者修改`);
+        }
+      } else {
+        if (annotationInputs.length) {
+          throw new BusinessException(400, '当前审核记录没有需要处理的 AI 批注');
+        }
+      }
+      // 无可反馈的「要求修改」批注时，驳回理由必填（有批注时可直接以批注退回，无需另写理由）
+      if (!approve && !remark && acceptedCount === 0) {
+        throw new BusinessException(500, '请填写驳回理由');
+      }
+
       const now = new Date();
+      const articleRemark = remark || null;
       const res = await manager.update(
         PostArticleAuditEntity,
         { id: record.id, status: AuditRecordStatusEnum.PENDING },
@@ -351,7 +412,8 @@ export class PostAuditService implements OnApplicationBootstrap {
           status: approve ? AuditRecordStatusEnum.APPROVED : AuditRecordStatusEnum.REJECTED,
           reviewUserId: reviewerUserId,
           reviewTime: now,
-          reviewRemark: remark || null,
+          reviewRemark: articleRemark,
+          reviewAnnotations,
           finishTime: now,
         },
       );
@@ -382,17 +444,17 @@ export class PostAuditService implements OnApplicationBootstrap {
           },
         );
       } else if (isRevision) {
-        await manager.update(PostArticleEntity, { id: article.id }, { ...conclusion, auditStatus: AuditStatusEnum.REJECTED, auditRemark: remark });
+        await manager.update(PostArticleEntity, { id: article.id }, { ...conclusion, auditStatus: AuditStatusEnum.REJECTED, auditRemark: articleRemark });
       } else {
         await manager.update(
           PostArticleEntity,
           { id: article.id },
-          this.revertArticleState(article, { ...conclusion, status: AuditStatusEnum.REJECTED, auditRemark: remark }),
+          this.revertArticleState(article, { ...conclusion, status: AuditStatusEnum.REJECTED, auditRemark: articleRemark }),
         );
       }
 
       await manager.insert(SysNoticeEntity, {
-        ...this.buildResultNotice(record, article, approve, staysOffline, remark),
+        ...this.buildResultNotice(record, article, approve, staysOffline, remark, acceptedCount),
         noticeType: AUDIT_NOTICE_TYPE,
         userId: record.userId,
         status: StatusEnum.NORMAL,
@@ -583,6 +645,13 @@ export class PostAuditService implements OnApplicationBootstrap {
       reviewRemark: record.reviewRemark ?? null,
       reviewTime: record.reviewTime ?? null,
       createTime: record.createTime,
+      // 作者只看审核人确认「要求修改」的批注，且只在驳回时返回；忽略项与原始 AI 命中永不返回给作者
+      feedbackAnnotations:
+        record.status === AuditRecordStatusEnum.REJECTED
+          ? (parseJsonColumn<AuditReviewAnnotation[] | null>(record.reviewAnnotations, null) || [])
+              .filter((item) => item.decision === AuditReviewAnnotationDecisionEnum.ACCEPT)
+              .map((item) => ({ tag: item.tag, label: item.label, excerpt: item.excerpt, note: item.note }))
+          : [],
     });
   }
 
@@ -848,7 +917,14 @@ export class PostAuditService implements OnApplicationBootstrap {
    * 审核结果通知文案（Markdown 正文，通知详情页渲染）：
    * 标题带文章标题摘要（通知列表只显示标题，多篇时可区分），正文带理由或文章链接
    */
-  private buildResultNotice(record: PostArticleAuditEntity, article: PostArticleEntity, approve: boolean, staysOffline: boolean, remark: string) {
+  private buildResultNotice(
+    record: PostArticleAuditEntity,
+    article: PostArticleEntity,
+    approve: boolean,
+    staysOffline: boolean,
+    remark: string,
+    annotationCount = 0,
+  ) {
     const summary = this.summarize(record.title);
     const articleLink = `[点击查看](/article/detail?id=${article.id})`;
     const title = `《${record.title}》`;
@@ -871,15 +947,17 @@ export class PostAuditService implements OnApplicationBootstrap {
         noticeContent: `你的文章${title}已通过审核并发布：${articleLink}`,
       };
     }
+    const reasonBlock = remark ? `\n\n**原因：**\n\n${remark}` : '';
+    const annotationHint = annotationCount > 0 ? `\n\n本次共有 ${annotationCount} 条「要求修改」批注，请进入编辑器打开该文章查看批注并逐条修改。` : '';
     if (record.kind === AuditRecordKindEnum.REVISION) {
       return {
         noticeTitle: `你的文章《${summary}》修改未通过审核`,
-        noticeContent: `你的文章${title}的修改未通过审核，当前对外展示的仍是原内容。\n\n**原因：**\n\n${remark}\n\n修改后可在创作者中心重新提交审核。`,
+        noticeContent: `你的文章${title}的修改未通过审核，当前对外展示的仍是原内容。${reasonBlock}${annotationHint}\n\n修改后可在创作者中心重新提交审核。`,
       };
     }
     return {
       noticeTitle: `你的文章《${summary}》未通过审核`,
-      noticeContent: `你的文章${title}未通过审核。\n\n**原因：**\n\n${remark}\n\n修改后可在创作者中心重新提交审核。`,
+      noticeContent: `你的文章${title}未通过审核。${reasonBlock}${annotationHint}\n\n修改后可在创作者中心重新提交审核。`,
     };
   }
 
@@ -913,6 +991,7 @@ export class PostAuditService implements OnApplicationBootstrap {
       reviewUserId: record.reviewUserId ?? null,
       reviewTime: record.reviewTime ?? null,
       reviewRemark: record.reviewRemark ?? null,
+      reviewAnnotations: parseJsonColumn<AuditReviewAnnotation[] | null>(record.reviewAnnotations, null),
       aiStatus: record.aiStatus,
       riskLevel: record.riskLevel ?? null,
       riskTags: parseJsonColumn<string[] | null>(record.riskTags, null),

@@ -46,7 +46,7 @@
                 <!-- 已读/未读行级区分：未读=标题深色+行尾红点（服务端按逐条已读标记回传 unread），本次访问可见、下次进入转已读 -->
                 <h3 class="notice-title" :class="{ 'is-unread': item.unread }">{{ item.noticeTitle || '系统消息' }}</h3>
                 <i v-if="item.unread" class="notice-dot" />
-                <time class="notice-time">{{ formatTime(item.createTime) }}</time>
+                <time class="notice-time">{{ formatDateTime(item.createTime, 'YYYY-MM-DD HH:mm') }}</time>
                 <svg class="notice-arrow" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="9 18 15 12 9 6" />
                 </svg>
@@ -489,8 +489,7 @@
 </template>
 
 <script setup lang="ts">
-import dayjs from 'dayjs'
-import { formatRelativeTime } from '@nest-article/utils'
+import { formatDateTime, formatRelativeTime } from '@nest-article/utils'
 import type { MyCommentItem, ReceivedCollectItem, ReceivedCommentItem, ReceivedCommentLikeItem, ReceivedFollowItem, ReceivedLikeItem, UpdateNoticeItem, ViewerFollowState } from '@nest-article/shared'
 import type { NoticeItem, NoticeTab } from '~/composables/social/useNotice'
 
@@ -909,14 +908,6 @@ watch(currentUserId, (newId, oldId) => {
     reloadActiveTab()
   }
 })
-
-const formatTime = (value?: string | null) => {
-  if (!value) {
-    return ''
-  }
-  const formatted = dayjs(value).format('YYYY-MM-DD HH:mm')
-  return formatted === 'Invalid Date' ? '' : formatted
-}
 
 // 系统通知徽标：3 举报反馈（红）/ 4 反馈回复（绿）/ 5 审核结果（紫）/ 2 公告（橙）/ 其余=通知（蓝）
 const badgeClass = (noticeType: string) =>

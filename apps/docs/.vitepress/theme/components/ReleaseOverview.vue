@@ -64,6 +64,20 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.18.0',
+    date: '2026-12-16',
+    subject: '审核批注与审核界面升级：AI 审核意见居中工作台、逐条批注处理/落库与驳回后作者只读查看、确认弹窗与审核记录卡片重设计、审核流程图原生 SVG 去 G6；含 post_article_audit.review_annotations 增量列',
+    anchor: 'v1-18-0',
+    patches: [
+      {
+        version: 'v1.18.1',
+        date: '2026-12-16',
+        subject: '工程化清理：admin 移除重复的 Vue 运行时导入，时间格式化统一复用共享 formatDateTime（删除本地 formatTime 等 helper）',
+        anchor: 'v1-18-1'
+      }
+    ]
+  },
+  {
     version: 'v1.17.0',
     date: '2026-12-13',
     subject: '文章审核：会员发文改人工审核（提交/撤回/审核状态与通知）、admin 审核队列与流程图抽屉、可选的 AI 文本辅助审核、审核规则版本页与批测试跑、含图片记录人工确认兜底；含两张新表、三组字典与七项 AI_AUDIT_* 配置',

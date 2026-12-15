@@ -48,7 +48,7 @@
 </template>
 
 <script setup>
-import { formatMinute } from './ruleDisplay';
+import { formatDateTime } from '@nest-article/utils';
 
 const props = defineProps({
   // 当前生效版本（未配置过规则时为 null）
@@ -63,7 +63,7 @@ const emit = defineEmits(['view']);
 
 const categoryCount = computed(() => props.current?.categories?.length ?? 0);
 // 概览条时间只到分钟：版本时间线里才展示到秒
-const updateTime = computed(() => formatMinute(props.current?.createTime));
+const updateTime = computed(() => formatDateTime(props.current?.createTime, 'YYYY-MM-DD HH:mm') || '—');
 </script>
 
 <style lang="scss" scoped>
