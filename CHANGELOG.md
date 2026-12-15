@@ -2,6 +2,19 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.18.1（2026-12-16）
+
+工程化清理（patch 版）：移除 admin 中与 Vite 自动导入重复的 Vue 运行时 API 显式导入；时间格式化统一复用共享包 `@nest-article/utils` 的 `formatDateTime`，删除 admin 本地 `@/utils/format` 及 client / admin 中重复的时间 helper，界面与行为不变。
+
+### 工程化
+
+- **Vue 自动导入去重（admin）**：`auto-import` 已启用 `imports: ['vue', 'vue-router', 'pinia']`，移除审核组件与 `useLogin` / `useForm` 中重复的 `computed / ref / reactive / getCurrentInstance` 等显式导入；保留纯类型导入和入口 `main.ts` 的 `createApp`。
+- **时间格式化收口共享工具（admin / client / utils）**：删除只包一层 dayjs 的 `apps/admin/src/utils/format.ts`，admin 审核队列、审核记录卡、审核规则、待办列表改用共享 `formatDateTime`（占位仍为 `—`，分钟级格式通过参数指定）；移除 `WorkbenchTodoList` 的本地 `formatTime`、`ruleDisplay` 的 `formatMinute`，client 通知详情 / 通知中心也改用共享的 `formatDateTime` 并去掉本地 helper 与 dayjs 导入。
+
+### 升级提示
+
+- 无数据库变更、无接口变更、无环境变量或配置变化，无需执行 SQL；仅 admin / client 前端代码清理，发布时重新构建并更新这两个前端镜像即可（文档站同步重建）。
+
 ## v1.18.0（2026-12-16）
 
 审核批注与审核界面升级（中版本）：管理端审核抽屉不再默认展开整篇正文，改为 AI 审核意见居中作为主区域；审核人点「查看详情」进入带批注的全屏预览，原文命中片段标红、左侧批注卡 + 引线联动，可修改批注文字并逐条选择「要求修改 / 忽略」，配「全部忽略」快捷操作。逐条全部处理完才能提交审核结论，有「要求修改」时只能驳回；审核人确认的「要求修改」批注随驳回反馈给作者，作者在编辑器顶部点「查看批注」只读查看（忽略项与原始 AI 命中不下发，通过时不附带建议）。同批把审核流程图改用原生 SVG/CSS 渲染并移除 G6 依赖，整理确认弹窗与审核记录卡片，并修正管理端分包让首屏更轻。

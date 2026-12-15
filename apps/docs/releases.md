@@ -18,15 +18,17 @@ aside: false
 <details class="release-group" open>
 <summary>
 
-### v1.18.0（2026-12-16）
+### v1.18.x（2026-12-16）
 
 </summary>
+
+#### v1.18.0
 
 **发布日期**：2026-12-16　**Git 标签**：`v1.18.0`
 
 审核批注与审核界面升级（中版本）：管理端审核抽屉改为 AI 审核意见居中的工作台，审核人可进入带批注的全屏预览逐条修改批注文字并选择「要求修改 / 忽略」；审核结论提交前强制逐条处理，确认后的批注随审核记录落库，驳回时把「要求修改」的批注反馈给作者只读查看。同批重做审核记录卡片与通过 / 驳回确认弹窗，审核流程图改用原生 SVG/CSS 渲染并移除 G6 依赖；含 `post_article_audit.review_annotations` 增量列，server / admin / client 须同批更新。
 
-#### 新增
+##### 新增
 
 - **公共预览批注层（editor，admin / client 共用）**：`ArticlePreview` 新增可选 `annotations` 能力——按忽略空白口径在标题 / 简介 / 正文定位摘录并高亮（支持 `occurrence`、跨粗体/链接等行内节点，定位不到时降级为未定位批注卡不丢意见）；宽屏左侧固定批注栏按正文位置排布、重叠避让并绘制 SVG 引线，点击卡片/高亮双向选中；`#annotation-card` 插槽可自定义编辑文字与操作按钮，不传时内置只读卡片，窄屏变为纵向批注列表；组件默认行为与版式不变。
 - **审核意见居中工作台（admin）**：待审核记录默认不展示整篇正文；中间主区域展示 AI 风险等级、总体理由、命中分类与逐条命中（分类 / 摘录 / 原因 / 处理状态），每条带「查看详情」；「查看全文」可看整篇。中间顶部标题栏（AI 审核意见 + 状态 + 重新分析 / 查看全文）sticky 固定在滚动区顶部，滚动区用 `scrollbar-gutter: stable` + 8px 间距留出独立滚动条槽；中 / 高风险、截断、含图片、AI 未启用 / 分析中 / 失败均有明确提示；修改稿可切换「修改稿（AI 批注）/ 当前线上版本」预览。
@@ -36,17 +38,32 @@ aside: false
 - **审核批注落库与作者反馈（server / shared / client）**：审核记录新增 JSON 列 `review_annotations` 保存每条 AI 命中的最终处理（`hitIndex / decision / tag / label / excerpt / note`），与审核结论、文章状态、审核结果通知同事务落库；驳回且有「要求修改」批注时，作者侧 `my/latest` 只返回这些确认批注（`feedbackAnnotations`，不含忽略项、决策字段与原始 AI 命中），通过 / 待审核时返回空数组；审核结果通知在驳回且带批注时说明「共 N 条要求修改批注，请进入编辑器查看」；作者编辑器顶部未通过横幅展示批注数量与「查看批注（N）」按钮，打开只读批注预览。
 - **管理端已办记录只读回查（admin）**：已办结记录仍展示 AI 命中与每条最终处理结果，可打开只读批注预览查看审核时确认的批注文字；不再显示忽略按钮或提交结论入口。
 
-#### 工程化
+##### 工程化
 
 - **审核流程图去 G6（admin）**：审核流程图改用原生 SVG 折线 + HTML 节点 + CSS 动画渲染，保留状态高亮、流动虚线与驳回回环；布局抽为纯函数，移除 `@antv/g6` 依赖及 lockfile 记录，约 353KB gzip 的图库分包不再下发。
 - **管理端首屏分包优化（admin）**：修正 mermaid 等懒加载依赖的公共分组，去掉过宽的 vendor 兜底分组，mermaid / katex 等仅随正文渲染按需加载；首屏预加载资源（gzip）由约 2.4MB 降至约 386KB。
 - **审核前端结构整理（admin）**：审核记录卡片、确认弹窗、逐条意见面板与通用 `audit-flow` 渲染 / 布局引擎拆分，字典与选项收进 composables；后续头像审核、存档文件审核可复用流程引擎。
 
-#### 升级注意
+##### 升级注意
 
 - **含数据库变更**：`post_article_audit` 新增 JSON 列 `review_annotations`。全新导入 `init.sql` 无需处理；存量库勿重跑全量 `init.sql`（会 drop 重建），执行 CHANGELOG.md「v1.18.0」中的存量库增量 SQL 即可。旧记录 `review_annotations` 为 `NULL`：已办结旧记录仍可查看 AI 命中（显示为 AI 建议），不影响现有数据。
 - **server / admin / client 三端同批更新**：client 使用新增的 `feedbackAnnotations` 字段与只读批注预览；admin 使用新的逐条批注提交流程；editor 等共享包需按工作区依赖重新构建。
 - 发布 / 部署后若还运行着旧版前端，提交审核不会带上逐条批注，服务端会拒绝有 AI 命中的记录；请先更新前端或清理旧缓存再审核。
+
+#### v1.18.1
+
+**发布日期**：2026-12-16　**Git 标签**：`v1.18.1`
+
+工程化清理（patch 版）：移除 admin 中与 Vite 自动导入重复的 Vue 运行时 API 显式导入；时间格式化统一复用共享包 `@nest-article/utils` 的 `formatDateTime`，删除 admin 本地 `@/utils/format` 及 client / admin 中重复的时间 helper，界面与行为不变。
+
+##### 工程化
+
+- **Vue 自动导入去重（admin）**：`auto-import` 已启用 `imports: ['vue', 'vue-router', 'pinia']`，移除审核组件与 `useLogin` / `useForm` 中重复的 `computed / ref / reactive / getCurrentInstance` 等显式导入；保留纯类型导入和入口 `main.ts` 的 `createApp`。
+- **时间格式化收口共享工具（admin / client / utils）**：删除只包一层 dayjs 的 `apps/admin/src/utils/format.ts`，admin 审核队列、审核记录卡、审核规则、待办列表改用共享 `formatDateTime`（占位仍为 `—`，分钟级格式通过参数指定）；移除 `WorkbenchTodoList` 的本地 `formatTime`、`ruleDisplay` 的 `formatMinute`，client 通知详情 / 通知中心也改用共享的 `formatDateTime` 并去掉本地 helper 与 dayjs 导入。
+
+##### 升级注意
+
+- 无数据库变更、无接口变更、无环境变量或配置变化，无需执行 SQL；仅 admin / client 前端代码清理，发布时重新构建并更新这两个前端镜像即可（文档站同步重建）。
 
 
 </details>
