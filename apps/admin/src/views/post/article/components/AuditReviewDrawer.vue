@@ -60,69 +60,70 @@
             />
           </section>
 
-          <!-- 右栏：审核信息（元信息 / 历史 / 处理区）；AI 结论已移到中间主区域 -->
+          <!-- 右栏：元信息 / 历史 / 处理区合并成一条审核记录时间线，当前记录在最上 -->
           <aside class="review-side">
-            <el-descriptions :column="1" border class="review-meta" size="small">
-              <el-descriptions-item label="作者">{{ record.authorName || '已注销用户' }}</el-descriptions-item>
-              <el-descriptions-item label="类型">{{ kindLabel(record.kind) }}</el-descriptions-item>
-              <el-descriptions-item label="提交时间">{{ formatTime(record.createTime) }}</el-descriptions-item>
-              <el-descriptions-item label="文章状态">{{ articleStatusText }}</el-descriptions-item>
-              <el-descriptions-item label="专栏">{{ subjectText }}</el-descriptions-item>
-              <el-descriptions-item label="来源">{{ sourceText }}</el-descriptions-item>
-            </el-descriptions>
-
-            <div class="review-section">
-              <div class="review-section__title">审核历史</div>
-              <!-- 当前记录在最上，其下是同一篇文章的其它审核记录（最新在前） -->
-              <el-timeline>
-                <el-timeline-item v-for="item in timeline" :key="item.id" :timestamp="formatTime(item.createTime)" :type="timelineType(item.status)" placement="top">
-                  <div class="history-item">
-                    <div class="history-item__head">
-                      <dict-tag type="post_audit_record_status" :value="item.status" />
-                      <span class="history-item__kind">{{ kindLabel(item.kind) }}</span>
-                      <el-tag v-if="item.channel !== AuditChannelEnum.MANUAL" disable-transitions effect="plain" size="small" type="info">{{ channelLabel(item.channel) }}</el-tag>
-                      <span v-if="item.id === record.id" class="history-item__current">当前记录</span>
-                    </div>
-                    <div class="history-item__title">{{ item.title }}</div>
-                    <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由或自动通过的说明 -->
-                    <div v-if="item.status !== AuditRecordStatusEnum.PENDING" class="history-item__meta">
-                      {{ item.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人 ${item.reviewerName || '—'}` }} · {{ formatTime(item.finishTime) }}
-                    </div>
-                    <div v-if="item.reviewRemark" class="history-item__remark">{{ item.reviewRemark }}</div>
+            <div class="review-side__head">
+              <span class="review-side__title">审核记录</span>
+              <span class="review-side__count">共 {{ timeline.length }} 条</span>
+            </div>
+            <!-- 当前记录在最上，其下是同一篇文章的其它审核记录（最新在前）；元信息与待审核处理区都收进当前条目 -->
+            <el-timeline class="review-timeline">
+              <el-timeline-item v-for="item in timeline" :key="item.id" :timestamp="formatTime(item.createTime)" :type="timelineType(item.status)" placement="top">
+                <div class="history-item" :class="{ 'is-current': item.id === record.id }">
+                  <div class="history-item__head">
+                    <dict-tag type="post_audit_record_status" :value="item.status" />
+                    <span class="history-item__kind">{{ kindLabel(item.kind) }}</span>
+                    <el-tag v-if="item.channel !== AuditChannelEnum.MANUAL" disable-transitions effect="plain" size="small" type="info">{{ channelLabel(item.channel) }}</el-tag>
+                    <span v-if="item.id === record.id" class="history-item__current">当前记录</span>
                   </div>
-                </el-timeline-item>
-              </el-timeline>
-            </div>
+                  <div class="history-item__title">{{ item.title }}</div>
 
-            <div class="review-section">
-              <div class="review-section__title">审核处理</div>
+                  <!-- 当前记录的文章信息：压缩成两列小字，替代原先占半屏的描述表；修改稿仍标注与线上的差异 -->
+                  <div v-if="item.id === record.id" class="history-item__facts">
+                    <div class="history-item__fact">
+                      <span class="history-item__fact-label">作者</span>
+                      <span class="history-item__fact-value">{{ record.authorName || '已注销用户' }}</span>
+                    </div>
+                    <div class="history-item__fact">
+                      <span class="history-item__fact-label">文章状态</span>
+                      <span class="history-item__fact-value">{{ articleStatusText }}</span>
+                    </div>
+                    <div class="history-item__fact">
+                      <span class="history-item__fact-label">专栏</span>
+                      <span class="history-item__fact-value">{{ subjectText }}</span>
+                    </div>
+                    <div class="history-item__fact">
+                      <span class="history-item__fact-label">来源</span>
+                      <span class="history-item__fact-value">{{ sourceText }}</span>
+                    </div>
+                  </div>
 
-              <!-- 待处理：驳回理由（有「要求修改」批注时可选填；无批注时驳回必填）；通过时选填，仅留作审核备注 -->
-              <el-input
-                v-if="isPending"
-                ref="remarkRef"
-                v-model="remark"
-                :placeholder="remarkPlaceholder"
-                :rows="4"
-                maxlength="500"
-                show-word-limit
-                type="textarea"
-              />
-              <div v-if="isPending && hits.length" class="review-remark-tip">
-                批注文字可在「查看详情」里逐条修改；作者最终只看到标为「要求修改」的批注与这里的总体备注。
-              </div>
+                  <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由、审核备注或自动通过的说明 -->
+                  <div v-if="item.status !== AuditRecordStatusEnum.PENDING" class="history-item__meta">
+                    {{ item.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人 ${item.reviewerName || '—'}` }} · {{ formatTime(item.finishTime) }}
+                  </div>
+                  <div v-if="item.reviewRemark" class="history-item__remark">{{ item.reviewRemark }}</div>
 
-              <!-- 已处理：只读展示结论与审核人 -->
-              <div v-else-if="record.status !== AuditRecordStatusEnum.WITHDRAWN" class="review-result">
-                <div class="review-result__line">
-                  <dict-tag type="post_audit_record_status" :value="record.status" />
-                  <span>审核人：{{ record.reviewerName || '—' }}</span>
+                  <!-- 当前待审核记录的审核处理：总体备注/驳回理由（有「要求修改」批注时可选；无批注时驳回必填；通过时选填）
+                       直接放在当前时间线条目里，不再单独重复一块「审核处理」结果区 -->
+                  <div v-if="item.id === record.id && isPending" class="history-item__handle">
+                    <div class="history-item__handle-title">审核处理</div>
+                    <el-input
+                      ref="remarkRef"
+                      v-model="remark"
+                      :placeholder="remarkPlaceholder"
+                      :rows="3"
+                      maxlength="500"
+                      show-word-limit
+                      type="textarea"
+                    />
+                    <div v-if="hits.length" class="review-remark-tip">
+                      批注文字可在「查看详情」里逐条修改；作者最终只看到标为「要求修改」的批注与这里的总体备注。
+                    </div>
+                  </div>
                 </div>
-                <div class="review-result__line">审核时间：{{ formatTime(record.reviewTime) }}</div>
-                <div v-if="record.reviewRemark" class="review-result__remark">{{ record.reviewRemark }}</div>
-              </div>
-              <div v-else class="review-hint">作者已于 {{ formatTime(record.finishTime) }} 撤回本次提交，无需处理。</div>
-            </div>
+              </el-timeline-item>
+            </el-timeline>
           </aside>
         </div>
       </template>
@@ -817,15 +818,26 @@ defineExpose({ openAudit });
   width: 360px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
   overflow-y: auto;
+  padding-right: 2px;
 }
 
-.review-section__title {
-  margin-bottom: 10px;
-  font-size: 14px;
+.review-side__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.review-side__title {
+  font-size: 15px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+}
+
+.review-side__count {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 
 .review-remark-tip {
@@ -840,6 +852,15 @@ defineExpose({ openAudit });
   line-height: 1.6;
   color: var(--el-text-color-regular);
   padding: 2px 0 6px;
+
+  // 当前记录做成一张轻量卡片：元信息、处理区和它归属在同一条时间线节点里
+  &.is-current {
+    margin-top: -2px;
+    padding: 10px 12px 11px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+    background-color: var(--el-fill-color-lighter);
+  }
 
   &__head {
     display: flex;
@@ -865,7 +886,40 @@ defineExpose({ openAudit });
   }
 
   &__title {
-    margin-top: 8px;
+    margin-top: 6px;
+    font-weight: 500;
+    color: var(--el-text-color-primary);
+    overflow-wrap: anywhere;
+  }
+
+  // 当前记录的紧凑文章信息：两列小字，不再用整块描述表重复占位
+  &__facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px 12px;
+    margin-top: 9px;
+    padding: 8px 10px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 6px;
+    background-color: var(--el-bg-color);
+  }
+
+  &__fact {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  &__fact-label {
+    flex-shrink: 0;
+    color: var(--el-text-color-secondary);
+  }
+
+  &__fact-value {
+    min-width: 0;
     color: var(--el-text-color-primary);
     overflow-wrap: anywhere;
   }
@@ -885,14 +939,29 @@ defineExpose({ openAudit });
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+
+  // 当前待审核记录的处理区：挂在当前时间线条目内部，跟着同一条记录走
+  &__handle {
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px dashed var(--el-border-color);
+  }
+
+  &__handle-title {
+    margin-bottom: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
 }
 
-// 审核历史时间线：条目之间留出呼吸感，时间戳弱化一档
-.review-side :deep(.el-timeline) {
+// 审核记录时间线：条目之间适度留白，时间戳弱化一档
+.review-side :deep(.review-timeline) {
+  margin-top: 0;
   padding-left: 2px;
 
   .el-timeline-item {
-    padding-bottom: 18px;
+    padding-bottom: 16px;
   }
 
   .el-timeline-item:last-child {
@@ -904,32 +973,6 @@ defineExpose({ openAudit });
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }
-}
-
-.review-result {
-  font-size: 13px;
-  color: var(--el-text-color-regular);
-
-  &__line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    line-height: 24px;
-  }
-
-  &__remark {
-    margin-top: 6px;
-    padding: 6px 8px;
-    border-radius: 4px;
-    background-color: var(--el-fill-color-light);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-}
-
-.review-hint {
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
 }
 
 .review-footer {
