@@ -66,8 +66,16 @@
         {{ withdrawingAudit ? '撤回中…' : '撤回审核' }}
       </button>
     </div>
-    <div v-else-if="auditRejectReason" class="restore-banner audit-banner is-reject">
-      <span class="audit-text">上次提交未通过：{{ auditRejectReason }}（修改后可重新提交）</span>
+    <div v-else-if="isAuditRejected" class="restore-banner audit-banner is-reject">
+      <span class="audit-text">{{ auditRejectBannerText }}</span>
+      <button
+        v-if="auditFeedbackAnnotations.length"
+        class="restore-btn audit-feedback-btn"
+        type="button"
+        @click="openAuditFeedback"
+      >
+        查看批注（{{ auditFeedbackAnnotations.length }}）
+      </button>
     </div>
 
     <!-- 编辑模式：检测到该文章的本地未保存快照时提示恢复/丢弃（新建模式无此语义；开始编辑后自动收起） -->
@@ -106,6 +114,20 @@
       :author-href="previewAuthorHref"
       :author-stats="previewStats"
     />
+
+    <!-- 作者侧审核修改意见（只读）：只显示审核人确认「要求修改」的批注，渲染被驳回时那份提交快照 -->
+    <ArticlePreview
+      v-model:open="feedbackPreviewOpen"
+      :annotations="feedbackPreviewAnnotations"
+      annotation-title="审核修改意见"
+      :author-name="previewAuthor.nickName"
+      :content="feedbackPreview?.content || ''"
+      :cover-url="feedbackCoverUrl"
+      :desc="feedbackPreview?.desc || ''"
+      flag-text="审核修改意见 · 仅显示审核人确认的批注"
+      :show-author-card="false"
+      :title="feedbackPreview?.title || ''"
+    />
   </div>
 </template>
 
@@ -115,7 +137,7 @@ import { AuditRecordKindEnum, AuditRecordStatusEnum } from '@nest-article/shared
 import type { DraftItem } from '~/composables/content/useDraftBox'
 import dayjs from 'dayjs'
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
-import type { PreviewAuthorStats } from '@nest-article/editor'
+import type { ArticlePreviewAnnotation, PreviewAuthorStats } from '@nest-article/editor'
 import '@nest-article/editor/style.css'
 import '@nest-article/markdown/style.css'
 
@@ -152,6 +174,17 @@ const auditLocked = computed(() => latestAudit.value?.status === AuditRecordStat
 const auditRejectReason = computed(() =>
   latestAudit.value?.status === AuditRecordStatusEnum.REJECTED ? (latestAudit.value.reviewRemark || '').trim() : ''
 )
+// 审核未通过（含只有批注没有总体理由的情况）
+const isAuditRejected = computed(() => latestAudit.value?.status === AuditRecordStatusEnum.REJECTED)
+// 作者只拿到审核人确认「要求修改」的批注；仅未通过时有值
+const auditFeedbackAnnotations = computed(() =>
+  latestAudit.value?.status === AuditRecordStatusEnum.REJECTED ? latestAudit.value.feedbackAnnotations || [] : []
+)
+const auditRejectBannerText = computed(() => {
+  const reason = auditRejectReason.value
+  const count = auditFeedbackAnnotations.value.length
+  return `上次提交未通过${reason ? `：${reason}` : ''}${count ? `，审核人有 ${count} 条修改批注` : ''}（修改后可重新提交）`
+})
 
 // 标题上限 35 字：超限截断并轻提示；中文输入法组合期间先放行，合成结束统一校正
 const TITLE_MAX = 35
@@ -434,6 +467,30 @@ const previewAuthor = computed(() => ({
 const previewAuthorAvatar = computed(() => toCoverUrl(config.public.apiBase, previewAuthor.value.avatar))
 const previewAuthorHref = computed(() => (previewAuthor.value.userId ? `/user/space?id=${previewAuthor.value.userId}` : ''))
 const previewStats = ref<PreviewAuthorStats | null>(null)
+
+// ---------- 作者侧审核批注预览（审批后只读）：打开时定格为被驳回的那份提交快照 ----------
+const feedbackPreviewOpen = ref(false)
+const feedbackPreview = ref<ArticleAuditLatest | null>(null)
+const feedbackCoverUrl = computed(() => toCoverUrl(config.public.apiBase, feedbackPreview.value?.cover || ''))
+const feedbackPreviewAnnotations = computed<ArticlePreviewAnnotation[]>(() => {
+  const latest = feedbackPreview.value
+  if (!latest || latest.status !== AuditRecordStatusEnum.REJECTED) return []
+  return (latest.feedbackAnnotations || []).map((item, index) => ({
+    id: index,
+    quote: item.excerpt,
+    label: item.label,
+    note: item.note,
+    tone: 'danger' as const,
+    statusText: '要求修改'
+  }))
+})
+
+const openAuditFeedback = () => {
+  const latest = latestAudit.value
+  if (!latest || latest.status !== AuditRecordStatusEnum.REJECTED) return
+  feedbackPreview.value = latest
+  feedbackPreviewOpen.value = true
+}
 
 // 统计数据与详情页作者卡同口径：guest 文章列表按 userId 过滤，total 即文章数，readNum/likeNum 求和
 const openPreview = async () => {
@@ -757,6 +814,18 @@ const loadArticle = async (id: string) => {
 
     .audit-text {
       color: #d1242f;
+    }
+
+    .audit-feedback-btn {
+      border-color: rgba(209, 36, 47, 0.35);
+      background-color: #fff;
+      color: #d1242f;
+      font-weight: 600;
+
+      &:hover {
+        opacity: 1;
+        background-color: rgba(209, 36, 47, 0.08);
+      }
     }
   }
 }

@@ -62,6 +62,43 @@ export interface AuditAiHit {
 }
 
 /**
+ * 审核人对一条 AI 命中的最终处理（随审核记录落库，管理端已办记录只读回查用）
+ * 作者侧只会拿到其中 decision=accept 的条目（见 AuditFeedbackAnnotation），忽略项永不下发作者端
+ */
+export interface AuditReviewAnnotation {
+  /** 对应的 AI 命中下标（record.aiHits 中的位置，从 0 起） */
+  hitIndex: number;
+  /** 取值见 AuditReviewAnnotationDecisionEnum（accept 要求修改 / ignore 忽略） */
+  decision: string;
+  /** AI 命中的分类 key */
+  tag: string;
+  /** 命中分类的展示名快照（审核时取分析所用规则版本的分类名称） */
+  label: string;
+  /** 被标出的原文片段 */
+  excerpt: string;
+  /** 审核人最终确认的批注文字（默认 AI 原文，可在预览里修改后再反馈） */
+  note: string;
+}
+
+/** 作者视角的审核批注：只会包含审核人确认「要求修改」的条目，且仅在驳回时返回 */
+export interface AuditFeedbackAnnotation {
+  tag: string;
+  label: string;
+  excerpt: string;
+  note: string;
+}
+
+/** 审核人提交的逐条批注处理（对应 server ReviewArticleAuditDto.annotations） */
+export interface ReviewArticleAuditAnnotationInput {
+  /** 对应 record.aiHits 的下标，从 0 起；有 AI 命中时每条必须且只能出现一次 */
+  hitIndex: number;
+  /** 取值见 AuditReviewAnnotationDecisionEnum */
+  decision: string;
+  /** 最终批注文字（不传 / 留空时服务端回落到 AI 原始 note） */
+  note?: string;
+}
+
+/**
  * AI 风险结论（试跑接口直接返回；审核记录上拆列存储为 riskLevel / riskTags / aiReason / aiHits）
  */
 export interface AuditAiVerdict {
@@ -119,6 +156,8 @@ export interface ArticleAuditRecord {
   riskTags: string[] | null;
   aiReason: string | null;
   aiHits: AuditAiHit[] | null;
+  /** 审核人最终逐条处理结果（待审核 / 未处理为 null；仅人工审核接口写入） */
+  reviewAnnotations?: AuditReviewAnnotation[] | null;
   aiModel: string | null;
   aiRuleId: number | null;
   /** 正文是否被截断（0 否 1 是） */
@@ -166,6 +205,11 @@ export interface ReviewArticleAuditPayload {
   remark?: string;
   /** 正文含图片时，通过必须传 true（AI 不审核图片内容，需审核人确认已人工查看；server 会强校验） */
   imagesReviewed?: boolean;
+  /**
+   * 逐条批注处理结果：AI 已给出命中时，必须把每条都标成 accept / ignore 才能提交审核结论；
+   * 至少一条 accept 时整体只能驳回（退回修改），全部 ignore 或没有命中才可通过
+   */
+  annotations?: ReviewArticleAuditAnnotationInput[];
 }
 
 /**
@@ -233,6 +277,8 @@ export interface ArticleAuditLatest {
   reviewRemark: string | null;
   reviewTime: string | null;
   createTime: string;
+  /** 审核人确认「要求修改」的批注（仅未通过时有值；忽略项与原始 AI 命中不会返回） */
+  feedbackAnnotations?: AuditFeedbackAnnotation[];
 }
 
 /**

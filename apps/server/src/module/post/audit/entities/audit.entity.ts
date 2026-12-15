@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 import { ApiProperty } from '@nestjs/swagger';
-import type { AuditAiHit } from '@nest-article/shared';
+import type { AuditAiHit, AuditReviewAnnotation } from '@nest-article/shared';
 
 /**
  * 文章审核记录实体类（每次提交一行）
@@ -80,6 +80,10 @@ export class PostArticleAuditEntity {
   @ApiProperty({ type: String, description: '审核备注（驳回理由）', required: false })
   @Column({ type: 'varchar', name: 'review_remark', length: 500, nullable: true, comment: '审核备注（驳回理由）' })
   public reviewRemark: string;
+
+  @ApiProperty({ description: '审核人逐条批注处理结果（JSON 数组：hitIndex/decision/tag/label/excerpt/note）', required: false })
+  @Column({ type: 'json', name: 'review_annotations', nullable: true, comment: '审核批注处理结果（JSON 数组：hitIndex/decision/tag/label/excerpt/note）' })
+  public reviewAnnotations: AuditReviewAnnotation[];
 
   @ApiProperty({ type: String, description: 'AI 分析状态（0 排队 1 分析中 2 完成 3 失败 4 未启用）' })
   @Column({ type: 'char', name: 'ai_status', length: 1, default: '0', comment: 'AI 分析状态（0 排队 1 分析中 2 完成 3 失败 4 未启用）' })

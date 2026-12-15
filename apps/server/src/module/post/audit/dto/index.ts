@@ -1,8 +1,8 @@
-import { IsArray, IsBoolean, IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
-import { ArticleSourceEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditRiskLevelEnum, AuditAiStatusEnum } from '@nest-article/shared';
+import { ArticleSourceEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditReviewAnnotationDecisionEnum, AuditRiskLevelEnum, AuditAiStatusEnum } from '@nest-article/shared';
 
 /**
  * 提交审核 DTO（作者）
@@ -96,6 +96,26 @@ export class ListArticleAuditDto extends PagingDto {
 }
 
 /**
+ * 审核人对一条 AI 命中的处理结果
+ */
+export class ReviewArticleAuditAnnotationDto {
+  @ApiProperty({ required: true, description: '对应记录 aiHits 的下标（从 0 起）' })
+  @IsInt()
+  @Min(0)
+  hitIndex: number;
+
+  @ApiProperty({ required: true, description: '处理结果（accept 要求修改 / ignore 忽略）', enum: AuditReviewAnnotationDecisionEnum })
+  @IsEnum(AuditReviewAnnotationDecisionEnum)
+  decision: string;
+
+  @ApiProperty({ required: false, description: '最终批注文字（留空回落到 AI 原始 note，最长 200 字）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 200)
+  note?: string;
+}
+
+/**
  * 人工审核 DTO（管理端）
  */
 export class ReviewArticleAuditDto {
@@ -108,7 +128,7 @@ export class ReviewArticleAuditDto {
   @IsEnum(AuditReviewActionEnum)
   action: string;
 
-  @ApiProperty({ required: false, description: '驳回理由（驳回时必填）' })
+  @ApiProperty({ required: false, description: '驳回理由（有「要求修改」批注时可空，否则驳回必填）' })
   @IsOptional()
   @IsString()
   @Length(0, 500)
@@ -119,6 +139,14 @@ export class ReviewArticleAuditDto {
   @IsOptional()
   @IsBoolean()
   imagesReviewed?: boolean;
+
+  @ApiProperty({ required: false, description: '逐条批注处理结果；记录有 AI 命中时每条必须处理（accept / ignore）', type: [ReviewArticleAuditAnnotationDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ReviewArticleAuditAnnotationDto)
+  annotations?: ReviewArticleAuditAnnotationDto[];
 }
 
 /**
