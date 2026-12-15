@@ -104,9 +104,8 @@
 
     <pagination v-show="queue.total > 0" v-model:limit="queue.queryParams.pageSize" v-model:page="queue.queryParams.pageNum" :total="queue.total" @pagination="queue.getList" />
 
-    <!-- 审核抽屉：标题与操作列共用；审核成功刷新队列，全屏预览继续交给页面（ArticlePreview 在页面里）；
-         页面把「全屏预览开着」回传给抽屉，预览期间 ESC 只关预览 -->
-    <audit-review-drawer ref="drawerRef" :preview-open="previewOpen" @preview="(payload) => emit('preview', payload)" @success="queue.getList" />
+    <!-- 审核抽屉：标题与操作列共用；审核成功刷新队列；带批注的全屏预览由抽屉自己持有（共享 ArticlePreview） -->
+    <audit-review-drawer ref="drawerRef" @success="queue.getList" />
   </div>
 </template>
 
@@ -123,13 +122,6 @@ import { checkPermi } from '@/utils/permission';
 import { AUDIT_RISK_OPTIONS, AUDIT_STATUS_ALL, riskLabel, riskTagType } from './auditOptions';
 import AuditReviewDrawer from './AuditReviewDrawer.vue';
 import { useAuditDict } from './useAuditDict';
-
-// previewOpen：页面的全屏预览正开着，透传给审核抽屉（预览期间 ESC 只关预览）
-defineProps({
-  previewOpen: { type: Boolean, default: false }
-});
-
-const emit = defineEmits(['preview']);
 
 // 状态 / 类型 / AI 分析三组筛选的文案：字典优先，字典缺失时回落到共享枚举文案
 const { statusOptions, kindOptions, aiStatusOptions } = useAuditDict();
