@@ -69,75 +69,15 @@
             <!-- 当前记录在最上，其下是同一篇文章的其它审核记录（最新在前）；元信息与待审核处理区都收进当前条目 -->
             <el-timeline class="review-timeline">
               <el-timeline-item v-for="item in timeline" :key="item.id" :type="timelineType(item.status)" hide-timestamp placement="top">
-                <div class="history-item" :class="{ 'is-current': item.id === record.id }">
-                  <!-- 历史记录的第一行：提交时间 + 状态标签，记录类型弱化右对齐。
-                       当前记录不渲染这一行：状态已在抽屉顶部展示，提交时间收进 ⓘ tooltip，标题直接占据首行 -->
-                  <div v-if="item.id !== record.id" class="history-item__top">
-                    <span class="history-item__time">{{ formatTime(item.createTime) }}</span>
-                    <dict-tag type="post_audit_record_status" :value="item.status" />
-                    <span class="history-item__top-right">
-                      <span class="history-item__kind">{{ kindLabel(item.kind) }}</span>
-                      <el-tag v-if="item.channel !== AuditChannelEnum.MANUAL" disable-transitions effect="plain" size="small" type="info">{{ channelLabel(item.channel) }}</el-tag>
-                    </span>
-                  </div>
-
-                  <!-- 书名号标题 + 来源字典标签。当前记录：标题直接作为首行，类型弱化右对齐；
-                       提交时间 / 作者 / 专栏 / 修改稿来源差异都收进标题旁的 ⓘ tooltip -->
-                  <div class="history-item__title-row" :class="{ 'is-current-title': item.id === record.id }">
-                    <span class="history-item__title">《{{ item.title }}》</span>
-                    <dict-tag type="post_article_source" :value="item.source" />
-                    <el-tooltip
-                      v-if="item.id === record.id"
-                      :show-after="120"
-                      :hide-after="60"
-                      :trigger="['hover', 'focus']"
-                      effect="light"
-                      placement="bottom-start"
-                    >
-                      <button
-                        type="button"
-                        class="history-item__meta-trigger"
-                        :aria-label="`查看提交时间、作者、专栏和来源信息：${formatTime(record.createTime)}，${record.authorName || '已注销用户'}，${subjectText}，${sourceTooltipText}`"
-                      >
-                        <el-icon><InfoFilled /></el-icon>
-                      </button>
-                      <template #content>
-                        <div class="history-meta-tooltip">
-                          <div class="history-meta-tooltip__row">
-                            <span class="history-meta-tooltip__label">提交时间</span>
-                            <span class="history-meta-tooltip__value">{{ formatTime(record.createTime) }}</span>
-                          </div>
-                          <div class="history-meta-tooltip__row">
-                            <span class="history-meta-tooltip__label">作者</span>
-                            <span class="history-meta-tooltip__value">{{ record.authorName || '已注销用户' }}</span>
-                          </div>
-                          <div class="history-meta-tooltip__row">
-                            <span class="history-meta-tooltip__label">专栏</span>
-                            <span class="history-meta-tooltip__value">{{ subjectText }}</span>
-                          </div>
-                          <div class="history-meta-tooltip__row">
-                            <span class="history-meta-tooltip__label">来源</span>
-                            <span class="history-meta-tooltip__value">{{ sourceTooltipText }}</span>
-                          </div>
-                        </div>
-                      </template>
-                    </el-tooltip>
-                    <span v-if="item.id === record.id" class="history-item__top-right">
-                      <span class="history-item__kind">{{ kindLabel(item.kind) }}</span>
-                      <el-tag v-if="item.channel !== AuditChannelEnum.MANUAL" disable-transitions effect="plain" size="small" type="info">{{ channelLabel(item.channel) }}</el-tag>
-                    </span>
-                  </div>
-
-                  <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由、审核备注或自动通过的说明 -->
-                  <div v-if="item.status !== AuditRecordStatusEnum.PENDING" class="history-item__meta">
-                    {{ item.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人 ${item.reviewerName || '—'}` }} · {{ formatTime(item.finishTime) }}
-                  </div>
-                  <div v-if="item.reviewRemark" class="history-item__remark">{{ item.reviewRemark }}</div>
-
-                  <!-- 当前待审核记录的审核处理：总体备注/驳回理由（有「要求修改」批注时可选；无批注时驳回必填；通过时选填）
-                       直接放在当前时间线条目里，不再单独重复一块「审核处理」结果区 -->
-                  <div v-if="item.id === record.id && isPending" class="history-item__handle">
-                    <div class="history-item__handle-title">审核处理</div>
+                <!-- 统一记录卡片组件：当前待审核 / 已办结 / 历史记录共用同一首行结构；当前待审核的处理区走 #handle 插槽 -->
+                <AuditRecordCard
+                  :author-name="record.authorName || '已注销用户'"
+                  :current="item.id === record.id"
+                  :item="item"
+                  :source-text="recordSourceText(item)"
+                  :subject-text="recordSubjectText(item)"
+                >
+                  <template v-if="item.id === record.id && isPending" #handle>
                     <el-input
                       ref="remarkRef"
                       v-model="remark"
@@ -150,8 +90,8 @@
                     <div v-if="hits.length" class="review-remark-tip">
                       批注文字可在「查看详情」里逐条修改；作者最终只看到标为「要求修改」的批注与这里的总体备注。
                     </div>
-                  </div>
-                </div>
+                  </template>
+                </AuditRecordCard>
               </el-timeline-item>
             </el-timeline>
           </aside>
@@ -273,11 +213,10 @@
 </template>
 
 <script setup>
-import { InfoFilled, WarningFilled } from '@element-plus/icons-vue';
+import { WarningFilled } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
 import {
   AuditAiStatusEnum,
-  AuditChannelEnum,
   AuditRecordKindEnum,
   AuditRecordStatusEnum,
   AuditReviewActionEnum,
@@ -291,14 +230,13 @@ import { getAuditRule } from '@/api/post/audit-rule';
 import { listSubject } from '@/api/post/subject';
 import { markTodoRead } from '@/api/post/workbench';
 import { useDict } from '@/composables/useDict';
-import { formatTime } from '@/utils/format';
 import { getImageUrl } from '@/utils/image';
 import { checkPermi } from '@/utils/permission';
 
 import AuditConfirmDialog from './AuditConfirmDialog.vue';
 import AuditFlow from './AuditFlow.vue';
 import AuditOpinionPanel from './AuditOpinionPanel.vue';
-import { channelLabel } from './auditOptions';
+import AuditRecordCard from './AuditRecordCard.vue';
 import { useAuditDict } from './useAuditDict';
 
 // 审核记录「类型」的文案：字典优先，字典缺失时回落到共享枚举文案（状态标签直接走 <dict-tag>）
@@ -541,17 +479,23 @@ const subjectText = computed(() => {
   return isRevision.value && liveSubjectId !== (r.subjectId ?? 0) ? `${submitted}（原：${subjectTitle(liveSubjectId)}）` : submitted;
 });
 
+const sourceLabelOf = (source) => getDictLabel('post_article_source', source) || '未设置';
+
 // tooltip 里的来源说明：修改稿来源与线上不一致时附上「原：…」；标题旁的字典标签仍只显示当前来源类型
 const sourceTooltipText = computed(() => {
   const r = record.value;
   if (!r) return '';
-  const submitted = getDictLabel('post_article_source', r.source) || '未设置';
+  const submitted = sourceLabelOf(r.source);
   if (!isRevision.value) return submitted;
   const liveSource = liveMeta.value?.source;
   if (!liveSource || liveSource === r.source) return submitted;
-  const original = getDictLabel('post_article_source', liveSource) || liveSource;
+  const original = sourceLabelOf(liveSource);
   return `${submitted}（原：${original}）`;
 });
+
+// 统一记录卡片的 tooltip 元信息：当前修改稿用带「原：…」差异的值；历史记录用该条提交时的快照值
+const recordSubjectText = (item) => (item.id === record.value?.id ? subjectText.value : subjectTitle(item.subjectId));
+const recordSourceText = (item) => (item.id === record.value?.id ? sourceTooltipText.value : sourceLabelOf(item.source));
 
 const timelineType = (status) => ({ [AuditRecordStatusEnum.APPROVED]: 'success', [AuditRecordStatusEnum.REJECTED]: 'error', [AuditRecordStatusEnum.PENDING]: 'warning' }[status] || 'info');
 
@@ -886,162 +830,6 @@ defineExpose({ openAudit });
   font-size: 12px;
   line-height: 1.65;
   color: var(--el-text-color-secondary);
-}
-
-.history-item {
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--el-text-color-regular);
-  // 每条审核记录都是一张独立的白色小卡片（落在右栏浅灰底上成块），历史记录不再直接铺在灰底上
-  padding: 10px 12px 11px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 8px;
-  background-color: var(--el-bg-color);
-  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
-
-  // 当前记录排在最上：边框与阴影略重一档，和下方已办结历史卡片区分主次
-  &.is-current {
-    margin-top: -2px;
-    border-color: var(--el-border-color);
-    box-shadow: 0 2px 6px rgba(31, 35, 41, 0.06);
-  }
-
-  // 第一行：提交时间 + 状态标签；记录类型弱化右对齐
-  &__top {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    min-height: 24px;
-  }
-
-  &__time {
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-    color: var(--el-text-color-secondary);
-  }
-
-  &__top-right {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-  }
-
-  &__kind {
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  // 第二行：《文章标题》+ 来源字典标签，当前记录追加一个 ⓘ 元信息 tooltip 触发按钮
-  &__title-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 6px;
-    margin-top: 4px;
-    min-width: 0;
-
-    // 当前记录没有上面的时间/状态行，标题即首行，不再留顶部间距
-    &.is-current-title {
-      margin-top: 0;
-    }
-  }
-
-  &__title {
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.5;
-    color: var(--el-text-color-primary);
-    overflow-wrap: anywhere;
-  }
-
-  &__meta-trigger {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    background-color: transparent;
-    color: var(--el-text-color-placeholder);
-    font-size: 14px;
-    cursor: help;
-    transition:
-      color 0.15s ease,
-      background-color 0.15s ease;
-
-    &:hover,
-    &:focus-visible {
-      color: var(--el-color-primary);
-      background-color: var(--el-color-primary-light-9);
-      outline: none;
-    }
-  }
-
-  &__meta {
-    margin-top: 6px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
-  }
-
-  // 备注灰底块：驳回理由 / 自动通过的说明
-  &__remark {
-    margin-top: 8px;
-    padding: 8px 10px;
-    border-radius: 6px;
-    background-color: var(--el-fill-color);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  // 当前待审核记录的处理区：挂在当前时间线条目内部，跟着同一条记录走
-  &__handle {
-    margin-top: 10px;
-    padding-top: 9px;
-    border-top: 1px dashed var(--el-border-color);
-  }
-
-  &__handle-title {
-    margin-bottom: 7px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-  }
-}
-
-// ⓘ tooltip 内容（slot 内容随本组件作用域；teleport 到 body 后仍带 data-v 属性）
-.history-meta-tooltip {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 184px;
-  max-width: 280px;
-  padding: 1px 0;
-  font-size: 12px;
-  line-height: 1.55;
-
-  &__row {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  &__label {
-    flex: none;
-    width: 48px;
-    color: var(--el-text-color-secondary);
-  }
-
-  &__value {
-    min-width: 0;
-    color: var(--el-text-color-primary);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
 }
 
 // 审核记录时间线：条目之间适度留白，时间戳弱化一档
