@@ -764,7 +764,7 @@ defineExpose({ openAudit });
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 20px;
+  gap: 24px;
 }
 
 .review-empty {
@@ -805,14 +805,18 @@ defineExpose({ openAudit });
   }
 }
 
-// ---------- 右栏：审核信息 ----------
+// ---------- 右栏：审核记录（独立浅灰面板，与左侧白色 AI 审核意见卡明显分区） ----------
 .review-side {
   flex-shrink: 0;
-  width: 360px;
+  width: 392px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 16px 14px 18px 16px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background-color: var(--el-fill-color-light);
+  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
 }
 
 .review-side__head {
@@ -852,7 +856,8 @@ defineExpose({ openAudit });
     padding: 10px 12px 11px;
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
-    background-color: var(--el-fill-color-lighter);
+    background-color: var(--el-bg-color);
+    box-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
   }
 
   // 第一行：提交时间 + 状态标签；记录类型弱化右对齐
@@ -945,7 +950,7 @@ defineExpose({ openAudit });
     margin-top: 8px;
     padding: 8px 10px;
     border-radius: 6px;
-    background-color: var(--el-fill-color-light);
+    background-color: var(--el-fill-color);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }

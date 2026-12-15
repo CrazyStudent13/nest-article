@@ -110,9 +110,8 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
-
 import { AuditAiStatusEnum, AuditRiskLevelEnum } from '@nest-article/shared';
+import { computed } from 'vue';
 
 import { riskLabel, riskTagType } from './auditOptions';
 import { useAuditDict } from './useAuditDict';

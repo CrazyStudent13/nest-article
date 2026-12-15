@@ -329,7 +329,7 @@ const openPreview = (articleData, subjectTitle = '') => {
   }
 };
 
-// 列表行预览取详情（列表行不含正文），抽屉预览直接带当前表单值 + 已加载正文
+// 列表行预览取详情（列表行不含正文）；审核抽屉的带批注预览由抽屉自己持有，不走这里
 const handlePreview = async (row) => {
   const articleId = row.id || row.articleId;
   if (!articleId) {
