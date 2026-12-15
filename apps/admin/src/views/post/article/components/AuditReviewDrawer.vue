@@ -875,16 +875,18 @@ defineExpose({ openAudit });
   font-size: 13px;
   line-height: 1.6;
   color: var(--el-text-color-regular);
-  padding: 2px 0 6px;
+  // 每条审核记录都是一张独立的白色小卡片（落在右栏浅灰底上成块），历史记录不再直接铺在灰底上
+  padding: 10px 12px 11px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background-color: var(--el-bg-color);
+  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
 
-  // 当前记录做成一张轻量卡片：元信息、处理区和它归属在同一条时间线节点里
+  // 当前记录排在最上：边框与阴影略重一档，和下方已办结历史卡片区分主次
   &.is-current {
     margin-top: -2px;
-    padding: 10px 12px 11px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 8px;
-    background-color: var(--el-bg-color);
-    box-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
+    border-color: var(--el-border-color);
+    box-shadow: 0 2px 6px rgba(31, 35, 41, 0.06);
   }
 
   // 第一行：提交时间 + 状态标签；记录类型弱化右对齐
