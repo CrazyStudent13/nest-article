@@ -260,19 +260,11 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
   border-radius: 8px;
   background: linear-gradient(180deg, var(--opinion-accent-soft) 0%, var(--el-bg-color) 74%);
 
-  &--danger {
-    --opinion-accent: var(--el-color-danger);
-    --opinion-accent-soft: var(--el-color-danger-light-9);
-  }
-
-  &--warning {
-    --opinion-accent: var(--el-color-warning);
-    --opinion-accent-soft: var(--el-color-warning-light-9);
-  }
-
-  &--primary {
-    --opinion-accent: var(--el-color-primary);
-    --opinion-accent-soft: var(--el-color-primary-light-9);
+  @each $tone in (danger, warning, primary) {
+    &--#{$tone} {
+      --opinion-accent: var(--el-color-#{$tone});
+      --opinion-accent-soft: var(--el-color-#{$tone}-light-9);
+    }
   }
 
   &__level {
@@ -377,19 +369,11 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
     font-size: 13px;
     line-height: 1.6;
 
-    &.is-pending {
-      color: var(--el-color-warning-dark-2);
-      background-color: var(--el-color-warning-light-9);
-    }
-
-    &.is-danger {
-      color: var(--el-color-danger-dark-2);
-      background-color: var(--el-color-danger-light-9);
-    }
-
-    &.is-success {
-      color: var(--el-color-success-dark-2);
-      background-color: var(--el-color-success-light-9);
+    @each $state, $tone in (pending: warning, danger: danger, success: success) {
+      &.is-#{$state} {
+        color: var(--el-color-#{$tone}-dark-2);
+        background-color: var(--el-color-#{$tone}-light-9);
+      }
     }
   }
 }

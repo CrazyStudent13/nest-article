@@ -204,12 +204,14 @@ const confirm = () => {
   }
 
   &__effect {
+    --effect-accent: var(--el-color-primary);
+    --effect-soft: var(--el-color-primary-light-9);
     display: flex;
     align-items: flex-start;
     gap: 8px;
     padding: 10px 12px;
     border-radius: 8px;
-    background-color: var(--el-color-primary-light-9);
+    background-color: var(--effect-soft);
     font-size: 13px;
     line-height: 1.65;
     color: var(--el-text-color-regular);
@@ -218,41 +220,33 @@ const confirm = () => {
       flex-shrink: 0;
       margin-top: 3px;
       font-size: 15px;
-      color: var(--el-color-primary);
+      color: var(--effect-accent);
     }
 
     &.is-offline {
-      background-color: var(--el-color-warning-light-9);
+      --effect-accent: var(--el-color-warning);
+      --effect-soft: var(--el-color-warning-light-9);
       color: var(--el-color-warning-dark-2);
-
-      .el-icon {
-        color: var(--el-color-warning);
-      }
     }
 
     &.is-reject {
-      background-color: var(--el-color-danger-light-9);
+      --effect-accent: var(--el-color-danger);
+      --effect-soft: var(--el-color-danger-light-9);
       color: var(--el-color-danger-dark-2);
-
-      .el-icon {
-        color: var(--el-color-danger);
-      }
     }
   }
 
   &__risk {
+    --risk-tone: var(--el-color-warning);
     padding: 12px 14px;
     border: 1px solid var(--el-color-warning-light-7);
     border-radius: 8px;
     background-color: var(--el-color-warning-light-9);
 
     &.is-danger {
+      --risk-tone: var(--el-color-danger);
       border-color: var(--el-color-danger-light-7);
       background-color: var(--el-color-danger-light-9);
-
-      .audit-confirm__risk-head .el-icon {
-        color: var(--el-color-danger);
-      }
     }
   }
 
@@ -267,7 +261,7 @@ const confirm = () => {
 
     .el-icon {
       font-size: 16px;
-      color: var(--el-color-warning);
+      color: var(--risk-tone);
     }
   }
 

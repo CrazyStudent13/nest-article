@@ -106,9 +106,13 @@ onBeforeUnmount(() => {
   overflow: visible;
 }
 
-.audit-flow__edge {
+.audit-flow__edge,
+.audit-flow__label {
   --flow-tone: #c8c9cc;
   --flow-soft: #f7f8fa;
+}
+
+.audit-flow__edge {
   animation: audit-flow-enter 320ms ease-out both;
 }
 
@@ -134,40 +138,22 @@ onBeforeUnmount(() => {
 }
 
 // 语义色调：success 走过的路 / primary 正在走的干线 / warning 待作者重提 / danger 驳回 / muted 没走的分支
-.audit-flow__edge.is-success,
-.audit-flow__label.is-success {
-  --flow-tone: #67c23a;
-  --flow-soft: #f0f9eb;
-}
-
-.audit-flow__edge.is-primary,
-.audit-flow__label.is-primary {
-  --flow-tone: #409eff;
-  --flow-soft: #ecf5ff;
-}
-
-.audit-flow__edge.is-warning,
-.audit-flow__label.is-warning {
-  --flow-tone: #e6a23c;
-  --flow-soft: #fdf6ec;
-}
-
-.audit-flow__edge.is-danger,
-.audit-flow__label.is-danger {
-  --flow-tone: #f56c6c;
-  --flow-soft: #fef0f0;
-}
-
-.audit-flow__edge.is-muted,
-.audit-flow__label.is-muted {
-  --flow-tone: #c8c9cc;
-  --flow-soft: #f7f8fa;
+// 每个色调一组「主色 / 浅底」，边与边标签共用
+// prettier-ignore
+$flow-tones: (
+  success: (#67c23a, #f0f9eb), primary: (#409eff, #ecf5ff), warning: (#e6a23c, #fdf6ec),
+  danger: (#f56c6c, #fef0f0), muted: (#c8c9cc, #f7f8fa)
+);
+@each $tone, $colors in $flow-tones {
+  .audit-flow__edge.is-#{$tone},
+  .audit-flow__label.is-#{$tone} {
+    --flow-tone: #{nth($colors, 1)};
+    --flow-soft: #{nth($colors, 2)};
+  }
 }
 
 // 边上的小标签（通过 / 驳回 / 修改后 / 重新送审）：带同色浅底的圆角胶囊，盖住身后的线
 .audit-flow__label {
-  --flow-tone: #c8c9cc;
-  --flow-soft: #f7f8fa;
   position: absolute;
   z-index: 2;
   transform: translate(-50%, -50%);
@@ -241,54 +227,26 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.audit-flow__node.is-done {
-  --flow-fill: #f0f9eb;
-  --flow-stroke: #67c23a;
-  --flow-title: #67c23a;
-  --flow-hint: #909399;
-  --flow-mark: #67c23a;
+// 节点状态主题：填充 / 描边 / 标题 / 说明 / 状态符号
+// prettier-ignore
+$node-themes: (
+  done: (#f0f9eb, #67c23a, #67c23a, #909399, #67c23a), current: (#ecf5ff, #409eff, #409eff, #606266, #409eff),
+  pending: (#ffffff, #dcdfe6, #606266, #909399, #dcdfe6), warning: (#fdf6ec, #e6a23c, #e6a23c, #909399, #e6a23c),
+  error: (#fef0f0, #f56c6c, #f56c6c, #909399, #f56c6c), muted: (#f7f8fa, #e4e7ed, #a8abb2, #a8abb2, #a8abb2)
+);
+@each $state, $colors in $node-themes {
+  .audit-flow__node.is-#{$state} {
+    --flow-fill: #{nth($colors, 1)};
+    --flow-stroke: #{nth($colors, 2)};
+    --flow-title: #{nth($colors, 3)};
+    --flow-hint: #{nth($colors, 4)};
+    --flow-mark: #{nth($colors, 5)};
+  }
 }
 
 .audit-flow__node.is-current {
-  --flow-fill: #ecf5ff;
-  --flow-stroke: #409eff;
-  --flow-title: #409eff;
-  --flow-hint: #606266;
-  --flow-mark: #409eff;
   // 当前步骤：主蓝描边 + 固定柔和外发光（静态样式，不随时间变化）
   box-shadow: 0 2px 12px rgba(64, 158, 255, 0.24);
-}
-
-.audit-flow__node.is-pending {
-  --flow-fill: #ffffff;
-  --flow-stroke: #dcdfe6;
-  --flow-title: #606266;
-  --flow-hint: #909399;
-  --flow-mark: #dcdfe6;
-}
-
-.audit-flow__node.is-warning {
-  --flow-fill: #fdf6ec;
-  --flow-stroke: #e6a23c;
-  --flow-title: #e6a23c;
-  --flow-hint: #909399;
-  --flow-mark: #e6a23c;
-}
-
-.audit-flow__node.is-error {
-  --flow-fill: #fef0f0;
-  --flow-stroke: #f56c6c;
-  --flow-title: #f56c6c;
-  --flow-hint: #909399;
-  --flow-mark: #f56c6c;
-}
-
-.audit-flow__node.is-muted {
-  --flow-fill: #f7f8fa;
-  --flow-stroke: #e4e7ed;
-  --flow-title: #a8abb2;
-  --flow-hint: #a8abb2;
-  --flow-mark: #a8abb2;
 }
 
 @keyframes audit-flow-dash {
