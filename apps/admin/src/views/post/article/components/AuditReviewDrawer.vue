@@ -6,14 +6,7 @@
      修改稿可切「当前线上版本」预览（无批注）；全屏预览由抽屉自己持有（ArticlePreview Teleport 到 body，ESC 只关预览）。
      打开即标记工作台待办已读；审核与重新分析成功后重拉当前记录并通知父级刷新队列。 -->
 <template>
-  <el-drawer
-    v-model="open"
-    append-to-body
-    class="drawer-full-width audit-review-drawer"
-    :close-on-click-modal="false"
-    :close-on-press-escape="!auditPreviewOpen"
-    @closed="handleClosed"
-  >
+  <el-drawer v-model="open" append-to-body class="drawer-full-width audit-review-drawer" :close-on-click-modal="false" :close-on-press-escape="!auditPreviewOpen" @closed="handleClosed">
     <template #header>
       <div class="review-header">
         <span class="review-header__title">文章审核</span>
@@ -56,8 +49,7 @@
               :verdict="verdict"
               @ignore-all="handleIgnoreAll"
               @reanalyze="handleReanalyze"
-              @view-detail="openAnnotatedPreview"
-            />
+              @view-detail="openAnnotatedPreview" />
           </section>
 
           <!-- 右栏：元信息 / 历史 / 处理区合并成一条审核记录时间线，当前记录在最上 -->
@@ -70,26 +62,10 @@
             <el-timeline class="review-timeline">
               <el-timeline-item v-for="item in timeline" :key="item.id" :type="timelineType(item.status)" hide-timestamp placement="top">
                 <!-- 统一记录卡片组件：当前待审核 / 已办结 / 历史记录共用同一首行结构；当前待审核的处理区走 #handle 插槽 -->
-                <AuditRecordCard
-                  :author-name="record.authorName || '已注销用户'"
-                  :current="item.id === record.id"
-                  :item="item"
-                  :source-text="recordSourceText(item)"
-                  :subject-text="recordSubjectText(item)"
-                >
+                <AuditRecordCard :author-name="record.authorName || '已注销用户'" :current="item.id === record.id" :item="item" :source-text="recordSourceText(item)" :subject-text="recordSubjectText(item)">
                   <template v-if="item.id === record.id && isPending" #handle>
-                    <el-input
-                      ref="remarkRef"
-                      v-model="remark"
-                      :placeholder="remarkPlaceholder"
-                      :rows="3"
-                      maxlength="500"
-                      show-word-limit
-                      type="textarea"
-                    />
-                    <div v-if="hits.length" class="review-remark-tip">
-                      批注文字可在「查看详情」里逐条修改；作者最终只看到标为「要求修改」的批注与这里的总体备注。
-                    </div>
+                    <el-input ref="remarkRef" v-model="remark" :placeholder="remarkPlaceholder" :rows="3" maxlength="500" show-word-limit type="textarea" />
+                    <div v-if="hits.length" class="review-remark-tip">批注文字可在「查看详情」里逐条修改；作者最终只看到标为「要求修改」的批注与这里的总体备注。</div>
                   </template>
                 </AuditRecordCard>
               </el-timeline-item>
@@ -142,19 +118,13 @@
     :publish-time="previewing.publishTime"
     :show-author-card="false"
     :subject-title="previewing.subjectTitle"
-    :title="previewing.title"
-  >
+    :title="previewing.title">
     <!-- 审核中：预览左侧批注栏顶部也放「全部忽略」，进入预览逐条处理时不用退回抽屉找快捷入口 -->
     <template v-if="isPending" #annotations-header="{ count }">
       <div class="preview-annotations-head">
         <span class="preview-annotations-head__title">AI 审核意见</span>
         <span class="preview-annotations-head__count">{{ count }} 条</span>
-        <el-button
-          :disabled="!count || allIgnored"
-          class="preview-annotations-head__ignore-all"
-          size="small"
-          @click="handleIgnoreAll"
-        >全部忽略</el-button>
+        <el-button :disabled="!count || allIgnored" class="preview-annotations-head__ignore-all" size="small" @click="handleIgnoreAll">全部忽略</el-button>
       </div>
     </template>
 
@@ -167,29 +137,10 @@
           <span class="draft-card__status">{{ annotation.statusText }}</span>
         </div>
         <p class="draft-card__quote">“{{ annotation.quote }}”</p>
-        <el-input
-          v-model="drafts[annotation.id].note"
-          :rows="2"
-          class="draft-card__note"
-          maxlength="200"
-          placeholder="填写反馈给作者的批注文字"
-          resize="none"
-          show-word-limit
-          type="textarea"
-        />
+        <el-input v-model="drafts[annotation.id].note" :rows="2" class="draft-card__note" maxlength="200" placeholder="填写反馈给作者的批注文字" resize="none" show-word-limit type="textarea" />
         <div class="draft-card__actions">
-          <el-button
-            :plain="draftDecision(annotation.id) !== 'accept'"
-            size="small"
-            type="danger"
-            @click.stop="toggleDecision(annotation.id, 'accept')"
-          >要求修改</el-button>
-          <el-button
-            :plain="draftDecision(annotation.id) !== 'ignore'"
-            size="small"
-            type="info"
-            @click.stop="toggleDecision(annotation.id, 'ignore')"
-          >忽 略</el-button>
+          <el-button :plain="draftDecision(annotation.id) !== 'accept'" size="small" type="danger" @click.stop="toggleDecision(annotation.id, 'accept')">要求修改</el-button>
+          <el-button :plain="draftDecision(annotation.id) !== 'ignore'" size="small" type="info" @click.stop="toggleDecision(annotation.id, 'ignore')">忽 略</el-button>
           <span class="draft-card__hint">再次点击已选项可恢复待确认</span>
         </div>
       </div>
@@ -208,21 +159,13 @@
     :risk-level="record?.riskLevel"
     :target-name="targetName"
     :title="record?.title || ''"
-    @confirm="handleConfirmReview"
-  />
+    @confirm="handleConfirmReview" />
 </template>
 
 <script setup>
 import { WarningFilled } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
-import {
-  AuditAiStatusEnum,
-  AuditRecordKindEnum,
-  AuditRecordStatusEnum,
-  AuditReviewActionEnum,
-  AuditReviewAnnotationDecisionEnum,
-  PublishStatusEnum,
-} from '@nest-article/shared';
+import { AuditAiStatusEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditReviewAnnotationDecisionEnum, PublishStatusEnum } from '@nest-article/shared';
 
 import { getArticle } from '@/api/post/article';
 import { getArticleAudit, reanalyzeArticleAudit, reviewArticleAudit } from '@/api/post/audit';
@@ -307,7 +250,7 @@ const verdict = computed(() => {
     truncated: r.aiTruncated === '1',
     imageCount: r.imageCount || 0,
     model: r.aiModel || undefined,
-    ruleId: r.aiRuleId ?? undefined,
+    ruleId: r.aiRuleId ?? undefined
   };
 });
 const hits = computed(() => verdict.value?.hits || []);
@@ -315,9 +258,7 @@ const decisions = computed(() => drafts.value.map((draft) => draft.decision || '
 const acceptedCount = computed(() => drafts.value.filter((draft) => draft.decision === AuditReviewAnnotationDecisionEnum.ACCEPT).length);
 const pendingCount = computed(() => drafts.value.filter((draft) => !draft.decision).length);
 const allHandled = computed(() => drafts.value.every((draft) => !!draft.decision));
-const allIgnored = computed(
-  () => drafts.value.length > 0 && drafts.value.every((draft) => draft.decision === AuditReviewAnnotationDecisionEnum.IGNORE),
-);
+const allIgnored = computed(() => drafts.value.length > 0 && drafts.value.every((draft) => draft.decision === AuditReviewAnnotationDecisionEnum.IGNORE));
 
 /** 记录上本次有效的 AI 命中（只有 AI 完成才有效；重新分析中的旧命中不展示、不参与校验） */
 const effectiveHits = (r) => (r && r.aiStatus === AuditAiStatusEnum.DONE && Array.isArray(r.aiHits) ? r.aiHits : []);
@@ -335,20 +276,13 @@ const syncDrafts = (r) => {
         label: saved?.label || '',
         tag: hit.tag,
         excerpt: hit.excerpt,
-        hitNote: hit.note || '',
+        hitNote: hit.note || ''
       };
     });
     return;
   }
   const current = drafts.value;
-  const unchanged =
-    current.length === nextHits.length &&
-    nextHits.every(
-      (hit, index) =>
-        current[index].tag === hit.tag &&
-        current[index].excerpt === hit.excerpt &&
-        current[index].hitNote === (hit.note || ''),
-    );
+  const unchanged = current.length === nextHits.length && nextHits.every((hit, index) => current[index].tag === hit.tag && current[index].excerpt === hit.excerpt && current[index].hitNote === (hit.note || ''));
   if (!unchanged) {
     drafts.value = nextHits.map((hit) => ({
       decision: '',
@@ -356,7 +290,7 @@ const syncDrafts = (r) => {
       label: '',
       tag: hit.tag,
       excerpt: hit.excerpt,
-      hitNote: hit.note || '',
+      hitNote: hit.note || ''
     }));
   }
 };
@@ -389,21 +323,14 @@ const previewAnnotations = computed(() => {
   return hits.value.map((hit, index) => {
     const draft = drafts.value[index] || { decision: '', note: hit.note || '' };
     const tone = draft.decision === 'ignore' ? 'muted' : 'danger';
-    const statusText =
-      draft.decision === 'accept'
-        ? '要求修改'
-        : draft.decision === 'ignore'
-          ? '已忽略'
-          : isPending.value
-            ? '待确认'
-            : 'AI 建议';
+    const statusText = draft.decision === 'accept' ? '要求修改' : draft.decision === 'ignore' ? '已忽略' : isPending.value ? '待确认' : 'AI 建议';
     return {
       id: index,
       quote: hit.excerpt,
       label: annotationLabel(index),
       note: draft.note ?? '',
       tone,
-      statusText,
+      statusText
     };
   });
 });
@@ -423,7 +350,7 @@ const previewing = computed(() => {
       cover: live.cover || '',
       content: live.content || '',
       publishTime: live.publishTime ? String(live.publishTime).slice(0, 16) : '',
-      subjectTitle: subjectTitle(liveMeta.value?.subjectId ?? r.subjectId),
+      subjectTitle: subjectTitle(liveMeta.value?.subjectId ?? r.subjectId)
     };
   }
   return {
@@ -432,7 +359,7 @@ const previewing = computed(() => {
     cover: r.cover || '',
     content: r.content || '',
     publishTime: '',
-    subjectTitle: subjectTitle(r.subjectId),
+    subjectTitle: subjectTitle(r.subjectId)
   };
 });
 const previewCoverUrl = computed(() => getImageUrl(previewing.value.cover || ''));
@@ -497,7 +424,7 @@ const sourceTooltipText = computed(() => {
 const recordSubjectText = (item) => (item.id === record.value?.id ? subjectText.value : subjectTitle(item.subjectId));
 const recordSourceText = (item) => (item.id === record.value?.id ? sourceTooltipText.value : sourceLabelOf(item.source));
 
-const timelineType = (status) => ({ [AuditRecordStatusEnum.APPROVED]: 'success', [AuditRecordStatusEnum.REJECTED]: 'error', [AuditRecordStatusEnum.PENDING]: 'warning' }[status] || 'info');
+const timelineType = (status) => ({ [AuditRecordStatusEnum.APPROVED]: 'success', [AuditRecordStatusEnum.REJECTED]: 'error', [AuditRecordStatusEnum.PENDING]: 'warning' })[status] || 'info';
 
 // ---------- 加载 ----------
 // 加载审核详情；silent 为静默重拉（轮询 AI 结论、审核后刷新），不显示加载态、失败不弹提示
@@ -521,8 +448,18 @@ const loadDetail = async (silent = false) => {
     // 按 id 取规则版本需要 post:auditRule:query，没有权限时命中分类只显示 key
     const canLoadRule = !!data.record.aiRuleId && checkPermi(['post:auditRule:query']);
     const [article, categories] = await Promise.all([
-      canCompare ? getArticle(data.record.articleId, { showMsg: false }).then((r) => r.data || null, () => null) : Promise.resolve(null),
-      canLoadRule ? getAuditRule(data.record.aiRuleId, { showMsg: false }).then((r) => r.data?.categories || [], () => []) : Promise.resolve([]),
+      canCompare
+        ? getArticle(data.record.articleId, { showMsg: false }).then(
+            (r) => r.data || null,
+            () => null
+          )
+        : Promise.resolve(null),
+      canLoadRule
+        ? getAuditRule(data.record.aiRuleId, { showMsg: false }).then(
+            (r) => r.data?.categories || [],
+            () => []
+          )
+        : Promise.resolve([]),
       loadSubjectTitles()
     ]);
     if (isStale()) return;
@@ -625,11 +562,7 @@ const approveBlockReason = computed(() => {
   return '';
 });
 
-const remarkPlaceholder = computed(() =>
-  acceptedCount.value > 0
-    ? `已确认 ${acceptedCount.value} 条「要求修改」批注，会随驳回反馈给作者，驳回理由选填（可补充总体说明）；通过时选填，仅作审核备注`
-    : '驳回时必填：说明驳回原因，会通过系统通知发给作者；通过时选填，仅作审核备注'
-);
+const remarkPlaceholder = computed(() => (acceptedCount.value > 0 ? `已确认 ${acceptedCount.value} 条「要求修改」批注，会随驳回反馈给作者，驳回理由选填（可补充总体说明）；通过时选填，仅作审核备注` : '驳回时必填：说明驳回原因，会通过系统通知发给作者；通过时选填，仅作审核备注'));
 
 const approveEffect = computed(() => {
   if (isOffline.value) return '文章当前已下架，通过后只更新内容，不会重新上架。';
@@ -682,13 +615,13 @@ const submitReview = async (action) => {
       action,
       remark: remark.value.trim() || undefined,
       // 正文含图片时把「已人工查看图片」的声明带给服务端（服务端会强校验）
-      imagesReviewed: approve && imageConfirmRequired.value ? imagesReviewed.value : undefined,
+      imagesReviewed: approve && imageConfirmRequired.value ? imagesReviewed.value : undefined
     };
     if (drafts.value.length) {
       payload.annotations = drafts.value.map((draft, hitIndex) => ({
         hitIndex,
         decision: draft.decision,
-        note: (draft.note || '').trim() || undefined,
+        note: (draft.note || '').trim() || undefined
       }));
     }
     await reviewArticleAudit(payload);
@@ -844,7 +777,6 @@ defineExpose({ openAudit });
   .el-timeline-item:last-child {
     padding-bottom: 2px;
   }
-
 }
 
 .review-footer {

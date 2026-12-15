@@ -57,9 +57,7 @@
               <el-option v-for="dict in publishStatusOptions" :key="dict.value" :label="dict.label" :value="dict.value" />
             </el-select>
             <!-- 文章当前是草稿 / 待发布：不在下拉可选项内，下拉留空并说明，不动下拉则不提交该字段 -->
-            <span v-if="currentPublishStatus && !PUBLISH_STATUS_EDITABLE.includes(currentPublishStatus)" class="status-hint">
-              当前为「{{ getDictLabel('post_article_publish_status', currentPublishStatus) }}」，选择状态后保存才会变更
-            </span>
+            <span v-if="currentPublishStatus && !PUBLISH_STATUS_EDITABLE.includes(currentPublishStatus)" class="status-hint">当前为「{{ getDictLabel('post_article_publish_status', currentPublishStatus) }}」，选择状态后保存才会变更</span>
           </el-form-item>
         </el-col>
         <el-col :span="12">

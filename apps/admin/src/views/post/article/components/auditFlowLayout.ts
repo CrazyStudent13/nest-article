@@ -74,7 +74,7 @@ export const AUDIT_FLOW_NODE_MARKS: Record<AuditFlowNodeState, string> = {
   pending: '○',
   warning: '↻',
   error: '✕',
-  muted: '·',
+  muted: '·'
 };
 
 const clamp = (min: number, max: number, value: number) => Math.min(max, Math.max(min, value));
@@ -119,8 +119,8 @@ const computeLayout = (width: number): AuditFlowLayout => {
       review: { x: reviewX, y: TOP_ROW_Y },
       approve: { x: approveX, y: TOP_ROW_Y },
       resubmit: { x: aiX, y: BOTTOM_ROW_Y },
-      reject: { x: reviewX, y: BOTTOM_ROW_Y },
-    },
+      reject: { x: reviewX, y: BOTTOM_ROW_Y }
+    }
   };
 };
 
@@ -161,13 +161,13 @@ const directPoints = (source: Point, target: Point, nodeWidth: number): [Point, 
     const dir = target.x >= source.x ? 1 : -1;
     return [
       { x: source.x + (dir * nodeWidth) / 2, y: source.y },
-      { x: target.x - (dir * nodeWidth) / 2, y: target.y },
+      { x: target.x - (dir * nodeWidth) / 2, y: target.y }
     ];
   }
   const dir = target.y >= source.y ? 1 : -1;
   return [
     { x: source.x, y: source.y + (dir * AUDIT_FLOW_NODE_HEIGHT) / 2 },
-    { x: target.x, y: target.y - (dir * AUDIT_FLOW_NODE_HEIGHT) / 2 },
+    { x: target.x, y: target.y - (dir * AUDIT_FLOW_NODE_HEIGHT) / 2 }
   ];
 };
 
@@ -195,11 +195,7 @@ const arrowPoints = (points: Point[]): string => {
   // 垂直于方向的单位向量，分别向两侧展开半个箭头宽度
   const px = -uy * ARROW_HALF_WIDTH;
   const py = ux * ARROW_HALF_WIDTH;
-  return [
-    `${round2(tip.x)},${round2(tip.y)}`,
-    `${round2(baseX + px)},${round2(baseY + py)}`,
-    `${round2(baseX - px)},${round2(baseY - py)}`,
-  ].join(' ');
+  return [`${round2(tip.x)},${round2(tip.y)}`, `${round2(baseX + px)},${round2(baseY + py)}`, `${round2(baseX - px)},${round2(baseY - py)}`].join(' ');
 };
 
 /**
@@ -220,7 +216,7 @@ export const buildAuditFlowScene = (view: AuditFlowView, width: number): AuditFl
       top: round2(position.y - AUDIT_FLOW_NODE_HEIGHT / 2),
       width: round2(nodeWidth),
       height: AUDIT_FLOW_NODE_HEIGHT,
-      mark: AUDIT_FLOW_NODE_MARKS[node.state],
+      mark: AUDIT_FLOW_NODE_MARKS[node.state]
     };
   });
 
@@ -232,10 +228,7 @@ export const buildAuditFlowScene = (view: AuditFlowView, width: number): AuditFl
     const points = edge.shape === 'loopback' ? loopbackPoints(source, target, nodeWidth) : directPoints(source, target, nodeWidth);
     const d = points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${round2(point.x)} ${round2(point.y)}`).join(' ');
     // 回环标签放在横向段中部（下排左侧空白区）；直连边标签放在两个边框端点连线的中点
-    const labelPoint =
-      edge.shape === 'loopback'
-        ? { x: (points[0].x + points[1].x) / 2, y: points[0].y }
-        : { x: (points[0].x + points[points.length - 1].x) / 2, y: (points[0].y + points[points.length - 1].y) / 2 };
+    const labelPoint = edge.shape === 'loopback' ? { x: (points[0].x + points[1].x) / 2, y: points[0].y } : { x: (points[0].x + points[points.length - 1].x) / 2, y: (points[0].y + points[points.length - 1].y) / 2 };
     edges.push({
       id: edge.id,
       source: edge.source,
@@ -247,7 +240,7 @@ export const buildAuditFlowScene = (view: AuditFlowView, width: number): AuditFl
       arrow: arrowPoints(points),
       labelX: round2(labelPoint.x),
       labelY: round2(labelPoint.y),
-      dashed: edge.animated || edge.tone === 'muted',
+      dashed: edge.animated || edge.tone === 'muted'
     });
   }
 

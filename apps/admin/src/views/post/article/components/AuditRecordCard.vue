@@ -8,13 +8,7 @@
     <div class="audit-record-card__title-row">
       <span class="audit-record-card__title">《{{ item.title }}》</span>
       <dict-tag type="post_article_source" :value="item.source" />
-      <el-tooltip
-        :show-after="120"
-        :hide-after="60"
-        :trigger="['hover', 'focus']"
-        effect="light"
-        placement="bottom-start"
-      >
+      <el-tooltip :show-after="120" :hide-after="60" :trigger="['hover', 'focus']" effect="light" placement="bottom-start">
         <button type="button" class="audit-record-card__meta-trigger" :aria-label="metaAriaLabel">
           <el-icon><InfoFilled /></el-icon>
         </button>
@@ -49,9 +43,7 @@
     </div>
 
     <!-- 已办结记录：审核人、办结时间与备注（撤回显示作者撤回时间） -->
-    <div v-if="!isPending" class="audit-record-card__meta">
-      {{ item.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人 ${item.reviewerName || '—'}` }} · {{ formatTime(item.finishTime) }}
-    </div>
+    <div v-if="!isPending" class="audit-record-card__meta">{{ item.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人 ${item.reviewerName || '—'}` }} · {{ formatTime(item.finishTime) }}</div>
     <div v-if="item.reviewRemark" class="audit-record-card__remark">{{ item.reviewRemark }}</div>
 
     <!-- 当前待审核记录的审核处理：总体备注 / 驳回理由输入区由宿主提供内容 -->
@@ -92,9 +84,7 @@ const isPending = computed(() => props.item.status === AuditRecordStatusEnum.PEN
 const showStatus = computed(() => !(props.current && isPending.value));
 const kindText = computed(() => kindLabel(props.item.kind));
 const submitTimeText = computed(() => formatTime(props.item.createTime));
-const metaAriaLabel = computed(
-  () => `查看提交时间、作者、专栏和来源信息：${submitTimeText.value}，${props.authorName}，${props.subjectText}，${props.sourceText}`
-);
+const metaAriaLabel = computed(() => `查看提交时间、作者、专栏和来源信息：${submitTimeText.value}，${props.authorName}，${props.subjectText}，${props.sourceText}`);
 </script>
 
 <style lang="scss" scoped>

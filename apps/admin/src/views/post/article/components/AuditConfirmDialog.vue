@@ -2,14 +2,7 @@
      不再用 ElMessageBox + 大段纯文本换行；改成结构化排版——标题与图标、文章名、结果影响说明、
      AI 风险提示块（仅通过且中/高风险时）、驳回批注/备注说明，底部危险/主按钮区分动作。 -->
 <template>
-  <el-dialog
-    v-model="visible"
-    append-to-body
-    align-center
-    class="audit-confirm-dialog"
-    :close-on-click-modal="false"
-    width="min(500px, calc(100vw - 32px))"
-  >
+  <el-dialog v-model="visible" append-to-body align-center class="audit-confirm-dialog" :close-on-click-modal="false" width="min(500px, calc(100vw - 32px))">
     <template #header>
       <div class="audit-confirm__header" :class="isApprove ? 'is-approve' : 'is-reject'">
         <span class="audit-confirm__icon">
@@ -99,15 +92,9 @@ const visible = computed({
 });
 
 const isApprove = computed(() => props.action === AuditReviewActionEnum.APPROVE);
-const showAiRisk = computed(
-  () => isApprove.value && [AuditRiskLevelEnum.MEDIUM, AuditRiskLevelEnum.HIGH].includes(props.riskLevel)
-);
+const showAiRisk = computed(() => isApprove.value && [AuditRiskLevelEnum.MEDIUM, AuditRiskLevelEnum.HIGH].includes(props.riskLevel));
 const riskTone = computed(() => (props.riskLevel === AuditRiskLevelEnum.HIGH ? 'danger' : 'warning'));
-const rejectEffectText = computed(() =>
-  props.acceptedCount > 0
-    ? `将退回作者修改，并把 ${props.acceptedCount} 条「要求修改」批注反馈给作者。`
-    : '将退回作者修改。'
-);
+const rejectEffectText = computed(() => (props.acceptedCount > 0 ? `将退回作者修改，并把 ${props.acceptedCount} 条「要求修改」批注反馈给作者。` : '将退回作者修改。'));
 
 const confirm = () => {
   emit('update:modelValue', false);

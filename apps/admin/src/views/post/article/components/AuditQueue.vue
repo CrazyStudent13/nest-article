@@ -84,8 +84,10 @@
         <template #default="{ row }">
           <el-tooltip v-if="row.status !== AuditRecordStatusEnum.PENDING" placement="top">
             <template #content>
-              {{ row.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人：${row.reviewerName || '—'}` }}<br />
-              时间：{{ formatTime(row.reviewTime || row.finishTime) }}<br />
+              {{ row.status === AuditRecordStatusEnum.WITHDRAWN ? '作者撤回' : `审核人：${row.reviewerName || '—'}` }}
+              <br />
+              时间：{{ formatTime(row.reviewTime || row.finishTime) }}
+              <br />
               <template v-if="row.reviewRemark">理由：{{ row.reviewRemark }}</template>
             </template>
             <dict-tag type="post_audit_record_status" :value="row.status" />
@@ -188,5 +190,4 @@ defineExpose({ openAudit });
     margin: 0;
   }
 }
-
 </style>

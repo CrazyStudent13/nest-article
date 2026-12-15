@@ -43,15 +43,11 @@
           <div class="opinion-hits__summary">
             <span class="opinion-hits__title">逐条批注</span>
             <span class="opinion-hits__count">共 {{ hits.length }} 条</span>
-            <span v-if="actionable" class="opinion-hits__progress" :class="{ 'is-done': allHandled }">
-              已处理 {{ handledCount }}/{{ hits.length }}
-            </span>
+            <span v-if="actionable" class="opinion-hits__progress" :class="{ 'is-done': allHandled }">已处理 {{ handledCount }}/{{ hits.length }}</span>
           </div>
           <el-button v-if="actionable" :disabled="allIgnored" size="small" @click="emit('ignore-all')">全部忽略</el-button>
         </div>
-        <p v-if="actionable" class="opinion-hits__tip">
-          点「查看详情」到原文里看标红位置并逐条选择「要求修改」或「忽略」；全部处理完才能提交审核结论。
-        </p>
+        <p v-if="actionable" class="opinion-hits__tip">点「查看详情」到原文里看标红位置并逐条选择「要求修改」或「忽略」；全部处理完才能提交审核结论。</p>
         <p v-else class="opinion-hits__tip">本条审核已办结，以下为审核时对每条 AI 批注的最终处理。</p>
 
         <div class="opinion-hit-list">
@@ -175,8 +171,8 @@ const decisionState = (index) => {
   const decision = decisionOf(index);
   return decision === 'accept' ? 'accept' : decision === 'ignore' ? 'ignore' : 'pending';
 };
-const decisionLabel = (index) => ({ accept: '要求修改', ignore: '忽略' }[decisionOf(index)] || '待确认');
-const decisionTagType = (index) => ({ accept: 'danger', ignore: 'info' }[decisionOf(index)] || 'warning');
+const decisionLabel = (index) => ({ accept: '要求修改', ignore: '忽略' })[decisionOf(index)] || '待确认';
+const decisionTagType = (index) => ({ accept: 'danger', ignore: 'info' })[decisionOf(index)] || 'warning';
 
 const handledCount = computed(() => hits.value.filter((_, index) => !!decisionOf(index)).length);
 const pendingCount = computed(() => hits.value.length - handledCount.value);

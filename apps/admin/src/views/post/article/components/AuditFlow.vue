@@ -1,11 +1,14 @@
-<!-- 审核流程条（审核抽屉顶部）：用原生 SVG 折线 + HTML 节点 + CSS 动画把「提交 → AI 参考 → 人工审核 →（通过 / 驳回）」画成
-     固定拓扑的流程图，让审核人一眼看出这条记录走到哪一步、AI 有没有给结论、通过后线上会变成什么样。
-     人工审核之后两条分支都画出来：实际走的那条按结果高亮（流动虚线），另一条灰显，避免一条直线看不出走向；
-     驳回分支再往后接「退回作者 →（修改后）作者重新提交 →（重新送审）提交」的闭环，驳回态整圈亮起。
-     当前步骤是静态高亮（主蓝描边 + 固定柔光），只有边做流动虚线动画，节点不闪。
-     语义（节点状态 / 文案）由本文件从 record 计算并走字典文案（useAuditDict），
-     坐标与边路径在同目录 auditFlowLayout.ts；渲染无第三方图形库依赖（不再下载 G6），
-      边动画交给 CSS，无 JS 逐帧循环。 -->
+<!-- 
+ 审核流程条（审核抽屉顶部）：
+    用原生 SVG 折线 + HTML 节点 + CSS 动画把「提交 → AI 参考 → 人工审核 →（通过 / 驳回）」画成
+    固定拓扑的流程图，让审核人一眼看出这条记录走到哪一步、AI 有没有给结论、通过后线上会变成什么样。
+    人工审核之后两条分支都画出来：实际走的那条按结果高亮（流动虚线），另一条灰显，避免一条直线看不出走向；
+    驳回分支再往后接「退回作者 →（修改后）作者重新提交 →（重新送审）提交」的闭环，驳回态整圈亮起。
+    当前步骤是静态高亮（主蓝描边 + 固定柔光），只有边做流动虚线动画，节点不闪。
+    语义（节点状态 / 文案）由本文件从 record 计算并走字典文案（useAuditDict），
+    坐标与边路径在同目录 auditFlowLayout.ts；渲染无第三方图形库依赖（不再下载 G6），
+    边动画交给 CSS，无 JS 逐帧循环。 
+      -->
 <template>
   <div v-if="record" ref="rootRef" class="audit-flow" :style="{ height: `${AUDIT_FLOW_HEIGHT}px` }" role="group" aria-label="审核流程图">
     <div v-if="scene" class="audit-flow__scene" :style="{ width: `${scene.width}px`, height: `${AUDIT_FLOW_HEIGHT}px` }">
@@ -15,13 +18,7 @@
           <polygon :points="edge.arrow" class="audit-flow__edge-arrow" />
         </g>
       </svg>
-      <div
-        v-for="node in scene.nodes"
-        :key="node.id"
-        class="audit-flow__node"
-        :class="`is-${node.state}`"
-        :style="{ left: `${node.left}px`, top: `${node.top}px`, width: `${node.width}px`, height: `${node.height}px` }"
-      >
+      <div v-for="node in scene.nodes" :key="node.id" class="audit-flow__node" :class="`is-${node.state}`" :style="{ left: `${node.left}px`, top: `${node.top}px`, width: `${node.width}px`, height: `${node.height}px` }">
         <span class="audit-flow__mark" aria-hidden="true">{{ node.mark }}</span>
         <span class="audit-flow__text">
           <span class="audit-flow__title">{{ node.title }}</span>
@@ -29,12 +26,7 @@
         </span>
       </div>
       <template v-for="edge in scene.edges" :key="`label-${edge.id}`">
-        <span
-          v-if="edge.label"
-          class="audit-flow__label"
-          :class="`is-${edge.tone}`"
-          :style="{ left: `${edge.labelX}px`, top: `${edge.labelY}px` }"
-        >{{ edge.label }}</span>
+        <span v-if="edge.label" class="audit-flow__label" :class="`is-${edge.tone}`" :style="{ left: `${edge.labelX}px`, top: `${edge.labelY}px` }">{{ edge.label }}</span>
       </template>
     </div>
   </div>
@@ -88,7 +80,7 @@ const view = computed<AuditFlowView | null>(() => {
   // ---------- 节点 ----------
   const nodes: AuditFlowNodeView[] = [
     // 提交节点：类型与时间（修改稿时类型文案是「修改已发布文章」，一眼能分清首发布/修改稿）
-    { id: 'submit', title: '提交', hint: submitHint, state: 'done' },
+    { id: 'submit', title: '提交', hint: submitHint, state: 'done' }
   ];
 
   // AI 节点只是参考：未启用、分析失败都只影响本节点配色，不阻塞人工审核
@@ -121,16 +113,8 @@ const view = computed<AuditFlowView | null>(() => {
   nodes.push(reviewNode);
 
   // ---------- 两条分支：通过 → 发布上线 / 驳回 → 退回作者 ----------
-  const approveHint = isApproved
-    ? publishStatus === PublishStatusEnum.OFFLINE
-      ? '结论生效，文章保持下架'
-      : isRevision
-        ? '修改稿已替换线上内容'
-        : '文章已发布，对外可见'
-    : isPending
-      ? '通过后自动发布'
-      : '本次未走这条分支';
-  nodes.push({ id: 'approve', title: '发布上线', hint: approveHint, state: isApproved ? 'done' : isPending ? 'pending' : 'muted', });
+  const approveHint = isApproved ? (publishStatus === PublishStatusEnum.OFFLINE ? '结论生效，文章保持下架' : isRevision ? '修改稿已替换线上内容' : '文章已发布，对外可见') : isPending ? '通过后自动发布' : '本次未走这条分支';
+  nodes.push({ id: 'approve', title: '发布上线', hint: approveHint, state: isApproved ? 'done' : isPending ? 'pending' : 'muted' });
 
   const rejectHint = isRejected ? (isRevision ? '修改稿退回作者，线上仍是旧版' : '退回作者修改，未公开发布') : isPending ? '驳回后通知作者修改' : '本次未走这条分支';
   nodes.push({ id: 'reject', title: '退回作者', hint: rejectHint, state: isRejected ? 'error' : isPending ? 'pending' : 'muted' });
@@ -142,7 +126,7 @@ const view = computed<AuditFlowView | null>(() => {
     id: 'resubmit',
     title: '作者重新提交',
     hint: isRejected ? '等待作者修改后重新送审' : '本次未走这条分支',
-    state: isRejected ? 'warning' : 'muted',
+    state: isRejected ? 'warning' : 'muted'
   });
 
   // ---------- 边 ----------
@@ -166,7 +150,7 @@ const view = computed<AuditFlowView | null>(() => {
     // 闭环：退回作者 → 作者重新提交 → 提交。驳回态这一圈用危险 / 警告色 + 流动虚线；
     // 回环边（作者重新提交 → 提交）用正交折线从下排绕回上排，折点见 auditFlowLayout.ts 的 loopbackPoints
     { id: 'reject-resubmit', source: 'reject', target: 'resubmit', label: '修改后', tone: isRejected ? 'danger' : 'muted', animated: isRejected },
-    { id: 'resubmit-submit', source: 'resubmit', target: 'submit', shape: 'loopback', label: '重新送审', tone: isRejected ? 'warning' : 'muted', animated: isRejected },
+    { id: 'resubmit-submit', source: 'resubmit', target: 'submit', shape: 'loopback', label: '重新送审', tone: isRejected ? 'warning' : 'muted', animated: isRejected }
   ];
 
   return { nodes, edges };
@@ -219,7 +203,13 @@ onBeforeUnmount(() => {
   position: relative;
   margin: 0 auto;
   pointer-events: none;
-  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC', sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    'Microsoft YaHei',
+    'PingFang SC',
+    sans-serif;
 }
 
 // ---------- 边：SVG 折线 + 三角箭头 ----------
