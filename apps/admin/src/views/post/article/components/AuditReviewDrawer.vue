@@ -78,24 +78,14 @@
                   </div>
                   <div class="history-item__title">{{ item.title }}</div>
 
-                  <!-- 当前记录的文章信息：压缩成两列小字，替代原先占半屏的描述表；修改稿仍标注与线上的差异 -->
-                  <div v-if="item.id === record.id" class="history-item__facts">
-                    <div class="history-item__fact">
-                      <span class="history-item__fact-label">作者</span>
-                      <span class="history-item__fact-value">{{ record.authorName || '已注销用户' }}</span>
-                    </div>
-                    <div class="history-item__fact">
-                      <span class="history-item__fact-label">文章状态</span>
-                      <span class="history-item__fact-value">{{ articleStatusText }}</span>
-                    </div>
-                    <div class="history-item__fact">
-                      <span class="history-item__fact-label">专栏</span>
-                      <span class="history-item__fact-value">{{ subjectText }}</span>
-                    </div>
-                    <div class="history-item__fact">
-                      <span class="history-item__fact-label">来源</span>
-                      <span class="history-item__fact-value">{{ sourceText }}</span>
-                    </div>
+                  <!-- 当前记录的文章信息：压缩到标题下方的同一行小字（作者 · 专栏 · 来源）；
+                       修改稿与线上不一致时仍标注「（原：…）」。文章状态不在这里重复：待审核首次提交必然是待发布 -->
+                  <div v-if="item.id === record.id" class="history-item__byline">
+                    <span class="history-item__byline-author" :title="`作者：${record.authorName || '已注销用户'}`">{{ record.authorName || '已注销用户' }}</span>
+                    <span class="history-item__byline-dot">·</span>
+                    <span :title="`专栏：${subjectText}`">{{ subjectText }}</span>
+                    <span class="history-item__byline-dot">·</span>
+                    <span :title="`来源：${sourceText}`">{{ sourceText }}</span>
                   </div>
 
                   <!-- 已办结的记录：谁处理的、何时办结；备注为驳回理由、审核备注或自动通过的说明 -->
@@ -259,7 +249,7 @@ import { useAuditDict } from './useAuditDict';
 // 审核记录「类型」的文案：字典优先，字典缺失时回落到共享枚举文案（状态标签直接走 <dict-tag>）
 const { kindLabel } = useAuditDict();
 
-const { getDictLabel } = useDict('post_article_publish_status', 'post_article_source');
+const { getDictLabel } = useDict('post_article_source');
 
 const emit = defineEmits(['success']);
 
@@ -469,13 +459,6 @@ const openAnnotatedPreview = (hitIndex) => {
 };
 
 // ---------- 右栏信息 ----------
-// 文章当前的发布状态：服务端在文章已删时回 null
-const articleStatusText = computed(() => {
-  const status = record.value?.articlePublishStatus;
-  if (status === null || status === undefined) return '文章已删除';
-  return getDictLabel('post_article_publish_status', status) || '—';
-});
-
 // 专栏 id → 名称：整表取一次缓存在组件内；无权限或查询失败时退回只显示专栏 id
 const subjectTitles = ref(null);
 
@@ -892,36 +875,24 @@ defineExpose({ openAudit });
     overflow-wrap: anywhere;
   }
 
-  // 当前记录的紧凑文章信息：两列小字，不再用整块描述表重复占位
-  &__facts {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 5px 12px;
-    margin-top: 9px;
-    padding: 8px 10px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 6px;
-    background-color: var(--el-bg-color);
-  }
-
-  &__fact {
+  // 当前记录的标题署名行：作者 · 专栏 · 来源压成一行 12px 小字（不再单独占一个信息块）
+  &__byline {
     display: flex;
-    align-items: baseline;
-    gap: 5px;
-    min-width: 0;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    margin-top: 4px;
     font-size: 12px;
     line-height: 1.55;
-  }
-
-  &__fact-label {
-    flex-shrink: 0;
     color: var(--el-text-color-secondary);
   }
 
-  &__fact-value {
-    min-width: 0;
-    color: var(--el-text-color-primary);
-    overflow-wrap: anywhere;
+  &__byline-author {
+    color: var(--el-text-color-regular);
+  }
+
+  &__byline-dot {
+    color: var(--el-text-color-placeholder);
   }
 
   &__meta {
