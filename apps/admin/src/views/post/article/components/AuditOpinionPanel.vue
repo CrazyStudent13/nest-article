@@ -195,7 +195,7 @@ const summaryTone = computed(() => {
 .opinion-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-height: 100%;
   padding: 20px 24px 22px;
   box-sizing: border-box;
@@ -204,11 +204,20 @@ const summaryTone = computed(() => {
   background-color: var(--el-bg-color);
 
   &__head {
+    // 中间主区域滚动时固定顶部标题栏（AI 审核意见 / 状态 / 重新分析 / 查看全文），不跟着命中列表滚走
+    position: sticky;
+    top: 0;
+    z-index: 4;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
+    margin: -20px -24px 0;
+    padding: 16px 24px 10px;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+    border-radius: 7px 7px 0 0;
+    background-color: var(--el-bg-color);
   }
 
   &__heading {
