@@ -140,7 +140,7 @@ import { AuditRecordKindEnum, AuditRecordStatusEnum } from '@nest-article/shared
 import type { DraftItem } from '~/composables/content/useDraftBox'
 import dayjs from 'dayjs'
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
-import type { ArticlePreviewAnnotation, PreviewAuthorStats } from '@nest-article/editor'
+import type { ArticlePreviewAnnotation } from '@nest-article/editor'
 import '@nest-article/editor/style.css'
 import '@nest-article/markdown/style.css'
 
@@ -461,14 +461,15 @@ const sourceSelectOptions = computed(() =>
 const previewOpen = ref(false)
 // 审核中锁定编辑时，预览必须展示审核记录里的提交快照（与管理端审核预览同一份数据）；
 // 修改已发布文章时线上文章行仍是旧版，不能拿它或当前表单值当预览内容
-const auditPreviewing = computed(() => auditLocked.value && !!latestAudit.value)
-const previewTitle = computed(() => (auditPreviewing.value ? latestAudit.value?.title || '' : title.value))
-const previewContent = computed(() => (auditPreviewing.value ? latestAudit.value?.content || '' : content.value))
+const previewSnapshot = computed(() => (auditLocked.value ? latestAudit.value : null))
+const auditPreviewing = computed(() => !!previewSnapshot.value)
+const previewTitle = computed(() => previewSnapshot.value?.title || title.value)
+const previewContent = computed(() => previewSnapshot.value?.content ?? content.value)
 const previewCoverUrl = computed(() =>
-  toCoverUrl(config.public.apiBase, auditPreviewing.value ? latestAudit.value?.cover || '' : publish.publishForm.cover || '')
+  toCoverUrl(config.public.apiBase, (previewSnapshot.value ? previewSnapshot.value.cover : publish.publishForm.cover) || '')
 )
-const previewPublishTime = computed(() => (auditPreviewing.value ? '' : articlePublishTime.value))
-const previewFlagText = computed(() => (auditPreviewing.value ? '审核预览 · 提交审核的版本' : '预览 · 发布后的效果'))
+const previewPublishTime = computed(() => (previewSnapshot.value ? '' : articlePublishTime.value))
+const previewFlagText = computed(() => (previewSnapshot.value ? '审核预览 · 提交审核的版本' : '预览 · 发布后的效果'))
 // 专栏名口径与管理端审核预览一致：审核中按提交快照的专栏归属，未归属/找不到时给明确占位
 const subjectTitleOf = (subjectId?: number | string | null) => {
   const id = Number(subjectId) || 0
@@ -476,7 +477,7 @@ const subjectTitleOf = (subjectId?: number | string | null) => {
   return publish.subjects.find((s) => Number(s.id) === id)?.title || `专栏 #${id}`
 }
 const previewSubjectTitle = computed(() =>
-  subjectTitleOf(auditPreviewing.value ? latestAudit.value?.subjectId : publish.publishForm.subjectId)
+  subjectTitleOf(previewSnapshot.value ? previewSnapshot.value.subjectId : publish.publishForm.subjectId)
 )
 // 作者卡片入参（头像补全为绝对地址，空间链接走前台路由）
 const previewAuthor = computed(() => ({
@@ -486,7 +487,7 @@ const previewAuthor = computed(() => ({
 }))
 const previewAuthorAvatar = computed(() => toCoverUrl(config.public.apiBase, previewAuthor.value.avatar))
 const previewAuthorHref = computed(() => (previewAuthor.value.userId ? `/user/space?id=${previewAuthor.value.userId}` : ''))
-const previewStats = ref<PreviewAuthorStats | null>(null)
+const { stats: previewStats, load: loadPreviewStats } = usePreviewStats()
 
 // ---------- 作者侧审核批注预览（审批后只读）：打开时定格为被驳回的那份提交快照 ----------
 const feedbackPreviewOpen = ref(false)
@@ -512,34 +513,11 @@ const openAuditFeedback = () => {
   feedbackPreviewOpen.value = true
 }
 
-// 统计数据与详情页作者卡同口径：guest 文章列表按 userId 过滤，total 即文章数，readNum/likeNum 求和
-const openPreview = async () => {
+// 审核预览隐藏作者卡（与管理端审核预览一致），无需拉作者统计；普通预览的统计由 usePreviewStats 加载
+const openPreview = () => {
   previewOpen.value = true
-  previewStats.value = null
-  // 审核预览隐藏作者卡（与管理端审核预览一致），无需拉作者统计
-  if (auditPreviewing.value) {
-    return
-  }
-  const userId = previewAuthor.value.userId
-  if (!userId) {
-    return
-  }
-  try {
-    // 走统一契约 apiFetch（默认超时/不重试/ApiError）：原先裸 $fetch 无超时保护；
-    // anonymous 保持匿名公开口径（见上方「与详情页作者卡同口径」注释）——带 token 会触发
-    // 服务端「本人视角」把已下架文章计入统计，预览就不再等于读者所见
-    const res = await apiFetch<{ list?: Array<{ readNum?: number; likeNum?: number }>; total?: number }>('/api/post/article/guest/list', {
-      query: { userId, pageNum: 1, pageSize: 100 },
-      anonymous: true
-    })
-    const list = res.data?.list || []
-    previewStats.value = {
-      total: res.data?.total || 0,
-      reads: list.reduce((sum, item) => sum + (item.readNum || 0), 0),
-      likes: list.reduce((sum, item) => sum + (item.likeNum || 0), 0)
-    }
-  } catch {
-    previewStats.value = null
+  if (!previewSnapshot.value) {
+    void loadPreviewStats(previewAuthor.value.userId)
   }
 }
 

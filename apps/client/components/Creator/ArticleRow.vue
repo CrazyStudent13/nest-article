@@ -140,28 +140,30 @@ const rowTitle = computed(() => {
 // - 已下架且内容已过审：预览 + 可直接重新上架
 // - 本地草稿未落库：无正文快照可预览，维持编辑/删除
 const actions = computed(() => {
+  // 默认：非本地草稿、非已发布（草稿/审核中/未过审/已下架）都先给预览，下面按状态补其余动作
+  const base = { preview: true, edit: false, submit: false, submitLabel: '', withdraw: false, toggle: false, toggleLabel: '', remove: false }
   if (props.local) {
-    return { preview: false, edit: true, submit: false, submitLabel: '', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+    return { ...base, preview: false, edit: true, remove: true }
   }
   if (isPending.value) {
-    return { preview: true, edit: false, submit: false, submitLabel: '', withdraw: true, toggle: false, toggleLabel: '', remove: false }
+    return { ...base, withdraw: true }
   }
   if (status.value === '0') {
     // 草稿：从未提交过为首次提交，被驳回为重新提交（保留原文逻辑，编辑入口始终给）
     const rejected = props.article.auditStatus === '3'
-    return { preview: true, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+    return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', remove: true }
   }
   if (status.value === '2') {
     // 已发布：可编辑（修改稿审核）/下架；修改稿未通过时给「重新提交」直达编辑器补改
     const rejected = props.article.auditStatus === '3'
-    return { preview: false, edit: true, submit: rejected, submitLabel: '重新提交', withdraw: false, toggle: true, toggleLabel: '下架', remove: true }
+    return { ...base, preview: false, edit: true, submit: rejected, submitLabel: '重新提交', toggle: true, toggleLabel: '下架', remove: true }
   }
   // 已下架：内容已有通过结论可直接重新上架；否则需编辑后重新提交审核（服务端对未过审内容上架会 403）
   if (props.article.canRepublish) {
-    return { preview: true, edit: false, submit: false, submitLabel: '', withdraw: false, toggle: true, toggleLabel: '重新上架', remove: true }
+    return { ...base, toggle: true, toggleLabel: '重新上架', remove: true }
   }
   const rejected = props.article.auditStatus === '3'
-  return { preview: true, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+  return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', remove: true }
 })
 
 const timeLabel = computed(() => (props.local ? '保存于' : status.value === '2' ? '发布于' : '创建于'))
