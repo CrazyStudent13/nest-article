@@ -169,7 +169,7 @@ const formatMember = (member?: PresetMember | RestrictionMemberOption | null) =>
   if (nickName && userName && nickName !== userName) return `${nickName}（${userName}）`;
   return userName || nickName || `用户 #${member.userId}`;
 };
-const dialogTitle = computed(() => (hasPreset.value ? `新增用户处罚 · ${formatMember(props.presetUser)}` : '新增用户处罚'));
+const dialogTitle = computed(() => (hasPreset.value ? `处罚 ${formatMember(props.presetUser)}` : '处罚用户'));
 const selectedMember = computed(
   () => props.presetUser || memberOptions.value.find((item) => item.userId === form.userId) || null
 );

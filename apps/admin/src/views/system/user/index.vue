@@ -38,16 +38,16 @@
             <right-toolbar v-model:show-search="user.showSearch" :columns="columns" @query-table="user.getList" />
           </el-row>
 
-          <el-table v-loading="user.loading" :data="user.list" @selection-change="user.handleSelectionChange">
+          <el-table v-loading="user.loading" :data="user.list" :row-class-name="userRowClassName" @selection-change="user.handleSelectionChange">
             <el-table-column align="center" type="selection" width="50" />
             <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
             <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
               <template #default="scope">
                 <!-- 签名不进列表列，悬浮账号查看（无签名时退回纯文本，不弹空提示） -->
                 <el-tooltip v-if="scope.row.signature" :content="scope.row.signature" placement="top">
-                  <span class="signature-tip">{{ scope.row.userName }}</span>
+                  <span class="signature-tip" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
                 </el-tooltip>
-                <span v-else class="user-name">{{ scope.row.userName }}</span>
+                <span v-else class="user-name" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
               </template>
             </el-table-column>
             <el-table-column v-if="columns[2].visible" key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
@@ -308,6 +308,8 @@ const openRestriction = (row) => {
   restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
   restrictionOpen.value = true;
 };
+// 生效中的处罚：整行浅红底提示，账号名单独标红加粗
+const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-user' : '');
 
 // ==================== 表单引用 ====================
 const userRef = ref(null);
@@ -775,6 +777,22 @@ user.getList();
 .signature-tip {
   cursor: help;
   border-bottom: 1px dashed var(--el-border-color);
+}
+
+.user-name.is-restricted,
+.signature-tip.is-restricted {
+  color: var(--el-color-danger);
+  font-weight: 600;
+}
+
+// 生效中的发言处罚行：整行标红提示，账号名已在上方单独强调
+:deep(.el-table__body tr.el-table__row.is-restricted-user > td.el-table__cell) {
+  background-color: var(--el-color-danger-light-9);
+  color: var(--el-color-danger-dark-2);
+}
+
+:deep(.el-table__body tr.el-table__row.is-restricted-user:hover > td.el-table__cell) {
+  background-color: var(--el-color-danger-light-8);
 }
 
 .user-status-cell {
