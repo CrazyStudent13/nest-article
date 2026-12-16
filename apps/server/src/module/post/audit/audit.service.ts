@@ -642,6 +642,8 @@ export class PostAuditService implements OnApplicationBootstrap {
       desc: record.desc ?? '',
       content: record.content || '',
       cover: record.cover ?? '',
+      // 提交稿的专栏归属快照（可能与线上文章当前专栏不同：修改稿审核期间文章行仍是旧版）
+      subjectId: record.subjectId ?? null,
       reviewRemark: record.reviewRemark ?? null,
       reviewTime: record.reviewTime ?? null,
       createTime: record.createTime,

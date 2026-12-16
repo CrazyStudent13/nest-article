@@ -92,6 +92,7 @@
 <script setup name="ArticleEditor">
 import { Expand, Fold } from '@element-plus/icons-vue';
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor';
+import { formatDateTime } from '@nest-article/utils';
 import '@nest-article/editor/style.css';
 // 预览区 markdown-body 样式与前台文章页同源（组件包不重复打包渲染样式，由宿主引入）
 import '@nest-article/markdown/style.css';
@@ -113,11 +114,15 @@ const { post_article_source } = useDict('post_article_source');
 // ---------- 发布前预览（版式/渲染/ESC/锁滚动在共享 ArticlePreview 内，本页只备展示数据） ----------
 const userStore = useUserStore();
 const previewOpen = ref(false);
-const previewSubjectTitle = computed(() => subjectList.value.find((item) => item.id === articleData.subjectId)?.title || '');
+const previewSubjectTitle = computed(() => {
+  const subjectId = Number(articleData.subjectId) || 0;
+  if (!subjectId) return '未归类';
+  return subjectList.value.find((item) => item.id === subjectId)?.title || `专栏 #${subjectId}`;
+});
 const previewAuthorName = computed(() => articleData.userInfo?.nickName || articleData.author || userStore.name || '佚名');
 const previewAuthorAvatar = computed(() => getImageUrl(articleData.userInfo?.avatar || ''));
 const previewCoverUrl = computed(() => getImageUrl(articleData.cover || ''));
-const previewPublishTime = computed(() => (articleData.publishTime ? String(articleData.publishTime).slice(0, 16) : ''));
+const previewPublishTime = computed(() => formatDateTime(articleData.publishTime, 'YYYY-MM-DD HH:mm'));
 const previewStats = ref(null);
 
 // 与前台作者卡同口径：guest 文章列表按 userId 过滤，total 即文章数，readNum/likeNum 求和

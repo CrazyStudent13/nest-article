@@ -273,6 +273,8 @@ export interface ArticleAuditLatest {
   desc: string | null;
   content: string;
   cover: string | null;
+  /** 提交时的专栏归属（快照；存量记录为空），客户端预览审核中提交稿时按它展示专栏名 */
+  subjectId?: number | null;
   /** 驳回理由（未通过时有值） */
   reviewRemark: string | null;
   reviewTime: string | null;

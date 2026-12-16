@@ -105,14 +105,17 @@
     <!-- 发布前预览遮罩（共享 ArticlePreview：详情页版式 + 作者卡/目录 + ESC/锁滚动均在组件内） -->
     <ArticlePreview
       v-model:open="previewOpen"
-      :title="title"
-      :content="content"
+      :title="previewTitle"
+      :content="previewContent"
       :cover-url="previewCoverUrl"
       :subject-title="previewSubjectTitle"
       :author-name="previewAuthor.nickName"
       :author-avatar="previewAuthorAvatar"
       :author-href="previewAuthorHref"
       :author-stats="previewStats"
+      :publish-time="previewPublishTime"
+      :flag-text="previewFlagText"
+      :show-author-card="!auditPreviewing"
     />
 
     <!-- 作者侧审核修改意见（只读）：只显示审核人确认「要求修改」的批注，渲染被驳回时那份提交快照 -->
@@ -123,9 +126,9 @@
       :author-name="previewAuthor.nickName"
       :content="feedbackPreview?.content || ''"
       :cover-url="feedbackCoverUrl"
-      :desc="feedbackPreview?.desc || ''"
       flag-text="审核修改意见 · 仅显示审核人确认的批注"
       :show-author-card="false"
+      :subject-title="subjectTitleOf(feedbackPreview?.subjectId)"
       :title="feedbackPreview?.title || ''"
     />
   </div>
@@ -165,6 +168,8 @@ const content = ref('')
 const topTip = ref('')
 // 编辑模式载入的文章发布状态（新建模式为 ''）：标记「修改已发布文章」的审核说明
 const editStatus = ref('')
+// 编辑模式载入的文章发布时间（预览元信息与详情页/管理端同口径；新建或未发布为空，由预览组件按打开时刻定格）
+const articlePublishTime = ref('')
 
 // ---------- 审核状态（会员编辑已有文章）：最近一次提交决定锁定编辑 / 载入未通过的修改稿 ----------
 const latestAudit = ref<ArticleAuditLatest | null>(null)
@@ -454,9 +459,24 @@ const sourceSelectOptions = computed(() =>
 
 // ---------- 发布前预览（遮罩版式/ESC/锁滚动/定格时间在共享 ArticlePreview 内，本页只备展示数据） ----------
 const previewOpen = ref(false)
-const previewCoverUrl = computed(() => toCoverUrl(config.public.apiBase, publish.publishForm.cover || ''))
-const previewSubjectTitle = computed(
-  () => publish.subjects.find((s) => String(s.id) === publish.publishForm.subjectId)?.title || ''
+// 审核中锁定编辑时，预览必须展示审核记录里的提交快照（与管理端审核预览同一份数据）；
+// 修改已发布文章时线上文章行仍是旧版，不能拿它或当前表单值当预览内容
+const auditPreviewing = computed(() => auditLocked.value && !!latestAudit.value)
+const previewTitle = computed(() => (auditPreviewing.value ? latestAudit.value?.title || '' : title.value))
+const previewContent = computed(() => (auditPreviewing.value ? latestAudit.value?.content || '' : content.value))
+const previewCoverUrl = computed(() =>
+  toCoverUrl(config.public.apiBase, auditPreviewing.value ? latestAudit.value?.cover || '' : publish.publishForm.cover || '')
+)
+const previewPublishTime = computed(() => (auditPreviewing.value ? '' : articlePublishTime.value))
+const previewFlagText = computed(() => (auditPreviewing.value ? '审核预览 · 提交审核的版本' : '预览 · 发布后的效果'))
+// 专栏名口径与管理端审核预览一致：审核中按提交快照的专栏归属，未归属/找不到时给明确占位
+const subjectTitleOf = (subjectId?: number | string | null) => {
+  const id = Number(subjectId) || 0
+  if (!id) return '未归类'
+  return publish.subjects.find((s) => Number(s.id) === id)?.title || `专栏 #${id}`
+}
+const previewSubjectTitle = computed(() =>
+  subjectTitleOf(auditPreviewing.value ? latestAudit.value?.subjectId : publish.publishForm.subjectId)
 )
 // 作者卡片入参（头像补全为绝对地址，空间链接走前台路由）
 const previewAuthor = computed(() => ({
@@ -496,6 +516,10 @@ const openAuditFeedback = () => {
 const openPreview = async () => {
   previewOpen.value = true
   previewStats.value = null
+  // 审核预览隐藏作者卡（与管理端审核预览一致），无需拉作者统计
+  if (auditPreviewing.value) {
+    return
+  }
   const userId = previewAuthor.value.userId
   if (!userId) {
     return
@@ -532,6 +556,7 @@ const initEditor = () => {
   } else {
     // 新建模式：清掉编辑模式的审核状态，避免会话内切换（编辑→新建）残留横幅
     editStatus.value = ''
+    articlePublishTime.value = ''
     latestAudit.value = null
     draft.loadDrafts()
     // 管理页本地草稿「编辑」直达：按 draft id 载入对应草稿
@@ -610,10 +635,15 @@ const loadArticle = async (id: string) => {
     title.value = model.title || ''
     content.value = model.content || ''
     editStatus.value = model.publishStatus || ''
+    articlePublishTime.value = model.publishTime ? dayjs(model.publishTime).format('YYYY-MM-DD HH:mm') : ''
     publish.publishForm.subjectId = model.subjectId ? String(model.subjectId) : ''
     publish.publishForm.cover = model.cover || ''
     publish.publishForm.desc = model.desc || ''
     publish.publishForm.source = model.source || '0'
+    // 预览要展示专栏名：进编辑页就补拉自己的专栏（不打开发布弹窗也能拿到名称）
+    if (!publish.subjects.length && !publish.subjectsLoading) {
+      void publish.fetchSubjects()
+    }
     // 审核状态：待审核时锁定内容编辑（顶部给撤回入口）；未通过/已撤回的修改稿与线上不同时载回编辑器
     await loadLatestAudit()
     const latest = latestAudit.value

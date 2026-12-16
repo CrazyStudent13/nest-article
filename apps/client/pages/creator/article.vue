@@ -29,6 +29,7 @@
           :article="row"
           :local="isLocalRow(row)"
           :subject-name="subjectMap[row.subjectId ?? 0]"
+          @preview="openRowPreview(row)"
           @edit="goEdit(row)"
           @submit="submitAuditRow(row)"
           @withdraw="withdrawAuditRow(row)"
@@ -40,11 +41,33 @@
 
       <CommonPagination v-if="rows.length" v-model:page="pageNum" :total="total" :page-size="PAGE_SIZE" />
     </div>
+
+    <!-- 文章预览：与管理端文章预览/审核预览共用 ArticlePreview；审核中的行取审核记录快照（提交稿），其余取文章当前内容 -->
+    <ArticlePreview
+      v-model:open="previewOpen"
+      :title="previewArticle.title"
+      :content="previewArticle.content"
+      :cover-url="previewCoverUrl"
+      :author-name="previewAuthorName"
+      :author-avatar="previewAuthorAvatar"
+      :author-href="previewAuthorHref"
+      :author-stats="previewStats"
+      :publish-time="previewArticle.publishTime"
+      :subject-title="previewSubjectTitle"
+      :show-author-card="previewShowAuthorCard"
+      :flag-text="previewFlagText"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import type { Article } from '@nest-article/shared'
+import { AuditRecordStatusEnum } from '@nest-article/shared'
+import { ArticlePreview } from '@nest-article/editor'
+import type { PreviewAuthorStats } from '@nest-article/editor'
+import '@nest-article/editor/style.css'
+import '@nest-article/markdown/style.css'
+import { formatDateTime } from '@nest-article/utils'
 import { readDrafts, writeDrafts, type DraftItem } from '~/composables/content/useDraftBox'
 
 definePageMeta({
@@ -57,7 +80,8 @@ definePageMeta({
 // 行数据契约见 @nest-article/shared 的 Article（publishStatus/auditStatus/pendingAuditId/canRepublish 的注释也在包内）
 
 const { user, isLoggedIn } = useUser()
-const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit } = useArticleManage()
+const config = useRuntimeConfig()
+const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit, fetchLatestAudit } = useArticleManage()
 const { fetchSubjects } = useSubject()
 // 内容管理角色：发文免审直发，「提交审核」动作改为进编辑器走原保存/发布逻辑
 const isContentManager = useContentManager()
@@ -275,6 +299,106 @@ const emptyText = computed(() => {
   }
   return '还没有文章，去写一篇吧'
 })
+
+// ---------- 预览（共享 ArticlePreview：与管理端列表/审核预览同一套版式与字段） ----------
+// 审核中（含已发布文章的修改稿审核中）：取审核记录里的提交快照——修改稿在通过前线上仍是旧内容，
+// 列表行 / 详情页都还是旧版，只有 my/latest 的 title/desc/content/cover/subjectId 才是本次提交稿。
+// 其余状态取文章当前内容（my/list 已带全量正文）。审核方式预览隐藏作者卡并显示审核中说明，
+// 普通预览展示作者卡与发布时间，两端对应模式的字段保持一致。
+const previewOpen = ref(false)
+const previewMode = ref<'article' | 'audit'>('article')
+const previewArticle = ref({
+  title: '',
+  content: '',
+  cover: '',
+  subjectId: 0,
+  publishTime: ''
+})
+const previewStats = ref<PreviewAuthorStats | null>(null)
+const previewAuthorName = computed(() => user.value?.nickName || user.value?.userName || '佚名')
+const previewAuthorAvatar = computed(() => toCoverUrl(config.public.apiBase, user.value?.avatar || ''))
+const previewAuthorHref = computed(() => (user.value?.userId ? `/user/space?id=${user.value.userId}` : ''))
+const previewCoverUrl = computed(() => toCoverUrl(config.public.apiBase, previewArticle.value.cover || ''))
+const previewFlagText = computed(() => (previewMode.value === 'audit' ? '审核预览 · 提交审核的版本' : '预览 · 发布后的效果'))
+const previewShowAuthorCard = computed(() => previewMode.value !== 'audit')
+const subjectTitleOf = (subjectId?: number | null) => {
+  const id = Number(subjectId) || 0
+  if (!id) return '未归类'
+  return subjectMap.value[id] || `专栏 #${id}`
+}
+const previewSubjectTitle = computed(() => subjectTitleOf(previewArticle.value.subjectId))
+
+let previewSeq = 0
+// 与详情页作者卡/写作预览同口径：guest 列表匿名公开口径聚合（带 token 会触发本人视角把已下架文章计入统计）
+const loadPreviewStats = async (seq: number) => {
+  const userId = user.value?.userId
+  if (!userId) {
+    return
+  }
+  try {
+    const res = await apiFetch<{ list?: Array<{ readNum?: number; likeNum?: number }>; total?: number }>('/api/post/article/guest/list', {
+      query: { userId, pageNum: 1, pageSize: 100 },
+      anonymous: true
+    })
+    if (seq !== previewSeq) return
+    const list = res.data?.list || []
+    previewStats.value = {
+      total: res.data?.total || 0,
+      reads: list.reduce((sum, item) => sum + (item.readNum || 0), 0),
+      likes: list.reduce((sum, item) => sum + (item.likeNum || 0), 0)
+    }
+  } catch {
+    if (seq === previewSeq) previewStats.value = null
+  }
+}
+
+const openRowPreview = async (row: Article) => {
+  if (isLocalRow(row) || !row.id) {
+    return
+  }
+  const seq = ++previewSeq
+  previewStats.value = null
+
+  if (row.pendingAuditId) {
+    try {
+      const latest = await fetchLatestAudit(row.id)
+      if (seq !== previewSeq) return
+      if (!latest || latest.status !== AuditRecordStatusEnum.PENDING || latest.articleId !== row.id) {
+        showToast('审核记录已更新，请刷新列表后重试', 'warning')
+        void loadList()
+        return
+      }
+      previewMode.value = 'audit'
+      previewArticle.value = {
+        title: latest.title || '',
+        content: latest.content || '',
+        cover: latest.cover || '',
+        subjectId: latest.subjectId ?? row.subjectId ?? 0,
+        publishTime: ''
+      }
+    } catch (error: any) {
+      if (seq === previewSeq) {
+        showToast(error?.message || '预览加载失败，请稍后重试', 'error')
+      }
+      return
+    }
+  } else {
+    previewMode.value = 'article'
+    previewArticle.value = {
+      title: row.title || '',
+      content: row.content || '',
+      cover: row.cover || '',
+      subjectId: row.subjectId ?? 0,
+      publishTime: formatDateTime(row.publishTime, 'YYYY-MM-DD HH:mm')
+    }
+  }
+
+  if (seq !== previewSeq) return
+  previewOpen.value = true
+  if (previewMode.value === 'article') {
+    void loadPreviewStats(seq)
+  }
+}
 
 // 编辑：本地草稿回编辑器按 draft id 载入；线上文章走 guest 详情（编辑入口由行卡控制）
 const goEdit = (row: Article) => {

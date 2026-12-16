@@ -1061,7 +1061,7 @@ describe('PostAuditService', () => {
       const res = await service.findMyLatest(10, author() as any);
 
       expect(auditRepo.findOne).toHaveBeenCalledWith({ where: { articleId: 10, channel: AuditChannelEnum.MANUAL }, order: { id: 'DESC' } });
-      expect(res.data).toMatchObject({ id: 8, articleId: 10, status: AuditRecordStatusEnum.REJECTED, reviewRemark: '不合规', title: '新标题' });
+      expect(res.data).toMatchObject({ id: 8, articleId: 10, status: AuditRecordStatusEnum.REJECTED, reviewRemark: '不合规', title: '新标题', subjectId: 3 });
     });
 
     it('编辑（内容管理角色）可查看他人文章的最近提交', async () => {

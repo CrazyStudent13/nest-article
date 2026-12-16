@@ -170,6 +170,7 @@
 <script setup name="Article">
 import { Delete, Edit, Loading, Plus, Refresh, Search, View } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
+import { formatDateTime } from '@nest-article/utils';
 import '@nest-article/editor/style.css';
 import '@nest-article/markdown/style.css';
 
@@ -288,13 +289,15 @@ const previewStats = ref(null);
 const previewCoverUrl = computed(() => getImageUrl(previewArticle.value.cover || ''));
 const previewAuthorName = computed(() => previewArticle.value.userInfo?.nickName || previewArticle.value.author || '佚名');
 const previewAuthorAvatar = computed(() => getImageUrl(previewArticle.value.userInfo?.avatar || ''));
-const previewPublishTime = computed(() => (previewArticle.value.publishTime ? String(previewArticle.value.publishTime).slice(0, 16) : ''));
+// 接口返回的发布时间是 ISO 串：统一按本地时区格式化（与 client 预览/详情页同口径）
+const previewPublishTime = computed(() => formatDateTime(previewArticle.value.publishTime, 'YYYY-MM-DD HH:mm'));
 // 审核抽屉的全屏预览由抽屉按记录上的专栏解析好名称传进来：那个专栏不一定在左侧已加载的分页里
 const previewSubjectTitlePreset = ref('');
 const previewSubjectTitle = computed(() => {
   if (previewSubjectTitlePreset.value) return previewSubjectTitlePreset.value;
-  const subjectId = previewArticle.value.subjectId;
-  return subject.state.list.find((item) => String(item.id) === String(subjectId))?.title || '';
+  const subjectId = Number(previewArticle.value.subjectId) || 0;
+  if (!subjectId) return '未归类';
+  return subject.state.list.find((item) => String(item.id) === String(subjectId))?.title || `专栏 #${subjectId}`;
 });
 
 // 与前台作者卡同口径：guest 文章列表按 userId 过滤，total 即文章数，readNum/likeNum 求和

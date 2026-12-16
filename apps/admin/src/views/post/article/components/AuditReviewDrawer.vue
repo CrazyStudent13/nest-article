@@ -113,7 +113,6 @@
     :author-name="record?.authorName || '佚名'"
     :content="previewing.content"
     :cover-url="previewCoverUrl"
-    :desc="previewing.desc"
     :flag-text="previewFlagText"
     :publish-time="previewing.publishTime"
     :show-author-card="false"
@@ -166,6 +165,7 @@
 import { WarningFilled } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
 import { AuditAiStatusEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditReviewAnnotationDecisionEnum, PublishStatusEnum } from '@nest-article/shared';
+import { formatDateTime } from '@nest-article/utils';
 
 import { getArticle } from '@/api/post/article';
 import { getArticleAudit, reanalyzeArticleAudit, reviewArticleAudit } from '@/api/post/audit';
@@ -345,10 +345,9 @@ const previewing = computed(() => {
   const source = live || r;
   return {
     title: source.title || '',
-    desc: source.desc || '',
     cover: source.cover || '',
     content: source.content || '',
-    publishTime: live?.publishTime ? String(live.publishTime).slice(0, 16) : '',
+    publishTime: live?.publishTime ? formatDateTime(live.publishTime, 'YYYY-MM-DD HH:mm') : '',
     subjectTitle: subjectTitle(live ? (liveMeta.value?.subjectId ?? r.subjectId) : r.subjectId)
   };
 });

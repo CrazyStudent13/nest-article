@@ -2,6 +2,19 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布
+
+### 修复
+
+- **预览两端统一为「不展示简介」，审核中也可预览（client / admin / shared / server）**：`ArticlePreview` 各入口不再传/不再展示简介块——管理端文章列表、编辑器、审核预览与 client 写作预览、创作者中心预览、审核批注预览一致，均以标题 / 作者 / 发布时间 / 专栏 / 封面 / 正文为准（无专栏统一显示「未归类」），client 文章详情页保持原版标题下无简介，预览与发布后的详情版式一致；管理端三处预览的发布时间改用共享 `formatDateTime`（原为 ISO 字符串截断，时区/格式与 client 不一致）；client 写作页预览补齐发布时间、专栏名（编辑页载入即预取自己的专栏，不必先打开发布弹窗）；client 创作者中心文章行新增「预览」按钮，`审核中 / 修改审核中` 的行预览和管理端审核预览取同一份**审核提交快照**（`audit/my/latest`，含提交时的专栏归属 `subjectId`），不再展示线上旧版；写作页在审核中锁定时的「预览」同样改用提交快照（无作者卡、审核说明与提交稿一致）。自动摘要 `extractAutoDesc` 生成前先剥离 YAML front matter、围栏代码块与 HTML 注释（如 `<!-- more -->`），修复列表卡片/SEO 简介里残留 `<! more` 的脏文本；截断改为按 Unicode 码点，避免劈断 emoji。
+- **创作者中心已发布文章标题直达正式详情（client）**：审核通过并已发布（且当前没有审核中的修改稿）的文章不再显示「预览」按钮，标题变为可点击链接，点击在新标签页打开 `/article/detail?id=…` 的正式文章详情页；草稿、审核中、未通过审核等待发布与已下架文章仍保留「预览」查看未公开内容。
+- **存量被污染的简介可一次清理**（仅 `desc` 列数据修正，无表结构变更；先备份再执行）：
+
+```sql
+UPDATE post_article SET `desc` = TRIM(REPLACE(`desc`, '<! more', '')) WHERE `desc` LIKE '%<! more%';
+UPDATE post_article_audit SET `desc` = TRIM(REPLACE(`desc`, '<! more', '')) WHERE `desc` LIKE '%<! more%';
+```
+
 ## v1.18.1（2026-12-16）
 
 工程化清理（patch 版）：移除 admin 中与 Vite 自动导入重复的 Vue 运行时 API 显式导入；时间格式化统一复用共享包 `@nest-article/utils` 的 `formatDateTime`，删除 admin 本地 `@/utils/format` 及 client / admin 中重复的时间 helper，界面与行为不变。
