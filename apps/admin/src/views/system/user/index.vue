@@ -284,16 +284,14 @@
  */
 
 import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, Unlock, Upload, UploadFilled } from '@element-plus/icons-vue';
-import { USER_RESTRICTION_TYPE_LABELS } from '@nest-article/shared';
-import { formatDateTime } from '@nest-article/utils';
 
-import { revokeRestriction } from '@/api/system/restriction';
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
 import UserHoverCard from '@/components/UserHoverCard/index.vue';
 import { addDateRange } from '@/composables/useCommon';
 import { useCrud } from '@/composables/useCrud';
 import { useDict } from '@/composables/useDict';
 import { download } from '@/composables/useRequest';
+import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel } from '@/composables/useRestrictionAdmin';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
 import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';
@@ -304,9 +302,6 @@ const { sys_normal_disable, sys_user_sex } = useDict('sys_normal_disable', 'sys_
 // 发言处罚（禁评/禁言）徽标与新增弹窗：与账号停用分开，徽标展示原因与到期时间
 const restrictionOpen = ref(false);
 const restrictionTarget = ref(null);
-const restrictionLabel = (type) => USER_RESTRICTION_TYPE_LABELS[type] || type;
-const restrictionEndText = (restriction) => (restriction.endTime ? formatDateTime(restriction.endTime) || '—' : '永久（需管理员解除）');
-const restrictionTip = (restriction) => `${restrictionLabel(restriction.type)}原因：${restriction.reason}；解除时间：${restrictionEndText(restriction)}`;
 const openRestriction = (row) => {
   restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
   restrictionOpen.value = true;
@@ -315,32 +310,8 @@ const openRestriction = (row) => {
 const handleRevokeRestriction = async (row) => {
   const restriction = row.activeRestriction;
   if (!restriction) return;
-  const label = restrictionLabel(restriction.type);
-  let reason = '';
-  try {
-    const result = await ElMessageBox.prompt(
-      `确认解除「${row.nickName || row.userName}」的${label}处罚吗？解除后相关权限立即恢复，并向用户发送解除通知。`,
-      `解除${label}处罚`,
-      {
-        confirmButtonText: '确认解除',
-        cancelButtonText: '取消',
-        type: 'warning',
-        inputPlaceholder: '解除原因（可选，会写入历史与用户通知）',
-        inputValue: '',
-        inputValidator: (value) => !value || value.length <= 255 || '解除原因不能超过 255 字'
-      }
-    );
-    reason = (result.value || '').trim();
-  } catch {
-    return;
-  }
-  try {
-    await revokeRestriction(restriction.id, reason || undefined);
-    ElMessage.success('处罚已解除，解除通知已发送');
-    user.getList();
-  } catch {
-    /* 业务失败由请求层统一提示，保留当前列表 */
-  }
+  const result = await confirmRevokeRestriction(restriction, row.nickName || row.userName);
+  if (result !== null) user.getList();
 };
 // 生效中的处罚：整行浅红底提示，账号名单独标红加粗
 const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-user' : '');

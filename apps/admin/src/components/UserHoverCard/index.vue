@@ -60,10 +60,10 @@
 </template>
 
 <script setup lang="ts">
-import { USER_RESTRICTION_TYPE_LABELS } from '@nest-article/shared';
 import { formatDateTime } from '@nest-article/utils';
 
 import { useDict } from '@/composables/useDict';
+import { restrictionEndText, restrictionTypeLabel as restrictionLabel } from '@/composables/useRestrictionAdmin';
 import { getUserAvatar } from '@/utils/image';
 
 import type { UserHoverCardUser } from './types';
@@ -73,10 +73,6 @@ defineProps<{
 }>();
 
 const { getDictLabel } = useDict('sys_user_sex');
-const restrictionLabel = (type?: string | null) =>
-  (type && USER_RESTRICTION_TYPE_LABELS[type as keyof typeof USER_RESTRICTION_TYPE_LABELS]) || type || '处罚';
-const restrictionEndText = (restriction: NonNullable<UserHoverCardUser['activeRestriction']>) =>
-  restriction.endTime ? formatDateTime(restriction.endTime) || '—' : '永久（需管理员解除）';
 const sexLabel = (value?: string | null) => {
   if (value === undefined || value === null || value === '') return '未知';
   return String(getDictLabel('sys_user_sex', value) ?? '未知');
