@@ -83,7 +83,7 @@ import { useRouter } from 'vue-router';
 
 import { addArticle, updateArticle } from '@/api/post/article';
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
-import { useDict } from '@/composables/useDict';
+import { useDict } from '@/composables/common/useDict';
 
 const router = useRouter();
 

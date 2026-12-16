@@ -115,8 +115,8 @@
 import { Delete, Edit, Plus, QuestionFilled, Refresh, Search } from '@element-plus/icons-vue';
 
 import { listConfig, addConfig, delConfig, getConfig, updateConfig } from '@/api/system/config';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const { sys_yes_no } = useDict('sys_yes_no');
 

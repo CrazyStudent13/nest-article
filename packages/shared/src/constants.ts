@@ -5,7 +5,7 @@
 /**
  * 响应信封的业务码约定（HTTP 状态与业务码解耦，以 body.code 为准）
  * 契约来源：apps/server/src/common/utils/result.ts + all-exceptions-filter
- * 与 admin composables/useRequest.ts、client composables/api.ts 的分支处理保持同步
+ * 与 admin composables/common/useRequest.ts、client composables/api.ts 的分支处理保持同步
  */
 export const SUCCESS_CODE = 200;
 

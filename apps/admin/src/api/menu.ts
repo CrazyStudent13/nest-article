@@ -1,4 +1,4 @@
-import { requestEnvelope } from '@/composables/useRequest';
+import { requestEnvelope } from '@/composables/common/useRequest';
 
 /** 服务端菜单树节点（RuoYi RouterVo，由 permission store 的 filterAsyncRouter 二次加工） */
 export interface RouterMenuItem {

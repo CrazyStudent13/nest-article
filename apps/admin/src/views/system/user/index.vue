@@ -287,11 +287,11 @@ import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, 
 
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
 import UserHoverCard from '@/components/UserHoverCard/index.vue';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
-import { download } from '@/composables/useRequest';
-import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel } from '@/composables/useRestrictionAdmin';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
+import { download } from '@/composables/common/useRequest';
+import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel } from '@/composables/system/useRestrictionAdmin';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
 import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';

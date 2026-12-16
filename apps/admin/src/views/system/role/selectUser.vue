@@ -47,7 +47,7 @@
 import { Refresh, Search } from '@element-plus/icons-vue';
 
 import { authUserSelectAll, unallocatedUserList } from '@/api/system/role';
-import { useCrud } from '@/composables/useCrud';
+import { useCrud } from '@/composables/common/useCrud';
 
 // ==================== Props 和 Emits ====================
 const props = defineProps({

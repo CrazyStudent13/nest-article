@@ -236,9 +236,9 @@ import { ClickOutside as vClickOutside } from 'element-plus';
 import { addMenu, delMenu, getMenu, listMenu, updateMenu } from '@/api/system/menu';
 import IconSelect from '@/components/IconSelect';
 import SvgIcon from '@/components/SvgIcon';
-import { handleTree } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { handleTree } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const { sys_show_hide, sys_normal_disable } = useDict('sys_show_hide', 'sys_normal_disable');
 

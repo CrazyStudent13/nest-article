@@ -172,8 +172,8 @@ import { getArticleAudit, reanalyzeArticleAudit, reviewArticleAudit } from '@/ap
 import { getAuditRule } from '@/api/post/audit-rule';
 import { listSubject } from '@/api/post/subject';
 import { markTodoRead } from '@/api/post/workbench';
+import { useDict } from '@/composables/common/useDict';
 import { useAuditDict } from '@/composables/post/useAuditDict';
-import { useDict } from '@/composables/useDict';
 import { getImageUrl } from '@/utils/image';
 import { checkPermi } from '@/utils/permission';
 

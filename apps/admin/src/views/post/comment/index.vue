@@ -59,8 +59,8 @@
 import { Delete, Refresh, Search } from '@element-plus/icons-vue';
 
 import { listComment, delComment } from '@/api/post/comment';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
 
 const dateRange = ref([]);
 

@@ -99,9 +99,9 @@ import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
 import { formatDateTime } from '@nest-article/utils';
 
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
+import { uploadCommonImage } from '@/composables/common/useImageUpload';
+import request from '@/composables/common/useRequest';
 import { useArticleEditor } from '@/composables/post/useArticleEditor';
-import { uploadCommonImage } from '@/composables/useImageUpload';
-import request from '@/composables/useRequest';
 import useUserStore from '@/store/modules/user';
 import { getImageUrl } from '@/utils/image';
 

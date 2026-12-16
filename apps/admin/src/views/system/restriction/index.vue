@@ -124,8 +124,8 @@ import { formatDateTime } from '@nest-article/utils';
 
 import { listRestrictions } from '@/api/system/restriction';
 import UserHoverCard from '@/components/UserHoverCard/index.vue';
-import { addDateRange } from '@/composables/useCommon';
-import { confirmRevokeRestriction, restrictionTypeLabel } from '@/composables/useRestrictionAdmin';
+import { addDateRange } from '@/composables/common/useCommon';
+import { confirmRevokeRestriction, restrictionTypeLabel } from '@/composables/system/useRestrictionAdmin';
 
 import GrantRestrictionDialog from './components/GrantRestrictionDialog.vue';
 

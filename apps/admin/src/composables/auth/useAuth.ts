@@ -73,7 +73,7 @@ const authRole = (role: string): boolean => {
  *
  * @example
  * ```ts
- * import { useAuth } from '@/composables/useAuth'
+ * import { useAuth } from '@/composables/auth/useAuth'
  *
  * const { hasPermi } = useAuth()
  * const canAdd = hasPermi('system:user:add')
@@ -90,7 +90,7 @@ const hasPermi = (permission: string): boolean => {
  *
  * @example
  * ```ts
- * import { useAuth } from '@/composables/useAuth'
+ * import { useAuth } from '@/composables/auth/useAuth'
  *
  * const { hasPermiOr } = useAuth()
  * const canEdit = hasPermiOr(['system:user:edit', 'system:user:update'])
@@ -109,7 +109,7 @@ const hasPermiOr = (permissions: string[]): boolean => {
  *
  * @example
  * ```ts
- * import { useAuth } from '@/composables/useAuth'
+ * import { useAuth } from '@/composables/auth/useAuth'
  *
  * const { hasPermiAnd } = useAuth()
  * const canFullAccess = hasPermiAnd(['system:user:view', 'system:user:edit'])
@@ -128,7 +128,7 @@ const hasPermiAnd = (permissions: string[]): boolean => {
  *
  * @example
  * ```ts
- * import { useAuth } from '@/composables/useAuth'
+ * import { useAuth } from '@/composables/auth/useAuth'
  *
  * const { hasRole } = useAuth()
  * const isAdmin = hasRole('admin')
@@ -145,7 +145,7 @@ const hasRole = (role: string): boolean => {
  *
  * @example
  * ```ts
- * import { useAuth } from '@/composables/useAuth'
+ * import { useAuth } from '@/composables/auth/useAuth'
  *
  * const { hasRoleOr } = useAuth()
  * const isManager = hasRoleOr(['manager', 'supervisor'])
@@ -164,7 +164,7 @@ const hasRoleOr = (roles: string[]): boolean => {
  *
  * @example
  * ```ts
- * import { useAuth } from '@/composables/useAuth'
+ * import { useAuth } from '@/composables/auth/useAuth'
  *
  * const { hasRoleAnd } = useAuth()
  * const isSuperAdmin = hasRoleAnd(['admin', 'superuser'])
@@ -186,7 +186,7 @@ const hasRoleAnd = (roles: string[]): boolean => {
  *
  * @example
  * ```ts
- * import { useAuth } from '@/composables/useAuth'
+ * import { useAuth } from '@/composables/auth/useAuth'
  *
  * const { hasPermi, hasRole, hasPermiOr, hasRoleAnd } = useAuth()
  *

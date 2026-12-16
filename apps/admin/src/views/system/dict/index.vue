@@ -194,9 +194,9 @@ import { Delete, Download, Edit, Plus, Refresh, Search } from '@element-plus/ico
 
 import { listData, delData } from '@/api/system/dict/data';
 import { listType, delType, refreshCache } from '@/api/system/dict/type';
-import { useDict } from '@/composables/useDict';
-import { resetForm } from '@/composables/useForm';
-import { download } from '@/composables/useRequest';
+import { useDict } from '@/composables/common/useDict';
+import { resetForm } from '@/composables/common/useForm';
+import { download } from '@/composables/common/useRequest';
 import useDictStore from '@/store/modules/dict';
 
 import dictDataEdit from './components/dictDataEdit';

@@ -1,4 +1,4 @@
-import { requestEnvelope } from '@/composables/useRequest';
+import { requestEnvelope } from '@/composables/common/useRequest';
 
 // 契约类型来自 @nest-article/shared（server DTO 的线格式镜像，与 client 同源）
 import type { PageResult, ReportAdminItem, ReportHandlePayload, ReportQueryParams } from '@nest-article/shared';

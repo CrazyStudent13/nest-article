@@ -1,4 +1,4 @@
-﻿import { requestEnvelope } from '@/composables/useRequest';
+import { requestEnvelope } from '@/composables/common/useRequest';
 
 // 契约类型来自 @nest-article/shared（规则接口的路径与响应形状按方案第二节约定，与 server 侧同源）
 import type {

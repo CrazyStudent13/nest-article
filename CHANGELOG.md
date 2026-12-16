@@ -2,6 +2,12 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布
+
+### 工程化
+
+- **管理端 composables 按领域整理（admin）**：`apps/admin/src/composables` 由平铺 + 零散子目录整理为 `common/`（请求 / CRUD / 字典 / 表单 / 上传 / 路由等通用）、`auth/`、`post/`、`system/`（用户处罚相关）四个目录；同步更新显式 import 路径、注释与文档路径，并重新生成 `auto-imports.d.ts`，运行时行为零变化。
+
 ## v1.19.1（2026-12-17）
 
 用户管理与处罚列表体验补充（patch 版）：精简用户处罚弹窗并直接在标题展示目标账号；用户管理列表新增文章数 / 获赞 / 阅读关键数据、生效处罚行标红与行内解除处罚，账号悬浮资料卡抽成通用 `UserHoverCard`（资料区改用 Element Plus `el-descriptions`）；用户处罚记录列表对齐用户列表行高、仅展示登录账号并复用同一资料卡。无数据库结构变更。

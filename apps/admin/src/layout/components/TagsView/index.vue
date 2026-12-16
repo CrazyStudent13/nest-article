@@ -50,7 +50,7 @@
 import { Back, CircleClose, Close, RefreshRight, Right } from '@element-plus/icons-vue';
 import { useEventListener } from '@vueuse/core';
 
-import { getNormalPath } from '@/composables/useCommon';
+import { getNormalPath } from '@/composables/common/useCommon';
 import usePermissionStore from '@/store/modules/permission';
 import useSettingsStore from '@/store/modules/settings';
 import useTagsViewStore from '@/store/modules/tagsView';

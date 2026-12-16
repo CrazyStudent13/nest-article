@@ -1,4 +1,4 @@
-import { requestEnvelope } from '@/composables/useRequest';
+import { requestEnvelope } from '@/composables/common/useRequest';
 
 // 契约类型来自 @nest-article/shared（server PostAuditService 列表 / 详情 / 人工审核的线格式镜像，与 client 同源）
 import type { ArticleAuditDetail, ArticleAuditQueryParams, ArticleAuditRecord, PageResult, ReviewArticleAuditPayload } from '@nest-article/shared';

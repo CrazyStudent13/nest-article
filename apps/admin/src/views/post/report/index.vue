@@ -158,9 +158,9 @@ import { USER_RESTRICTION_DURATION_LABELS, UserRestrictionDurationEnum } from '@
 
 import { delReport, handleReport, listReport } from '@/api/post/report';
 import { markTodoRead } from '@/api/post/workbench';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const dateRange = ref([]);
 

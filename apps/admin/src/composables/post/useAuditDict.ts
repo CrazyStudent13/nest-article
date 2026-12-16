@@ -15,7 +15,7 @@
  */
 import { AUDIT_AI_STATUS_LABELS, AUDIT_RECORD_KIND_LABELS, AUDIT_RECORD_STATUS_LABELS, AuditAiStatusEnum, AuditRecordKindEnum, AuditRecordStatusEnum } from '@nest-article/shared';
 
-import { useDict } from '@/composables/useDict';
+import { useDict } from '@/composables/common/useDict';
 
 import type { AuditOption } from './auditOptions';
 import type { Ref } from 'vue';

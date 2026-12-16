@@ -58,7 +58,7 @@
 import { CircleClose, Close, Plus, Refresh, Search } from '@element-plus/icons-vue';
 
 import { allocatedUserList, authUserCancel, authUserCancelAll } from '@/api/system/role';
-import { useCrud } from '@/composables/useCrud';
+import { useCrud } from '@/composables/common/useCrud';
 
 // ==================== 导入区域 ====================
 import selectUser from './selectUser';

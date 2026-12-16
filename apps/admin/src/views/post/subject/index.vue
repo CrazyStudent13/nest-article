@@ -108,8 +108,8 @@ import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue';
 
 import { listSubject, addSubject, delSubject, getSubject, updateSubject } from '@/api/post/subject';
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const { post_subject_publish_status, post_subject_audit_status } = useDict('post_subject_publish_status', 'post_subject_audit_status');
 
