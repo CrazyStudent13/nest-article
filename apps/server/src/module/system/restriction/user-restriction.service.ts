@@ -341,9 +341,28 @@ export class UserRestrictionService {
       if (row.revokedBy) userIds.add(row.revokedBy);
     }
     const users = userIds.size
-      ? await this.userRepo.find({ where: { userId: In([...userIds]) }, select: ['userId', 'nickName', 'userName'] })
+      ? await this.userRepo.find({
+          where: { userId: In([...userIds]) },
+          select: [
+            'userId',
+            'nickName',
+            'userName',
+            'avatar',
+            'signature',
+            'email',
+            'sex',
+            'status',
+            'stopReason',
+            'remark',
+            'createTime',
+            'loginDate',
+            'loginIp',
+          ],
+        })
       : [];
     const nameMap = new Map(users.map((user) => [user.userId, user]));
+    // 被处罚用户当前实际生效的处罚（资料卡展示用；命中历史行时也能反映用户当前状态）
+    const activeRestrictionMap = await this.getActiveMap(rows.map((row) => row.userId), now);
     const list: UserRestrictionAdminItem[] = rows.map((row) => {
       const target = nameMap.get(row.userId);
       const grantor = nameMap.get(row.grantedBy);
@@ -353,6 +372,24 @@ export class UserRestrictionService {
         userId: row.userId,
         userNickName: target?.nickName ?? null,
         userName: target?.userName ?? null,
+        userInfo: target
+          ? {
+              userId: target.userId,
+              userName: target.userName ?? null,
+              nickName: target.nickName ?? null,
+              avatar: target.avatar ?? null,
+              signature: target.signature ?? null,
+              email: target.email ?? null,
+              sex: target.sex ?? null,
+              status: target.status ?? null,
+              stopReason: target.stopReason ?? null,
+              remark: target.remark ?? null,
+              createTime: this.toIso(target.createTime),
+              loginDate: this.toIso(target.loginDate),
+              loginIp: target.loginIp ?? null,
+              activeRestriction: activeRestrictionMap.get(row.userId) ?? null,
+            }
+          : null,
         grantedBy: row.grantedBy,
         grantedByName: grantor?.nickName ?? grantor?.userName ?? null,
         source: row.source,

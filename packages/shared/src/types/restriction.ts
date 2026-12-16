@@ -30,6 +30,8 @@ export interface UserRestrictionAdminItem extends ActiveUserRestriction {
   userId: number;
   userNickName: string | null;
   userName: string | null;
+  /** 被处罚用户的资料摘要（列表页悬浮 UserHoverCard 用；用户已删除时为空） */
+  userInfo?: UserRestrictionTargetInfo | null;
   /** 操作管理员 userId / 昵称（服务端联查） */
   grantedBy: number;
   grantedByName: string | null;
@@ -44,6 +46,25 @@ export interface UserRestrictionAdminItem extends ActiveUserRestriction {
   revokedByName: string | null;
   revokeReason: string | null;
   createTime: string;
+}
+
+/** 处罚记录列表随行返回的被处罚用户资料（字段与 admin UserHoverCardUser 对齐） */
+export interface UserRestrictionTargetInfo {
+  userId: number;
+  userName: string | null;
+  nickName: string | null;
+  avatar: string | null;
+  signature: string | null;
+  email: string | null;
+  sex: string | null;
+  status: string | null;
+  stopReason: string | null;
+  remark: string | null;
+  createTime: string | null;
+  loginDate: string | null;
+  loginIp: string | null;
+  /** 该用户当前实际生效的处罚（可能与当前历史行无关） */
+  activeRestriction: ActiveUserRestriction | null;
 }
 
 /** 新增处罚载荷（POST /system/restriction） */

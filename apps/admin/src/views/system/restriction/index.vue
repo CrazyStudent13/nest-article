@@ -53,10 +53,8 @@
       <el-table v-loading="loading" :data="list">
         <el-table-column label="被处罚用户" min-width="170">
           <template #default="{ row }">
-            <div class="restriction-user">
-              <span class="restriction-user__name">{{ row.userNickName || `用户 #${row.userId}` }}</span>
-              <span class="restriction-user__account">@{{ row.userName || row.userId }}</span>
-            </div>
+            <UserHoverCard v-if="row.userInfo" :user="row.userInfo" />
+            <span v-else class="restriction-user__fallback">{{ row.userName || row.userNickName || `用户 #${row.userId}` }}</span>
           </template>
         </el-table-column>
         <el-table-column align="center" label="处罚类型" width="96">
@@ -76,12 +74,11 @@
             <span v-else>{{ formatDateTime(row.endTime) || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column align="center" label="状态" width="140">
+        <el-table-column align="center" label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" disable-transitions effect="light" size="small">{{ statusLabel(row.status) }}</el-tag>
-            <div v-if="row.status === 'revoked' && row.revokedAt" class="restriction-sub" :title="`${formatDateTime(row.revokedAt)} · ${row.revokeReason || ''}`">
-              {{ row.revokeReason || '已解除' }}
-            </div>
+            <el-tooltip :disabled="!(row.status === 'revoked' && row.revokedAt)" :content="`${formatDateTime(row.revokedAt)} · ${row.revokeReason || '已解除'}`" placement="top">
+              <el-tag :type="statusTagType(row.status)" disable-transitions effect="light" size="small">{{ statusLabel(row.status) }}</el-tag>
+            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column align="center" label="操作人" width="120">
@@ -120,14 +117,15 @@
 import { Plus, Refresh, Search, Unlock } from '@element-plus/icons-vue';
 import {
   USER_RESTRICTION_STATUS_LABELS,
-  USER_RESTRICTION_TYPE_LABELS,
   UserRestrictionStatusEnum,
   UserRestrictionTypeEnum
 } from '@nest-article/shared';
 import { formatDateTime } from '@nest-article/utils';
 
-import { listRestrictions, revokeRestriction } from '@/api/system/restriction';
+import { listRestrictions } from '@/api/system/restriction';
+import UserHoverCard from '@/components/UserHoverCard/index.vue';
 import { addDateRange } from '@/composables/useCommon';
+import { confirmRevokeRestriction, restrictionTypeLabel } from '@/composables/useRestrictionAdmin';
 
 import GrantRestrictionDialog from './components/GrantRestrictionDialog.vue';
 
@@ -152,14 +150,14 @@ const query = reactive({
 
 const typeOptions = (Object.values(UserRestrictionTypeEnum) as string[]).map((value) => ({
   value,
-  label: USER_RESTRICTION_TYPE_LABELS[value as UserRestrictionTypeEnum] || value
+  label: restrictionTypeLabel(value)
 }));
 const statusOptions = (Object.values(UserRestrictionStatusEnum) as string[]).map((value) => ({
   value,
   label: USER_RESTRICTION_STATUS_LABELS[value as UserRestrictionStatusEnum] || value
 }));
 
-const typeLabel = (type: string) => USER_RESTRICTION_TYPE_LABELS[type as UserRestrictionTypeEnum] || type;
+const typeLabel = restrictionTypeLabel;
 const statusLabel = (status: string) => USER_RESTRICTION_STATUS_LABELS[status as UserRestrictionStatusEnum] || status;
 const statusTagType = (status: string) => {
   if (status === UserRestrictionStatusEnum.ACTIVE) return 'danger';
@@ -202,64 +200,18 @@ const openGrant = () => {
 };
 
 const handleRevoke = async (row: any) => {
-  const label = typeLabel(row.type);
-  let reason = '';
-  try {
-    const result = await ElMessageBox.prompt(
-      `确认解除「${row.userNickName || `用户 #${row.userId}`}」的${label}处罚吗？解除后相关权限立即恢复，并向用户发送解除通知。`,
-      `解除${label}处罚`,
-      {
-        confirmButtonText: '确认解除',
-        cancelButtonText: '取消',
-        type: 'warning',
-        inputPlaceholder: '解除原因（可选，会写入历史与用户通知）',
-        inputValue: '',
-        inputValidator: (value) => !value || value.length <= 255 || '解除原因不能超过 255 字'
-      }
-    );
-    reason = (result.value || '').trim();
-  } catch {
-    return;
-  }
-  try {
-    await revokeRestriction(row.id, reason || undefined);
-    ElMessage.success('处罚已解除，解除通知已发送');
-    getList();
-  } catch {
-    /* 已到期 / 已被替代等状态变化由请求层弹出服务端提示，刷新列表还原真实状态 */
-    getList();
-  }
+  const result = await confirmRevokeRestriction(row, row.userNickName || `用户 #${row.userId}`);
+  if (result !== null) getList();
 };
 
 getList();
 </script>
 
 <style lang="scss" scoped>
-.restriction-user {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  line-height: 1.4;
-}
-
-.restriction-user__name {
-  color: var(--el-text-color-primary);
-  font-weight: 600;
-}
-
-.restriction-user__account,
+.restriction-user__fallback,
 .restriction-sub {
   color: var(--el-text-color-secondary);
   font-size: 12px;
-}
-
-.restriction-sub {
-  max-width: 120px;
-  margin: 4px auto 0;
-  overflow: hidden;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .is-permanent {

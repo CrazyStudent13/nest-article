@@ -12,10 +12,11 @@ import { UploadModule } from 'src/module/upload/upload.module';
 import { OperlogModule } from 'src/module/monitor/operlog/operlog.module';
 import { PostFollowModule } from 'src/module/post/follow/follow.module';
 import { UserRestrictionModule } from '../restriction/user-restriction.module';
+import { PostArticleEntity } from 'src/module/post/article/entities/article.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserEntity, SysRoleEntity, SysUserWithRoleEntity]),
+    TypeOrmModule.forFeature([UserEntity, SysRoleEntity, SysUserWithRoleEntity, PostArticleEntity]),
     // 显式依赖（@Global 拆除后）：RoleService / RedisService / 头像上传 / @Operlog 拦截器所需的 OperlogService
     RoleModule,
     RedisModule,

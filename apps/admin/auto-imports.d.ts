@@ -22,6 +22,7 @@ declare global {
   const channelLabel: typeof import('./src/composables/post/auditOptions').channelLabel
   const clearValidate: typeof import('./src/composables/useForm').clearValidate
   const computed: typeof import('vue').computed
+  const confirmRevokeRestriction: typeof import('./src/composables/useRestrictionAdmin').confirmRevokeRestriction
   const createApp: typeof import('vue').createApp
   const createPinia: typeof import('pinia').createPinia
   const customRef: typeof import('vue').customRef
@@ -81,6 +82,9 @@ declare global {
   const requestEnvelope: typeof import('./src/composables/useRequest').requestEnvelope
   const resetForm: typeof import('./src/composables/useForm').resetForm
   const resolveComponent: typeof import('vue').resolveComponent
+  const restrictionEndText: typeof import('./src/composables/useRestrictionAdmin').restrictionEndText
+  const restrictionTip: typeof import('./src/composables/useRestrictionAdmin').restrictionTip
+  const restrictionTypeLabel: typeof import('./src/composables/useRestrictionAdmin').restrictionTypeLabel
   const riskLabel: typeof import('./src/composables/post/auditOptions').riskLabel
   const riskTagType: typeof import('./src/composables/post/auditOptions').riskTagType
   const routeLoading: typeof import('./src/composables/useRouteLoading').routeLoading
@@ -185,6 +189,7 @@ declare module 'vue' {
     readonly channelLabel: UnwrapRef<typeof import('./src/composables/post/auditOptions')['channelLabel']>
     readonly clearValidate: UnwrapRef<typeof import('./src/composables/useForm')['clearValidate']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
+    readonly confirmRevokeRestriction: UnwrapRef<typeof import('./src/composables/useRestrictionAdmin')['confirmRevokeRestriction']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createPinia: UnwrapRef<typeof import('pinia')['createPinia']>
     readonly customRef: UnwrapRef<typeof import('vue')['customRef']>
@@ -244,6 +249,9 @@ declare module 'vue' {
     readonly requestEnvelope: UnwrapRef<typeof import('./src/composables/useRequest')['requestEnvelope']>
     readonly resetForm: UnwrapRef<typeof import('./src/composables/useForm')['resetForm']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
+    readonly restrictionEndText: UnwrapRef<typeof import('./src/composables/useRestrictionAdmin')['restrictionEndText']>
+    readonly restrictionTip: UnwrapRef<typeof import('./src/composables/useRestrictionAdmin')['restrictionTip']>
+    readonly restrictionTypeLabel: UnwrapRef<typeof import('./src/composables/useRestrictionAdmin')['restrictionTypeLabel']>
     readonly riskLabel: UnwrapRef<typeof import('./src/composables/post/auditOptions')['riskLabel']>
     readonly riskTagType: UnwrapRef<typeof import('./src/composables/post/auditOptions')['riskTagType']>
     readonly routeLoading: UnwrapRef<typeof import('./src/composables/useRouteLoading')['routeLoading']>

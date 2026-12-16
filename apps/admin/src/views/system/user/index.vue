@@ -38,21 +38,21 @@
             <right-toolbar v-model:show-search="user.showSearch" :columns="columns" @query-table="user.getList" />
           </el-row>
 
-          <el-table v-loading="user.loading" :data="user.list" @selection-change="user.handleSelectionChange">
+          <el-table v-loading="user.loading" :data="user.list" :row-class-name="userRowClassName" @selection-change="user.handleSelectionChange">
             <el-table-column align="center" type="selection" width="50" />
             <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
             <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
               <template #default="scope">
-                <!-- 签名不进列表列，悬浮账号查看（无签名时退回纯文本，不弹空提示） -->
-                <el-tooltip v-if="scope.row.signature" :content="scope.row.signature" placement="top">
-                  <span class="signature-tip">{{ scope.row.userName }}</span>
-                </el-tooltip>
-                <span v-else class="user-name">{{ scope.row.userName }}</span>
+                <!-- 通用用户悬浮资料卡（可复用于其它涉及用户的地方） -->
+                <UserHoverCard :user="scope.row" />
               </template>
             </el-table-column>
             <el-table-column v-if="columns[2].visible" key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
-            <el-table-column v-if="columns[3].visible" key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
-            <el-table-column v-if="columns[4].visible" key="status" align="center" label="状态">
+            <el-table-column v-if="columns[3].visible" key="articleCount" align="center" label="文章数" prop="articleCount" width="76" />
+            <el-table-column v-if="columns[4].visible" key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
+            <el-table-column v-if="columns[5].visible" key="likeNum" align="center" label="获赞" prop="likeNum" width="76" />
+            <el-table-column v-if="columns[6].visible" key="readNum" align="center" label="阅读" prop="readNum" width="84" />
+            <el-table-column v-if="columns[7].visible" key="status" align="center" label="状态">
               <template #default="scope">
                 <!-- 状态文案/配色走字典 sys_normal_disable（正常/停用），点击仍切换启停 -->
                 <span class="user-status-cell">
@@ -68,12 +68,12 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[5].visible" align="center" label="创建时间" prop="createTime" width="160">
+            <el-table-column v-if="columns[8].visible" align="center" label="创建时间" prop="createTime" width="160">
               <template #default="scope">
                 <span>{{ scope.row.createTime ? dayjs(scope.row.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
               </template>
             </el-table-column>
-            <el-table-column align="center" class-name="small-padding" label="操作" width="185">
+            <el-table-column align="center" class-name="small-padding" label="操作" width="205">
               <template #default="scope">
                 <el-tooltip v-if="scope.row.userId !== 1" content="修改" placement="top">
                   <el-button v-hasPermi="['system:user:edit']" :icon="Edit" link type="primary" @click="handleUpdate(scope.row)" />
@@ -89,6 +89,9 @@
                 </el-tooltip>
                 <el-tooltip v-if="scope.row.restrictable" content="禁评 / 禁言处罚" placement="top">
                   <el-button v-hasPermi="['system:restriction:add']" :icon="Mute" link type="warning" @click="openRestriction(scope.row)" />
+                </el-tooltip>
+                <el-tooltip v-if="scope.row.activeRestriction" content="解除处罚" placement="top">
+                  <el-button v-hasPermi="['system:restriction:revoke']" :icon="Unlock" link type="danger" @click="handleRevokeRestriction(scope.row)" />
                 </el-tooltip>
               </template>
             </el-table-column>
@@ -280,15 +283,15 @@
  * 4，用户再添加新用户的时候，需要做账号检测，已有账号不能再次添加
  */
 
-import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, Upload, UploadFilled } from '@element-plus/icons-vue';
-import { USER_RESTRICTION_TYPE_LABELS } from '@nest-article/shared';
-import { formatDateTime } from '@nest-article/utils';
+import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, Unlock, Upload, UploadFilled } from '@element-plus/icons-vue';
 
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
+import UserHoverCard from '@/components/UserHoverCard/index.vue';
 import { addDateRange } from '@/composables/useCommon';
 import { useCrud } from '@/composables/useCrud';
 import { useDict } from '@/composables/useDict';
 import { download } from '@/composables/useRequest';
+import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel } from '@/composables/useRestrictionAdmin';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
 import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';
@@ -299,15 +302,19 @@ const { sys_normal_disable, sys_user_sex } = useDict('sys_normal_disable', 'sys_
 // 发言处罚（禁评/禁言）徽标与新增弹窗：与账号停用分开，徽标展示原因与到期时间
 const restrictionOpen = ref(false);
 const restrictionTarget = ref(null);
-const restrictionLabel = (type) => USER_RESTRICTION_TYPE_LABELS[type] || type;
-const restrictionTip = (restriction) => {
-  const endText = restriction.endTime ? formatDateTime(restriction.endTime) : '永久（需管理员解除）';
-  return `${restrictionLabel(restriction.type)}原因：${restriction.reason}；解除时间：${endText}`;
-};
 const openRestriction = (row) => {
   restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
   restrictionOpen.value = true;
 };
+// 用户管理列表内直接解除生效中的处罚（权限 system:restriction:revoke），解除后刷新列表与徽标
+const handleRevokeRestriction = async (row) => {
+  const restriction = row.activeRestriction;
+  if (!restriction) return;
+  const result = await confirmRevokeRestriction(restriction, row.nickName || row.userName);
+  if (result !== null) user.getList();
+};
+// 生效中的处罚：整行浅红底提示，账号名单独标红加粗
+const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-user' : '');
 
 // ==================== 表单引用 ====================
 const userRef = ref(null);
@@ -369,9 +376,12 @@ const columns = reactive([
   { key: 0, label: `用户编号`, visible: true },
   { key: 1, label: `用户账号`, visible: true },
   { key: 2, label: `用户昵称`, visible: true },
-  { key: 3, label: `粉丝量`, visible: true },
-  { key: 4, label: `状态`, visible: true },
-  { key: 5, label: `创建时间`, visible: true }
+  { key: 3, label: `文章数`, visible: true },
+  { key: 4, label: `粉丝量`, visible: true },
+  { key: 5, label: `获赞`, visible: true },
+  { key: 6, label: `阅读`, visible: true },
+  { key: 7, label: `状态`, visible: true },
+  { key: 8, label: `创建时间`, visible: true }
 ]);
 
 // 用户导入参数
@@ -762,19 +772,14 @@ user.getList();
 </script>
 
 <style lang="scss" scoped>
-.user-name,
-.signature-tip {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
+// 生效中的发言处罚行：整行标红提示，账号名已在上方单独强调
+:deep(.el-table__body tr.el-table__row.is-restricted-user > td.el-table__cell) {
+  background-color: var(--el-color-danger-light-9);
+  color: var(--el-color-danger-dark-2);
 }
 
-.signature-tip {
-  cursor: help;
-  border-bottom: 1px dashed var(--el-border-color);
+:deep(.el-table__body tr.el-table__row.is-restricted-user:hover > td.el-table__cell) {
+  background-color: var(--el-color-danger-light-8);
 }
 
 .user-status-cell {
