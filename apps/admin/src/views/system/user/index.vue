@@ -43,63 +43,8 @@
             <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
             <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
               <template #default="scope">
-                <!-- 悬浮用户账号：资料卡汇总头像 / 昵称 / 邮箱 / 签名及登录信息、备注等私密资料（昵称已是邮箱时不重复展示邮箱） -->
-                <el-popover placement="top-start" :width="340" trigger="hover" :show-after="150" :hide-after="80" popper-class="user-card-popper">
-                  <template #reference>
-                    <span class="user-account-trigger" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
-                  </template>
-                  <div class="user-card">
-                    <div class="user-card__head">
-                      <el-avatar :size="52" :src="getUserAvatar(scope.row.avatar)" />
-                      <div class="user-card__ident">
-                        <div class="user-card__name-row">
-                          <span class="user-card__nick" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.nickName || '未设置昵称' }}</span>
-                          <span v-if="sexSuffix(scope.row.sex)" class="user-card__sex">{{ sexSuffix(scope.row.sex) }}</span>
-                          <el-tag
-                            v-if="scope.row.activeRestriction && !cardEmail(scope.row)"
-                            :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'"
-                            class="user-card__tag"
-                            disable-transitions
-                            effect="light"
-                            size="small"
-                          >
-                            {{ restrictionLabel(scope.row.activeRestriction.type) }}中
-                          </el-tag>
-                        </div>
-                        <div v-if="cardEmail(scope.row)" class="user-card__email-row">
-                          <span class="user-card__email" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ cardEmail(scope.row) }}</span>
-                          <el-tag
-                            v-if="scope.row.activeRestriction"
-                            :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'"
-                            class="user-card__tag"
-                            disable-transitions
-                            effect="light"
-                            size="small"
-                          >
-                            {{ restrictionLabel(scope.row.activeRestriction.type) }}中
-                          </el-tag>
-                        </div>
-                      </div>
-                    </div>
-                    <p class="user-card__signature">{{ scope.row.signature || '未填写个性签名' }}</p>
-                    <div class="user-card__grid">
-                      <div v-if="cardAccount(scope.row)" class="user-card__item"><span>登录账号</span><span>{{ cardAccount(scope.row) }}</span></div>
-                      <div class="user-card__item user-card__item--wide"><span>注册时间</span><span>{{ formatDateTime(scope.row.createTime) || '—' }}</span></div>
-                      <div class="user-card__item user-card__item--wide"><span>最后登录</span><span>{{ formatDateTime(scope.row.loginDate) || '—' }}</span></div>
-                      <div class="user-card__item"><span>登录地点</span><span>{{ scope.row.loginIp || '—' }}</span></div>
-                      <div v-if="scope.row.remark" class="user-card__item user-card__item--wide"><span>备注信息</span><span>{{ scope.row.remark }}</span></div>
-                      <div v-if="scope.row.status === '1' && scope.row.stopReason" class="user-card__item user-card__item--wide is-danger">
-                        <span>停用原因</span><span>{{ scope.row.stopReason }}</span>
-                      </div>
-                      <div v-if="scope.row.activeRestriction" class="user-card__item user-card__item--wide is-danger">
-                        <span>{{ restrictionLabel(scope.row.activeRestriction.type) }}原因</span><span>{{ scope.row.activeRestriction.reason }}</span>
-                      </div>
-                      <div v-if="scope.row.activeRestriction" class="user-card__item user-card__item--wide is-danger">
-                        <span>解封时间</span><span>{{ restrictionEndText(scope.row.activeRestriction) }}</span>
-                      </div>
-                    </div>
-                  </div>
-                </el-popover>
+                <!-- 通用用户悬浮资料卡（可复用于其它涉及用户的地方） -->
+                <UserHoverCard :user="scope.row" />
               </template>
             </el-table-column>
             <el-table-column v-if="columns[2].visible" key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
@@ -344,13 +289,13 @@ import { formatDateTime } from '@nest-article/utils';
 
 import { revokeRestriction } from '@/api/system/restriction';
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
+import UserHoverCard from '@/components/UserHoverCard/index.vue';
 import { addDateRange } from '@/composables/useCommon';
 import { useCrud } from '@/composables/useCrud';
 import { useDict } from '@/composables/useDict';
 import { download } from '@/composables/useRequest';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
-import { getUserAvatar } from '@/utils/image';
 import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';
 
 // ==================== 实例和字典 ====================
@@ -397,14 +342,6 @@ const handleRevokeRestriction = async (row) => {
     /* 业务失败由请求层统一提示，保留当前列表 */
   }
 };
-const sexLabel = (value) => sys_user_sex.value?.find((item) => item.value === value)?.label || '未知';
-// 与 client 个人空间同款：性别以括号后缀跟在昵称旁，未设置时不展示
-const sexSuffix = (value) => (value === undefined || value === null || value === '' ? '' : `（${sexLabel(value)}）`);
-const sameCardText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
-// 昵称已作卡片主标题：邮箱/登录账号与昵称或邮箱重复时不再单列（如邮箱注册用户的昵称就是邮箱）
-const cardEmail = (row) => ((row.email || '').trim() && !sameCardText(row.email, row.nickName) ? row.email : '');
-const cardAccount = (row) =>
-  (row.userName || '').trim() && !sameCardText(row.userName, row.nickName) && !sameCardText(row.userName, row.email) ? row.userName : '';
 // 生效中的处罚：整行浅红底提示，账号名单独标红加粗
 const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-user' : '');
 
@@ -864,147 +801,6 @@ user.getList();
 </script>
 
 <style lang="scss" scoped>
-.user-account-trigger {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
-  cursor: help;
-  border-bottom: 1px dashed var(--el-border-color);
-
-  &:hover {
-    color: var(--el-color-primary);
-    border-bottom-color: currentColor;
-  }
-
-  &.is-restricted {
-    color: var(--el-color-danger);
-    font-weight: 600;
-    border-bottom-color: currentColor;
-  }
-}
-
-// 用户账号悬浮资料卡：头像 / 昵称 / 邮箱 / 签名 + 私密资料汇总（弹层 teleport 到 body，样式随插槽内容走 scoped）
-.user-card {
-  color: var(--el-text-color-primary);
-  font-size: 13px;
-  line-height: 1.6;
-  text-align: left;
-}
-
-.user-card__head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.user-card__ident {
-  flex: 1;
-  min-width: 0;
-}
-
-.user-card__name-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.user-card__nick {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--el-text-color-primary);
-  font-size: 15px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-card__sex {
-  flex-shrink: 0;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.user-card__email-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-  margin-top: 2px;
-  min-width: 0;
-}
-
-.user-card__email {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.user-card__nick.is-restricted,
-.user-card__email.is-restricted {
-  color: var(--el-color-danger);
-}
-
-.user-card__tag {
-  flex-shrink: 0;
-}
-
-.user-card__signature {
-  margin: 10px 0 0;
-  padding: 7px 10px;
-  border-left: 2px solid var(--el-color-primary-light-5);
-  border-radius: 0 4px 4px 0;
-  background: var(--el-fill-color-light);
-  color: var(--el-text-color-regular);
-  font-size: 12px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.user-card__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 14px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--el-border-color-lighter);
-}
-
-.user-card__item {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.55;
-
-  span:first-child {
-    flex: 0 0 4em;
-    white-space: nowrap;
-    color: var(--el-text-color-secondary);
-  }
-
-  span:last-child {
-    min-width: 0;
-    color: var(--el-text-color-regular);
-    overflow-wrap: anywhere;
-  }
-
-  &--wide {
-    grid-column: 1 / -1;
-  }
-
-  &.is-danger span:last-child {
-    color: var(--el-color-danger);
-  }
-}
-
 // 生效中的发言处罚行：整行标红提示，账号名已在上方单独强调
 :deep(.el-table__body tr.el-table__row.is-restricted-user > td.el-table__cell) {
   background-color: var(--el-color-danger-light-9);
