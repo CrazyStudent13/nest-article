@@ -43,24 +43,18 @@
         </div>
       </div>
       <p class="user-card__signature">{{ user.signature || '未填写个性签名' }}</p>
-      <div class="user-card__grid">
-        <div v-if="cardAccount(user)" class="user-card__item"><span>登录账号</span><span>{{ cardAccount(user) }}</span></div>
-        <div class="user-card__item user-card__item--wide"><span>注册时间</span><span>{{ formatDateTime(user.createTime) || '—' }}</span></div>
-        <div class="user-card__item user-card__item--wide"><span>最后登录</span><span>{{ formatDateTime(user.loginDate) || '—' }}</span></div>
-        <div class="user-card__item"><span>登录地点</span><span>{{ user.loginIp || '—' }}</span></div>
-        <div v-if="user.remark" class="user-card__item user-card__item--wide"><span>备注信息</span><span>{{ user.remark }}</span></div>
-        <div v-if="user.status === '1' && user.stopReason" class="user-card__item user-card__item--wide is-danger">
-          <span>停用原因</span><span>{{ user.stopReason }}</span>
-        </div>
-        <template v-if="user.activeRestriction">
-          <div class="user-card__item user-card__item--wide is-danger">
-            <span>{{ restrictionLabel(user.activeRestriction.type) }}原因</span><span>{{ user.activeRestriction.reason }}</span>
-          </div>
-          <div class="user-card__item user-card__item--wide is-danger">
-            <span>解封时间</span><span>{{ restrictionEndText(user.activeRestriction) }}</span>
-          </div>
-        </template>
-      </div>
+      <el-descriptions class="user-card__descriptions" :column="1" size="small" label-width="64px">
+        <el-descriptions-item v-if="cardAccount(user)" label="登录账号">{{ cardAccount(user) }}</el-descriptions-item>
+        <el-descriptions-item label="注册时间">{{ formatDateTime(user.createTime) || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="最后登录">{{ formatDateTime(user.loginDate) || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="登录地点">{{ user.loginIp || '—' }}</el-descriptions-item>
+        <el-descriptions-item v-if="user.remark" label="备注信息">{{ user.remark }}</el-descriptions-item>
+        <el-descriptions-item v-if="user.status === '1' && user.stopReason" class-name="is-danger" label="停用原因">{{ user.stopReason }}</el-descriptions-item>
+        <el-descriptions-item v-if="user.activeRestriction" :label="`${restrictionLabel(user.activeRestriction.type)}原因`" class-name="is-danger">
+          {{ user.activeRestriction.reason }}
+        </el-descriptions-item>
+        <el-descriptions-item v-if="user.activeRestriction" class-name="is-danger" label="解封时间">{{ restrictionEndText(user.activeRestriction) }}</el-descriptions-item>
+      </el-descriptions>
     </div>
   </el-popover>
 </template>
@@ -201,39 +195,10 @@ const cardAccount = (user: UserHoverCardUser) =>
   overflow-wrap: anywhere;
 }
 
-.user-card__grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 14px;
+.user-card__descriptions {
   margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--el-border-color-lighter);
-}
 
-.user-card__item {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12px;
-  line-height: 1.55;
-
-  span:first-child {
-    flex: 0 0 4em;
-    white-space: nowrap;
-    color: var(--el-text-color-secondary);
-  }
-
-  span:last-child {
-    min-width: 0;
-    color: var(--el-text-color-regular);
-    overflow-wrap: anywhere;
-  }
-
-  &--wide {
-    grid-column: 1 / -1;
-  }
-
-  &.is-danger span:last-child {
+  :deep(.el-descriptions__content.is-danger) {
     color: var(--el-color-danger);
   }
 }
