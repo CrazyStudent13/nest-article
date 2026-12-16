@@ -23,6 +23,7 @@ import { SysRoleEntity } from '../role/entities/role.entity';
 import { SysMenuEntity } from '../menu/entities/menu.entity';
 import { UserType } from './dto/user';
 import { Cacheable, CacheEvict } from 'src/common/decorators/redis.decorator';
+import { UserRestrictionService } from '../restriction/user-restriction.service';
 
 @Injectable()
 export class UserService {
@@ -38,6 +39,7 @@ export class UserService {
     private readonly dataSource: DataSource,
     private readonly uploadService: UploadService,
     private readonly followService: PostFollowService,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
   /**
    * 后台创建用户
@@ -131,7 +133,15 @@ export class UserService {
 
     // 粉丝量列：整页一次 GROUP BY 批查（走 idx_following_id 索引），不逐行 COUNT
     const fanNumMap = await this.followService.countFans(safeList.map((user) => user.userId));
-    const withFanNum = safeList.map((user) => ({ ...user, fanNum: fanNumMap.get(user.userId) ?? 0 }));
+    // 当前生效的禁评/禁言摘要：同页一次批查，用户列表状态列展示徽标与处罚入口
+    const restrictionMap = await this.restrictionService.getActiveMap(safeList.map((user) => user.userId));
+    const restrictableIds = await this.restrictionService.getRestrictableUserIds(safeList.map((user) => user.userId));
+    const withFanNum = safeList.map((user) => ({
+      ...user,
+      fanNum: fanNumMap.get(user.userId) ?? 0,
+      activeRestriction: restrictionMap.get(user.userId) ?? null,
+      restrictable: restrictableIds.has(user.userId),
+    }));
 
     return ResultData.ok({
       list: withFanNum,

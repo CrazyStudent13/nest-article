@@ -15,6 +15,7 @@ import { LoginlogModule } from 'src/module/monitor/loginlog/loginlog.module';
 import { RedisModule } from 'src/module/common/redis/redis.module';
 import { CommonModule } from 'src/module/common/common.module';
 import { IpLocationModule } from 'src/module/common/ip-location/ip-location.module';
+import { UserRestrictionModule } from '../restriction/user-restriction.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { IpLocationModule } from 'src/module/common/ip-location/ip-location.modu
     IpLocationModule,
     SysConfigModule,
     UserModule,
+    UserRestrictionModule,
     MenuModule,
     LoginlogModule,
   ],

@@ -105,7 +105,7 @@ describe('PostAuditService', () => {
     aiConfigService.getSync.mockReturnValue({ enabled: false });
     articleRepo.find.mockResolvedValue([]);
     userRepo.find.mockResolvedValue([]);
-    service = new PostAuditService(auditRepo as any, articleRepo as any, subjectRepo as any, userRepo as any, redisService as any, aiConfigService as any);
+    service = new PostAuditService(auditRepo as any, articleRepo as any, subjectRepo as any, userRepo as any, redisService as any, aiConfigService as any, { assertAllowed: jest.fn().mockResolvedValue(undefined) } as any);
   });
 
   describe('submit', () => {

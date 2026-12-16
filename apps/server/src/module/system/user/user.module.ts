@@ -11,6 +11,7 @@ import { RedisModule } from 'src/module/common/redis/redis.module';
 import { UploadModule } from 'src/module/upload/upload.module';
 import { OperlogModule } from 'src/module/monitor/operlog/operlog.module';
 import { PostFollowModule } from 'src/module/post/follow/follow.module';
+import { UserRestrictionModule } from '../restriction/user-restriction.module';
 
 @Module({
   imports: [
@@ -22,6 +23,8 @@ import { PostFollowModule } from 'src/module/post/follow/follow.module';
     OperlogModule,
     // 用户列表「粉丝量」列：复用关注服务的整页 GROUP BY 批查（post_follow 表访问逻辑收口在 post/follow 模块内）
     PostFollowModule,
+    // 用户列表行补充当前生效的禁评/禁言摘要（整页批量查询，不逐行）
+    UserRestrictionModule,
   ],
   controllers: [UserController],
   providers: [UserService, UserExcelService],

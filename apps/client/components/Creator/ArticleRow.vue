@@ -37,9 +37,23 @@
     <div class="actions">
       <button v-if="actions.preview" class="act-btn" type="button" @click="emit('preview')">预览</button>
       <button v-if="actions.edit" class="act-btn primary" type="button" @click="emit('edit')">编辑</button>
-      <button v-if="actions.submit" class="act-btn primary" type="button" @click="emit('submit')">{{ actions.submitLabel }}</button>
+      <button
+        v-if="actions.submit"
+        class="act-btn primary"
+        type="button"
+        :disabled="muted"
+        :title="muted ? '禁言期间不能提交审核或重新上架' : ''"
+        @click="emit('submit')"
+      >{{ actions.submitLabel }}</button>
       <button v-if="actions.withdraw" class="act-btn" type="button" @click="emit('withdraw')">撤回</button>
-      <button v-if="actions.toggle" class="act-btn" type="button" @click="emit('toggle')">{{ actions.toggleLabel }}</button>
+      <button
+        v-if="actions.toggle"
+        class="act-btn"
+        type="button"
+        :disabled="muted && actions.toggleLabel === '重新上架'"
+        :title="muted && actions.toggleLabel === '重新上架' ? '禁言期间不能重新上架文章' : ''"
+        @click="emit('toggle')"
+      >{{ actions.toggleLabel }}</button>
       <button v-if="actions.remove" class="act-btn danger" type="button" @click="emit('remove')">删除</button>
     </div>
   </article>
@@ -64,6 +78,8 @@ const props = defineProps<{
   subjectName?: string
   /** 本地草稿（浏览器 localStorage 自动保存，未落库）：可编辑/删除，无发布状态流转与互动数据 */
   local?: boolean
+  /** 禁言重档生效中：禁止提交审核/重新上架；下架、撤回、删除等止损操作仍可点 */
+  muted?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -292,9 +308,14 @@ const timeText = computed(() => {
     cursor: pointer;
     transition: color 0.2s ease;
 
-    &:hover {
-      color: var(--color-primary);
-    }
+  &:hover {
+    color: var(--color-primary);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 
     &.primary {
       color: var(--color-primary);

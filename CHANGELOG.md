@@ -4,6 +4,57 @@
 
 ## 未发布
 
+用户禁评 / 禁言系统（server / shared / admin / client / docs）：独立于“停用账号”，新增两档发言处罚——禁评只禁止发表评论/回复；禁言同时禁止新建、编辑、发布文章或专栏、提交审核与重新上架。点赞、取消赞、关注、收藏、订阅、反馈、举报等轻互动不受影响；禁言期间仍可撤回审核、下架自己的文章、删除自己的内容与仅调整文章专栏归属。处罚只针对纯注册会员（`member` 角色且无任何后台角色），管理员、编辑、审核机器人等后台账号不在处罚范围。
+
+### 新增
+
+- **用户处罚独立入口（admin / server）**：`system/restriction` 模块、表 `sys_user_restriction` 与「系统管理 → 用户处罚」页面（菜单 219，按钮权限 `system:restriction:add` / `revoke` 对应菜单 2190 / 2191，默认只授超管与普通角色，编辑角色无权限）。列表筛选用户/类型/状态/来源/时间；生效中可解除并记录原因。新增处罚弹窗只搜索纯注册会员，类型为禁评 / 禁言，时长支持 `1 小时 / 1 天 / 7 天 / 30 天 / 永久 / 自定义截止时间`。
+- **同一时刻仅一条生效处罚**：`revoked_at IS NULL AND (end_time IS NULL OR end_time > NOW())` 实时判定，到期自动恢复、无需定时任务；同档再次处罚按原到期时间顺延（原永久仍永久、自定义绝对时间须晚于原到期）；禁评生效中升禁言立即替代原记录并从当前时刻计算；禁言生效中拒绝再叠加禁评；旧记录保留并标明被替代原因。事务内锁目标用户行后关旧插新。
+- **原因必填 + 必达通知（server）**：手动处罚和举报联动都必须填写“对用户展示的处罚原因”（≤255 字）；授予与手动解除时在同一事务内向被处罚用户写 `sys_notice` 定向私密通知（`sys_notice_type=6 账号处罚`，字典数据 88），正文明确写出处罚类型、**原因原文**、生效/解除时间（永久标注“永久有效（需管理员解除）”）、受限范围与仍可做的操作；解除通知写原处罚原因与解除说明。通知写入失败则整笔处罚/解除回滚。通知中心与通知详情新增“账号处罚”徽标。
+- **服务端强制校验（server）**：新增共享业务码 `USER_RESTRICTED_CODE=604`（HTTP 映射 403，`data.restriction` 带类型、原因、起止时间）。`UserRestrictionService.assertAllowed` 接入：评论发表（禁评/禁言均拦）、文章新建、提交审核、专栏新建/更新（禁言拦）与文章更新（仅放行本人无实际内容变化的下架止损，其余更新/重上架拦）；审核提交先于限频自增，被拒不消耗配额。删除、撤回审核、点赞、关注、收藏、订阅、反馈、举报、通知已读、资料修改等不挂校验。
+- **举报处理联动（server / admin）**：处理举报成立且目标为用户时新增动作 `commentBan`（禁评用户）/ `muteUser`（禁言用户），弹窗需选时长并填写对用户展示的原因（按举报理由字典 + 补充说明预填具体文案，可编辑、不可留空）；结论、处罚记录（`source=report, source_id=举报单id`）、给被处罚用户的通知、给举报人的反馈同事务提交；驳回时强制不执行，非用户目标拒绝。原 `unpublish` / `disableUser` 与原停用账号逻辑不变。
+- **用户管理页与客户端提示（admin / client）**：用户列表返回当前生效处罚摘要徽标（禁评中/禁言中，悬浮看原因与到期时间）且仅对 `restrictable` 纯会员显示处罚入口；`/api/getInfo` 顶层实时返回 `restriction`（不写 Redis 会话快照，授予/解除/到期对已登录会话立即生效）。客户端新增 `useRestriction` 按 `endTime` 每 30 秒心跳判断到期；评论区展示禁评/禁言原因与解除时间并隐藏回复入口；编辑页与创作者文章/专栏管理显示禁言提示，发布/保存/提交审核/重新上架/新建或编辑专栏按钮置灰，撤回审核、下架、删除、管理专栏文章仍可用；`apiFetch` 收到 604 时同步刷新本地处罚状态。
+- **文档与测试**：新增 [用户禁评 / 禁言约定](./apps/docs/client/user-restriction.md)，Admin 端概览与 docs 侧栏同步；新增处罚服务单测（判定、顺延、升档、拒绝重叠、永久、到期、解除、通知内容）与写入口接入测试，并补举报处理禁评/禁言联动用例。
+
+### 升级提示
+
+> **含数据库与种子变更——server（含 shared）、admin、client、docs 同批更新；上线前先执行下方增量 SQL。** 全新环境直接使用更新后的 `init.sql`（自动含新表/菜单/角色授权/字典）。存量库**勿重跑全量 `init.sql`**（会 drop 重建）。执行前请核对本库未占用菜单 id `219 / 2190 / 2191`、字典数据 `dict_code=88`；如被占用请顺延并同步代码中的权限串（`system:restriction:*`）。执行后已登录管理员需重新登录以刷新权限快照，新菜单「系统管理 → 用户处罚」才会出现。
+
+**存量库增量 SQL**（容器内灌中文 SQL 先 `SET NAMES utf8mb4`）：
+
+```sql
+SET NAMES utf8mb4;
+
+CREATE TABLE sys_user_restriction (
+  id int NOT NULL AUTO_INCREMENT COMMENT '处罚记录ID',
+  user_id int NOT NULL COMMENT '被处罚用户ID',
+  type varchar(16) NOT NULL COMMENT '处罚类型（comment 禁评 / mute 禁言）',
+  reason varchar(255) NOT NULL COMMENT '对用户展示的处罚原因',
+  start_time datetime(3) NOT NULL COMMENT '生效时间（毫秒粒度）',
+  end_time datetime(3) DEFAULT NULL COMMENT '到期时间（NULL=永久）',
+  granted_by int NOT NULL COMMENT '操作管理员用户ID',
+  source varchar(16) NOT NULL DEFAULT 'manual' COMMENT '来源（manual 手动 / report 举报处理联动）',
+  source_id int DEFAULT NULL COMMENT '来源举报单ID（source=report 时）',
+  revoked_at datetime(3) DEFAULT NULL COMMENT '提前解除 / 被新处罚替代时间',
+  revoked_by int DEFAULT NULL COMMENT '解除 / 替代操作人用户ID',
+  revoke_reason varchar(255) DEFAULT NULL COMMENT '解除或替代原因',
+  create_time datetime(3) NOT NULL DEFAULT current_timestamp(3) COMMENT '记录创建时间（毫秒粒度）',
+  PRIMARY KEY (id),
+  KEY idx_restriction_user (user_id, revoked_at, end_time),
+  KEY idx_restriction_source (source, source_id)
+) ENGINE=InnoDB COMMENT='用户发言处罚记录表（禁评 / 禁言）';
+
+INSERT INTO sys_menu (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag) VALUES
+  (219, '用户处罚', 1, 10, 'restriction', 'system/restriction/index', '', '1', '0', 'C', '0', '0', 'system:restriction:list', 'user', 'admin', sysdate(), '', null, '用户禁评/禁言记录与解除', '0'),
+  (2190, '处罚用户', 219, 1, '', '', '', '1', '0', 'F', '0', '0', 'system:restriction:add', 'form', 'admin', sysdate(), '', null, '新增禁评/禁言处罚', '0'),
+  (2191, '解除处罚', 219, 2, '', '', '', '1', '0', 'F', '0', '0', 'system:restriction:revoke', 'edit', 'admin', sysdate(), '', null, '提前解除禁评/禁言处罚', '0');
+
+INSERT INTO sys_role_menu VALUES ('2', '219'), ('2', '2190'), ('2', '2191');
+
+INSERT INTO sys_dict_data (dict_code, dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag) VALUES
+  (88, 6, '账号处罚', '6', 'sys_notice_type', '', 'danger', 'N', '0', 'admin', sysdate(), '', null, '账号处罚（定向私密通知：处罚类型、原因、生效/解除时间、受限范围）', '0');
+```
+
 ### 修复
 
 - **预览两端统一为「不展示简介」，审核中也可预览（client / admin / shared / server）**：`ArticlePreview` 各入口不再传/不再展示简介块——管理端文章列表、编辑器、审核预览与 client 写作预览、创作者中心预览、审核批注预览一致，均以标题 / 作者 / 发布时间 / 专栏 / 封面 / 正文为准（无专栏统一显示「未归类」），client 文章详情页保持原版标题下无简介，预览与发布后的详情版式一致；管理端三处预览的发布时间改用共享 `formatDateTime`（原为 ISO 字符串截断，时区/格式与 client 不一致）；client 写作页预览补齐发布时间、专栏名（编辑页载入即预取自己的专栏，不必先打开发布弹窗）；client 创作者中心文章行新增「预览」按钮，`审核中 / 修改审核中` 的行预览和管理端审核预览取同一份**审核提交快照**（`audit/my/latest`，含提交时的专栏归属 `subjectId`），不再展示线上旧版；写作页在审核中锁定时的「预览」同样改用提交快照（无作者卡、审核说明与提交稿一致）。自动摘要 `extractAutoDesc` 生成前先剥离 YAML front matter、围栏代码块与 HTML 注释（如 `<!-- more -->`），修复列表卡片/SEO 简介里残留 `<! more` 的脏文本；截断改为按 Unicode 码点，避免劈断 emoji。

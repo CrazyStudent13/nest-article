@@ -55,8 +55,16 @@
             <el-table-column v-if="columns[4].visible" key="status" align="center" label="状态">
               <template #default="scope">
                 <!-- 状态文案/配色走字典 sys_normal_disable（正常/停用），点击仍切换启停 -->
-                <span style="cursor: pointer" @click="handleStatusClick(scope.row)">
-                  <dict-tag type="sys_normal_disable" :value="scope.row.status" />
+                <span class="user-status-cell">
+                  <span style="cursor: pointer" @click="handleStatusClick(scope.row)">
+                    <dict-tag type="sys_normal_disable" :value="scope.row.status" />
+                  </span>
+                  <!-- 当前生效的发言处罚（列表接口实时判定并批查回填）：与账号停用相互独立 -->
+                  <el-tooltip v-if="scope.row.activeRestriction" :content="restrictionTip(scope.row.activeRestriction)" placement="top">
+                    <el-tag :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'" disable-transitions effect="light" size="small">
+                      {{ restrictionLabel(scope.row.activeRestriction.type) }}中
+                    </el-tag>
+                  </el-tooltip>
                 </span>
               </template>
             </el-table-column>
@@ -65,7 +73,7 @@
                 <span>{{ scope.row.createTime ? dayjs(scope.row.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
               </template>
             </el-table-column>
-            <el-table-column align="center" class-name="small-padding" label="操作" width="150">
+            <el-table-column align="center" class-name="small-padding" label="操作" width="185">
               <template #default="scope">
                 <el-tooltip v-if="scope.row.userId !== 1" content="修改" placement="top">
                   <el-button v-hasPermi="['system:user:edit']" :icon="Edit" link type="primary" @click="handleUpdate(scope.row)" />
@@ -78,6 +86,9 @@
                 </el-tooltip>
                 <el-tooltip v-if="scope.row.userId !== 1" content="分配角色" placement="top">
                   <el-button v-hasPermi="['system:user:edit']" :icon="CircleCheck" link type="primary" @click="handleAuthRole(scope.row)" />
+                </el-tooltip>
+                <el-tooltip v-if="scope.row.restrictable" content="禁评 / 禁言处罚" placement="top">
+                  <el-button v-hasPermi="['system:restriction:add']" :icon="Mute" link type="warning" @click="openRestriction(scope.row)" />
                 </el-tooltip>
               </template>
             </el-table-column>
@@ -256,6 +267,7 @@
         </template>
       </el-dialog>
     </div>
+    <GrantRestrictionDialog v-model="restrictionOpen" :preset-user="restrictionTarget" @success="user.getList()" />
   </div>
 </template>
 
@@ -268,7 +280,9 @@
  * 4，用户再添加新用户的时候，需要做账号检测，已有账号不能再次添加
  */
 
-import { CircleCheck, Delete, Download, Edit, Key, Plus, Refresh, Search, Upload, UploadFilled } from '@element-plus/icons-vue';
+import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, Upload, UploadFilled } from '@element-plus/icons-vue';
+import { USER_RESTRICTION_TYPE_LABELS } from '@nest-article/shared';
+import { formatDateTime } from '@nest-article/utils';
 
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
 import { addDateRange } from '@/composables/useCommon';
@@ -277,9 +291,23 @@ import { useDict } from '@/composables/useDict';
 import { download } from '@/composables/useRequest';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
+import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';
 
 // ==================== 实例和字典 ====================
 const { sys_normal_disable, sys_user_sex } = useDict('sys_normal_disable', 'sys_user_sex');
+
+// 发言处罚（禁评/禁言）徽标与新增弹窗：与账号停用分开，徽标展示原因与到期时间
+const restrictionOpen = ref(false);
+const restrictionTarget = ref(null);
+const restrictionLabel = (type) => USER_RESTRICTION_TYPE_LABELS[type] || type;
+const restrictionTip = (restriction) => {
+  const endText = restriction.endTime ? formatDateTime(restriction.endTime) : '永久（需管理员解除）';
+  return `${restrictionLabel(restriction.type)}原因：${restriction.reason}；解除时间：${endText}`;
+};
+const openRestriction = (row) => {
+  restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
+  restrictionOpen.value = true;
+};
 
 // ==================== 表单引用 ====================
 const userRef = ref(null);
@@ -747,6 +775,14 @@ user.getList();
 .signature-tip {
   cursor: help;
   border-bottom: 1px dashed var(--el-border-color);
+}
+
+.user-status-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
 }
 
 .import-result {

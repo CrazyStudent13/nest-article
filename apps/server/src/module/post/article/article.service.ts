@@ -26,6 +26,7 @@ import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { PostAuditService } from '../audit/audit.service';
 import { isContentChanged } from '../audit/audit.util';
+import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 /**
  * 阅读上报防刷：登录用户按 uid、游客按 IP，对同一文章在窗口内只计一次
@@ -53,6 +54,7 @@ export class PostArticleService {
     @InjectRepository(PostSubjectEntity)
     private readonly postSubjectRepository: Repository<PostSubjectEntity>,
     private readonly auditService: PostAuditService,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
 
   /**
@@ -69,6 +71,8 @@ export class PostArticleService {
   async create(createDto: CreatePostArticleDto, user: UserDto) {
     // 从当前登录用户信息中获取 userId
     const userId = user.userId ?? user.user?.userId;
+    // 禁言用户不得新建文章（草稿 / 直发都拦）；禁评不影响发文
+    await this.restrictionService.assertAllowed(userId, 'publish');
     const { isDraft, ...articleFields } = createDto;
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
 
@@ -551,6 +555,19 @@ export class PostArticleService {
 
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
     const contentChanged = isContentChanged(article, safeUpdateData);
+    // 禁言期间仅放行“止损型”操作：不改变内容的无操作请求，或本人把已发布文章下架（上下架共用本端点，提交时只带标题/专栏/状态）。
+    // 任何内容改动、重新上架、提交修改稿都会被 604 拦住；撤回审核 / 删除文章分别走 audit.withdraw 与 remove，不在此拦。
+    const actorId = user.userId ?? user.user?.userId;
+    const onlySelfUnpublish =
+      !hasPublishPerm &&
+      article.userId === actorId &&
+      publishStatus === PublishStatusEnum.OFFLINE &&
+      article.publishStatus === PublishStatusEnum.PUBLISHED &&
+      !contentChanged;
+    const noActualChange = !contentChanged && (publishStatus === undefined || publishStatus === article.publishStatus);
+    if (!onlySelfUnpublish && !noActualChange) {
+      await this.restrictionService.assertAllowed(actorId, 'publish');
+    }
     const pendingAudit = contentChanged || publishStatus === PublishStatusEnum.PUBLISHED ? await this.auditService.hasPendingAudit([id]) : false;
 
     if (pendingAudit && contentChanged) {

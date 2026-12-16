@@ -62,7 +62,7 @@ describe('PostCommentService（评论点赞交汇）', () => {
       chain.getCount.mockResolvedValue(0);
       chain.execute.mockResolvedValue({ affected: 1 });
     }
-    service = new PostCommentService(commentRepo as any, articleRepo as any, commentLikeService as any);
+    service = new PostCommentService(commentRepo as any, articleRepo as any, commentLikeService as any, { assertAllowed: jest.fn().mockResolvedValue(undefined) } as any);
   });
 
   describe('create', () => {

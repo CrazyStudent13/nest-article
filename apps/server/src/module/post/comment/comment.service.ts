@@ -11,6 +11,7 @@ import { PostCommentLikeService } from '../comment-like/comment-like.service';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { CreateCommentDto, ListCommentDto, ListCommentGuestDto, ListMyCommentDto } from './dto/index';
+import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 /**
  * 评论服务
@@ -27,6 +28,7 @@ export class PostCommentService {
     @InjectRepository(PostArticleEntity)
     private readonly articleRepo: Repository<PostArticleEntity>,
     private readonly commentLikeService: PostCommentLikeService,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
 
   /**
@@ -34,6 +36,8 @@ export class PostCommentService {
    * 事务内插记录 + increment comment_num；返回带评论人公开信息的完整行，供前端即时追加
    */
   async create(dto: CreateCommentDto, userId: number) {
+    // 禁评与禁言都拦评论/回复：服务层强制校验（禁言同时覆盖言论与发文，见 UserRestrictionService）
+    await this.restrictionService.assertAllowed(userId, 'comment');
     return this.articleRepo.manager.transaction(async (manager) => {
       const article = await manager.findOne(PostArticleEntity, {
         where: { id: dto.articleId, delFlag: '0', publishStatus: PublishStatusEnum.PUBLISHED },

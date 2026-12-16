@@ -37,6 +37,13 @@ export const ACCOUNT_EXISTS_CODE = 602;
 export const ACCOUNT_DISABLED_CODE = 603;
 
 /**
+ * 用户处于禁评 / 禁言期（发言与发帖接口拦截）
+ * 契约来源：server UserRestrictionService；信封 data 携带 { restriction: { id, type, reason, startTime, endTime } }
+ * 非 HTTP 状态码：server 的 BusinessException 对 604 特殊映射为 HTTP 403，前端以信封 body.code 为准
+ */
+export const USER_RESTRICTED_CODE = 604;
+
+/**
  * 权限字面量（RuoYi 约定）
  * 契约来源：apps/server 侧权限校验与 apps/admin/src/utils/permission.ts 等
  */

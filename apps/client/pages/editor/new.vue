@@ -55,8 +55,11 @@
       >
         预览
       </button>
-      <button class="publish-btn" type="button" @click="openPublish">{{ publishTopLabel }}</button>
+      <button class="publish-btn" type="button" :disabled="isMuted" :title="isMuted ? '禁言期间不能发布或提交审核' : ''" @click="openPublish">{{ publishTopLabel }}</button>
     </header>
+    <div v-if="isMuted" class="restore-banner audit-banner is-muted" role="status">
+      <span class="audit-text">{{ muteNotice }}</span>
+    </div>
     <p v-if="topTip" class="top-tip">{{ topTip }}</p>
 
     <!-- 审核状态横幅（会员编辑已有文章）：审核中锁定内容编辑并给撤回入口；上次未通过时展示原因 -->
@@ -155,6 +158,8 @@ definePageMeta({
 const config = useRuntimeConfig()
 const route = useRoute()
 const { user } = useUser()
+// 禁言期间保留编辑与草稿本地自动保存，但保存/发布/提交审核按钮置灰并展示原因与解除时间；服务端 604 最终兜底
+const { isMuted, muteNotice } = useRestriction()
 // 内容管理角色（admin/editor）：发文免审直发，按钮保持「发布/保存」；会员发布与修改走提交审核
 const isContentManager = useContentManager()
 
@@ -381,6 +386,10 @@ const publishTopLabel = computed(() => {
 
 // 审核中锁定内容编辑：按钮仍可点，给出明确提示（撤回入口在顶部横幅）
 const openPublish = () => {
+  if (isMuted.value) {
+    setTopTip(muteNotice.value)
+    return
+  }
   if (auditLocked.value) {
     setTopTip('审核中，暂不可编辑，请先撤回审核')
     return
@@ -728,8 +737,13 @@ const loadArticle = async (id: string) => {
     cursor: pointer;
     transition: background-color 0.2s ease;
 
-    &:hover {
+    &:hover:not(:disabled) {
       background-color: var(--color-primary-hover);
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
   }
 
@@ -836,6 +850,11 @@ const loadArticle = async (id: string) => {
       }
     }
   }
+}
+
+.audit-banner.is-muted {
+  background-color: rgba(209, 36, 47, 0.08);
+  border-bottom-color: rgba(209, 36, 47, 0.2);
 }
 
 // ---------- 编辑区容器（共享编辑器内部自带工具栏/预览/状态栏样式） ----------

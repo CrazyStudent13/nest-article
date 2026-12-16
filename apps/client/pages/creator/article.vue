@@ -4,6 +4,7 @@
 <template>
   <div class="creator-article">
     <div class="feed-panel">
+      <div v-if="isMuted" class="creator-restriction-banner" role="status">{{ muteNotice }}</div>
       <div class="tab-bar">
         <div class="tab-items">
           <button
@@ -28,6 +29,7 @@
           :key="rowKey(row)"
           :article="row"
           :local="isLocalRow(row)"
+          :muted="isMuted"
           :subject-name="subjectMap[row.subjectId ?? 0]"
           @preview="openRowPreview(row)"
           @edit="goEdit(row)"
@@ -80,6 +82,8 @@ definePageMeta({
 
 const { user, isLoggedIn } = useUser()
 const config = useRuntimeConfig()
+// 禁言期间仍可撤回审核、下架、删除；提交审核/重新上架在按钮与服务层双重拦截，并展示具体原因与到期时间
+const { isMuted, muteNotice } = useRestriction()
 const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit, fetchLatestAudit } = useArticleManage()
 const { fetchSubjects } = useSubject()
 // 内容管理角色：发文免审直发，「提交审核」动作改为进编辑器走原保存/发布逻辑
@@ -373,6 +377,10 @@ const goEdit = (row: Article) => {
 // 提交审核（列表行直接提交当前内容）：草稿/已下架且内容未过审时用；已发布文章的修改稿只能进编辑器改完再提交，
 // 管理角色仍走编辑器里的原保存/发布逻辑（免审直发，不产生审核提交）
 const submitAuditRow = async (row: Article) => {
+  if (isMuted.value) {
+    showToast(muteNotice.value, 'error')
+    return
+  }
   if (row.publishStatus === '2' || isContentManager.value) {
     return goEdit(row)
   }
@@ -441,6 +449,10 @@ const togglePublish = async (row: Article) => {
     return goEdit(row)
   }
   const target = row.publishStatus === '2' ? '3' : '2'
+  if (isMuted.value && target === '2') {
+    showToast(muteNotice.value, 'error')
+    return
+  }
   try {
     await updateArticle({ id: row.id!, title: row.title ?? '', subjectId: row.subjectId, publishStatus: target })
     showToast(target === '2' ? '已重新上架' : '已下架', 'success')
@@ -487,3 +499,16 @@ const removeRow = async (row: Article) => {
   }
 }
 </script>
+
+<style lang="less" scoped>
+.creator-restriction-banner {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border: 1px solid rgba(230, 132, 41, 0.28);
+  border-radius: var(--radius-sm);
+  background-color: rgba(230, 132, 41, 0.08);
+  color: var(--color-text-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+</style>

@@ -13,6 +13,7 @@ import { CacheEnum } from 'src/common/enum/index';
 import { ConfigService } from '../config/config.service';
 import { ClientInfo, ClientInfoDto } from 'src/common/decorators/common.decorator';
 import { NotRequireAuth, User, UserDto } from '../user/user.decorator';
+import { UserRestrictionService } from '../restriction/user-restriction.service';
 
 @ApiTags('认证')
 @Controller('/')
@@ -22,6 +23,7 @@ export class AuthController {
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
     private readonly mailService: MailService,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
 
   @ApiOperation({
@@ -173,6 +175,8 @@ export class AuthController {
     res.header('Expires', '0');
 
     const { password: _password, ...safeUser } = user.user;
+    // 发言处罚实时查询独立返回（不写进 Redis 会话快照）：授予/解除/到期对已登录会话立即生效
+    const restriction = await this.restrictionService.getActiveRestriction(safeUser.userId);
 
     return res.json({
       msg: '操作成功',
@@ -180,6 +184,7 @@ export class AuthController {
       permissions: user.permissions,
       roles: user.roles,
       user: safeUser,
+      restriction,
     });
   }
 

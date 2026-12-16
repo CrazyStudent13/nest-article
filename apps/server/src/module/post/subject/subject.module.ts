@@ -5,9 +5,10 @@ import { PostSubjectController } from './subject.controller';
 import { PostSubjectEntity } from './entities/subject.entity';
 import { PostSubjectSubEntity } from './entities/subject-sub.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
+import { UserRestrictionModule } from 'src/module/system/restriction/user-restriction.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([PostSubjectEntity, PostSubjectSubEntity, PostArticleEntity])],
+  imports: [TypeOrmModule.forFeature([PostSubjectEntity, PostSubjectSubEntity, PostArticleEntity]), UserRestrictionModule],
   controllers: [PostSubjectController],
   providers: [PostSubjectService],
   exports: [PostSubjectService],

@@ -12,9 +12,7 @@
         <div class="meta-line">
           <span class="meta-author">{{ notice.createBy || '系统' }}</span>
           <time class="meta-time">{{ formatDateTime(notice.createTime, 'YYYY-MM-DD HH:mm') }}</time>
-          <span class="notice-badge" :class="badge.cls">
-            {{ badge.label }}
-          </span>
+          <span class="notice-badge" :class="badge.cls">{{ badge.label }}</span>
           <!-- 审核结果通知（type=5）：正文里的站内文章链接提取成显式入口，直达对应文章 -->
           <NuxtLink v-if="auditArticleId" class="meta-audit-link" :to="{ path: '/article/detail', query: { id: auditArticleId } }">
             查看文章
@@ -59,7 +57,7 @@
           <h2 class="card-title">更多通知</h2>
           <ul class="more-list">
             <li v-for="item in moreNotices" :key="item.noticeId" class="more-item">
-              <i class="more-dot" :class="{ 'is-announce': item.noticeType === '2', 'is-audit': item.noticeType === '5' }" />
+              <i class="more-dot" :class="{ 'is-announce': item.noticeType === '2', 'is-audit': item.noticeType === '5', 'is-restriction': item.noticeType === '6' }" />
               <NuxtLink class="more-link" :to="{ path: '/notice/detail', query: { id: String(item.noticeId) } }">
                 {{ item.noticeTitle || '系统消息' }}
               </NuxtLink>
@@ -97,13 +95,14 @@ const moreNotices = ref<NoticeItem[]>([])
 const loading = ref(true)
 const errorMsg = ref('')
 
-// 通知类型徽标：2 公告（橙）/ 3 举报反馈（红）/ 4 反馈回复（绿）/ 5 审核结果（紫）/ 其余=通知（蓝），
+// 通知类型徽标：2 公告（橙）/ 3 举报反馈（红）/ 4 反馈回复（绿）/ 5 审核结果（紫）/ 6 账号处罚（橙红）/ 其余=通知（蓝），
 // 与通知中心列表的徽标同源文案（类型含义见 useNotice 的 NoticeItem 注释）
 const NOTICE_TYPE_BADGES: Record<string, { label: string; cls: string }> = {
   '2': { label: '公告', cls: 'is-announce' },
   '3': { label: '举报反馈', cls: 'is-report' },
   '4': { label: '反馈回复', cls: 'is-feedback' },
-  '5': { label: '审核结果', cls: 'is-audit' }
+  '5': { label: '审核结果', cls: 'is-audit' },
+  '6': { label: '账号处罚', cls: 'is-restriction' }
 }
 const badge = computed(() => NOTICE_TYPE_BADGES[notice.value?.noticeType || ''] || { label: '通知', cls: 'is-info' })
 
@@ -250,6 +249,12 @@ onMounted(() => {
     background-color: rgba(114, 46, 209, 0.12);
     color: #722ed1;
   }
+
+  // 账号处罚（noticeType=6 定向私密通知）：橙红警示浅底
+  &.is-restriction {
+    background-color: rgba(209, 72, 54, 0.12);
+    color: #c4462f;
+  }
 }
 
 .panel-body {
@@ -352,6 +357,10 @@ onMounted(() => {
 
     &.is-audit {
       background-color: #722ed1;
+    }
+
+    &.is-restriction {
+      background-color: #c4462f;
     }
   }
 

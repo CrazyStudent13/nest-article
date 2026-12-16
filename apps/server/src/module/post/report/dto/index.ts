@@ -1,12 +1,12 @@
-import { IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsNumber, IsOptional, IsString, Length, Min } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { PagingDto } from 'src/common/dto/index';
-import { ReportStatusEnum } from '@nest-article/shared';
+import { ReportStatusEnum, UserRestrictionDurationEnum } from '@nest-article/shared';
 
 /**
  * 举报目标类型（字典 post_report_target 的 dictValue）
- * 处置能力按值写死：unpublish 仅 post、disableUser 仅 user；扩评论举报时字典与本枚举同步加值
+ * 处置能力按值写死：unpublish 仅 post；disableUser / commentBan / muteUser 仅 user；扩评论举报时字典与本枚举同步加值
  */
 export enum ReportTargetTypeEnum {
   POST = 'post',
@@ -14,11 +14,13 @@ export enum ReportTargetTypeEnum {
 }
 
 /**
- * 处置动作（成立时可选执行）：下架文章 / 停用用户
+ * 处置动作（成立时可选执行）：下架文章 / 停用用户 / 禁评用户 / 禁言用户
  */
 export enum ReportHandleActionEnum {
   UNPUBLISH = 'unpublish',
   DISABLE_USER = 'disableUser',
+  COMMENT_BAN = 'commentBan',
+  MUTE_USER = 'muteUser',
 }
 
 /**
@@ -78,16 +80,16 @@ export class ListReportDto extends PagingDto {
 
 /**
  * 处理举报 DTO（管理端）：结论必填（成立/驳回），处置动作可选
- * 驳回时不携带处置动作（服务端强制置空）；unpublish 仅文章目标、disableUser 仅用户目标
+ * 驳回时不携带处置动作（服务端强制置空）；unpublish 仅文章目标，其余用户处置动作仅用户目标
  */
 export class HandleReportDto {
   @ApiProperty({ required: true, enum: [ReportStatusEnum.UPHELD, ReportStatusEnum.DISMISSED], description: '处理结论（1 成立 2 驳回）' })
   @IsIn([ReportStatusEnum.UPHELD, ReportStatusEnum.DISMISSED])
   status: string;
 
-  @ApiProperty({ required: false, enum: ReportHandleActionEnum, description: '处置动作（unpublish 下架文章 / disableUser 停用用户，须与目标类型匹配）' })
+  @ApiProperty({ required: false, enum: ReportHandleActionEnum, description: '处置动作（unpublish 下架文章 / disableUser 停用用户 / commentBan 禁评用户 / muteUser 禁言用户，须与目标类型匹配）' })
   @IsOptional()
-  @IsIn([ReportHandleActionEnum.UNPUBLISH, ReportHandleActionEnum.DISABLE_USER])
+  @IsIn([ReportHandleActionEnum.UNPUBLISH, ReportHandleActionEnum.DISABLE_USER, ReportHandleActionEnum.COMMENT_BAN, ReportHandleActionEnum.MUTE_USER])
   handleAction?: string;
 
   @ApiProperty({ required: false, description: '处理备注' })
@@ -102,4 +104,21 @@ export class HandleReportDto {
   @IsString()
   @Length(0, 255)
   stopReason?: string;
+
+  // 以下字段仅 commentBan / muteUser 动作生效（成立且目标为用户）：与独立处罚入口同口径
+  @ApiProperty({ required: false, enum: UserRestrictionDurationEnum, description: '处罚时长（commentBan / muteUser 必填）：1h/1d/7d/30d/permanent/custom' })
+  @IsOptional()
+  @IsEnum(UserRestrictionDurationEnum)
+  restrictionDuration?: string;
+
+  @ApiProperty({ required: false, description: '自定义截止时间（ISO 8601；restrictionDuration=custom 时必填且晚于当前时间）' })
+  @IsOptional()
+  @IsDateString()
+  restrictionEndTime?: string;
+
+  @ApiProperty({ required: false, description: '对用户展示的处罚原因（commentBan / muteUser 生效；未传用默认文案）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  restrictionReason?: string;
 }
