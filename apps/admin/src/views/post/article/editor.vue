@@ -92,11 +92,11 @@
 <script setup name="ArticleEditor">
 import { Expand, Fold } from '@element-plus/icons-vue';
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor';
-import { formatDateTime } from '@nest-article/utils';
 import '@nest-article/editor/style.css';
 // 预览区 markdown-body 样式与前台文章页同源（组件包不重复打包渲染样式，由宿主引入）
 import '@nest-article/markdown/style.css';
 import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
+import { formatDateTime } from '@nest-article/utils';
 
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useArticleEditor } from '@/composables/post/useArticleEditor';
