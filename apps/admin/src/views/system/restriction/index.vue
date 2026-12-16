@@ -50,13 +50,21 @@
         <right-toolbar v-model:show-search="showSearch" @query-table="getList" />
       </el-row>
 
-      <el-table v-loading="loading" :data="list">
-        <el-table-column label="被处罚用户" min-width="170">
+      <el-table v-loading="loading" :data="list" size="small">
+        <el-table-column label="被处罚用户" min-width="200">
           <template #default="{ row }">
-            <div class="restriction-user">
+            <UserHoverCard v-if="row.userInfo" :user="row.userInfo">
+              <template #reference="{ user }">
+                <span class="restriction-user__trigger">
+                  <span class="restriction-user__name">{{ user.nickName || `用户 #${row.userId}` }}</span>
+                  <span class="restriction-user__account">@{{ user.userName || row.userId }}</span>
+                </span>
+              </template>
+            </UserHoverCard>
+            <span v-else class="restriction-user__trigger is-static">
               <span class="restriction-user__name">{{ row.userNickName || `用户 #${row.userId}` }}</span>
               <span class="restriction-user__account">@{{ row.userName || row.userId }}</span>
-            </div>
+            </span>
           </template>
         </el-table-column>
         <el-table-column align="center" label="处罚类型" width="96">
@@ -76,12 +84,11 @@
             <span v-else>{{ formatDateTime(row.endTime) || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column align="center" label="状态" width="140">
+        <el-table-column align="center" label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="statusTagType(row.status)" disable-transitions effect="light" size="small">{{ statusLabel(row.status) }}</el-tag>
-            <div v-if="row.status === 'revoked' && row.revokedAt" class="restriction-sub" :title="`${formatDateTime(row.revokedAt)} · ${row.revokeReason || ''}`">
-              {{ row.revokeReason || '已解除' }}
-            </div>
+            <el-tooltip :disabled="!(row.status === 'revoked' && row.revokedAt)" :content="`${formatDateTime(row.revokedAt)} · ${row.revokeReason || '已解除'}`" placement="top">
+              <el-tag :type="statusTagType(row.status)" disable-transitions effect="light" size="small">{{ statusLabel(row.status) }}</el-tag>
+            </el-tooltip>
           </template>
         </el-table-column>
         <el-table-column align="center" label="操作人" width="120">
@@ -127,6 +134,7 @@ import {
 import { formatDateTime } from '@nest-article/utils';
 
 import { listRestrictions, revokeRestriction } from '@/api/system/restriction';
+import UserHoverCard from '@/components/UserHoverCard/index.vue';
 import { addDateRange } from '@/composables/useCommon';
 
 import GrantRestrictionDialog from './components/GrantRestrictionDialog.vue';
@@ -235,31 +243,42 @@ getList();
 </script>
 
 <style lang="scss" scoped>
-.restriction-user {
+.restriction-user__trigger {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   line-height: 1.4;
+  cursor: help;
+  border-bottom: 1px dashed var(--el-border-color);
+
+  &.is-static {
+    cursor: default;
+    border-bottom-color: transparent;
+  }
 }
 
 .restriction-user__name {
+  min-width: 0;
+  overflow: hidden;
   color: var(--el-text-color-primary);
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.restriction-user__account,
+.restriction-user__account {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .restriction-sub {
   color: var(--el-text-color-secondary);
   font-size: 12px;
-}
-
-.restriction-sub {
-  max-width: 120px;
-  margin: 4px auto 0;
-  overflow: hidden;
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .is-permanent {

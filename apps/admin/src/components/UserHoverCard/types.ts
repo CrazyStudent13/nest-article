@@ -6,13 +6,13 @@ import type { ActiveUserRestriction } from '@nest-article/shared';
  */
 export interface UserHoverCardUser {
   userId?: number;
-  userName?: string;
-  nickName?: string;
+  userName?: string | null;
+  nickName?: string | null;
   avatar?: string | null;
   signature?: string | null;
   email?: string | null;
   sex?: string | null;
-  status?: string;
+  status?: string | null;
   stopReason?: string | null;
   remark?: string | null;
   createTime?: string | Date | null;
