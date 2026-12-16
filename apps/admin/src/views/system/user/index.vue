@@ -83,16 +83,19 @@
                     </div>
                     <p class="user-card__signature">{{ scope.row.signature || '未填写个性签名' }}</p>
                     <div class="user-card__grid">
-                      <div v-if="cardAccount(scope.row)" class="user-card__item"><span>账号</span><span>{{ cardAccount(scope.row) }}</span></div>
+                      <div v-if="cardAccount(scope.row)" class="user-card__item"><span>登录账号</span><span>{{ cardAccount(scope.row) }}</span></div>
                       <div class="user-card__item user-card__item--wide"><span>注册时间</span><span>{{ formatDateTime(scope.row.createTime) || '—' }}</span></div>
                       <div class="user-card__item user-card__item--wide"><span>最后登录</span><span>{{ formatDateTime(scope.row.loginDate) || '—' }}</span></div>
-                      <div class="user-card__item"><span>登录 IP</span><span>{{ scope.row.loginIp || '—' }}</span></div>
-                      <div v-if="scope.row.remark" class="user-card__item user-card__item--wide"><span>备注</span><span>{{ scope.row.remark }}</span></div>
+                      <div class="user-card__item"><span>登录地点</span><span>{{ scope.row.loginIp || '—' }}</span></div>
+                      <div v-if="scope.row.remark" class="user-card__item user-card__item--wide"><span>备注信息</span><span>{{ scope.row.remark }}</span></div>
                       <div v-if="scope.row.status === '1' && scope.row.stopReason" class="user-card__item user-card__item--wide is-danger">
                         <span>停用原因</span><span>{{ scope.row.stopReason }}</span>
                       </div>
                       <div v-if="scope.row.activeRestriction" class="user-card__item user-card__item--wide is-danger">
-                        <span>当前处罚</span><span>{{ restrictionTip(scope.row.activeRestriction) }}</span>
+                        <span>{{ restrictionLabel(scope.row.activeRestriction.type) }}原因</span><span>{{ scope.row.activeRestriction.reason }}</span>
+                      </div>
+                      <div v-if="scope.row.activeRestriction" class="user-card__item user-card__item--wide is-danger">
+                        <span>解封时间</span><span>{{ restrictionEndText(scope.row.activeRestriction) }}</span>
                       </div>
                     </div>
                   </div>
@@ -357,10 +360,8 @@ const { sys_normal_disable, sys_user_sex } = useDict('sys_normal_disable', 'sys_
 const restrictionOpen = ref(false);
 const restrictionTarget = ref(null);
 const restrictionLabel = (type) => USER_RESTRICTION_TYPE_LABELS[type] || type;
-const restrictionTip = (restriction) => {
-  const endText = restriction.endTime ? formatDateTime(restriction.endTime) : '永久（需管理员解除）';
-  return `${restrictionLabel(restriction.type)}原因：${restriction.reason}；解除时间：${endText}`;
-};
+const restrictionEndText = (restriction) => (restriction.endTime ? formatDateTime(restriction.endTime) || '—' : '永久（需管理员解除）');
+const restrictionTip = (restriction) => `${restrictionLabel(restriction.type)}原因：${restriction.reason}；解除时间：${restrictionEndText(restriction)}`;
 const openRestriction = (row) => {
   restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
   restrictionOpen.value = true;
@@ -978,13 +979,14 @@ user.getList();
 
 .user-card__item {
   display: flex;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
   font-size: 12px;
   line-height: 1.55;
 
   span:first-child {
-    flex-shrink: 0;
+    flex: 0 0 4em;
+    white-space: nowrap;
     color: var(--el-text-color-secondary);
   }
 
