@@ -43,7 +43,7 @@
             <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
             <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
               <template #default="scope">
-                <!-- 悬浮用户账号：资料卡汇总头像 / 昵称 / 签名及邮箱、手机、登录信息、备注等私密资料 -->
+                <!-- 悬浮用户账号：资料卡汇总头像 / 昵称 / 签名及邮箱、登录信息、备注等私密资料（昵称已是邮箱时不重复展示邮箱） -->
                 <el-popover placement="top-start" :width="340" trigger="hover" :show-after="150" :hide-after="80" popper-class="user-card-popper">
                   <template #reference>
                     <span class="user-account-trigger" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
@@ -53,7 +53,7 @@
                       <el-avatar :size="52" :src="getUserAvatar(scope.row.avatar)" />
                       <div class="user-card__ident">
                         <div class="user-card__nick">{{ scope.row.nickName || '未设置昵称' }}</div>
-                        <div class="user-card__account">{{ scope.row.userName }} · ID {{ scope.row.userId }}</div>
+                        <div class="user-card__account">ID {{ scope.row.userId }}</div>
                       </div>
                       <el-tag
                         v-if="scope.row.activeRestriction"
@@ -67,8 +67,8 @@
                     </div>
                     <p class="user-card__signature">{{ scope.row.signature || '未填写个性签名' }}</p>
                     <div class="user-card__grid">
-                      <div class="user-card__item"><span>邮箱</span><span>{{ scope.row.email || '未绑定' }}</span></div>
-                      <div class="user-card__item"><span>手机号</span><span>{{ scope.row.phonenumber || '未绑定' }}</span></div>
+                      <div v-if="cardEmail(scope.row)" class="user-card__item"><span>邮箱</span><span>{{ cardEmail(scope.row) }}</span></div>
+                      <div v-if="cardAccount(scope.row)" class="user-card__item"><span>账号</span><span>{{ cardAccount(scope.row) }}</span></div>
                       <div class="user-card__item"><span>性别</span><span>{{ sexLabel(scope.row.sex) }}</span></div>
                       <div class="user-card__item user-card__item--wide"><span>注册时间</span><span>{{ formatDateTime(scope.row.createTime) || '—' }}</span></div>
                       <div class="user-card__item user-card__item--wide"><span>最后登录</span><span>{{ formatDateTime(scope.row.loginDate) || '—' }}</span></div>
@@ -383,6 +383,11 @@ const handleRevokeRestriction = async (row) => {
   }
 };
 const sexLabel = (value) => sys_user_sex.value?.find((item) => item.value === value)?.label || '未知';
+const sameCardText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+// 昵称已作卡片主标题：邮箱/登录账号与昵称或邮箱重复时不再单列（如邮箱注册用户的昵称就是邮箱）
+const cardEmail = (row) => ((row.email || '').trim() && !sameCardText(row.email, row.nickName) ? row.email : '');
+const cardAccount = (row) =>
+  (row.userName || '').trim() && !sameCardText(row.userName, row.nickName) && !sameCardText(row.userName, row.email) ? row.userName : '';
 // 生效中的处罚：整行浅红底提示，账号名单独标红加粗
 const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-user' : '');
 
