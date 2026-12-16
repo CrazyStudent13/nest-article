@@ -43,7 +43,7 @@
             <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
             <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
               <template #default="scope">
-                <!-- 悬浮用户账号：资料卡汇总头像 / 昵称 / 签名及邮箱、登录信息、备注等私密资料（昵称已是邮箱时不重复展示邮箱） -->
+                <!-- 悬浮用户账号：资料卡汇总头像 / 昵称 / 邮箱 / 签名及登录信息、备注等私密资料（昵称已是邮箱时不重复展示邮箱） -->
                 <el-popover placement="top-start" :width="340" trigger="hover" :show-after="150" :hide-after="80" popper-class="user-card-popper">
                   <template #reference>
                     <span class="user-account-trigger" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
@@ -52,22 +52,36 @@
                     <div class="user-card__head">
                       <el-avatar :size="52" :src="getUserAvatar(scope.row.avatar)" />
                       <div class="user-card__ident">
-                        <div class="user-card__nick">{{ scope.row.nickName || '未设置昵称' }}</div>
-                        <div class="user-card__account">ID {{ scope.row.userId }}</div>
+                        <div class="user-card__name-row">
+                          <span class="user-card__nick" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.nickName || '未设置昵称' }}</span>
+                          <el-tag
+                            v-if="scope.row.activeRestriction && !cardEmail(scope.row)"
+                            :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'"
+                            class="user-card__tag"
+                            disable-transitions
+                            effect="light"
+                            size="small"
+                          >
+                            {{ restrictionLabel(scope.row.activeRestriction.type) }}中
+                          </el-tag>
+                        </div>
+                        <div v-if="cardEmail(scope.row)" class="user-card__email-row">
+                          <span class="user-card__email" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ cardEmail(scope.row) }}</span>
+                          <el-tag
+                            v-if="scope.row.activeRestriction"
+                            :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'"
+                            class="user-card__tag"
+                            disable-transitions
+                            effect="light"
+                            size="small"
+                          >
+                            {{ restrictionLabel(scope.row.activeRestriction.type) }}中
+                          </el-tag>
+                        </div>
                       </div>
-                      <el-tag
-                        v-if="scope.row.activeRestriction"
-                        :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'"
-                        disable-transitions
-                        effect="light"
-                        size="small"
-                      >
-                        {{ restrictionLabel(scope.row.activeRestriction.type) }}中
-                      </el-tag>
                     </div>
                     <p class="user-card__signature">{{ scope.row.signature || '未填写个性签名' }}</p>
                     <div class="user-card__grid">
-                      <div v-if="cardEmail(scope.row)" class="user-card__item"><span>邮箱</span><span>{{ cardEmail(scope.row) }}</span></div>
                       <div v-if="cardAccount(scope.row)" class="user-card__item"><span>账号</span><span>{{ cardAccount(scope.row) }}</span></div>
                       <div class="user-card__item"><span>性别</span><span>{{ sexLabel(scope.row.sex) }}</span></div>
                       <div class="user-card__item user-card__item--wide"><span>注册时间</span><span>{{ formatDateTime(scope.row.createTime) || '—' }}</span></div>
@@ -869,7 +883,7 @@ user.getList();
   }
 }
 
-// 用户账号悬浮资料卡：头像 / 昵称 / 签名 + 私密资料汇总（弹层 teleport 到 body，样式随插槽内容走 scoped）
+// 用户账号悬浮资料卡：头像 / 昵称 / 邮箱 / 签名 + 私密资料汇总（弹层 teleport 到 body，样式随插槽内容走 scoped）
 .user-card {
   color: var(--el-text-color-primary);
   font-size: 13px;
@@ -888,7 +902,15 @@ user.getList();
   min-width: 0;
 }
 
+.user-card__name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .user-card__nick {
+  min-width: 0;
   overflow: hidden;
   color: var(--el-text-color-primary);
   font-size: 15px;
@@ -897,13 +919,31 @@ user.getList();
   white-space: nowrap;
 }
 
-.user-card__account {
+.user-card__email-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
   margin-top: 2px;
+  min-width: 0;
+}
+
+.user-card__email {
+  min-width: 0;
   overflow: hidden;
   color: var(--el-text-color-secondary);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.user-card__nick.is-restricted,
+.user-card__email.is-restricted {
+  color: var(--el-color-danger);
+}
+
+.user-card__tag {
+  flex-shrink: 0;
 }
 
 .user-card__signature {
