@@ -54,6 +54,7 @@
                       <div class="user-card__ident">
                         <div class="user-card__name-row">
                           <span class="user-card__nick" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.nickName || '未设置昵称' }}</span>
+                          <span v-if="sexSuffix(scope.row.sex)" class="user-card__sex">{{ sexSuffix(scope.row.sex) }}</span>
                           <el-tag
                             v-if="scope.row.activeRestriction && !cardEmail(scope.row)"
                             :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'"
@@ -83,7 +84,6 @@
                     <p class="user-card__signature">{{ scope.row.signature || '未填写个性签名' }}</p>
                     <div class="user-card__grid">
                       <div v-if="cardAccount(scope.row)" class="user-card__item"><span>账号</span><span>{{ cardAccount(scope.row) }}</span></div>
-                      <div class="user-card__item"><span>性别</span><span>{{ sexLabel(scope.row.sex) }}</span></div>
                       <div class="user-card__item user-card__item--wide"><span>注册时间</span><span>{{ formatDateTime(scope.row.createTime) || '—' }}</span></div>
                       <div class="user-card__item user-card__item--wide"><span>最后登录</span><span>{{ formatDateTime(scope.row.loginDate) || '—' }}</span></div>
                       <div class="user-card__item"><span>登录 IP</span><span>{{ scope.row.loginIp || '—' }}</span></div>
@@ -397,6 +397,8 @@ const handleRevokeRestriction = async (row) => {
   }
 };
 const sexLabel = (value) => sys_user_sex.value?.find((item) => item.value === value)?.label || '未知';
+// 与 client 个人空间同款：性别以括号后缀跟在昵称旁，未设置时不展示
+const sexSuffix = (value) => (value === undefined || value === null || value === '' ? '' : `（${sexLabel(value)}）`);
 const sameCardText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 // 昵称已作卡片主标题：邮箱/登录账号与昵称或邮箱重复时不再单列（如邮箱注册用户的昵称就是邮箱）
 const cardEmail = (row) => ((row.email || '').trim() && !sameCardText(row.email, row.nickName) ? row.email : '');
@@ -917,6 +919,13 @@ user.getList();
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.user-card__sex {
+  flex-shrink: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .user-card__email-row {
