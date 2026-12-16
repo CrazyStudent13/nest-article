@@ -1,10 +1,10 @@
 <!-- 新增用户处罚弹窗：禁评（轻档，仅拦评论/回复）或禁言（重档，同时拦发文/更新/审核提交）。
-     用户只能从纯注册会员（role_key=member 且无后台角色）中搜索选择；原因必填，会原文展示给用户并写入站内通知。
+     从用户管理行进入时目标用户已确定，标题直接展示账号、不再重复选择；从处罚页独立新增时先搜索选择纯注册会员。
      提交前的二次确认写清处罚类型、对象、时长与原因；同档顺延/升档/禁言生效中拒绝重复禁评均由服务端统一裁定。 -->
 <template>
-  <el-dialog v-model="visible" append-to-body :close-on-click-modal="false" title="新增用户处罚" width="640px">
+  <el-dialog v-model="visible" append-to-body :close-on-click-modal="false" :title="dialogTitle" width="600px">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="96px">
-      <el-form-item label="处罚用户" prop="userId">
+      <el-form-item v-if="!hasPreset" label="处罚用户" prop="userId">
         <el-select
           v-model="form.userId"
           :loading="membersLoading"
@@ -16,9 +16,9 @@
           style="width: 100%"
           @focus="ensureMemberOptions"
         >
-          <el-option v-for="item in memberOptions" :key="item.userId" :label="`${item.nickName}（${item.userName}）`" :value="item.userId" />
+          <el-option v-for="item in memberOptions" :key="item.userId" :label="formatMember(item)" :value="item.userId" />
         </el-select>
-        <div class="grant-hint">仅可处罚普通注册会员；管理员、编辑、审核机器人等后台账号不在处罚范围内。</div>
+        <div class="grant-hint">仅可处罚普通注册会员。</div>
       </el-form-item>
 
       <el-form-item label="处罚类型" prop="type">
@@ -46,7 +46,7 @@
           value-format="YYYY-MM-DD HH:mm:ss"
         />
         <div class="grant-hint">
-          到期自动恢复，无需重新登录；若该用户已有同档生效处罚，新时长从原到期时间顺延；禁评可立即升为禁言，禁言生效中不能再叠加禁评。
+          到期自动恢复，无需重新登录；同档处罚未到期时从原到期时间顺延。
         </div>
       </el-form-item>
 
@@ -56,12 +56,10 @@
           maxlength="255"
           :rows="3"
           show-word-limit
-          placeholder="请写清具体违规事实，例如：在评论区多次发布广告引流，违反社区规范"
+          placeholder="写清具体违规事实，例如：在评论区多次发布广告引流"
           type="textarea"
         />
-        <div class="grant-hint is-required">
-          原因必填，会原文展示给被处罚用户，并写入站内「账号处罚」通知；请写明具体原因，避免含糊表述。
-        </div>
+        <div class="grant-hint">将原文展示给被处罚用户，并写入站内「账号处罚」通知。</div>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -129,11 +127,11 @@ const form = reactive<{
 });
 
 const rules = {
-  userId: [{ required: true, message: '请选择要处罚的注册会员', trigger: 'change' }],
+  userId: [{ required: true, message: '请选择处罚用户', trigger: 'change' }],
   type: [{ required: true, message: '请选择处罚类型', trigger: 'change' }],
   duration: [{ required: true, message: '请选择处罚时长', trigger: 'change' }],
   reason: [
-    { required: true, whitespace: true, message: '请填写处罚原因，原因会展示给用户并写入通知', trigger: 'blur' },
+    { required: true, whitespace: true, message: '请填写处罚原因', trigger: 'blur' },
     { max: 255, message: '处罚原因不能超过 255 字', trigger: 'blur' }
   ]
 };
@@ -144,15 +142,14 @@ const typeOptions = [
     label: USER_RESTRICTION_TYPE_LABELS[UserRestrictionTypeEnum.COMMENT],
     badge: '轻档',
     tag: 'warning' as const,
-    summary: '仅禁止发表评论和回复；仍可正常新建、更新、发布文章与专栏，点赞、关注、收藏等不受影响。'
+    summary: '仅限制评论和回复，其余功能不受影响；生效期间可升为禁言。'
   },
   {
     value: UserRestrictionTypeEnum.MUTE,
     label: USER_RESTRICTION_TYPE_LABELS[UserRestrictionTypeEnum.MUTE],
     badge: '重档',
     tag: 'danger' as const,
-    summary:
-      '禁止发表评论和回复，同时禁止新建、编辑、发布文章或专栏和提交审核。点赞、关注、收藏、反馈、举报不受影响；仍可撤回审核、下架或删除自己的内容。'
+    summary: '限制评论/回复、发文与专栏，其余功能不受影响；禁言生效中不能再叠加禁评。'
   }
 ];
 
@@ -164,7 +161,18 @@ const durationOptions = (
 }));
 
 const selectedType = computed(() => typeOptions.find((item) => item.value === form.type) || typeOptions[0]);
-const selectedMember = computed(() => memberOptions.value.find((item) => item.userId === form.userId));
+const hasPreset = computed(() => !!props.presetUser?.userId);
+const formatMember = (member?: PresetMember | RestrictionMemberOption | null) => {
+  if (!member) return '';
+  const nickName = (member.nickName || '').trim();
+  const userName = (member.userName || '').trim();
+  if (nickName && userName && nickName !== userName) return `${nickName}（${userName}）`;
+  return userName || nickName || `用户 #${member.userId}`;
+};
+const dialogTitle = computed(() => (hasPreset.value ? `新增用户处罚 · ${formatMember(props.presetUser)}` : '新增用户处罚'));
+const selectedMember = computed(
+  () => props.presetUser || memberOptions.value.find((item) => item.userId === form.userId) || null
+);
 
 const resetForm = () => {
   form.userId = props.presetUser?.userId;
@@ -172,15 +180,7 @@ const resetForm = () => {
   form.duration = UserRestrictionDurationEnum.SEVEN_DAYS;
   form.endTime = '';
   form.reason = '';
-  memberOptions.value = props.presetUser
-    ? [
-        {
-          userId: props.presetUser.userId,
-          userName: props.presetUser.userName || `#${props.presetUser.userId}`,
-          nickName: props.presetUser.nickName || props.presetUser.userName || `用户 #${props.presetUser.userId}`
-        }
-      ]
-    : [];
+  memberOptions.value = [];
   nextTick(() => formRef.value?.clearValidate?.());
 };
 
@@ -221,9 +221,7 @@ const submit = async () => {
       return;
     }
   }
-  const targetLabel = selectedMember.value
-    ? `${selectedMember.value.nickName}（${selectedMember.value.userName}）`
-    : `用户 #${form.userId}`;
+  const targetLabel = selectedMember.value ? formatMember(selectedMember.value) : `用户 #${form.userId}`;
   const typeLabel = USER_RESTRICTION_TYPE_LABELS[form.type as TypeType] || form.type;
   const durationLabel = USER_RESTRICTION_DURATION_LABELS[form.duration as UserRestrictionDurationEnum] || form.duration;
   const timeText =
@@ -267,10 +265,6 @@ const submit = async () => {
   color: var(--el-text-color-secondary);
   font-size: 12px;
   line-height: 1.6;
-
-  &.is-required {
-    color: var(--el-color-warning-dark-2);
-  }
 }
 
 .grant-types {
