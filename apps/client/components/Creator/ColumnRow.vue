@@ -21,7 +21,13 @@
 
     <div class="actions">
       <button class="act-btn primary" type="button" @click.stop="emit('manage')">管理文章</button>
-      <button class="act-btn" type="button" @click.stop="emit('edit')">编辑</button>
+      <button
+        class="act-btn"
+        type="button"
+        :disabled="editDisabled"
+        :title="editDisabled ? '禁言期间不能编辑专栏' : ''"
+        @click.stop="emit('edit')"
+      >编辑</button>
       <button class="act-btn danger" type="button" @click.stop="emit('remove')">删除</button>
     </div>
   </article>
@@ -33,6 +39,8 @@ import type { Subject } from '@nest-article/shared'
 
 const props = defineProps<{
   columnInfo: Subject
+  /** 禁言重档生效中：编辑入口置灰；管理文章（仅调整归属）、删除等仍可操作 */
+  editDisabled?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -151,11 +159,16 @@ const createTime = computed(() => formatDateTime(props.columnInfo.createTime, 'Y
     cursor: pointer;
     transition: color 0.2s ease;
 
-    &:hover {
-      color: var(--color-primary);
-    }
+  &:hover {
+    color: var(--color-primary);
+  }
 
-    &.primary {
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &.primary {
       color: var(--color-primary);
     }
 

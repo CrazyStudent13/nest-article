@@ -1,5 +1,5 @@
 import { HttpException } from '@nestjs/common';
-import { ACCOUNT_DISABLED_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE, SERVER_ERROR_CODE, UNAUTHORIZED_CODE } from '@nest-article/shared';
+import { ACCOUNT_DISABLED_CODE, FORBIDDEN_CODE, NOT_FOUND_CODE, SERVER_ERROR_CODE, UNAUTHORIZED_CODE, USER_RESTRICTED_CODE } from '@nest-article/shared';
 import { BAD_REQUEST_CODE, TOO_MANY_REQUESTS_CODE } from 'src/common/constant/business.constant';
 
 /** 命中白名单的业务码直接用作 HTTP 状态码，其余业务码统一归 HTTP 500 */
@@ -15,6 +15,7 @@ const HTTP_MAPPED_CODES = new Set<number>([
 /** 专属业务码的 HTTP 映射（业务码与状态码不同时在这里指定，如账号停用 603 → HTTP 403） */
 const HTTP_OVERRIDES: Record<number, number> = {
   [ACCOUNT_DISABLED_CODE]: FORBIDDEN_CODE,
+  [USER_RESTRICTED_CODE]: FORBIDDEN_CODE,
 };
 
 /**

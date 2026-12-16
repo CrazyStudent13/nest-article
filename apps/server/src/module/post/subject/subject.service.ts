@@ -9,6 +9,7 @@ import { PostSubjectSubEntity } from './entities/subject-sub.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostSubjectDto, UpdatePostSubjectDto, ListPostSubjectDto, PublishStatusEnum } from './dto/index';
 import { UserDto } from 'src/module/system/user/user.decorator';
+import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 @Injectable()
 export class PostSubjectService {
@@ -19,12 +20,15 @@ export class PostSubjectService {
     private readonly postSubjectSubRepository: Repository<PostSubjectSubEntity>,
     @InjectRepository(PostArticleEntity)
     private readonly postArticleRepository: Repository<PostArticleEntity>,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
 
   async create(createDto: CreatePostSubjectDto, user: UserDto) {
     // 从当前登录用户信息中获取 userId 与作者昵称（不信任请求体的 author，防冒用他人昵称）
     const userId = user.userId ?? user.user?.userId;
     const author = user.user?.nickName || user.user?.userName || user.username || '';
+    // 禁言期间不得新建专栏（禁评不影响）
+    await this.restrictionService.assertAllowed(userId, 'publish');
 
     const { auditStatus, scheduledPublishTime, ...rest } = createDto;
     const payload: Partial<PostSubjectEntity> = {
@@ -406,6 +410,8 @@ export class PostSubjectService {
     if (!assertContentOwnership(user, subject)) {
       throw new BusinessException(403, '无权修改此专栏');
     }
+    // 禁言期间不得更新专栏；删除仍走 remove 不拦（允许止损清理）
+    await this.restrictionService.assertAllowed(user.userId ?? user.user?.userId, 'publish');
 
     const { auditStatus, author, scheduledPublishTime, ...rest } = rawUpdateData;
     const updateData: Partial<PostSubjectEntity> = {

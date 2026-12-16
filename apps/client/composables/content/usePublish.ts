@@ -8,7 +8,29 @@
 // 页面只做 openPublish 触发与编辑模式预填；生命周期仍随页面挂载（刻意不用 useState，避免跨导航残留发布态）。
 import dayjs from 'dayjs'
 import type { Ref } from 'vue'
+import { stripMarkdownFrontMatter } from '@nest-article/markdown'
 import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
+
+const AUTO_DESC_MAX = 100
+
+/**
+ * 由正文生成默认简介（纯文本前 100 字）：
+ * - 先剥 YAML front matter 与围栏代码块，再剥 HTML 注释（如 Hexo 的 `<!-- more -->` 摘要标记），
+ *   否则按标点清洗时注释会被拆成 `<! more` 残片留在简介里；
+ * - 图片、链接、标题/强调/表格等 Markdown 记号按纯文本口径弱化；
+ * - 截断按 Unicode 码点走，避免劈断 emoji。
+ */
+export const extractAutoDesc = (content: string): string => {
+  const plain = stripMarkdownFrontMatter(content || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*`~\-|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return Array.from(plain).slice(0, AUTO_DESC_MAX).join('')
+}
 
 interface PublishOptions {
   title: Ref<string>
@@ -76,17 +98,8 @@ export const usePublish = (options: PublishOptions) => {
     return isRevision.value ? '提交后需审核通过才会生效，通过前对外仍展示原内容' : '提交后需审核通过才会公开'
   })
 
-  // 简介：取正文纯文本前 100 字作为默认摘要
-  const autoDesc = () => {
-    const plain = content.value
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/[#>*`~\-|]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-    return plain.slice(0, 100)
-  }
+  // 简介：取正文纯文本前 100 字作为默认摘要（注释/代码块等不进摘要，见 extractAutoDesc）
+  const autoDesc = () => extractAutoDesc(content.value)
 
   const fetchSubjects = async () => {
     subjectsLoading.value = true

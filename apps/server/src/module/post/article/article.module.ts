@@ -10,6 +10,7 @@ import { PostFollowEntity } from '../follow/entities/follow.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { RedisModule } from 'src/module/common/redis/redis.module';
 import { PostAuditModule } from '../audit/audit.module';
+import { UserRestrictionModule } from 'src/module/system/restriction/user-restriction.module';
 
 /**
  * 文章模块
@@ -25,6 +26,7 @@ import { PostAuditModule } from '../audit/audit.module';
     TypeOrmModule.forFeature([PostArticleEntity, UserEntity, PostReportEntity, PostFollowEntity, PostSubjectEntity]),
     RedisModule,
     PostAuditModule,
+    UserRestrictionModule,
   ],
   controllers: [PostArticleController],
   providers: [PostArticleService],

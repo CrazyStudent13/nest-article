@@ -4,7 +4,7 @@ import { In, Not, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { PublishStatusEnum, ReportStatusEnum } from '@nest-article/shared';
+import { PublishStatusEnum, ReportStatusEnum, UserRestrictionTypeEnum } from '@nest-article/shared';
 import { PostReportEntity } from './entities/report.entity';
 import { CreateReportDto, HandleReportDto, ListReportDto, ReportHandleActionEnum, ReportTargetTypeEnum } from './dto/index';
 import { PostArticleEntity } from '../article/entities/article.entity';
@@ -16,6 +16,7 @@ import { UserService } from 'src/module/system/user/user.service';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { StatusEnum } from 'src/common/enum/index';
 import { SYS_USER_TYPE } from 'src/common/constant/index';
+import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 /** 单用户 24h 内跨目标举报上限（防刷；同目标重复由唯一索引挡住，这里管的是「换目标刷举报」） */
 const MAX_REPORTS_PER_DAY = 10;
@@ -53,6 +54,7 @@ export class PostReportService {
     private readonly dictService: DictService,
     private readonly userService: UserService,
     private readonly redisService: RedisService,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
 
   /**
@@ -226,6 +228,16 @@ export class PostReportService {
   async handle(id: number, dto: HandleReportDto, handlerUserId: number) {
     // 驳回强制无动作；成立时按勾选执行
     const action: string | null = dto.status === ReportStatusEnum.UPHELD ? dto.handleAction || null : null;
+    const actionText =
+      action === ReportHandleActionEnum.UNPUBLISH
+        ? '，内容已下架'
+        : action === ReportHandleActionEnum.DISABLE_USER
+          ? '，该用户已被停用'
+          : action === ReportHandleActionEnum.COMMENT_BAN
+            ? '，该用户已被禁评'
+            : action === ReportHandleActionEnum.MUTE_USER
+              ? '，该用户已被禁言'
+              : '';
     // 停用动作的事务后置步骤：提交后改写目标用户会话快照为停用态并删键（身份验证按快照 status 校验，
     // 两步任一成功停用即生效，不依赖删键全部成功）
     let disableTargetId: number | null = null;
@@ -271,6 +283,32 @@ export class PostReportService {
           { publishStatus: PublishStatusEnum.OFFLINE },
         );
         unpublishApplied = !!offline.affected;
+      } else if (action === ReportHandleActionEnum.COMMENT_BAN || action === ReportHandleActionEnum.MUTE_USER) {
+        // 禁评 / 禁言：仅用户目标；处罚记录 + 给被处罚用户的处罚通知由 UserRestrictionService 在同一事务内落库，
+        // 与举报结论、给举报人的反馈通知原子提交（任一步失败整体回滚）。
+        if (report.targetType !== ReportTargetTypeEnum.USER) {
+          throw new BusinessException(400, '禁评/禁言动作仅适用于用户举报');
+        }
+        if (!dto.restrictionDuration) {
+          throw new BusinessException(400, '请选择处罚时长');
+        }
+        const restrictionReason = dto.restrictionReason?.trim();
+        if (!restrictionReason) {
+          // 用户明确要求：处罚通知必须写清“因为什么原因”，不允许只有结论没有原因
+          throw new BusinessException(400, '请填写对用户展示的处罚原因，通知中会明确写明');
+        }
+        await this.restrictionService.grantInTransaction(
+          manager,
+          {
+            userId: report.targetId,
+            type: action === ReportHandleActionEnum.COMMENT_BAN ? UserRestrictionTypeEnum.COMMENT : UserRestrictionTypeEnum.MUTE,
+            duration: dto.restrictionDuration,
+            endTime: dto.restrictionEndTime,
+            reason: restrictionReason,
+          },
+          handlerUserId,
+          { source: 'report', sourceId: id },
+        );
       } else if (action === ReportHandleActionEnum.DISABLE_USER) {
         if (report.targetType !== ReportTargetTypeEnum.USER) {
           throw new BusinessException(500, '停用动作仅适用于用户举报');
@@ -315,8 +353,6 @@ export class PostReportService {
 
       // 定向通知：处理结果必发举报人；下架处置再发被下架文章作者（Markdown 正文，通知详情页渲染）
       // 驳回不向举报人明说「未成立」（B 站口径），改为承诺持续关注，避免打击后续举报意愿
-      const actionText =
-        action === ReportHandleActionEnum.UNPUBLISH ? '，内容已下架' : action === ReportHandleActionEnum.DISABLE_USER ? '，该用户已被停用' : '';
       await manager.insert(SysNoticeEntity, {
         noticeTitle: '你举报的内容已处理',
         noticeType: '3',

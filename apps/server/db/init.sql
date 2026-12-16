@@ -6435,3 +6435,52 @@ values
   (85, 3, '已完成', '2', 'post_audit_ai_status', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '分析完成', '0'),
   (86, 4, '分析失败', '3', 'post_audit_ai_status', '', 'danger', 'N', '0', 'admin', sysdate(), '', null, '分析失败', '0'),
   (87, 5, '未启用', '4', 'post_audit_ai_status', '', 'info', 'N', '0', 'admin', sysdate(), '', null, 'AI 未接入', '0');
+
+-- ----------------------------
+-- 35、用户发言处罚记录表（禁评 / 禁言）
+-- ----------------------------
+-- 一行 = 一次处罚，不软删保留历史；revoked_at 非空 = 已解除/被同档顺延或升级的新处罚替代；
+-- 生效判定：revoked_at IS NULL AND (end_time IS NULL OR end_time > NOW())，到期无需定时任务改状态。
+-- 同一用户同一时刻至多一条生效记录，由 UserRestrictionService 在事务内关旧插新保证。
+drop table if exists sys_user_restriction;
+
+create table
+  sys_user_restriction (
+    id int not null auto_increment comment '处罚记录ID',
+    user_id int not null comment '被处罚用户ID',
+    type varchar(16) not null comment '处罚类型（comment 禁评 / mute 禁言）',
+    reason varchar(255) not null comment '对用户展示的处罚原因',
+    start_time datetime(3) not null comment '生效时间（毫秒粒度）',
+    end_time datetime(3) default null comment '到期时间（NULL=永久）',
+    granted_by int not null comment '操作管理员用户ID',
+    source varchar(16) not null default 'manual' comment '来源（manual 手动 / report 举报处理联动）',
+    source_id int default null comment '来源举报单ID（source=report 时）',
+    revoked_at datetime(3) default null comment '提前解除 / 被新处罚替代时间',
+    revoked_by int default null comment '解除 / 替代操作人用户ID',
+    revoke_reason varchar(255) default null comment '解除或替代原因',
+    create_time datetime(3) not null default current_timestamp(3) comment '记录创建时间（毫秒粒度）',
+    primary key (id),
+    key idx_restriction_user (user_id, revoked_at, end_time),
+    key idx_restriction_source (source, source_id)
+  ) engine = innodb comment = '用户发言处罚记录表（禁评 / 禁言）';
+
+-- ===== 用户发言处罚菜单 / 权限 / 通知类型 =====
+-- 独立入口置于「系统管理 → 用户处罚」；普通角色（role_id=2）授予查看/新增/解除，编辑角色默认不授权；
+-- 超级管理员走通配权限。sys_notice_type 新增 6 账号处罚（业务侧定向私密通知，写清类型、原因、起止时间）。
+insert into
+  sys_menu
+  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (219, '用户处罚', 1, 10, 'restriction', 'system/restriction/index', '', '1', '0', 'C', '0', '0', 'system:restriction:list', 'user', 'admin', sysdate(), '', null, '用户禁评/禁言记录与解除', '0'),
+  (2190, '处罚用户', 219, 1, '', '', '', '1', '0', 'F', '0', '0', 'system:restriction:add', 'form', 'admin', sysdate(), '', null, '新增禁评/禁言处罚', '0'),
+  (2191, '解除处罚', 219, 2, '', '', '', '1', '0', 'F', '0', '0', 'system:restriction:revoke', 'edit', 'admin', sysdate(), '', null, '提前解除禁评/禁言处罚', '0');
+
+insert into sys_role_menu values ('2', '219');
+insert into sys_role_menu values ('2', '2190');
+insert into sys_role_menu values ('2', '2191');
+
+insert into
+  sys_dict_data
+  (dict_code, dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (88, 6, '账号处罚', '6', 'sys_notice_type', '', 'danger', 'N', '0', 'admin', sysdate(), '', null, '账号处罚（定向私密通知：处罚类型、原因、生效/解除时间、受限范围）', '0');

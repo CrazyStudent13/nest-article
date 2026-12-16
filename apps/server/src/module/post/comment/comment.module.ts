@@ -5,6 +5,7 @@ import { PostCommentController } from './comment.controller';
 import { PostCommentEntity } from './entities/comment.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostCommentLikeModule } from '../comment-like/comment-like.module';
+import { UserRestrictionModule } from 'src/module/system/restriction/user-restriction.module';
 
 /**
  * 评论模块
@@ -13,7 +14,7 @@ import { PostCommentLikeModule } from '../comment-like/comment-like.module';
  * 引入 PostCommentLikeModule：guest 列表拼点赞数（读时 COUNT）、删评论时同事务清理其点赞记录
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([PostCommentEntity, PostArticleEntity]), PostCommentLikeModule],
+  imports: [TypeOrmModule.forFeature([PostCommentEntity, PostArticleEntity]), PostCommentLikeModule, UserRestrictionModule],
   controllers: [PostCommentController],
   providers: [PostCommentService],
   exports: [PostCommentService],

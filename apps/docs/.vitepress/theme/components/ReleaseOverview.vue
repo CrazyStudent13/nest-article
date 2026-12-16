@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.19.0',
+    date: '2026-12-16',
+    subject: '用户禁评 / 禁言处罚系统：独立处罚入口、两档发言处罚、举报处理联动、服务端强制校验与原因必达通知；同批统一文章预览体验、审核中支持预览提交快照，并精简客户端预览逻辑',
+    anchor: 'v1-19-0',
+    patches: []
+  },
+  {
     version: 'v1.18.0',
     date: '2026-12-16',
     subject: '审核批注与审核界面升级：AI 审核意见居中工作台、逐条批注处理/落库与驳回后作者只读查看、确认弹窗与审核记录卡片重设计、审核流程图原生 SVG 去 G6；含 post_article_audit.review_annotations 增量列',

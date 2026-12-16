@@ -189,6 +189,69 @@ export const AUDIT_RISK_LEVEL_LABELS: Record<AuditRiskLevelEnum, string> = {
 };
 
 /**
+ * 用户发言处罚类型（sys_user_restriction.type）
+ * - comment：禁评（轻档），只禁止发表评论 / 回复
+ * - mute：禁言（重档），同时禁止评论 / 回复，以及新建、更新、发布文章或专栏和提交文章审核
+ * 点赞 / 关注 / 收藏 / 订阅 / 反馈 / 举报等互动不受影响；撤回审核、下架、删除自己的内容仍允许。
+ */
+export enum UserRestrictionTypeEnum {
+  COMMENT = 'comment',
+  MUTE = 'mute',
+}
+
+/** 处罚类型展示文案（与服务端口径保持同步） */
+export const USER_RESTRICTION_TYPE_LABELS: Record<UserRestrictionTypeEnum, string> = {
+  [UserRestrictionTypeEnum.COMMENT]: '禁评',
+  [UserRestrictionTypeEnum.MUTE]: '禁言',
+};
+
+/**
+ * 处罚时长选项（admin 表单选项 + server 校验的同一份取值）
+ * custom 表示使用 endTime 指定绝对截止时间；permanent 表示永久（end_time 为 NULL）
+ */
+export enum UserRestrictionDurationEnum {
+  ONE_HOUR = '1h',
+  ONE_DAY = '1d',
+  SEVEN_DAYS = '7d',
+  THIRTY_DAYS = '30d',
+  PERMANENT = 'permanent',
+  CUSTOM = 'custom',
+}
+
+export const USER_RESTRICTION_DURATION_LABELS: Record<UserRestrictionDurationEnum, string> = {
+  [UserRestrictionDurationEnum.ONE_HOUR]: '1 小时',
+  [UserRestrictionDurationEnum.ONE_DAY]: '1 天',
+  [UserRestrictionDurationEnum.SEVEN_DAYS]: '7 天',
+  [UserRestrictionDurationEnum.THIRTY_DAYS]: '30 天',
+  [UserRestrictionDurationEnum.PERMANENT]: '永久',
+  [UserRestrictionDurationEnum.CUSTOM]: '自定义截止时间',
+};
+
+/** 固定时长对应的毫秒数（custom / permanent 不在此表，由服务端单独处理） */
+export const USER_RESTRICTION_DURATION_MS: Record<
+  UserRestrictionDurationEnum.ONE_HOUR | UserRestrictionDurationEnum.ONE_DAY | UserRestrictionDurationEnum.SEVEN_DAYS | UserRestrictionDurationEnum.THIRTY_DAYS,
+  number
+> = {
+  [UserRestrictionDurationEnum.ONE_HOUR]: 60 * 60 * 1000,
+  [UserRestrictionDurationEnum.ONE_DAY]: 24 * 60 * 60 * 1000,
+  [UserRestrictionDurationEnum.SEVEN_DAYS]: 7 * 24 * 60 * 60 * 1000,
+  [UserRestrictionDurationEnum.THIRTY_DAYS]: 30 * 24 * 60 * 60 * 1000,
+};
+
+/** 处罚记录展示状态（由 revoked_at / end_time 实时推导，不落库） */
+export enum UserRestrictionStatusEnum {
+  ACTIVE = 'active',
+  EXPIRED = 'expired',
+  REVOKED = 'revoked',
+}
+
+export const USER_RESTRICTION_STATUS_LABELS: Record<UserRestrictionStatusEnum, string> = {
+  [UserRestrictionStatusEnum.ACTIVE]: '生效中',
+  [UserRestrictionStatusEnum.EXPIRED]: '已到期',
+  [UserRestrictionStatusEnum.REVOKED]: '已解除 / 被替代',
+};
+
+/**
  * 排序规则：与 server PagingDto.isAsc 的取值约定一致
  */
 export enum SortRuleEnum {

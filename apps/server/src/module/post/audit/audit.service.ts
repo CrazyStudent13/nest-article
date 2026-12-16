@@ -28,6 +28,7 @@ import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
 import { ListArticleAuditDto, ReviewArticleAuditDto, SubmitArticleAuditDto } from './dto/index';
 import { computeContentHash, countContentImages, normalizeContent, parseJsonColumn } from './audit.util';
 import { AiAuditConfigService } from './ai/ai-config.service';
+import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 /** 提交审核频控：每用户每小时上限（防反复提交/撤回刷模型调用；先占额后处理，与举报/反馈同口径） */
 const MAX_AUDIT_SUBMITS_PER_HOUR = 10;
@@ -91,6 +92,7 @@ export class PostAuditService implements OnApplicationBootstrap {
     private readonly userRepo: Repository<UserEntity>,
     private readonly redisService: RedisService,
     private readonly aiConfigService: AiAuditConfigService,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
 
   /**
@@ -129,6 +131,8 @@ export class PostAuditService implements OnApplicationBootstrap {
    */
   async submit(dto: SubmitArticleAuditDto, user: UserDto) {
     const userId = user.userId ?? user.user?.userId;
+    // 禁言不得提交新文章 / 修改稿审核：必须在限频自增与抢并发锁之前拦截，避免被拒也消耗配额
+    await this.restrictionService.assertAllowed(userId, 'publish');
     const snapshot = normalizeContent(dto);
     if (!snapshot.title) {
       throw new BusinessException(400, '请先填写文章标题');
@@ -642,6 +646,8 @@ export class PostAuditService implements OnApplicationBootstrap {
       desc: record.desc ?? '',
       content: record.content || '',
       cover: record.cover ?? '',
+      // 提交稿的专栏归属快照（可能与线上文章当前专栏不同：修改稿审核期间文章行仍是旧版）
+      subjectId: record.subjectId ?? null,
       reviewRemark: record.reviewRemark ?? null,
       reviewTime: record.reviewTime ?? null,
       createTime: record.createTime,

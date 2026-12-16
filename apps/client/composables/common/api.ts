@@ -4,7 +4,7 @@
 // （信封 code 为业务码，多数与 HTTP 状态一致，专属业务码可与之不同，如 602 账号已存在归 HTTP 500，前端以信封 code 为准）
 // 信封契约类型与统一错误类来自 @nest-article/shared（server ResultData 的镜像）；
 // ApiError 本体在 shared（双端唯一权威定义），此处 re-export 保持既有 import 路径不变
-import { ApiError, classifyHttpError, DEFAULT_TIMEOUT_MS, type ApiResponse } from '@nest-article/shared'
+import { ApiError, classifyHttpError, DEFAULT_TIMEOUT_MS, USER_RESTRICTED_CODE, type ApiResponse } from '@nest-article/shared'
 
 export { ApiError }
 
@@ -52,6 +52,10 @@ export const apiFetch = async <T = any>(url: string, opts: Record<string, any> =
     const { code, msg, data } = classifyHttpError(error)
     if (code === 401 && !silent401) {
       handleUnauthorized(url)
+    }
+    // 604 发言受限：服务端信封带最新生效处罚（类型/原因/到期时间），立即同步前端状态供页面展示受限提示
+    if (code === USER_RESTRICTED_CODE && data && typeof data === 'object' && (data as any).restriction) {
+      useUser().setActiveRestriction((data as any).restriction)
     }
     throw new ApiError(code, msg, data)
   }

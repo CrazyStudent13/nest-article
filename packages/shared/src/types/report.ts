@@ -53,7 +53,7 @@ export interface ReportAdminItem {
   reasonContent: string | null;
   /** 处理状态（0 待处理 1 成立 2 驳回），取值见 ReportStatusEnum */
   status: ReportStatusEnum | string;
-  /** 处置动作（unpublish 下架文章 / disableUser 停用用户，未处置为 null） */
+  /** 处置动作（unpublish 下架文章 / disableUser 停用用户 / commentBan 禁评用户 / muteUser 禁言用户，未处置为 null） */
   handleAction: string | null;
   /** 处理备注（未处理为 null） */
   handleRemark: string | null;
@@ -73,13 +73,21 @@ export interface ReportAdminItem {
 
 /**
  * 处理举报载荷（admin 端 → PUT /post/report/handle/:id）
- * 成立时动作可选（须与目标类型匹配：unpublish 仅 post、disableUser 仅 user）；驳回不携带动作（服务端强制置空）
+ * 成立时动作可选（须与目标类型匹配：unpublish 仅 post；disableUser / commentBan / muteUser 仅 user）；驳回不携带动作（服务端强制置空）
  */
 export interface ReportHandlePayload {
   /** 处理结论：1 成立 / 2 驳回 */
   status: ReportStatusEnum.UPHELD | ReportStatusEnum.DISMISSED | string;
-  /** 处置动作（unpublish 下架文章 / disableUser 停用用户） */
-  handleAction?: 'unpublish' | 'disableUser' | string;
+  /** 处置动作（unpublish 下架文章 / disableUser 停用用户 / commentBan 禁评用户 / muteUser 禁言用户） */
+  handleAction?: 'unpublish' | 'disableUser' | 'commentBan' | 'muteUser' | string;
   /** 处理备注 */
   handleRemark?: string;
+  /** 停用原因（仅 disableUser 动作生效） */
+  stopReason?: string;
+  /** 处罚时长（仅 commentBan / muteUser 动作生效，取值同 UserRestrictionDurationEnum） */
+  restrictionDuration?: string;
+  /** 自定义截止时间（仅 restrictionDuration=custom 且 user 目标处罚动作生效） */
+  restrictionEndTime?: string;
+  /** 对用户展示的处罚原因（仅 commentBan / muteUser 动作生效；未传用默认文案） */
+  restrictionReason?: string;
 }

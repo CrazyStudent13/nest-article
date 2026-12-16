@@ -2,6 +2,9 @@ import { AuditRecordKindEnum, AuditStatusEnum, PublishStatusEnum } from '@nest-a
 import { PostArticleService } from './article.service';
 import { PostArticleEntity } from './entities/article.entity';
 
+/** 发言处罚在新测试中单独覆盖；既有用例默认不拦（服务依赖的位置在构造函数最后） */
+const allowWrites = { assertAllowed: jest.fn().mockResolvedValue(undefined) };
+
 /**
  * 阅读上报防刷：SET NX EX 占键成功才自增，重复上报静默返回；登录按 uid、游客按 IP 去重
  */
@@ -34,6 +37,7 @@ describe('PostArticleService.recordRead', () => {
       { getClient: () => ({ set: redisSet, del: redisDel }) } as any,
       {} as any,
       {} as any,
+      allowWrites as any,
     );
   });
 
@@ -157,7 +161,7 @@ describe('PostArticleService.create（审核上线后的创建语义）', () => 
     };
     articleRepo.manager.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(manager));
     auditService.recordManagerApproval.mockResolvedValue(true);
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, auditService as any);
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, auditService as any, allowWrites as any);
   });
 
   it('普通会员创建：一律落草稿（发布状态草稿、审核未提交、无发布时间），不进事务', async () => {
@@ -243,7 +247,7 @@ describe('PostArticleService subjectId 归属校验', () => {
     articleRepo.create.mockImplementation((data) => ({ ...data }));
     articleRepo.save.mockImplementation(async (entity) => ({ ...entity, id: 101 }));
     articleRepo.update.mockResolvedValue({ affected: 1 });
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any);
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any, allowWrites as any);
   });
 
   it('create：未传或 subjectId=0 直接放行不查专栏表', async () => {
@@ -372,7 +376,7 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     auditService.hasPendingAudit.mockResolvedValue(false);
     auditService.isContentApproved.mockResolvedValue(true);
     auditService.recordManagerApproval.mockResolvedValue(true);
-    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, {} as any, auditService as any);
+    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('待审核期间改内容：403 内容锁定，不落库', async () => {
@@ -612,7 +616,7 @@ describe('PostArticleService.remove（审核锁定与归属）', () => {
     jest.resetAllMocks();
     articleRepo.update.mockResolvedValue({ affected: 1 });
     auditService.hasPendingAudit.mockResolvedValue(false);
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, {} as any, auditService as any);
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('审核中的文章不能删除：403，不落库', async () => {
@@ -671,7 +675,7 @@ describe('PostArticleService.findMyAll（回填审核状态）', () => {
     chain.getManyAndCount.mockResolvedValue([[{ id: 10, userId: 7 }], 1]);
     userRepo.find.mockResolvedValue([{ userId: 7, nickName: '作者', avatar: 'a.png' }]);
     auditService.attachArticleAuditState.mockResolvedValue(undefined);
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, auditService as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('强制查本人并回填待审核记录与可重新上架标记', async () => {
@@ -714,7 +718,7 @@ describe('PostArticleService.findFollowAll（关注 feed）', () => {
     for (const step of ['select', 'where', 'andWhere', 'innerJoin', 'orderBy', 'addOrderBy', 'skip', 'take']) {
       chain[step].mockReturnValue(chain);
     }
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
   });
 
   it('join 关注关系 + 仅已发布，按发布时间倒序并回填作者信息', async () => {
@@ -788,7 +792,7 @@ describe('PostArticleService.findGuestAll（列表排序以 id 兜底）', () =>
       chain[step].mockReturnValue(chain);
     }
     chain.getManyAndCount.mockResolvedValue([[], 0]);
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
   });
 
   it('游客默认排序：发布时间倒序 + id 倒序兜底', async () => {
@@ -826,7 +830,7 @@ describe('PostArticleService.updateSubjectBatch（专栏侧批量管理文章）
     jest.resetAllMocks();
     articleRepo.update.mockResolvedValue({ affected: 2 });
     auditService.hasPendingAudit.mockResolvedValue(false);
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, auditService as any);
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, auditService as any, allowWrites as any);
   });
 
   it('subjectId=0：移出专栏，不查专栏表，按 id 批量更新', async () => {

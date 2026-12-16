@@ -9,6 +9,7 @@ import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { DictModule } from 'src/module/system/dict/dict.module';
 import { UserModule } from 'src/module/system/user/user.module';
 import { RedisModule } from 'src/module/common/redis/redis.module';
+import { UserRestrictionModule } from 'src/module/system/restriction/user-restriction.module';
 
 /**
  * 举报模块
@@ -19,7 +20,7 @@ import { RedisModule } from 'src/module/common/redis/redis.module';
  * system→post 方向已有 UserModule→PostFollowModule 先例，此处反向依赖不成环）、RedisModule（24h 原子频控计数）
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([PostReportEntity, PostArticleEntity, UserEntity, PostWorkbenchReadEntity]), DictModule, UserModule, RedisModule],
+  imports: [TypeOrmModule.forFeature([PostReportEntity, PostArticleEntity, UserEntity, PostWorkbenchReadEntity]), DictModule, UserModule, RedisModule, UserRestrictionModule],
   controllers: [PostReportController],
   providers: [PostReportService],
   exports: [PostReportService],

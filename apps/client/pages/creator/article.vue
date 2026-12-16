@@ -4,6 +4,7 @@
 <template>
   <div class="creator-article">
     <div class="feed-panel">
+      <div v-if="isMuted" class="creator-restriction-banner" role="status">{{ muteNotice }}</div>
       <div class="tab-bar">
         <div class="tab-items">
           <button
@@ -28,7 +29,9 @@
           :key="rowKey(row)"
           :article="row"
           :local="isLocalRow(row)"
+          :muted="isMuted"
           :subject-name="subjectMap[row.subjectId ?? 0]"
+          @preview="openRowPreview(row)"
           @edit="goEdit(row)"
           @submit="submitAuditRow(row)"
           @withdraw="withdrawAuditRow(row)"
@@ -40,11 +43,32 @@
 
       <CommonPagination v-if="rows.length" v-model:page="pageNum" :total="total" :page-size="PAGE_SIZE" />
     </div>
+
+    <!-- 文章预览：与管理端文章预览/审核预览共用 ArticlePreview；审核中的行取审核记录快照（提交稿），其余取文章当前内容 -->
+    <ArticlePreview
+      v-model:open="previewOpen"
+      :title="previewArticle.title"
+      :content="previewArticle.content"
+      :cover-url="previewCoverUrl"
+      :author-name="previewAuthorName"
+      :author-avatar="previewAuthorAvatar"
+      :author-href="previewAuthorHref"
+      :author-stats="previewStats"
+      :publish-time="previewArticle.publishTime"
+      :subject-title="previewSubjectTitle"
+      :show-author-card="!previewAudit"
+      :flag-text="previewFlagText"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Article } from '@nest-article/shared'
+import type { Article, ArticleAuditLatest } from '@nest-article/shared'
+import { AuditRecordStatusEnum } from '@nest-article/shared'
+import { ArticlePreview } from '@nest-article/editor'
+import '@nest-article/editor/style.css'
+import '@nest-article/markdown/style.css'
+import { formatDateTime } from '@nest-article/utils'
 import { readDrafts, writeDrafts, type DraftItem } from '~/composables/content/useDraftBox'
 
 definePageMeta({
@@ -57,7 +81,10 @@ definePageMeta({
 // 行数据契约见 @nest-article/shared 的 Article（publishStatus/auditStatus/pendingAuditId/canRepublish 的注释也在包内）
 
 const { user, isLoggedIn } = useUser()
-const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit } = useArticleManage()
+const config = useRuntimeConfig()
+// 禁言期间仍可撤回审核、下架、删除；提交审核/重新上架在按钮与服务层双重拦截，并展示具体原因与到期时间
+const { isMuted, muteNotice } = useRestriction()
+const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit, fetchLatestAudit } = useArticleManage()
 const { fetchSubjects } = useSubject()
 // 内容管理角色：发文免审直发，「提交审核」动作改为进编辑器走原保存/发布逻辑
 const isContentManager = useContentManager()
@@ -276,6 +303,68 @@ const emptyText = computed(() => {
   return '还没有文章，去写一篇吧'
 })
 
+// ---------- 预览（共享 ArticlePreview：与管理端列表/审核预览同一套版式与字段） ----------
+// 审核中（含已发布文章的修改稿审核中）：取审核记录里的提交快照——修改稿在通过前线上仍是旧内容，
+// 列表行 / 详情页都还是旧版，只有 my/latest 的 title/desc/content/cover/subjectId 才是本次提交稿。
+// 草稿/已下架等待发布状态取文章当前内容（my/list 已带全量正文）。审核方式预览隐藏作者卡并显示审核中说明，
+// 普通预览展示作者卡与发布时间，两端对应模式的字段保持一致。
+const previewOpen = ref(false)
+const previewAudit = ref(false)
+const previewArticle = ref({
+  title: '',
+  content: '',
+  cover: '',
+  subjectId: 0,
+  publishTime: ''
+})
+const { stats: previewStats, load: loadPreviewStats } = usePreviewStats()
+const previewAuthorName = computed(() => user.value?.nickName || user.value?.userName || '佚名')
+const previewAuthorAvatar = computed(() => toCoverUrl(config.public.apiBase, user.value?.avatar || ''))
+const previewAuthorHref = computed(() => (user.value?.userId ? `/user/space?id=${user.value.userId}` : ''))
+const previewCoverUrl = computed(() => toCoverUrl(config.public.apiBase, previewArticle.value.cover || ''))
+const previewFlagText = computed(() => (previewAudit.value ? '审核预览 · 提交审核的版本' : '预览 · 发布后的效果'))
+const previewSubjectTitle = computed(() => {
+  const id = Number(previewArticle.value.subjectId) || 0
+  if (!id) return '未归类'
+  return subjectMap.value[id] || `专栏 #${id}`
+})
+
+let previewSeq = 0
+const openRowPreview = async (row: Article) => {
+  if (isLocalRow(row) || !row.id) {
+    return
+  }
+  const seq = ++previewSeq
+  let snapshot: ArticleAuditLatest | null = null
+  if (row.pendingAuditId) {
+    try {
+      const latest = await fetchLatestAudit(row.id)
+      if (seq !== previewSeq) return
+      if (!latest || latest.status !== AuditRecordStatusEnum.PENDING || latest.articleId !== row.id) {
+        showToast('审核记录已更新，请刷新列表后重试', 'warning')
+        void loadList()
+        return
+      }
+      snapshot = latest
+    } catch (error: any) {
+      if (seq === previewSeq) showToast(error?.message || '预览加载失败，请稍后重试', 'error')
+      return
+    }
+  }
+
+  previewAudit.value = !!snapshot
+  const source = snapshot || row
+  previewArticle.value = {
+    title: source.title || '',
+    content: source.content || '',
+    cover: source.cover || '',
+    subjectId: source.subjectId ?? row.subjectId ?? 0,
+    publishTime: snapshot ? '' : formatDateTime(row.publishTime, 'YYYY-MM-DD HH:mm')
+  }
+  previewOpen.value = true
+  if (!snapshot) void loadPreviewStats(user.value?.userId)
+}
+
 // 编辑：本地草稿回编辑器按 draft id 载入；线上文章走 guest 详情（编辑入口由行卡控制）
 const goEdit = (row: Article) => {
   const localId = (row as LocalRow).localDraftId
@@ -288,6 +377,10 @@ const goEdit = (row: Article) => {
 // 提交审核（列表行直接提交当前内容）：草稿/已下架且内容未过审时用；已发布文章的修改稿只能进编辑器改完再提交，
 // 管理角色仍走编辑器里的原保存/发布逻辑（免审直发，不产生审核提交）
 const submitAuditRow = async (row: Article) => {
+  if (isMuted.value) {
+    showToast(muteNotice.value, 'error')
+    return
+  }
   if (row.publishStatus === '2' || isContentManager.value) {
     return goEdit(row)
   }
@@ -356,6 +449,10 @@ const togglePublish = async (row: Article) => {
     return goEdit(row)
   }
   const target = row.publishStatus === '2' ? '3' : '2'
+  if (isMuted.value && target === '2') {
+    showToast(muteNotice.value, 'error')
+    return
+  }
   try {
     await updateArticle({ id: row.id!, title: row.title ?? '', subjectId: row.subjectId, publishStatus: target })
     showToast(target === '2' ? '已重新上架' : '已下架', 'success')
@@ -402,3 +499,16 @@ const removeRow = async (row: Article) => {
   }
 }
 </script>
+
+<style lang="less" scoped>
+.creator-restriction-banner {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border: 1px solid rgba(230, 132, 41, 0.28);
+  border-radius: var(--radius-sm);
+  background-color: rgba(230, 132, 41, 0.08);
+  color: var(--color-text-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+</style>

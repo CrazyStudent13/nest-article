@@ -17,6 +17,8 @@ export enum TypeEnum {
   Reply = '4',
   /** 审核结果（业务侧程序写入，文章审核通过 / 未通过时通知作者） */
   Audit = '5',
+  /** 账号处罚（业务侧程序写入，禁评/禁言授予与解除时通知被处罚用户） */
+  Restriction = '6',
 }
 export class CreateNoticeDto {
   @IsString()

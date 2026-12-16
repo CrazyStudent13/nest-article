@@ -47,6 +47,7 @@ export default defineConfig({
             { text: '计数口径约定', link: '/client/counters' },
             { text: '关注模块约定', link: '/client/follow' },
             { text: '举报模块约定', link: '/client/report' },
+            { text: '用户禁评 / 禁言约定', link: '/client/user-restriction' },
             { text: '反馈模块约定', link: '/client/feedback' },
             { text: '评论点赞约定', link: '/client/comment-like' },
             { text: '密码重置约定', link: '/client/password-reset' },
@@ -65,6 +66,7 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
+            { text: 'v1.19.0 · 2026-12-16', link: '/releases#v1-19-0' },
             {
               text: 'v1.18.x · 2026-12-16',
               link: '/releases#v1-18-0',

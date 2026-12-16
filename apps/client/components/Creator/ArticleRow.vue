@@ -1,13 +1,25 @@
 <!-- 创作者中心文章管理行卡：纯文字行（状态徽标+标题 | meta | 操作按钮），区别于 C 端信息流卡片。
      状态与操作按文章审核状态机展示（交接文档模块 5 的状态表）：
-     待提交审核（编辑/提交审核）、未通过审核（编辑/重新提交）、审核中（撤回）、修改审核中（撤回，线上仍是旧内容）、
-     修改未通过（编辑/重新提交）、已下架（可重新上架）；审核中锁定内容且不能删除 -->
+     待提交审核（预览/编辑/提交审核）、未通过审核（预览/编辑/重新提交）、审核中（预览提交稿/撤回）、
+     修改审核中（预览提交稿/撤回，线上仍是旧内容）、
+     已发布（标题新窗口打开文章详情，不再给预览按钮）、修改未通过（编辑/重新提交）、已下架（可重新上架）；
+     审核中锁定内容且不能删除 -->
 <template>
   <article class="article-row">
     <div class="main">
       <div class="title-line">
         <span class="status-badge" :class="badge.cls">{{ badge.label }}</span>
-        <h3 class="title" :title="rowTitle">{{ article.title }}</h3>
+        <NuxtLink
+          v-if="canOpenPublishedDetail"
+          class="title title-link"
+          :to="{ path: '/article/detail', query: { id: String(article.id) } }"
+          target="_blank"
+          rel="noopener noreferrer"
+          :title="rowTitle"
+        >
+          {{ article.title }}
+        </NuxtLink>
+        <h3 v-else class="title" :title="rowTitle">{{ article.title }}</h3>
       </div>
       <!-- 未通过原因 / 审核中提示：触屏设备无法 hover title，轻量小字保证桌面/移动端均可见 -->
       <p v-if="hint" class="audit-hint" :class="{ 'is-reject': !!rejectReason }">{{ hint }}</p>
@@ -23,10 +35,25 @@
     </div>
 
     <div class="actions">
+      <button v-if="actions.preview" class="act-btn" type="button" @click="emit('preview')">预览</button>
       <button v-if="actions.edit" class="act-btn primary" type="button" @click="emit('edit')">编辑</button>
-      <button v-if="actions.submit" class="act-btn primary" type="button" @click="emit('submit')">{{ actions.submitLabel }}</button>
+      <button
+        v-if="actions.submit"
+        class="act-btn primary"
+        type="button"
+        :disabled="muted"
+        :title="muted ? '禁言期间不能提交审核或重新上架' : ''"
+        @click="emit('submit')"
+      >{{ actions.submitLabel }}</button>
       <button v-if="actions.withdraw" class="act-btn" type="button" @click="emit('withdraw')">撤回</button>
-      <button v-if="actions.toggle" class="act-btn" type="button" @click="emit('toggle')">{{ actions.toggleLabel }}</button>
+      <button
+        v-if="actions.toggle"
+        class="act-btn"
+        type="button"
+        :disabled="muted && actions.toggleLabel === '重新上架'"
+        :title="muted && actions.toggleLabel === '重新上架' ? '禁言期间不能重新上架文章' : ''"
+        @click="emit('toggle')"
+      >{{ actions.toggleLabel }}</button>
       <button v-if="actions.remove" class="act-btn danger" type="button" @click="emit('remove')">删除</button>
     </div>
   </article>
@@ -51,9 +78,12 @@ const props = defineProps<{
   subjectName?: string
   /** 本地草稿（浏览器 localStorage 自动保存，未落库）：可编辑/删除，无发布状态流转与互动数据 */
   local?: boolean
+  /** 禁言重档生效中：禁止提交审核/重新上架；下架、撤回、删除等止损操作仍可点 */
+  muted?: boolean
 }>()
 
 const emit = defineEmits<{
+  (e: 'preview'): void
   (e: 'edit'): void
   (e: 'submit'): void
   (e: 'withdraw'): void
@@ -64,6 +94,8 @@ const emit = defineEmits<{
 const status = computed(() => props.article.publishStatus || '0')
 // 待审核记录 id：列表接口 /my/list 回填，非空即该文章有审核中的提交（首次发布或修改）
 const isPending = computed(() => !props.local && !!props.article.pendingAuditId)
+// 已发布（且没有审核中的修改稿）：文章已经公开可见，标题直接新窗口打开正式详情页，不再需要预览遮罩
+const canOpenPublishedDetail = computed(() => !props.local && status.value === '2' && !isPending.value)
 
 // 徽标：审核状态优先展示（审核中/修改审核中/未通过），其余按发布状态；本地草稿单独标注
 const badge = computed(() => {
@@ -117,33 +149,37 @@ const rowTitle = computed(() => {
 })
 
 // 操作矩阵（交接文档模块 5 的状态表）：
-// - 审核中：只能撤回（服务端同时锁定内容修改与删除）
-// - 草稿/已下架未过审：编辑 + 提交审核/重新提交（草稿未提交过为「提交审核」，被驳回为「重新提交」）
-// - 已发布：编辑（内容修改走修改稿审核）+ 下架；修改稿未通过时额外给「重新提交」（进编辑器改完再提交）
-// - 已下架且内容已过审：可直接重新上架
+// - 审核中：可预览本次提交稿 + 撤回（服务端同时锁定内容修改与删除）
+// - 草稿/已下架未过审：预览 + 编辑 + 提交审核/重新提交（草稿未提交过为「提交审核」，被驳回为「重新提交」）
+// - 已发布：不显示预览（标题新窗口打开正式文章）+ 编辑（内容修改走修改稿审核）+ 下架；
+//   修改稿未通过时额外给「重新提交」（进编辑器改完再提交）
+// - 已下架且内容已过审：预览 + 可直接重新上架
+// - 本地草稿未落库：无正文快照可预览，维持编辑/删除
 const actions = computed(() => {
+  // 默认：非本地草稿、非已发布（草稿/审核中/未过审/已下架）都先给预览，下面按状态补其余动作
+  const base = { preview: true, edit: false, submit: false, submitLabel: '', withdraw: false, toggle: false, toggleLabel: '', remove: false }
   if (props.local) {
-    return { edit: true, submit: false, submitLabel: '', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+    return { ...base, preview: false, edit: true, remove: true }
   }
   if (isPending.value) {
-    return { edit: false, submit: false, submitLabel: '', withdraw: true, toggle: false, toggleLabel: '', remove: false }
+    return { ...base, withdraw: true }
   }
   if (status.value === '0') {
     // 草稿：从未提交过为首次提交，被驳回为重新提交（保留原文逻辑，编辑入口始终给）
     const rejected = props.article.auditStatus === '3'
-    return { edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+    return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', remove: true }
   }
   if (status.value === '2') {
     // 已发布：可编辑（修改稿审核）/下架；修改稿未通过时给「重新提交」直达编辑器补改
     const rejected = props.article.auditStatus === '3'
-    return { edit: true, submit: rejected, submitLabel: '重新提交', withdraw: false, toggle: true, toggleLabel: '下架', remove: true }
+    return { ...base, preview: false, edit: true, submit: rejected, submitLabel: '重新提交', toggle: true, toggleLabel: '下架', remove: true }
   }
   // 已下架：内容已有通过结论可直接重新上架；否则需编辑后重新提交审核（服务端对未过审内容上架会 403）
   if (props.article.canRepublish) {
-    return { edit: false, submit: false, submitLabel: '', withdraw: false, toggle: true, toggleLabel: '重新上架', remove: true }
+    return { ...base, toggle: true, toggleLabel: '重新上架', remove: true }
   }
   const rejected = props.article.auditStatus === '3'
-  return { edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', withdraw: false, toggle: false, toggleLabel: '', remove: true }
+  return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', remove: true }
 })
 
 const timeLabel = computed(() => (props.local ? '保存于' : status.value === '2' ? '发布于' : '创建于'))
@@ -223,6 +259,17 @@ const timeText = computed(() => {
     text-overflow: ellipsis;
   }
 
+  // 已发布文章标题是通往正式详情页的链接：保持原文字观感，悬浮提示可点击
+  .title-link {
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.2s ease;
+
+    &:hover {
+      color: var(--color-primary);
+    }
+  }
+
   // 审核补充说明：未通过为错误色，其余（修改审核中/未过审提示）为提示色
   .audit-hint {
     margin: 4px 0 0;
@@ -261,9 +308,14 @@ const timeText = computed(() => {
     cursor: pointer;
     transition: color 0.2s ease;
 
-    &:hover {
-      color: var(--color-primary);
-    }
+  &:hover {
+    color: var(--color-primary);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
 
     &.primary {
       color: var(--color-primary);
