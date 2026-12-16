@@ -50,21 +50,11 @@
         <right-toolbar v-model:show-search="showSearch" @query-table="getList" />
       </el-row>
 
-      <el-table v-loading="loading" :data="list" size="small">
-        <el-table-column label="被处罚用户" min-width="200">
+      <el-table v-loading="loading" :data="list">
+        <el-table-column label="被处罚用户" min-width="170">
           <template #default="{ row }">
-            <UserHoverCard v-if="row.userInfo" :user="row.userInfo">
-              <template #reference="{ user }">
-                <span class="restriction-user__trigger">
-                  <span class="restriction-user__name">{{ user.nickName || `用户 #${row.userId}` }}</span>
-                  <span class="restriction-user__account">@{{ user.userName || row.userId }}</span>
-                </span>
-              </template>
-            </UserHoverCard>
-            <span v-else class="restriction-user__trigger is-static">
-              <span class="restriction-user__name">{{ row.userNickName || `用户 #${row.userId}` }}</span>
-              <span class="restriction-user__account">@{{ row.userName || row.userId }}</span>
-            </span>
+            <UserHoverCard v-if="row.userInfo" :user="row.userInfo" />
+            <span v-else class="restriction-user__fallback">{{ row.userName || row.userNickName || `用户 #${row.userId}` }}</span>
           </template>
         </el-table-column>
         <el-table-column align="center" label="处罚类型" width="96">
@@ -243,39 +233,7 @@ getList();
 </script>
 
 <style lang="scss" scoped>
-.restriction-user__trigger {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  line-height: 1.4;
-  cursor: help;
-  border-bottom: 1px dashed var(--el-border-color);
-
-  &.is-static {
-    cursor: default;
-    border-bottom-color: transparent;
-  }
-}
-
-.restriction-user__name {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--el-text-color-primary);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.restriction-user__account {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--el-text-color-secondary);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.restriction-user__fallback,
 .restriction-sub {
   color: var(--el-text-color-secondary);
   font-size: 12px;
