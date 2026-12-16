@@ -43,16 +43,54 @@
             <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
             <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
               <template #default="scope">
-                <!-- 签名不进列表列，悬浮账号查看（无签名时退回纯文本，不弹空提示） -->
-                <el-tooltip v-if="scope.row.signature" :content="scope.row.signature" placement="top">
-                  <span class="signature-tip" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
-                </el-tooltip>
-                <span v-else class="user-name" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
+                <!-- 悬浮用户账号：资料卡汇总头像 / 昵称 / 签名及邮箱、手机、登录信息、备注等私密资料 -->
+                <el-popover placement="top-start" :width="340" trigger="hover" :show-after="150" :hide-after="80" popper-class="user-card-popper">
+                  <template #reference>
+                    <span class="user-account-trigger" :class="{ 'is-restricted': !!scope.row.activeRestriction }">{{ scope.row.userName }}</span>
+                  </template>
+                  <div class="user-card">
+                    <div class="user-card__head">
+                      <el-avatar :size="52" :src="getUserAvatar(scope.row.avatar)" />
+                      <div class="user-card__ident">
+                        <div class="user-card__nick">{{ scope.row.nickName || '未设置昵称' }}</div>
+                        <div class="user-card__account">{{ scope.row.userName }} · ID {{ scope.row.userId }}</div>
+                      </div>
+                      <el-tag
+                        v-if="scope.row.activeRestriction"
+                        :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'"
+                        disable-transitions
+                        effect="light"
+                        size="small"
+                      >
+                        {{ restrictionLabel(scope.row.activeRestriction.type) }}中
+                      </el-tag>
+                    </div>
+                    <p class="user-card__signature">{{ scope.row.signature || '未填写个性签名' }}</p>
+                    <div class="user-card__grid">
+                      <div class="user-card__item"><span>邮箱</span><span>{{ scope.row.email || '未绑定' }}</span></div>
+                      <div class="user-card__item"><span>手机号</span><span>{{ scope.row.phonenumber || '未绑定' }}</span></div>
+                      <div class="user-card__item"><span>性别</span><span>{{ sexLabel(scope.row.sex) }}</span></div>
+                      <div class="user-card__item user-card__item--wide"><span>注册时间</span><span>{{ formatDateTime(scope.row.createTime) || '—' }}</span></div>
+                      <div class="user-card__item user-card__item--wide"><span>最后登录</span><span>{{ formatDateTime(scope.row.loginDate) || '—' }}</span></div>
+                      <div class="user-card__item"><span>登录 IP</span><span>{{ scope.row.loginIp || '—' }}</span></div>
+                      <div v-if="scope.row.remark" class="user-card__item user-card__item--wide"><span>备注</span><span>{{ scope.row.remark }}</span></div>
+                      <div v-if="scope.row.status === '1' && scope.row.stopReason" class="user-card__item user-card__item--wide is-danger">
+                        <span>停用原因</span><span>{{ scope.row.stopReason }}</span>
+                      </div>
+                      <div v-if="scope.row.activeRestriction" class="user-card__item user-card__item--wide is-danger">
+                        <span>当前处罚</span><span>{{ restrictionTip(scope.row.activeRestriction) }}</span>
+                      </div>
+                    </div>
+                  </div>
+                </el-popover>
               </template>
             </el-table-column>
             <el-table-column v-if="columns[2].visible" key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
-            <el-table-column v-if="columns[3].visible" key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
-            <el-table-column v-if="columns[4].visible" key="status" align="center" label="状态">
+            <el-table-column v-if="columns[3].visible" key="articleCount" align="center" label="文章数" prop="articleCount" width="76" />
+            <el-table-column v-if="columns[4].visible" key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
+            <el-table-column v-if="columns[5].visible" key="likeNum" align="center" label="获赞" prop="likeNum" width="76" />
+            <el-table-column v-if="columns[6].visible" key="readNum" align="center" label="阅读" prop="readNum" width="84" />
+            <el-table-column v-if="columns[7].visible" key="status" align="center" label="状态">
               <template #default="scope">
                 <!-- 状态文案/配色走字典 sys_normal_disable（正常/停用），点击仍切换启停 -->
                 <span class="user-status-cell">
@@ -68,12 +106,12 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[5].visible" align="center" label="创建时间" prop="createTime" width="160">
+            <el-table-column v-if="columns[8].visible" align="center" label="创建时间" prop="createTime" width="160">
               <template #default="scope">
                 <span>{{ scope.row.createTime ? dayjs(scope.row.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
               </template>
             </el-table-column>
-            <el-table-column align="center" class-name="small-padding" label="操作" width="185">
+            <el-table-column align="center" class-name="small-padding" label="操作" width="205">
               <template #default="scope">
                 <el-tooltip v-if="scope.row.userId !== 1" content="修改" placement="top">
                   <el-button v-hasPermi="['system:user:edit']" :icon="Edit" link type="primary" @click="handleUpdate(scope.row)" />
@@ -89,6 +127,9 @@
                 </el-tooltip>
                 <el-tooltip v-if="scope.row.restrictable" content="禁评 / 禁言处罚" placement="top">
                   <el-button v-hasPermi="['system:restriction:add']" :icon="Mute" link type="warning" @click="openRestriction(scope.row)" />
+                </el-tooltip>
+                <el-tooltip v-if="scope.row.activeRestriction" content="解除处罚" placement="top">
+                  <el-button v-hasPermi="['system:restriction:revoke']" :icon="Unlock" link type="danger" @click="handleRevokeRestriction(scope.row)" />
                 </el-tooltip>
               </template>
             </el-table-column>
@@ -280,10 +321,11 @@
  * 4，用户再添加新用户的时候，需要做账号检测，已有账号不能再次添加
  */
 
-import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, Upload, UploadFilled } from '@element-plus/icons-vue';
+import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, Unlock, Upload, UploadFilled } from '@element-plus/icons-vue';
 import { USER_RESTRICTION_TYPE_LABELS } from '@nest-article/shared';
 import { formatDateTime } from '@nest-article/utils';
 
+import { revokeRestriction } from '@/api/system/restriction';
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
 import { addDateRange } from '@/composables/useCommon';
 import { useCrud } from '@/composables/useCrud';
@@ -291,6 +333,7 @@ import { useDict } from '@/composables/useDict';
 import { download } from '@/composables/useRequest';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
+import { getUserAvatar } from '@/utils/image';
 import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';
 
 // ==================== 实例和字典 ====================
@@ -308,6 +351,38 @@ const openRestriction = (row) => {
   restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
   restrictionOpen.value = true;
 };
+// 用户管理列表内直接解除生效中的处罚（权限 system:restriction:revoke），解除后刷新列表与徽标
+const handleRevokeRestriction = async (row) => {
+  const restriction = row.activeRestriction;
+  if (!restriction) return;
+  const label = restrictionLabel(restriction.type);
+  let reason = '';
+  try {
+    const result = await ElMessageBox.prompt(
+      `确认解除「${row.nickName || row.userName}」的${label}处罚吗？解除后相关权限立即恢复，并向用户发送解除通知。`,
+      `解除${label}处罚`,
+      {
+        confirmButtonText: '确认解除',
+        cancelButtonText: '取消',
+        type: 'warning',
+        inputPlaceholder: '解除原因（可选，会写入历史与用户通知）',
+        inputValue: '',
+        inputValidator: (value) => !value || value.length <= 255 || '解除原因不能超过 255 字'
+      }
+    );
+    reason = (result.value || '').trim();
+  } catch {
+    return;
+  }
+  try {
+    await revokeRestriction(restriction.id, reason || undefined);
+    ElMessage.success('处罚已解除，解除通知已发送');
+    user.getList();
+  } catch {
+    /* 业务失败由请求层统一提示，保留当前列表 */
+  }
+};
+const sexLabel = (value) => sys_user_sex.value?.find((item) => item.value === value)?.label || '未知';
 // 生效中的处罚：整行浅红底提示，账号名单独标红加粗
 const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-user' : '');
 
@@ -371,9 +446,12 @@ const columns = reactive([
   { key: 0, label: `用户编号`, visible: true },
   { key: 1, label: `用户账号`, visible: true },
   { key: 2, label: `用户昵称`, visible: true },
-  { key: 3, label: `粉丝量`, visible: true },
-  { key: 4, label: `状态`, visible: true },
-  { key: 5, label: `创建时间`, visible: true }
+  { key: 3, label: `文章数`, visible: true },
+  { key: 4, label: `粉丝量`, visible: true },
+  { key: 5, label: `获赞`, visible: true },
+  { key: 6, label: `阅读`, visible: true },
+  { key: 7, label: `状态`, visible: true },
+  { key: 8, label: `创建时间`, visible: true }
 ]);
 
 // 用户导入参数
@@ -764,25 +842,111 @@ user.getList();
 </script>
 
 <style lang="scss" scoped>
-.user-name,
-.signature-tip {
+.user-account-trigger {
   display: inline-block;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: middle;
-}
-
-.signature-tip {
   cursor: help;
   border-bottom: 1px dashed var(--el-border-color);
+
+  &:hover {
+    color: var(--el-color-primary);
+    border-bottom-color: currentColor;
+  }
+
+  &.is-restricted {
+    color: var(--el-color-danger);
+    font-weight: 600;
+    border-bottom-color: currentColor;
+  }
 }
 
-.user-name.is-restricted,
-.signature-tip.is-restricted {
-  color: var(--el-color-danger);
+// 用户账号悬浮资料卡：头像 / 昵称 / 签名 + 私密资料汇总（弹层 teleport 到 body，样式随插槽内容走 scoped）
+.user-card {
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.user-card__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-card__ident {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-card__nick {
+  overflow: hidden;
+  color: var(--el-text-color-primary);
+  font-size: 15px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-card__account {
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-card__signature {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border-left: 2px solid var(--el-color-primary-light-5);
+  border-radius: 0 4px 4px 0;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.user-card__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 14px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+.user-card__item {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.55;
+
+  span:first-child {
+    flex-shrink: 0;
+    color: var(--el-text-color-secondary);
+  }
+
+  span:last-child {
+    min-width: 0;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+  }
+
+  &--wide {
+    grid-column: 1 / -1;
+  }
+
+  &.is-danger span:last-child {
+    color: var(--el-color-danger);
+  }
 }
 
 // 生效中的发言处罚行：整行标红提示，账号名已在上方单独强调

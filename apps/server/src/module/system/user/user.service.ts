@@ -24,6 +24,7 @@ import { SysMenuEntity } from '../menu/entities/menu.entity';
 import { UserType } from './dto/user';
 import { Cacheable, CacheEvict } from 'src/common/decorators/redis.decorator';
 import { UserRestrictionService } from '../restriction/user-restriction.service';
+import { PostArticleEntity } from 'src/module/post/article/entities/article.entity';
 
 @Injectable()
 export class UserService {
@@ -40,6 +41,8 @@ export class UserService {
     private readonly uploadService: UploadService,
     private readonly followService: PostFollowService,
     private readonly restrictionService: UserRestrictionService,
+    @InjectRepository(PostArticleEntity)
+    private readonly articleRepo: Repository<PostArticleEntity>,
   ) {}
   /**
    * 后台创建用户
@@ -131,14 +134,23 @@ export class UserService {
 
     const safeList = list.map(({ password: _password, ...user }) => user);
 
-    // 粉丝量列：整页一次 GROUP BY 批查（走 idx_following_id 索引），不逐行 COUNT
-    const fanNumMap = await this.followService.countFans(safeList.map((user) => user.userId));
-    // 当前生效的禁评/禁言摘要：同页一次批查，用户列表状态列展示徽标与处罚入口
-    const restrictionMap = await this.restrictionService.getActiveMap(safeList.map((user) => user.userId));
-    const restrictableIds = await this.restrictionService.getRestrictableUserIds(safeList.map((user) => user.userId));
+    const userIds = safeList.map((user) => user.userId);
+    // 行内关键数据/生效处罚：同页一次批查，不逐行 COUNT
+    const [fanNumMap, restrictionMap, restrictableIds, articleStatsMap] = await Promise.all([
+      // 粉丝量列：整页一次 GROUP BY 批查（走 idx_following_id 索引）
+      this.followService.countFans(userIds),
+      // 当前生效的禁评/禁言摘要：状态列展示徽标与处罚入口
+      this.restrictionService.getActiveMap(userIds),
+      this.restrictionService.getRestrictableUserIds(userIds),
+      // 行内关键数据：文章数 / 累计获赞 / 累计阅读
+      this.countArticleStats(userIds),
+    ]);
     const withFanNum = safeList.map((user) => ({
       ...user,
       fanNum: fanNumMap.get(user.userId) ?? 0,
+      articleCount: articleStatsMap.get(user.userId)?.articleCount ?? 0,
+      likeNum: articleStatsMap.get(user.userId)?.likeNum ?? 0,
+      readNum: articleStatsMap.get(user.userId)?.readNum ?? 0,
       activeRestriction: restrictionMap.get(user.userId) ?? null,
       restrictable: restrictableIds.has(user.userId),
     }));
@@ -147,6 +159,34 @@ export class UserService {
       list: withFanNum,
       total,
     });
+  }
+
+  /**
+   * 用户列表行内数据：按作者一次性 GROUP BY 统计未删除文章数、累计获赞与累计阅读
+   */
+  private async countArticleStats(userIds: number[]) {
+    const map = new Map<number, { articleCount: number; likeNum: number; readNum: number }>();
+    if (!userIds.length) {
+      return map;
+    }
+    const rows = await this.articleRepo
+      .createQueryBuilder('article')
+      .select('article.userId', 'userId')
+      .addSelect('COUNT(*)', 'articleCount')
+      .addSelect('COALESCE(SUM(article.likeNum), 0)', 'likeNum')
+      .addSelect('COALESCE(SUM(article.readNum), 0)', 'readNum')
+      .where('article.userId IN (:...userIds)', { userIds })
+      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+      .groupBy('article.userId')
+      .getRawMany();
+    for (const row of rows) {
+      map.set(Number(row.userId), {
+        articleCount: Number(row.articleCount) || 0,
+        likeNum: Number(row.likeNum) || 0,
+        readNum: Number(row.readNum) || 0,
+      });
+    }
+    return map;
   }
 
   /**
