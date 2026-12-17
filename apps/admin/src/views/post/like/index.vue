@@ -6,29 +6,28 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="like.showSearch" :inline="true" :model="like.queryParams" @submit.prevent>
+      <FilterBar :loading="like.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="like.handleQuery">
         <el-form-item label="点赞类型">
-          <el-select v-model="like.queryParams.type" style="width: 120px" @change="handleTypeChange">
+          <el-select v-model="like.queryParams.type">
             <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
         <!-- 一个关键字入口同时搜文章标题与被点赞评论的内容，省掉「先切到评论才能搜内容」这一步 -->
         <el-form-item label="关键字">
-          <el-input v-model="like.queryParams.keyword" clearable placeholder="文章标题 / 评论内容" style="width: 220px" @keyup.enter="like.handleQuery" />
+          <el-input v-model="like.queryParams.keyword" clearable placeholder="文章标题 / 评论内容" @keyup.enter="like.handleQuery" />
         </el-form-item>
-        <el-form-item label="点赞人"><el-input v-model="like.queryParams.nickName" clearable placeholder="请输入点赞人昵称" @keyup.enter="like.handleQuery" /></el-form-item>
-        <el-form-item label="点赞时间">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" style="width: 240px" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" @change="like.handleQuery" />
+        <el-form-item label="点赞人">
+          <el-input v-model="like.queryParams.nickName" clearable placeholder="请输入点赞人昵称" @keyup.enter="like.handleQuery" />
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="like.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="点赞时间">
+            <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
+          </el-form-item>
+        </template>
+      </FilterBar>
       <el-row class="mb8">
         <!-- 显式无参调用：直接绑 handleDelete 会把点击事件当成行传进去（handleDelete 里也按 id 兜了一层） -->
         <el-button v-hasPermi="['post:like:remove']" :disabled="like.multiple" :icon="Delete" plain type="danger" @click="handleDelete()">删除</el-button>
-        <right-toolbar v-model:show-search="like.showSearch" @query-table="like.getList" />
       </el-row>
       <el-table v-loading="like.loading" :data="like.list" @selection-change="handleSelectionChange">
         <el-table-column type="selection" width="55" />
@@ -74,7 +73,7 @@
   </div>
 </template>
 <script setup name="LikeManagement">
-import { Delete, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete } from '@element-plus/icons-vue';
 
 import { delCommentLike, delLike, listLike } from '@/api/post/like';
 import { addDateRange } from '@/composables/common/useCommon';
@@ -128,6 +127,7 @@ const like = useCrud({
 
 // 评论内容、评论人两列只有评论赞有：只看文章赞时收起
 const showCommentColumns = computed(() => like.queryParams.type !== 'article');
+const moreActiveCount = computed(() => (Array.isArray(dateRange.value) && dateRange.value.length === 2 ? 1 : 0));
 
 const handleSelectionChange = (rows) => {
   selectedRows.value = rows;
@@ -141,11 +141,6 @@ const handleDelete = (row) => {
   // 既不能当成待删的行，也不能顶掉已勾选的行——只有带 id 的行才按单行删除处理
   singleRow = row?.id ? row : null;
   like.handleDelete(singleRow ?? undefined);
-};
-
-// 切换类型：关键字对两类都生效（文章赞比标题、评论赞比标题或内容），说明文字与列显隐交给模板，直接按第 1 页重查
-const handleTypeChange = () => {
-  like.handleQuery();
 };
 
 // 重置按钮操作：额外清空日期范围
