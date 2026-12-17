@@ -1,6 +1,6 @@
 <!-- 新增用户处罚弹窗：禁评（轻档，仅拦评论/回复）或禁言（重档，同时拦发文/更新/审核提交）。
      从用户管理行进入时目标用户已确定，标题栏内直接展示用户信息胶囊；从处罚页独立新增时先搜索选择纯注册会员。
-     提交前的二次确认写清处罚类型、对象、时长与原因；同档顺延/升档/禁言生效中拒绝重复禁评均由服务端统一裁定。 -->
+     提交前弹出结构化确认（对象、类型、时长、原因与生效提示）；同档顺延/升档/禁言生效中拒绝重复禁评均由服务端统一裁定。 -->
 <template>
   <el-dialog v-model="visible" align-center append-to-body class="grant-dialog" :close-on-click-modal="false" width="min(720px, calc(100vw - 48px))">
     <template #header>
@@ -13,7 +13,7 @@
         </div>
         <div v-if="hasPreset" class="grant-target-chip">
           <span class="grant-target-chip__avatar">
-            <img v-if="targetAvatar" alt="" :src="targetAvatar" @error="avatarLoadFailed = true" />
+            <img v-if="targetAvatar" alt="" :src="targetAvatar" @error="onAvatarError" />
             <template v-else>{{ targetInitial }}</template>
           </span>
           <span class="grant-target-chip__name">{{ targetDisplayName }}</span>
@@ -104,6 +104,17 @@
       </div>
     </template>
   </el-dialog>
+
+  <GrantConfirmDialog
+    v-model="confirmOpen"
+    :duration="form.duration"
+    :end-time="form.endTime"
+    :reason="form.reason.trim()"
+    :submitting="submitting"
+    :type="form.type"
+    :user="selectedMember"
+    @confirm="confirmGrant"
+  />
 </template>
 
 <script setup lang="ts">
@@ -118,21 +129,17 @@ import {
 import { formatDateTime } from '@nest-article/utils';
 
 import { grantRestriction, searchRestrictionMembers, type RestrictionMemberOption } from '@/api/system/restriction';
-import { getUserAvatar } from '@/utils/image';
+import { restrictionTypeLabel } from '@/composables/system/useRestrictionAdmin';
 
-import type { UserRestrictionDurationEnum as DurationType, UserRestrictionTypeEnum as TypeType } from '@nest-article/shared';
+import GrantConfirmDialog from './GrantConfirmDialog.vue';
+import { restrictionTargetAccount, restrictionTargetName, useRestrictionTarget } from './useRestrictionTarget';
 
-interface PresetMember {
-  userId: number;
-  userName?: string;
-  nickName?: string;
-  avatar?: string | null;
-}
+import type { RestrictionTargetUser } from './useRestrictionTarget';
 
 const props = withDefaults(
   defineProps<{
     modelValue: boolean;
-    presetUser?: PresetMember | null;
+    presetUser?: RestrictionTargetUser | null;
     /** 预填的处罚类型（默认禁评，更轻的处罚作为初始选择） */
     presetType?: string;
   }>(),
@@ -151,6 +158,7 @@ const visible = computed({
 
 const formRef = ref();
 const submitting = ref(false);
+const confirmOpen = ref(false);
 const membersLoading = ref(false);
 const memberOptions = ref<RestrictionMemberOption[]>([]);
 const form = reactive<{
@@ -196,38 +204,26 @@ const typeOptions = [
   }
 ];
 
-const durationOptions = (
-  Object.values(UserRestrictionDurationEnum) as DurationType[]
-).map((value) => ({
+const durationOptions = Object.values(UserRestrictionDurationEnum).map((value) => ({
   value,
-  label: USER_RESTRICTION_DURATION_LABELS[value as UserRestrictionDurationEnum]
+  label: USER_RESTRICTION_DURATION_LABELS[value]
 }));
 
 const hasPreset = computed(() => !!props.presetUser?.userId);
-const formatMember = (member?: PresetMember | RestrictionMemberOption | null) => {
+const formatMember = (member?: RestrictionTargetUser | null) => {
   if (!member) return '';
-  const nickName = (member.nickName || '').trim();
-  const userName = (member.userName || '').trim();
-  if (nickName && userName && nickName !== userName) return `${nickName}（${userName}）`;
-  return userName || nickName || `用户 #${member.userId}`;
+  const account = restrictionTargetAccount(member);
+  return account ? `${restrictionTargetName(member)}（${account}）` : restrictionTargetName(member);
 };
 
-const targetDisplayName = computed(() => {
-  if (!props.presetUser) return '';
-  return (props.presetUser.nickName || '').trim() || (props.presetUser.userName || '').trim() || `用户 #${props.presetUser.userId}`;
-});
-const targetAccount = computed(() => {
-  const nickName = (props.presetUser?.nickName || '').trim();
-  const userName = (props.presetUser?.userName || '').trim();
-  return nickName && userName && nickName !== userName ? userName : '';
-});
-const targetInitial = computed(() => targetDisplayName.value.slice(0, 1).toUpperCase());
-const avatarLoadFailed = ref(false);
-const targetAvatar = computed(() => {
-  if (avatarLoadFailed.value) return '';
-  const avatar = (props.presetUser?.avatar || '').trim();
-  return avatar ? getUserAvatar(avatar) : '';
-});
+const {
+  displayName: targetDisplayName,
+  account: targetAccount,
+  initial: targetInitial,
+  avatarUrl: targetAvatar,
+  resetAvatar,
+  onAvatarError
+} = useRestrictionTarget(() => props.presetUser);
 
 const durationPreview = computed(() => {
   if (form.duration === UserRestrictionDurationEnum.PERMANENT) {
@@ -244,6 +240,7 @@ const disablePastDate = (date: Date) => {
   today.setHours(0, 0, 0, 0);
   return date.getTime() < today.getTime();
 };
+const parseEndTime = (value: string) => new Date(value.replace(' ', 'T'));
 
 const selectedMember = computed(
   () => props.presetUser || memberOptions.value.find((item) => item.userId === form.userId) || null
@@ -256,7 +253,7 @@ const resetForm = () => {
   form.endTime = '';
   form.reason = '';
   memberOptions.value = [];
-  avatarLoadFailed.value = false;
+  resetAvatar();
   nextTick(() => formRef.value?.clearValidate?.());
 };
 
@@ -292,26 +289,17 @@ const submit = async () => {
       ElMessage.warning('请选择自定义截止时间');
       return;
     }
-    if (new Date(form.endTime.replace(' ', 'T')).getTime() <= Date.now()) {
+    if (parseEndTime(form.endTime).getTime() <= Date.now()) {
       ElMessage.warning('自定义截止时间必须晚于当前时间');
       return;
     }
   }
-  const targetLabel = selectedMember.value ? formatMember(selectedMember.value) : `用户 #${form.userId}`;
-  const typeLabel = USER_RESTRICTION_TYPE_LABELS[form.type as TypeType] || form.type;
-  const durationLabel = USER_RESTRICTION_DURATION_LABELS[form.duration as UserRestrictionDurationEnum] || form.duration;
-  const timeText =
-    form.duration === UserRestrictionDurationEnum.CUSTOM ? `${durationLabel}：${formatDateTime(form.endTime)}` : durationLabel;
-  try {
-    await ElMessageBox.confirm(
-      `确认对「${targetLabel}」处以【${typeLabel}】吗？处罚时长：${timeText}。原因：${form.reason.trim()}。生效后会立即限制相关操作并发送站内通知，请确认事实与原因无误。`,
-      '确认用户处罚',
-      { confirmButtonText: '确认处罚', cancelButtonText: '取消', type: 'warning' }
-    );
-  } catch {
-    return;
-  }
+  confirmOpen.value = true;
+};
 
+const confirmGrant = async () => {
+  if (!form.userId) return;
+  const typeLabel = restrictionTypeLabel(form.type);
   submitting.value = true;
   try {
     await grantRestriction({
@@ -319,15 +307,17 @@ const submit = async () => {
       type: form.type,
       duration: form.duration,
       ...(form.duration === UserRestrictionDurationEnum.CUSTOM
-        ? { endTime: new Date(form.endTime.replace(' ', 'T')).toISOString() }
+        ? { endTime: parseEndTime(form.endTime).toISOString() }
         : {}),
       reason: form.reason.trim()
     });
     ElMessage.success(`已对该用户执行${typeLabel}，站内处罚通知已发送`);
+    confirmOpen.value = false;
     visible.value = false;
     emit('success');
   } catch {
-    /* 业务失败（非会员、已有更重处罚、时间非法等）由请求层弹出服务端提示，保留填写现场 */
+    /* 请求层已弹出服务端提示；关闭确认层回到表单保留填写现场，便于调整后重试 */
+    confirmOpen.value = false;
   } finally {
     submitting.value = false;
   }
@@ -335,39 +325,10 @@ const submit = async () => {
 </script>
 
 <style lang="scss">
+@use './_grant-dialog.scss' as *;
+
 .grant-dialog.el-dialog {
-  margin: auto !important;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 14px;
-  box-shadow: 0 18px 48px rgba(31, 35, 41, 0.18);
-
-  .el-dialog__header {
-    padding: 20px 24px 0;
-    margin-right: 0;
-  }
-
-  .el-dialog__headerbtn {
-    top: 14px;
-    right: 16px;
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    font-size: 18px;
-
-    &:hover {
-      background-color: var(--el-fill-color-light);
-    }
-  }
-
-  .el-dialog__body {
-    padding: 18px 24px 20px;
-  }
-
-  .el-dialog__footer {
-    padding: 14px 24px 18px;
-    border-top: 1px solid var(--el-border-color-lighter);
-  }
+  @include grant-dialog-chrome(18px 24px 20px, 14px 24px 18px, true);
 }
 
 .grant-header {
@@ -419,25 +380,7 @@ const submit = async () => {
   line-height: 1.4;
 
   &__avatar {
-    flex-shrink: 0;
-    overflow: hidden;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background-color: var(--el-color-primary-light-9);
-    color: var(--el-color-primary);
-    font-size: 12px;
-    font-weight: 600;
-
-    img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
+    @include grant-target-avatar(26px);
   }
 
   &__name {

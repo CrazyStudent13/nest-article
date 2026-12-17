@@ -1,0 +1,61 @@
+// 用户处罚相关弹窗（新增处罚 / 二次确认）共用的弹窗外壳与目标头像样式（弹窗均 append-to-body，保持非 scoped）
+
+@mixin grant-dialog-chrome($body-padding, $footer-padding, $footer-border: false) {
+  margin: auto !important;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(31, 35, 41, 0.18);
+
+  .el-dialog__header {
+    padding: 20px 24px 0;
+    margin-right: 0;
+  }
+
+  .el-dialog__headerbtn {
+    top: 14px;
+    right: 16px;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    font-size: 18px;
+
+    &:hover {
+      background-color: var(--el-fill-color-light);
+    }
+  }
+
+  .el-dialog__body {
+    padding: $body-padding;
+  }
+
+  .el-dialog__footer {
+    padding: $footer-padding;
+
+    @if $footer-border {
+      border-top: 1px solid var(--el-border-color-lighter);
+    }
+  }
+}
+
+@mixin grant-target-avatar($size, $font-size: 12px) {
+  flex-shrink: 0;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: $size;
+  height: $size;
+  border-radius: 50%;
+  background-color: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: $font-size;
+  font-weight: 600;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
