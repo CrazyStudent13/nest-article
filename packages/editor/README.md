@@ -94,7 +94,7 @@ props：
 - `subjectTitle?: string` — 专栏名，有值才显示；
 - `flagText?: string` — 顶栏左侧文案，默认 `预览 · 发布后的效果`；
 - `annotations?: ArticlePreviewAnnotation[]` — 可选批注，传非空数组才启用左侧批注栏与原文高亮，默认 `[]`；
-- `activeAnnotationId?: string | number | null` — 当前选中的批注 id（支持 `v-model:active-annotation-id`；不传时由组件内部维护）；
+- `activeAnnotationId?: string | number | null` — 当前选中的批注 id（支持 `v-model:active-annotation-id`；不传时由组件内部维护）；以非空值打开预览时，对应批注卡片会自动闪两下高亮；
 - `annotationTitle?: string` — 左侧批注栏标题，默认 `批注`。
 
 emits：

@@ -31,6 +31,7 @@
                   `na-annotation-card--${annotationTone(annotation)}`,
                   {
                     'is-active': activeKey === annotationKey(annotation.id),
+                    'is-flash': flashKey === annotationKey(annotation.id),
                     'is-unlocated': !isLocated(annotation)
                   }
                 ]"
@@ -262,6 +263,28 @@ const activeKey = computed<string | null>(() => {
   }
   return innerActiveKey.value;
 });
+
+// 打开预览时若已指定选中批注，对应卡片闪两下提示位置（仅一次性，不随点击反复触发）
+const FLASH_DURATION = 1100;
+const flashKey = ref<string | null>(null);
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearAnnotationFlash = () => {
+  if (flashTimer) {
+    clearTimeout(flashTimer);
+    flashTimer = null;
+  }
+  flashKey.value = null;
+};
+
+const flashAnnotationCard = (key: string) => {
+  clearAnnotationFlash();
+  flashKey.value = key;
+  flashTimer = setTimeout(() => {
+    flashKey.value = null;
+    flashTimer = null;
+  }, FLASH_DURATION);
+};
 
 const syncActiveMarkClasses = () => {
   const key = activeKey.value;
@@ -550,6 +573,7 @@ const teardownAnnotationDom = () => {
   refreshQueued = false;
   resizeObserver?.disconnect();
   resizeObserver = null;
+  clearAnnotationFlash();
   clearAnnotationHighlights(panelRef.value);
   highlightState = emptyHighlightState();
   locatedKeys.value = new Set();
@@ -605,8 +629,12 @@ const bindBody = async () => {
   applyHighlightsNow();
   observeLayoutTargets();
   if (activeKey.value) {
+    const key = activeKey.value;
     await nextTick();
-    scrollToAnnotationInternal(activeKey.value, false);
+    scrollToAnnotationInternal(key, false);
+    if (props.open && activeKey.value === key) {
+      flashAnnotationCard(key);
+    }
   }
 };
 
@@ -962,8 +990,41 @@ defineExpose({ scrollToAnnotation });
     box-shadow: 0 0 0 2px var(--na-tone-soft);
   }
 
+  // 打开带选中批注的预览时闪两下：红色背景 + 红圈脉冲，独立于卡片自身 tone
+  &.is-flash {
+    animation: na-annotation-card-flash 1s ease-in-out 1;
+  }
+
   &.is-unlocated {
     border-left-style: dashed;
+  }
+}
+
+@keyframes na-annotation-card-flash {
+  0%,
+  34%,
+  74%,
+  100% {
+    border-color: var(--na-tone);
+    background-color: var(--color-surface, #ffffff);
+    box-shadow: 0 0 0 2px var(--na-tone-soft);
+  }
+
+  8%,
+  18%,
+  45%,
+  55% {
+    border-color: #e5484d;
+    background-color: rgba(229, 72, 77, 0.34);
+    box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.42);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .na-annotation-card.is-flash {
+    animation: none;
+    border-color: #e5484d;
+    background-color: rgba(229, 72, 77, 0.34);
   }
 }
 
