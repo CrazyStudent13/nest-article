@@ -1,25 +1,21 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="job.showSearch" ref="queryRef" v-no-enter :inline="true" :model="job.queryParams">
-        <el-form-item label="任务名称" prop="jobName">
-          <el-input v-model="job.queryParams.jobName" clearable placeholder="请输入任务名称" style="width: 200px" @keyup.enter="job.handleQuery" />
+      <FilterBar :loading="job.loading" @reset="job.resetQuery" @search="job.handleQuery">
+        <el-form-item label="任务名称">
+          <el-input v-model="job.queryParams.jobName" clearable placeholder="请输入任务名称" @keyup.enter="job.handleQuery" />
         </el-form-item>
-        <el-form-item label="任务组名" prop="jobGroup">
-          <el-select v-model="job.queryParams.jobGroup" clearable placeholder="请选择任务组名" style="width: 200px">
+        <el-form-item label="任务组名">
+          <el-select v-model="job.queryParams.jobGroup" clearable placeholder="请选择任务组名">
             <el-option v-for="dict in sys_job_group" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="任务状态" prop="status">
-          <el-select v-model="job.queryParams.status" clearable placeholder="请选择任务状态" style="width: 200px">
+        <el-form-item label="任务状态">
+          <el-select v-model="job.queryParams.status" clearable placeholder="请选择任务状态">
             <el-option v-for="dict in sys_job_status" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="job.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="job.resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+      </FilterBar>
 
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
@@ -34,7 +30,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['monitor:job:query']" :icon="Operation" plain type="info" @click="handleJobLog">日志</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="job.showSearch" @query-table="job.getList" />
       </el-row>
 
       <el-table v-loading="job.loading" :data="job.list" @selection-change="job.handleSelectionChange">
@@ -220,7 +215,7 @@
 </template>
 
 <script setup name="Job">
-import { CaretRight, Delete, Download, Edit, Operation, Plus, QuestionFilled, Refresh, Search, View } from '@element-plus/icons-vue';
+import { CaretRight, Delete, Download, Edit, Operation, Plus, QuestionFilled, View } from '@element-plus/icons-vue';
 
 import { listJob, getJob, delJob, addJob, updateJob, runJob, changeJobStatus } from '@/api/monitor/job';
 import Crontab from '@/components/Crontab';
@@ -237,7 +232,6 @@ const canChangeStatus = hasPermi('monitor:job:changeStatus');
 
 // 表单 ref 与页面弹窗状态
 const jobRef = ref();
-const queryRef = ref();
 const openView = ref(false);
 const openCron = ref(false);
 const expression = ref('');
@@ -258,7 +252,6 @@ const job = useCrud({
   query: { jobName: undefined, jobGroup: undefined, status: undefined },
   form: { jobId: undefined, jobName: undefined, jobGroup: undefined, invokeTarget: undefined, cronExpression: undefined, misfirePolicy: 1, concurrent: 1, status: '0' },
   exportUrl: 'monitor/job/export',
-  queryRef,
   formRef: jobRef
 });
 
