@@ -1,4 +1,4 @@
-<!-- 文章审核抽屉（重设计：AI 意见居中为主区域，元信息 / 审核历史 / 处理区退到右侧窄栏）。
+<!-- 文章审核抽屉（AI 意见居中为主区域，右侧上方为审核处理、下方为只读审核记录时间线）。
      待审核记录默认不再展示整篇正文：打开先看 AI 风险等级、总体理由与逐条命中；想核对原文时点「查看详情/查看全文」，
      打开带批注的全屏预览（共享 ArticlePreview 的批注层）：原文标红 + 左侧批注卡 + 引线联动，可修改批注文字并逐条选择
      「要求修改 / 忽略」，并提供「全部忽略」快捷操作。逐条全部处理完才能提交审核结论；有「要求修改」时只能驳回，
@@ -52,24 +52,32 @@
               @view-detail="openAnnotatedPreview" />
           </section>
 
-          <!-- 右栏：元信息 / 历史 / 处理区合并成一条审核记录时间线，当前记录在最上 -->
+          <!-- 右栏：上方审核处理（总体备注输入），下方只读审核记录时间线（当前记录在最上） -->
           <aside class="review-side">
-            <div class="review-side__head">
-              <span class="review-side__title">审核记录</span>
-              <span class="review-side__count">共 {{ timeline.length }} 条</span>
+            <div v-if="isPending" class="review-decision">
+              <div class="review-decision__head">
+                <span class="review-decision__title">审核处理</span>
+                <span class="review-decision__hint">总体备注 / 驳回理由</span>
+              </div>
+              <el-input ref="remarkRef" v-model="remark" :placeholder="remarkPlaceholder" :rows="3" maxlength="500" show-word-limit type="textarea" />
+              <div v-if="hits.length" class="review-remark-tip">批注文字可在「查看详情」里逐条修改；作者最终只看到标为「要求修改」的批注与这里的总体备注。</div>
             </div>
-            <!-- 当前记录在最上，其下是同一篇文章的其它审核记录（最新在前）；元信息与待审核处理区都收进当前条目 -->
-            <el-timeline class="review-timeline">
-              <el-timeline-item v-for="item in timeline" :key="item.id" :type="timelineType(item.status)" hide-timestamp placement="top">
-                <!-- 统一记录卡片组件：当前待审核 / 已办结 / 历史记录共用同一首行结构；当前待审核的处理区走 #handle 插槽 -->
-                <AuditRecordCard :author-name="record.authorName || '已注销用户'" :current="item.id === record.id" :item="item" :source-text="recordSourceText(item)" :subject-text="recordSubjectText(item)">
-                  <template v-if="item.id === record.id && isPending" #handle>
-                    <el-input ref="remarkRef" v-model="remark" :placeholder="remarkPlaceholder" :rows="3" maxlength="500" show-word-limit type="textarea" />
-                    <div v-if="hits.length" class="review-remark-tip">批注文字可在「查看详情」里逐条修改；作者最终只看到标为「要求修改」的批注与这里的总体备注。</div>
-                  </template>
-                </AuditRecordCard>
-              </el-timeline-item>
-            </el-timeline>
+
+            <div class="review-history">
+              <div class="review-side__head">
+                <span class="review-side__title">审核记录</span>
+                <span class="review-side__count">共 {{ timeline.length }} 条</span>
+              </div>
+              <!-- 当前记录在最上，其下是同一篇文章的其它审核记录（最新在前）；记录卡片只读展示 -->
+              <el-timeline class="review-timeline">
+                <el-timeline-item v-for="item in visibleTimeline" :key="item.id" :type="timelineType(item.status)" hide-timestamp placement="top">
+                  <AuditRecordCard :author-name="record.authorName || '已注销用户'" :current="item.id === record.id" :item="item" :source-text="recordSourceText(item)" :subject-text="recordSubjectText(item)" />
+                </el-timeline-item>
+              </el-timeline>
+              <div v-if="hiddenHistoryCount" class="review-history__more">
+                <el-button link size="small" type="primary" @click="historyExpanded = !historyExpanded">{{ historyExpanded ? '收起较早记录' : `展开其余 ${hiddenHistoryCount} 条记录` }}</el-button>
+              </div>
+            </div>
           </aside>
         </div>
       </template>
@@ -79,13 +87,20 @@
       <div class="review-footer">
         <!-- 正文含图片：AI 只审文字，通过前必须由审核人确认已人工查看图片（服务端 review 接口同口径强校验）；
              确认项放到底部操作栏，避免埋在右栏滚动区里、用户只看到按钮变灰却不知道原因 -->
-        <el-checkbox v-if="isPending && imageConfirmRequired" v-model="imagesReviewed" class="review-footer__image-confirm">
-          我已人工查看正文中的 {{ imageCount }} 张图片，确认无违规
-          <el-tooltip content="AI 不审核图片内容，请点「查看详情/查看全文」逐张确认；驳回不受此限制" placement="top">
-            <el-icon class="review-footer__warn"><WarningFilled /></el-icon>
-          </el-tooltip>
-        </el-checkbox>
+        <div v-if="isPending" class="review-footer__info">
+          <el-checkbox v-if="imageConfirmRequired" v-model="imagesReviewed" class="review-footer__image-confirm">
+            我已人工查看正文中的 {{ imageCount }} 张图片，确认无违规
+            <el-tooltip content="AI 不审核图片内容，请点「查看详情/查看全文」逐张确认；驳回不受此限制" placement="top">
+              <el-icon class="review-footer__warn"><WarningFilled /></el-icon>
+            </el-tooltip>
+          </el-checkbox>
+          <span v-if="footerHint" class="review-footer__hint">
+            <el-icon><WarningFilled /></el-icon>
+            {{ footerHint }}
+          </span>
+        </div>
         <div class="review-footer__actions">
+          <el-button text @click="open = false">关 闭</el-button>
           <template v-if="isPending">
             <el-tooltip :disabled="allHandled" content="请先在「查看详情」里处理完所有 AI 批注，再提交审核结论" placement="top">
               <span>
@@ -98,7 +113,6 @@
               </span>
             </el-tooltip>
           </template>
-          <el-button @click="open = false">关 闭</el-button>
         </div>
       </div>
     </template>
@@ -235,8 +249,11 @@ const imageCount = computed(() => Number(record.value?.imageCount) || 0);
 const imageConfirmRequired = computed(() => isPending.value && imageCount.value > 0);
 const isRevision = computed(() => record.value?.kind === AuditRecordKindEnum.REVISION);
 
-// 当前记录在最上，其后是同一篇文章的其它审核记录（服务端已按最新在前返回）
+// 当前记录在最上，其后是同一篇文章的其它审核记录（服务端已按最新在前返回）；时间线默认只展示前 2 条
+const historyExpanded = ref(false);
 const timeline = computed(() => (record.value ? [record.value, ...(detail.value?.history || [])] : []));
+const visibleTimeline = computed(() => (historyExpanded.value ? timeline.value : timeline.value.slice(0, 2)));
+const hiddenHistoryCount = computed(() => Math.max(0, timeline.value.length - 2));
 
 // ---------- AI 结论与逐条批注 ----------
 // 审核记录上的 AI 列 → 结论形状（与试跑接口的 AuditAiVerdict 同构）；只有分析完成才有结论
@@ -519,6 +536,7 @@ const openAudit = async (target) => {
   confirmOpen.value = false;
   remark.value = '';
   imagesReviewed.value = false;
+  historyExpanded.value = false;
   aiStatusOnOpen.value = undefined;
   needRefresh = false;
   open.value = true;
@@ -549,6 +567,9 @@ const approveBlockReason = computed(() => {
   if (imageConfirmRequired.value && !imagesReviewed.value) return '正文含图片，请先勾选「已人工查看正文图片」';
   return '';
 });
+
+// 底部操作栏常驻的阻塞原因：不依赖 hover tooltip，直接告诉审核人还差什么
+const footerHint = computed(() => (isPending.value ? approveBlockReason.value : ''));
 
 const remarkPlaceholder = computed(() => (acceptedCount.value > 0 ? `已确认 ${acceptedCount.value} 条「要求修改」批注，会随驳回反馈给作者，驳回理由选填（可补充总体说明）；通过时选填，仅作审核备注` : '驳回时必填：说明驳回原因，会通过系统通知发给作者；通过时选填，仅作审核备注'));
 
@@ -630,6 +651,25 @@ defineExpose({ openAudit });
 </script>
 
 <style lang="scss" scoped>
+:global(.audit-review-drawer .el-drawer__header) {
+  margin-bottom: 0;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  color: var(--el-text-color-primary);
+}
+
+:global(.audit-review-drawer .el-drawer__body) {
+  padding: 12px 16px;
+  overflow: hidden;
+  background-color: var(--el-fill-color-light);
+}
+
+:global(.audit-review-drawer .el-drawer__footer) {
+  padding: 12px 16px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background-color: var(--el-bg-color);
+}
+
 .review-header {
   display: flex;
   align-items: center;
@@ -646,22 +686,23 @@ defineExpose({ openAudit });
   }
 }
 
-// 抽屉 body 是纵向 flex 的剩余空间：这里撑满后两栏各自滚动
+// 抽屉 body 是纵向 flex 的剩余空间：这里横向撑满后两栏各自滚动
 .review-body {
   position: relative;
+  width: 100%;
   height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
-// 分栏容器：流程条占顶部一行，中间 AI 意见主区域 + 右侧审核信息，各自滚动
+// 分栏容器：流程条占顶部一行，中间 AI 意见主区域 + 右侧审核记录，各自滚动
 .review-columns {
   flex: 1;
   min-height: 0;
   display: flex;
-  gap: 24px;
+  gap: 12px;
 }
 
 .review-empty {
@@ -674,7 +715,7 @@ defineExpose({ openAudit });
   overflow-y: auto;
   // 给滚动条留出独立槽位：吸顶的 AI 审核意见栏在滚动条左侧收口，不贴着/不盖住滚动条
   scrollbar-gutter: stable;
-  padding-right: 8px;
+  padding-right: 6px;
   display: flex;
   flex-direction: column;
 }
@@ -684,11 +725,11 @@ defineExpose({ openAudit });
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 10px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   padding: 8px 12px;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background-color: var(--el-fill-color-lighter);
+  border-radius: 8px;
+  background-color: var(--el-bg-color);
   font-size: 13px;
 
   &__label {
@@ -702,29 +743,66 @@ defineExpose({ openAudit });
   }
 }
 
-// ---------- 右栏：审核记录（独立浅灰面板，与左侧白色 AI 审核意见卡明显分区） ----------
+// ---------- 右栏：上方审核处理 + 下方只读审核记录（白卡，与左侧 AI 审核意见卡同一描边/圆角） ----------
 .review-side {
   flex-shrink: 0;
-  width: 392px;
+  width: 360px;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  padding: 16px 14px 18px 16px;
-  border: 1px solid var(--el-border-color-light);
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
-  background-color: var(--el-fill-color-light);
-  box-shadow: 0 1px 2px rgba(31, 35, 41, 0.04);
+  background-color: var(--el-bg-color);
+}
+
+.review-decision {
+  flex-shrink: 0;
+  padding: 14px 16px 16px;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+
+  &__head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  &__title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  &__hint {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.review-history {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  scrollbar-gutter: stable;
+
+  &__more {
+    display: flex;
+    justify-content: center;
+    margin-top: 2px;
+  }
 }
 
 .review-side__head {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .review-side__title {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--el-text-color-primary);
 }
@@ -747,7 +825,7 @@ defineExpose({ openAudit });
   padding-left: 2px;
 
   .el-timeline-item {
-    padding-bottom: 16px;
+    padding-bottom: 14px;
   }
 
   .el-timeline-item:last-child {
@@ -759,10 +837,20 @@ defineExpose({ openAudit });
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  width: 100%;
+
+  &__info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
 
   // 正文含图片时的「已人工查看」确认：常驻操作栏，橙色提示，勾选后才能通过
   &__image-confirm {
+    height: auto;
     font-size: 13px;
     color: var(--el-color-warning);
   }
@@ -773,10 +861,26 @@ defineExpose({ openAudit });
     cursor: help;
   }
 
+  &__hint {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--el-color-warning-dark-2);
+
+    .el-icon {
+      flex-shrink: 0;
+      font-size: 13px;
+    }
+  }
+
   &__actions {
     display: flex;
-    gap: 12px;
+    align-items: center;
+    gap: 10px;
     margin-left: auto;
+    flex-shrink: 0;
   }
 }
 

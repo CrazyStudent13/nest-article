@@ -19,7 +19,7 @@
       <div class="opinion-verdict" :class="`opinion-verdict--${riskTone}`">
         <div class="opinion-verdict__level">
           <span class="opinion-verdict__level-label">风险等级</span>
-          <el-tag :type="riskTagType(verdict.riskLevel)" disable-transitions effect="dark" size="large">{{ riskLabel(verdict.riskLevel) || '未知' }}</el-tag>
+          <el-tag :type="riskTagType(verdict.riskLevel)" disable-transitions effect="dark" size="small">{{ riskLabel(verdict.riskLevel) || '未知' }}</el-tag>
         </div>
         <p class="opinion-verdict__reason">{{ verdict.reason || 'AI 未给出总体理由' }}</p>
         <div class="opinion-verdict__meta">
@@ -45,7 +45,7 @@
             <span class="opinion-hits__count">共 {{ hits.length }} 条</span>
             <span v-if="actionable" class="opinion-hits__progress" :class="{ 'is-done': summary.allHandled }">已处理 {{ summary.handled }}/{{ hits.length }}</span>
           </div>
-          <el-button v-if="actionable" :disabled="summary.allIgnored" size="small" @click="emit('ignore-all')">全部忽略</el-button>
+          <el-button v-if="actionable" :disabled="summary.allIgnored" size="small" text @click="emit('ignore-all')">全部忽略</el-button>
         </div>
         <p v-if="actionable" class="opinion-hits__tip">点「查看详情」到原文里看标红位置并逐条选择「要求修改」或「忽略」；全部处理完才能提交审核结论。</p>
         <p v-else class="opinion-hits__tip">本条审核已办结，以下为审核时对每条 AI 批注的最终处理。</p>
@@ -169,7 +169,7 @@ const DECISION_META = {
   accept: { label: '要求修改', state: 'accept', tagType: 'danger' },
   ignore: { label: '忽略', state: 'ignore', tagType: 'info' }
 };
-const PENDING_META = { label: '待确认', state: 'pending', tagType: 'warning' };
+const PENDING_META = { label: '待确认', state: 'pending', tagType: 'info' };
 
 const decisionOf = (index) => props.decisions[index] || '';
 const decisionMeta = (index) => DECISION_META[decisionOf(index)] || PENDING_META;
@@ -190,12 +190,12 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
 .opinion-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
   // 父级 review-main 是纵向 flex 滚动容器：必须禁止本面板收缩，否则面板盒子只有一屏高，
   // 内容虽溢出可滚，但 sticky 头部会被面板底边提前顶走（滚到后半段就消失）
   flex-shrink: 0;
   min-height: 100%;
-  padding: 20px 24px 22px;
+  padding: 14px 16px;
   box-sizing: border-box;
   border: 1px solid var(--el-border-color-lighter);
   border-radius: 8px;
@@ -211,8 +211,8 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
     justify-content: space-between;
     gap: 12px;
     flex-wrap: wrap;
-    margin: -20px -24px 0;
-    padding: 16px 24px 10px;
+    margin: -14px -16px 0;
+    padding: 12px 16px 10px;
     border-bottom: 1px solid var(--el-border-color-lighter);
     border-radius: 7px 7px 0 0;
     background-color: var(--el-bg-color);
@@ -221,11 +221,11 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
   &__heading {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
 
   &__title {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 600;
     color: var(--el-text-color-primary);
     letter-spacing: 0.01em;
@@ -251,17 +251,13 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
 }
 
 .opinion-verdict {
-  --opinion-accent: var(--el-color-info);
   --opinion-accent-soft: var(--el-fill-color-light);
-  padding: 18px 20px 16px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-left: 4px solid var(--opinion-accent);
+  padding: 12px 14px;
   border-radius: 8px;
-  background: linear-gradient(180deg, var(--opinion-accent-soft) 0%, var(--el-bg-color) 74%);
+  background-color: var(--opinion-accent-soft);
 
   @each $tone in (danger, warning, primary) {
     &--#{$tone} {
-      --opinion-accent: var(--el-color-#{$tone});
       --opinion-accent-soft: var(--el-color-#{$tone}-light-9);
     }
   }
@@ -269,17 +265,17 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
   &__level {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
   }
 
   &__level-label {
-    font-size: 13px;
+    font-size: 12px;
     color: var(--el-text-color-secondary);
   }
 
   &__reason {
-    margin: 14px 0 0;
-    font-size: 18px;
+    margin: 8px 0 0;
+    font-size: 13px;
     font-weight: 500;
     line-height: 1.65;
     color: var(--el-text-color-primary);
@@ -292,9 +288,9 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
     align-items: flex-start;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 8px 16px;
-    margin-top: 14px;
-    font-size: 13px;
+    gap: 6px 12px;
+    margin-top: 8px;
+    font-size: 12px;
   }
 
   &__tags {
@@ -335,7 +331,7 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
   }
 
   &__title {
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     color: var(--el-text-color-primary);
   }
@@ -363,46 +359,49 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
   }
 
   &__state {
-    padding: 9px 12px;
-    border-radius: 6px;
-    font-size: 13px;
-    line-height: 1.6;
+    font-size: 12px;
+    line-height: 1.65;
 
     @each $state, $tone in (pending: warning, danger: danger, success: success) {
       &.is-#{$state} {
         color: var(--el-color-#{$tone}-dark-2);
-        background-color: var(--el-color-#{$tone}-light-9);
       }
     }
   }
 }
 
 .opinion-hit-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  overflow: hidden;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  background-color: var(--el-bg-color);
 }
 
 .opinion-hit {
-  --hit-accent: var(--el-color-warning);
   padding: 12px 14px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-left: 3px solid var(--hit-accent);
-  border-radius: 8px;
-  background-color: var(--el-bg-color);
-  transition: box-shadow 0.15s ease;
+  border-bottom: 1px solid var(--el-border-color-extra-light);
+  transition: background-color 0.15s ease;
+
+  &:last-child {
+    border-bottom: 0;
+  }
 
   &:hover {
-    box-shadow: 0 2px 10px rgba(31, 35, 41, 0.06);
+    background-color: var(--el-fill-color-lighter);
   }
 
   &--accept {
-    --hit-accent: var(--el-color-danger);
+    .opinion-hit__excerpt {
+      border-left-color: var(--el-color-danger-light-5);
+    }
   }
 
   &--ignore {
-    --hit-accent: var(--el-text-color-placeholder);
+    .opinion-hit__no {
+      color: var(--el-text-color-placeholder);
+    }
 
+    .opinion-hit__tag,
     .opinion-hit__excerpt,
     .opinion-hit__note {
       color: var(--el-text-color-secondary);
@@ -420,11 +419,11 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     background-color: var(--el-fill-color);
-    color: var(--el-text-color-regular);
+    color: var(--el-text-color-secondary);
     font-size: 12px;
     font-weight: 600;
   }
@@ -440,20 +439,20 @@ const summaryTone = computed(() => (!summary.value.allHandled ? 'pending' : summ
   }
 
   &__excerpt {
-    margin: 10px 0 0;
+    margin: 8px 0 0;
     padding-left: 10px;
     border-left: 2px solid var(--el-border-color);
     font-size: 14px;
-    line-height: 1.7;
+    line-height: 1.65;
     color: var(--el-text-color-primary);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   &__note {
-    margin: 7px 0 0;
+    margin: 6px 0 0;
     font-size: 13px;
-    line-height: 1.7;
+    line-height: 1.65;
     color: var(--el-text-color-regular);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

@@ -79,8 +79,8 @@ onBeforeUnmount(() => {
 .audit-flow {
   width: 100%;
   border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
-  background-color: var(--el-fill-color-blank);
+  border-radius: 8px;
+  background-color: var(--el-bg-color);
   overflow: hidden;
 }
 
