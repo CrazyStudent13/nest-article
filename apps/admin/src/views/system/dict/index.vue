@@ -44,23 +44,19 @@
 
     <el-card v-loading="loading" class="dict-table fill-card" shadow="never">
       <div v-if="dictGroup.selectNode.dictId === 0">
-        <el-form ref="queryDictGroupRef" v-no-enter :inline="true" :model="dictGroup.query">
-          <el-form-item label="字典名称" prop="dictName">
-            <el-input v-model="dictGroup.query.dictName" clearable placeholder="请输入字典名称" style="width: 200px" @keyup.enter="dictGroup.handleRefresh" />
+        <FilterBar :loading="loading" @reset="dictGroup.handleReset" @search="dictGroup.handleRefresh">
+          <el-form-item label="字典名称">
+            <el-input v-model="dictGroup.query.dictName" clearable placeholder="请输入字典名称" @keyup.enter="dictGroup.handleRefresh" />
           </el-form-item>
-          <el-form-item label="字典类型" prop="dictType">
-            <el-input v-model="dictGroup.query.dictType" clearable placeholder="请输入字典类型" style="width: 200px" @keyup.enter="dictGroup.handleRefresh" />
+          <el-form-item label="字典类型">
+            <el-input v-model="dictGroup.query.dictType" clearable placeholder="请输入字典类型" @keyup.enter="dictGroup.handleRefresh" />
           </el-form-item>
-          <el-form-item label="状态" prop="status">
-            <el-select v-model="dictGroup.query.status" clearable placeholder="请选择字典状态" style="width: 200px">
+          <el-form-item label="状态">
+            <el-select v-model="dictGroup.query.status" clearable placeholder="请选择字典状态">
               <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
             </el-select>
           </el-form-item>
-          <el-form-item>
-            <el-button :icon="Search" type="primary" @click="dictGroup.handleRefresh">搜索</el-button>
-            <el-button :icon="Refresh" @click="dictGroup.handleReset">重置</el-button>
-          </el-form-item>
-        </el-form>
+        </FilterBar>
 
         <el-row class="mb8" :gutter="10">
           <el-col :span="1.5">
@@ -75,7 +71,6 @@
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:dict:remove']" :icon="Refresh" plain type="warning" @click="dictGroup.handleRefreshCache">刷新缓存</el-button>
           </el-col>
-          <right-toolbar :show-search="false" @query-table="dictGroup.handleRefresh" />
         </el-row>
 
         <el-table ref="dictGroupTableRef" :data="pagedTypes" max-height="70vh" @selection-change="dictGroup.handleSelectionChange">
@@ -147,7 +142,6 @@
           <el-col :span="1.5">
             <el-button v-hasPermi="['system:dict:export']" :icon="Download" plain type="warning" @click="dictData.handleExport">导出</el-button>
           </el-col>
-          <right-toolbar :show-search="false" @query-table="dictData.handleRefresh" />
         </el-row>
 
         <el-table ref="dictDataRef" :data="dictData.data" @selection-change="dictData.handleSelectionChange">
@@ -190,12 +184,11 @@
 </template>
 
 <script setup name="Dict">
-import { Delete, Download, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 
 import { listData, delData } from '@/api/system/dict/data';
 import { listType, delType, refreshCache } from '@/api/system/dict/type';
 import { useDict } from '@/composables/common/useDict';
-import { resetForm } from '@/composables/common/useForm';
 import { download } from '@/composables/common/useRequest';
 import useDictStore from '@/store/modules/dict';
 
@@ -208,7 +201,6 @@ const { sys_normal_disable } = useDict('sys_normal_disable');
 // 字典组树和列表的ref
 const dictGroupRef = ref();
 const dictGroupTableRef = ref();
-const queryDictGroupRef = ref();
 
 // 字典内容列表ref
 const dictDataRef = ref();
@@ -351,7 +343,9 @@ const dictGroup = reactive({
     dictGroup.request();
   },
   handleReset: () => {
-    resetForm(queryDictGroupRef.value);
+    dictGroup.query.dictName = '';
+    dictGroup.query.dictType = '';
+    dictGroup.query.status = '';
     dictGroup.request();
   },
   handleNodeSelect: (data) => {

@@ -1,17 +1,13 @@
 <template>
   <div class="auth-user-container">
-    <el-form v-show="authUser.showSearch" ref="queryRef" v-no-enter :inline="true" :model="authUser.queryParams">
-      <el-form-item label="用户账号" prop="userName">
-        <el-input v-model.trim="authUser.queryParams.userName" clearable placeholder="请输入用户账号" style="width: 240px" @keyup.enter="authUser.handleQuery" />
+    <FilterBar :loading="authUser.loading" @reset="authUser.resetQuery" @search="authUser.handleQuery">
+      <el-form-item label="用户账号">
+        <el-input v-model.trim="authUser.queryParams.userName" clearable placeholder="请输入用户账号" @keyup.enter="authUser.handleQuery" />
       </el-form-item>
-      <el-form-item label="手机号码" prop="phonenumber">
-        <el-input v-model.trim="authUser.queryParams.phonenumber" clearable placeholder="请输入手机号码" style="width: 240px" @keyup.enter="authUser.handleQuery" />
+      <el-form-item label="手机号码">
+        <el-input v-model.trim="authUser.queryParams.phonenumber" clearable placeholder="请输入手机号码" @keyup.enter="authUser.handleQuery" />
       </el-form-item>
-      <el-form-item>
-        <el-button :icon="Search" type="primary" @click="authUser.handleQuery">搜索</el-button>
-        <el-button :icon="Refresh" @click="authUser.resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
+    </FilterBar>
 
     <el-row class="mb8" :gutter="10">
       <el-col :span="1.5">
@@ -23,7 +19,6 @@
       <el-col :span="1.5">
         <el-button :icon="Close" plain type="warning" @click="handleClose">关闭</el-button>
       </el-col>
-      <right-toolbar v-model:show-search="authUser.showSearch" @query-table="authUser.getList" />
     </el-row>
 
     <el-table v-loading="authUser.loading" :data="authUser.list" @selection-change="authUser.handleSelectionChange">
@@ -55,7 +50,7 @@
 </template>
 
 <script setup name="AuthUser">
-import { CircleClose, Close, Plus, Refresh, Search } from '@element-plus/icons-vue';
+import { CircleClose, Close, Plus } from '@element-plus/icons-vue';
 
 import { allocatedUserList, authUserCancel, authUserCancelAll } from '@/api/system/role';
 import { useCrud } from '@/composables/common/useCrud';
@@ -77,7 +72,6 @@ const emit = defineEmits(['close']);
 
 // ==================== 表单引用 ====================
 const selectRef = ref(null);
-const queryRef = ref(null);
 
 // ==================== 授权用户列表（CRUD 状态机，仅列表） ====================
 const authUser = useCrud({
@@ -85,8 +79,7 @@ const authUser = useCrud({
   idKey: 'userId',
   name: '用户',
   // roleId 由外部 watch 注入，不参与查询重置
-  query: { userName: undefined, phonenumber: undefined },
-  queryRef
+  query: { userName: undefined, phonenumber: undefined }
 });
 
 // ==================== 页面特有操作 ====================

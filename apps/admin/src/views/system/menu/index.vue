@@ -1,20 +1,16 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="menu.showSearch" ref="queryRef" v-no-enter :inline="true" :model="menu.queryParams">
-        <el-form-item label="菜单名称" prop="menuName">
-          <el-input v-model.trim="menu.queryParams.menuName" clearable placeholder="请输入菜单名称" style="width: 200px" @keyup.enter="menu.handleQuery" />
+      <FilterBar :loading="menu.loading" @reset="menu.resetQuery" @search="menu.handleQuery">
+        <el-form-item label="菜单名称">
+          <el-input v-model.trim="menu.queryParams.menuName" clearable placeholder="请输入菜单名称" @keyup.enter="menu.handleQuery" />
         </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-select v-model="menu.queryParams.status" clearable placeholder="菜单状态" style="width: 200px">
+        <el-form-item label="状态">
+          <el-select v-model="menu.queryParams.status" clearable placeholder="菜单状态">
             <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="menu.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="menu.resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+      </FilterBar>
 
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
@@ -23,7 +19,6 @@
         <el-col :span="1.5">
           <el-button :icon="Sort" plain type="info" @click="toggleExpandAll">展开/折叠</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="menu.showSearch" @query-table="menu.getList" />
       </el-row>
 
       <el-table v-if="refreshTable" v-loading="menu.loading" :data="menu.list" :default-expand-all="isExpandAll" row-key="menuId" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
@@ -230,7 +225,7 @@
 </template>
 
 <script setup name="Menu">
-import { Delete, Edit, Plus, QuestionFilled, Refresh, Search, Sort } from '@element-plus/icons-vue';
+import { Delete, Edit, Plus, QuestionFilled, Sort } from '@element-plus/icons-vue';
 import { ClickOutside as vClickOutside } from 'element-plus';
 
 import { addMenu, delMenu, getMenu, listMenu, updateMenu } from '@/api/system/menu';
@@ -243,7 +238,6 @@ import { useDict } from '@/composables/common/useDict';
 const { sys_show_hide, sys_normal_disable } = useDict('sys_show_hide', 'sys_normal_disable');
 
 // 表单 ref 与页面特有状态
-const queryRef = ref(null);
 const menuRef = ref(null);
 const iconSelectRef = ref(null);
 const menuOptions = ref([]);
@@ -273,7 +267,7 @@ const menu = useCrud({
   },
   idKey: 'menuId',
   name: '菜单',
-  query: { menuName: undefined, visible: undefined },
+  query: { menuName: undefined, status: undefined },
   form: {
     menuId: undefined,
     parentId: 0,
@@ -294,7 +288,6 @@ const menu = useCrud({
     // 删除确认显示菜单名称而非编号
     deleteConfirm: (ids, row) => `是否确认删除名称为"${row?.menuName ?? ids}"的数据项？`
   },
-  queryRef,
   formRef: menuRef
 });
 
