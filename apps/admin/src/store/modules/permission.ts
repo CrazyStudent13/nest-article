@@ -5,7 +5,7 @@
 import { defineStore } from 'pinia';
 
 import { getRouters } from '@/api/menu';
-import { useAuth } from '@/composables/useAuth';
+import { useAuth } from '@/composables/auth/useAuth';
 import router, { constantRoutes, dynamicRoutes } from '@/router';
 
 import type { AppRouteRecordRaw } from '@/router';

@@ -126,9 +126,9 @@ import { CircleCheck, Delete, Download, Edit, Plus, QuestionFilled, Refresh, Sea
 
 import { roleMenuTreeselect, treeselect as menuTreeselect } from '@/api/system/menu';
 import { addRole, changeRoleStatus, delRole, getRole, listRole, updateRole } from '@/api/system/role';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 // ==================== 导入区域 ====================
 import AuthUser from './authUser.vue';

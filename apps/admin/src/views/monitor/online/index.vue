@@ -46,7 +46,7 @@
 import { Delete, Refresh, Search } from '@element-plus/icons-vue';
 
 import { forceLogout, list as initData } from '@/api/monitor/online';
-import { useCrud } from '@/composables/useCrud';
+import { useCrud } from '@/composables/common/useCrud';
 
 const queryRef = ref(null);
 

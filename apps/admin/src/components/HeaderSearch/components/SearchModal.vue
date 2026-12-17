@@ -70,7 +70,7 @@ import { isHttp } from '@nest-article/utils';
 import { useEventListener } from '@vueuse/core';
 import { useRouter } from 'vue-router';
 
-import { useRouteSearch } from '@/composables/useRouteSearch';
+import { useRouteSearch } from '@/composables/common/useRouteSearch';
 
 // 使用搜索 composable
 const search = useRouteSearch();

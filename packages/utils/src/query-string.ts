@@ -1,7 +1,7 @@
 /**
  * 查询字符串序列化
  *
- * 来源：apps/admin/src/composables/useRequest.ts 的 paramsToQueryString（admin 改为从本包导入）。
+ * 来源：apps/admin/src/composables/common/useRequest.ts 的 paramsToQueryString（admin 改为从本包导入）。
  * 嵌套对象/数组序列化为 a[b][c]=v 括号记法；null/空串跳过；Date/RegExp 原样 String()。
  */
 

@@ -52,6 +52,12 @@ export class ListUserRestrictionDto extends PagingDto {
   @IsInt()
   userId?: number;
 
+  @ApiProperty({ required: false, description: '被处罚用户关键词（昵称或登录账号，模糊）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 50)
+  keyword?: string;
+
   @ApiProperty({ required: false, description: '被处罚用户昵称（模糊）' })
   @IsOptional()
   @IsString()

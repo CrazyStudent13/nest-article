@@ -68,9 +68,9 @@
 import { Delete, Download, Refresh, Search, Unlock } from '@element-plus/icons-vue';
 
 import { list, delLogininfor, cleanLogininfor, unlockLogininfor } from '@/api/monitor/logininfor';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const { sys_common_status } = useDict('sys_common_status');
 

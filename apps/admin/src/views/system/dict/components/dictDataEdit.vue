@@ -54,8 +54,8 @@
 import { QuestionFilled } from '@element-plus/icons-vue';
 
 import { addData, updateData } from '@/api/system/dict/data';
-import { useDict } from '@/composables/useDict';
-import { resetForm } from '@/composables/useForm';
+import { useDict } from '@/composables/common/useDict';
+import { resetForm } from '@/composables/common/useForm';
 
 const { sys_normal_disable } = useDict('sys_normal_disable');
 

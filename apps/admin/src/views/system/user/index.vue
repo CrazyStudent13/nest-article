@@ -287,11 +287,11 @@ import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, 
 
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
 import UserHoverCard from '@/components/UserHoverCard/index.vue';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
-import { download } from '@/composables/useRequest';
-import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel } from '@/composables/useRestrictionAdmin';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
+import { download } from '@/composables/common/useRequest';
+import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel } from '@/composables/system/useRestrictionAdmin';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
 import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';
@@ -303,7 +303,7 @@ const { sys_normal_disable, sys_user_sex } = useDict('sys_normal_disable', 'sys_
 const restrictionOpen = ref(false);
 const restrictionTarget = ref(null);
 const openRestriction = (row) => {
-  restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
+  restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName, avatar: row.avatar };
   restrictionOpen.value = true;
 };
 // 用户管理列表内直接解除生效中的处罚（权限 system:restriction:revoke），解除后刷新列表与徽标

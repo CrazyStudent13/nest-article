@@ -48,7 +48,7 @@
 import { Delete, Refresh, Search } from '@element-plus/icons-vue';
 
 import { listFile, listFileExts, delFile } from '@/api/post/file';
-import { useCrud } from '@/composables/useCrud';
+import { useCrud } from '@/composables/common/useCrud';
 
 const dateRange = ref([]);
 const extOptions = ref([]);

@@ -319,6 +319,10 @@ export class UserRestrictionService {
     if (query.source) qb.andWhere('restriction.source = :source', { source: query.source });
     applyLike(qb, 'target.nickName', query.nickName);
     applyLike(qb, 'target.userName', query.userName);
+    const keyword = String(query.keyword ?? '').trim();
+    if (keyword) {
+      qb.andWhere('(target.nickName LIKE :keyword OR target.userName LIKE :keyword)', { keyword: `%${keyword}%` });
+    }
 
     if (query.status === UserRestrictionStatusEnum.ACTIVE) {
       qb.andWhere('restriction.revokedAt IS NULL').andWhere('(restriction.endTime IS NULL OR restriction.endTime > :now)', { now });

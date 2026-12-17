@@ -21,8 +21,8 @@ pnpm --filter admin dev:clean
 ## 权限与鉴权
 
 - 页面/按钮级：`v-hasPermi` / `v-hasRole` 自定义指令（18+ 处消费），权限串与 `apps/server/db/init.sql` 菜单种子逐字符一致
-- 程序化判断/动态路由过滤：`useAuth()` 组合式函数（`src/composables/useAuth.ts`），由 `vite/plugins/auto-import.ts` 自动导入
-- 请求层：`src/composables/useRequest.ts` 单例 axios（token 注入、防重提、信封错误归一）；列表页统一走 `useCrud` 范式
+- 程序化判断/动态路由过滤：`useAuth()` 组合式函数（`src/composables/auth/useAuth.ts`），由 `vite/plugins/auto-import.ts` 自动导入
+- 请求层：`src/composables/common/useRequest.ts` 单例 axios（token 注入、防重提、信封错误归一）；列表页统一走 `useCrud` 范式
 
 ## 自动导入
 

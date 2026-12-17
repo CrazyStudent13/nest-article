@@ -114,8 +114,8 @@ import '@nest-article/editor/style.css';
 // 预览区 markdown-body 样式与前台文章页同源（组件包不重复打包渲染样式，由宿主引入）
 import '@nest-article/markdown/style.css';
 
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const { sys_notice_status, sys_notice_type } = useDict('sys_notice_status', 'sys_notice_type');
 

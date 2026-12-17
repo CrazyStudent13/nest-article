@@ -224,10 +224,10 @@ import { CaretRight, Delete, Download, Edit, Operation, Plus, QuestionFilled, Re
 
 import { listJob, getJob, delJob, addJob, updateJob, runJob, changeJobStatus } from '@/api/monitor/job';
 import Crontab from '@/components/Crontab';
-import { useCrud } from '@/composables/useCrud';
+import { useCrud } from '@/composables/common/useCrud';
 const router = useRouter();
-import { useAuth } from '@/composables/useAuth';
-import { useDict } from '@/composables/useDict';
+import { useAuth } from '@/composables/auth/useAuth';
+import { useDict } from '@/composables/common/useDict';
 
 const { sys_job_group, sys_job_status } = useDict('sys_job_group', 'sys_job_status');
 

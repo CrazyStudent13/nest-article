@@ -139,8 +139,8 @@ import { ElMessage } from 'element-plus';
 
 import { listArticle } from '@/api/post/article';
 import { getAuditRule, previewAuditRule } from '@/api/post/audit-rule';
+import { useDict } from '@/composables/common/useDict';
 import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
-import { useDict } from '@/composables/useDict';
 
 const MAX_ARTICLES = 5;
 
@@ -560,4 +560,3 @@ const runPreview = async () => {
   color: var(--el-text-color-placeholder);
 }
 </style>
-

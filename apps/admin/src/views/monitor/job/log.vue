@@ -112,9 +112,9 @@ import { Close, Delete, Download, Refresh, Search, View } from '@element-plus/ic
 
 import { getJob } from '@/api/monitor/job';
 import { listJobLog, delJobLog, cleanJobLog } from '@/api/monitor/jobLog';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 // ==================== Composables ====================
 const { closeOpenPage } = useTab();

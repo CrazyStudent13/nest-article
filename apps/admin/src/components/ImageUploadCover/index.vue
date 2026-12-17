@@ -77,7 +77,7 @@ import { Delete, Plus, Refresh, ZoomIn } from '@element-plus/icons-vue';
 import { ImageCropDialog } from '@nest-article/ui';
 import '@nest-article/ui/style.css';
 
-import { uploadCommonImage } from '@/composables/useImageUpload';
+import { uploadCommonImage } from '@/composables/common/useImageUpload';
 
 const props = defineProps({
   modelValue: {

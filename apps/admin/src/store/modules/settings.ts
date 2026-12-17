@@ -4,7 +4,7 @@
  */
 import { defineStore } from 'pinia';
 
-import { useDynamicTitle } from '@/composables/useDynamicTitle';
+import { useDynamicTitle } from '@/composables/common/useDynamicTitle';
 import defaultSettings from '@/settings';
 
 const { sideTheme, showSettings, topNav, tagsView, fixedHeader, sidebarLogo, dynamicTitle, title: defaultTitle } = defaultSettings;

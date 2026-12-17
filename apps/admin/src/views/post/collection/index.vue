@@ -79,8 +79,8 @@ import { Delete, Document, Refresh, Search } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 
 import { delCollection, listCollection, listCollectionArticles } from '@/api/post/collection';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
 
 const dateRange = ref([]);
 

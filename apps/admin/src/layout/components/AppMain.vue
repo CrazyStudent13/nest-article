@@ -22,7 +22,7 @@
 <script setup lang="ts">
 import { Loading } from '@element-plus/icons-vue';
 
-import { routeLoading } from '@/composables/useRouteLoading';
+import { routeLoading } from '@/composables/common/useRouteLoading';
 import useTagsViewStore from '@/store/modules/tagsView';
 
 import iframeToggle from './IframeToggle/index.vue';

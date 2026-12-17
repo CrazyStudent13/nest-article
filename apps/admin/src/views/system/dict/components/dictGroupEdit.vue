@@ -41,8 +41,8 @@
 
 <script setup lang="ts">
 import { addType, updateType } from '@/api/system/dict/type';
-import { useDict } from '@/composables/useDict';
-import { resetForm } from '@/composables/useForm';
+import { useDict } from '@/composables/common/useDict';
+import { resetForm } from '@/composables/common/useForm';
 
 import { DICT_MODULES } from '../modules';
 

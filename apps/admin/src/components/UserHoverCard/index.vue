@@ -62,8 +62,8 @@
 <script setup lang="ts">
 import { formatDateTime } from '@nest-article/utils';
 
-import { useDict } from '@/composables/useDict';
-import { restrictionEndText, restrictionTypeLabel as restrictionLabel } from '@/composables/useRestrictionAdmin';
+import { useDict } from '@/composables/common/useDict';
+import { restrictionEndText, restrictionTypeLabel as restrictionLabel } from '@/composables/system/useRestrictionAdmin';
 import { getUserAvatar } from '@/utils/image';
 
 import type { UserHoverCardUser } from './types';

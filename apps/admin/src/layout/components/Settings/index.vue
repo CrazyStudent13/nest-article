@@ -82,7 +82,7 @@
 <script setup lang="ts">
 import { DocumentAdd, Refresh } from '@element-plus/icons-vue';
 
-import { useDynamicTitle } from '@/composables/useDynamicTitle';
+import { useDynamicTitle } from '@/composables/common/useDynamicTitle';
 import useAppStore from '@/store/modules/app';
 import usePermissionStore from '@/store/modules/permission';
 import useSettingsStore from '@/store/modules/settings';
