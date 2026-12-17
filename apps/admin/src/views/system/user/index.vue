@@ -303,7 +303,7 @@ const { sys_normal_disable, sys_user_sex } = useDict('sys_normal_disable', 'sys_
 const restrictionOpen = ref(false);
 const restrictionTarget = ref(null);
 const openRestriction = (row) => {
-  restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName };
+  restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName, avatar: row.avatar };
   restrictionOpen.value = true;
 };
 // 用户管理列表内直接解除生效中的处罚（权限 system:restriction:revoke），解除后刷新列表与徽标
