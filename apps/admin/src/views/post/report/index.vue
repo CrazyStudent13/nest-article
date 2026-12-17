@@ -2,34 +2,33 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="report.showSearch" :inline="true" :model="report.queryParams" @submit.prevent>
+      <FilterBar :loading="report.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="report.handleQuery">
         <el-form-item label="目标类型">
-          <el-select v-model="report.queryParams.targetType" clearable placeholder="全部" style="width: 120px" @change="report.handleQuery">
+          <el-select v-model="report.queryParams.targetType" clearable placeholder="全部">
             <el-option v-for="dict in post_report_target" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="举报理由">
-          <el-select v-model="report.queryParams.reasonType" clearable placeholder="全部" style="width: 120px" @change="report.handleQuery">
+          <el-select v-model="report.queryParams.reasonType" clearable placeholder="全部">
             <el-option v-for="dict in post_report_reason" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="处理状态">
-          <el-select v-model="report.queryParams.status" clearable placeholder="全部" style="width: 120px" @change="report.handleQuery">
+          <el-select v-model="report.queryParams.status" clearable placeholder="全部">
             <el-option v-for="dict in post_report_status" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="举报人"><el-input v-model="report.queryParams.reporterName" clearable placeholder="请输入举报人昵称" @keyup.enter="report.handleQuery" /></el-form-item>
-        <el-form-item label="举报时间">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" style="width: 240px" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" @change="report.handleQuery" />
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="report.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="举报人">
+            <el-input v-model="report.queryParams.reporterName" clearable placeholder="请输入举报人昵称" @keyup.enter="report.handleQuery" />
+          </el-form-item>
+          <el-form-item label="举报时间">
+            <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
+          </el-form-item>
+        </template>
+      </FilterBar>
       <el-row class="mb8">
         <el-button v-hasPermi="['post:report:remove']" :disabled="report.multiple" :icon="Delete" plain type="danger" @click="report.handleDelete">删除</el-button>
-        <right-toolbar v-model:show-search="report.showSearch" @query-table="report.getList" />
       </el-row>
       <el-table v-loading="report.loading" :data="report.list" @selection-change="report.handleSelectionChange">
         <el-table-column type="selection" width="55" />
@@ -153,7 +152,7 @@
   </div>
 </template>
 <script setup name="ReportManagement">
-import { Delete, Edit, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Edit } from '@element-plus/icons-vue';
 import { USER_RESTRICTION_DURATION_LABELS, UserRestrictionDurationEnum } from '@nest-article/shared';
 
 import { delReport, handleReport, listReport } from '@/api/post/report';
@@ -192,6 +191,14 @@ onActivated(() => {
     report.queryParams.status = route.query.status;
     report.handleQuery();
   }
+});
+
+// 折叠区生效条件数：举报人 + 举报时间
+const moreActiveCount = computed(() => {
+  let count = 0;
+  if (report.queryParams.reporterName?.trim()) count++;
+  if (Array.isArray(dateRange.value) && dateRange.value.length === 2) count++;
+  return count;
 });
 
 // 处置动作展示文案与标签配色（与后端 ReportHandleActionEnum 对齐；驳回/无动作显示「仅记录结论」）

@@ -1,27 +1,25 @@
 <template>
   <div class="app-container">
-    <el-form v-show="jobLog.showSearch" ref="queryRef" v-no-enter :inline="true" label-width="68px" :model="jobLog.queryParams">
-      <el-form-item label="任务名称" prop="jobName">
-        <el-input v-model="jobLog.queryParams.jobName" clearable placeholder="请输入任务名称" style="width: 240px" @keyup.enter="jobLog.handleQuery" />
+    <FilterBar :loading="jobLog.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="jobLog.handleQuery">
+      <el-form-item label="任务名称">
+        <el-input v-model="jobLog.queryParams.jobName" clearable placeholder="请输入任务名称" @keyup.enter="jobLog.handleQuery" />
       </el-form-item>
-      <el-form-item label="任务组名" prop="jobGroup">
-        <el-select v-model="jobLog.queryParams.jobGroup" clearable placeholder="请选择任务组名" style="width: 240px">
+      <el-form-item label="任务组名">
+        <el-select v-model="jobLog.queryParams.jobGroup" clearable placeholder="请选择任务组名">
           <el-option v-for="dict in sys_job_group" :key="dict.value" :label="dict.label" :value="dict.value" />
         </el-select>
       </el-form-item>
-      <el-form-item label="执行状态" prop="status">
-        <el-select v-model="jobLog.queryParams.status" clearable placeholder="请选择执行状态" style="width: 240px">
+      <el-form-item label="执行状态">
+        <el-select v-model="jobLog.queryParams.status" clearable placeholder="请选择执行状态">
           <el-option v-for="dict in sys_common_status" :key="dict.value" :label="dict.label" :value="dict.value" />
         </el-select>
       </el-form-item>
-      <el-form-item label="执行时间" style="width: 308px">
-        <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
-      </el-form-item>
-      <el-form-item>
-        <el-button :icon="Search" type="primary" @click="jobLog.handleQuery">搜索</el-button>
-        <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-      </el-form-item>
-    </el-form>
+      <template #more>
+        <el-form-item label="执行时间">
+          <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
+        </el-form-item>
+      </template>
+    </FilterBar>
 
     <el-row class="mb8" :gutter="10">
       <el-col :span="1.5">
@@ -36,7 +34,6 @@
       <el-col :span="1.5">
         <el-button :icon="Close" plain type="warning" @click="handleClose">关闭</el-button>
       </el-col>
-      <right-toolbar v-model:show-search="jobLog.showSearch" @query-table="jobLog.getList" />
     </el-row>
 
     <el-table v-loading="jobLog.loading" :data="jobLog.list" @selection-change="jobLog.handleSelectionChange">
@@ -108,7 +105,7 @@
 </template>
 
 <script setup name="JobLog">
-import { Close, Delete, Download, Refresh, Search, View } from '@element-plus/icons-vue';
+import { Close, Delete, Download, View } from '@element-plus/icons-vue';
 
 import { getJob } from '@/api/monitor/job';
 import { listJobLog, delJobLog, cleanJobLog } from '@/api/monitor/jobLog';
@@ -121,7 +118,6 @@ const { closeOpenPage } = useTab();
 
 const { sys_common_status, sys_job_group } = useDict('sys_common_status', 'sys_job_group');
 
-const queryRef = ref(null);
 const open = ref(false);
 const form = ref({});
 const dateRange = ref([]);
@@ -138,9 +134,11 @@ const jobLog = useCrud({
   name: '调度日志',
   query: { jobName: undefined, jobGroup: undefined, status: undefined },
   exportUrl: 'monitor/jobLog/export',
-  exportName: 'job_log',
-  queryRef
+  exportName: 'job_log'
 });
+
+// 折叠区生效条件数：执行时间
+const moreActiveCount = computed(() => (Array.isArray(dateRange.value) && dateRange.value.length === 2 ? 1 : 0));
 
 // 返回按钮
 const handleClose = () => {

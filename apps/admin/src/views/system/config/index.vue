@@ -2,14 +2,14 @@
   <!-- 参数设置 -->
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="config.showSearch" ref="queryRef" v-no-enter :inline="true" label-width="68px" :model="config.queryParams">
-        <el-form-item label="参数名称" prop="configName">
-          <el-input v-model.trim="config.queryParams.configName" clearable placeholder="请输入参数名称" style="width: 160px" @keyup.enter="config.handleQuery" />
+      <FilterBar :loading="config.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="config.handleQuery">
+        <el-form-item label="参数名称">
+          <el-input v-model.trim="config.queryParams.configName" clearable placeholder="请输入参数名称" @keyup.enter="config.handleQuery" />
         </el-form-item>
-        <el-form-item label="参数键名" prop="configKey">
-          <el-input v-model.trim="config.queryParams.configKey" clearable placeholder="请输入参数键名" style="width: 160px" @keyup.enter="config.handleQuery" />
+        <el-form-item label="参数键名">
+          <el-input v-model.trim="config.queryParams.configKey" clearable placeholder="请输入参数键名" @keyup.enter="config.handleQuery" />
         </el-form-item>
-        <el-form-item label="系统内置" prop="configType">
+        <el-form-item label="系统内置">
           <template #label>
             <span style="display: inline-flex; align-items: center; gap: 4px; white-space: nowrap">
               <el-tooltip content="系统内置：是代表不可删除，否代表可以删除" effect="dark" placement="top-start">
@@ -20,18 +20,16 @@
               <span>系统内置</span>
             </span>
           </template>
-          <el-select v-model="config.queryParams.configType" clearable placeholder="系统内置" style="width: 160px">
+          <el-select v-model="config.queryParams.configType" clearable placeholder="系统内置">
             <el-option v-for="dict in sys_yes_no" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="创建时间" style="width: 408px">
-          <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="config.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="config.resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="创建时间">
+            <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
+          </el-form-item>
+        </template>
+      </FilterBar>
 
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
@@ -40,7 +38,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['system:config:remove']" :disabled="config.multiple" :icon="Delete" plain type="danger" @click="config.handleDelete">删除</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="config.showSearch" @query-table="config.getList" />
       </el-row>
 
       <el-table v-loading="config.loading" :data="config.list" @selection-change="config.handleSelectionChange">
@@ -112,17 +109,19 @@
 </template>
 
 <script setup name="Config">
-import { Delete, Edit, Plus, QuestionFilled, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Edit, Plus, QuestionFilled } from '@element-plus/icons-vue';
 
 import { listConfig, addConfig, delConfig, getConfig, updateConfig } from '@/api/system/config';
+import { addDateRange } from '@/composables/common/useCommon';
 import { useCrud } from '@/composables/common/useCrud';
 import { useDict } from '@/composables/common/useDict';
 
 const { sys_yes_no } = useDict('sys_yes_no');
 
 // 表单 ref
-const queryRef = ref();
 const configFormRef = ref();
+const dateRange = ref([]);
+const moreActiveCount = computed(() => (Array.isArray(dateRange.value) && dateRange.value.length === 2 ? 1 : 0));
 
 // 表单校验规则
 const rules = {
@@ -133,14 +132,27 @@ const rules = {
 
 // 参数配置管理
 const config = useCrud({
-  api: { list: listConfig, get: getConfig, add: addConfig, update: updateConfig, del: delConfig },
+  api: {
+    // 列表查询注入日期范围参数
+    list: (params) => listConfig(addDateRange(params, dateRange.value)),
+    get: getConfig,
+    add: addConfig,
+    update: updateConfig,
+    del: delConfig
+  },
   idKey: 'configId',
   name: '参数配置',
   query: { configName: '', configKey: '', configType: null },
   form: { configId: undefined, configName: undefined, configKey: undefined, configValue: undefined, configType: '1', remark: undefined },
-  queryRef,
   formRef: configFormRef
 });
+
+// 重置按钮操作：额外清空日期范围
+const baseResetQuery = config.resetQuery;
+const resetQuery = () => {
+  dateRange.value = [];
+  baseResetQuery();
+};
 
 // 初始化加载
 config.getList();

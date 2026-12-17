@@ -4,23 +4,19 @@
       <el-row :gutter="20">
         <!--用户数据-->
         <el-col :span="24" :xs="24">
-          <el-form v-show="user.showSearch" ref="queryRef" v-no-enter :inline="true" label-width="68px" :model="user.queryParams">
-            <el-form-item label="用户账号" prop="userName">
-              <el-input v-model.trim="user.queryParams.userName" clearable placeholder="请输入用户账号" style="width: 240px" @keyup.enter="user.handleQuery" />
+          <FilterBar :loading="user.loading" @reset="resetQuery" @search="user.handleQuery">
+            <el-form-item label="用户账号">
+              <el-input v-model.trim="user.queryParams.userName" clearable placeholder="请输入用户账号" @keyup.enter="user.handleQuery" />
             </el-form-item>
-            <el-form-item label="状态" prop="status">
-              <el-select v-model="user.queryParams.status" clearable placeholder="用户状态" style="width: 240px">
+            <el-form-item label="状态">
+              <el-select v-model="user.queryParams.status" clearable placeholder="用户状态">
                 <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
               </el-select>
             </el-form-item>
-            <el-form-item label="创建时间" style="width: 308px">
+            <el-form-item label="创建时间">
               <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
             </el-form-item>
-            <el-form-item>
-              <el-button :icon="Search" type="primary" @click="user.handleQuery">搜索</el-button>
-              <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
-          </el-form>
+          </FilterBar>
 
           <el-row class="mb8" :gutter="10">
             <el-col :span="1.5">
@@ -35,7 +31,7 @@
             <el-col :span="1.5">
               <el-button v-hasPermi="['system:user:export']" :icon="Download" plain type="warning" @click="user.handleExport">导出</el-button>
             </el-col>
-            <right-toolbar v-model:show-search="user.showSearch" :columns="columns" @query-table="user.getList" />
+            <right-toolbar :columns="columns" :show-refresh="false" :show-search="false" />
           </el-row>
 
           <el-table v-loading="user.loading" :data="user.list" :row-class-name="userRowClassName" @selection-change="user.handleSelectionChange">
@@ -283,7 +279,7 @@
  * 4，用户再添加新用户的时候，需要做账号检测，已有账号不能再次添加
  */
 
-import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Refresh, Search, Unlock, Upload, UploadFilled } from '@element-plus/icons-vue';
+import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Unlock, Upload, UploadFilled } from '@element-plus/icons-vue';
 
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
 import UserHoverCard from '@/components/UserHoverCard/index.vue';
@@ -319,7 +315,6 @@ const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-us
 // ==================== 表单引用 ====================
 const userRef = ref(null);
 const uploadRef = ref(null);
-const queryRef = ref(null);
 
 // 表单校验规则
 const rules = {
@@ -362,7 +357,6 @@ const user = useCrud({
     roleIds: []
   },
   exportUrl: 'system/user/export',
-  queryRef,
   formRef: userRef
 });
 

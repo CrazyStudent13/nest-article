@@ -4,7 +4,7 @@
       <el-tooltip v-if="showSearch" class="item" :content="showSearch ? '隐藏搜索' : '显示搜索'" effect="dark" placement="top">
         <el-button circle :icon="Search" @click="toggleSearch()" />
       </el-tooltip>
-      <el-tooltip class="item" content="刷新" effect="dark" placement="top">
+      <el-tooltip v-if="showRefresh" class="item" content="刷新" effect="dark" placement="top">
         <el-button circle :icon="Refresh" @click="refresh()" />
       </el-tooltip>
       <el-tooltip v-if="columns" class="item" content="显隐列" effect="dark" placement="top">
@@ -30,6 +30,10 @@ interface ColumnOption {
 
 const props = defineProps({
   showSearch: {
+    type: Boolean,
+    default: true
+  },
+  showRefresh: {
     type: Boolean,
     default: true
   },

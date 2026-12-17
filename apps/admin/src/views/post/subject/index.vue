@@ -1,25 +1,21 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="subject.showSearch" ref="queryRef" v-no-enter :inline="true" :model="subject.queryParams">
-        <el-form-item label="专栏名称" prop="title">
+      <FilterBar :loading="subject.loading" @reset="subject.resetQuery" @search="subject.handleQuery">
+        <el-form-item label="专栏名称">
           <el-input v-model.trim="subject.queryParams.title" clearable placeholder="请输入专栏名称" @keyup.enter="subject.handleQuery" />
         </el-form-item>
-        <el-form-item label="发布状态" prop="publishStatus">
-          <el-select v-model="subject.queryParams.publishStatus" placeholder="发布状态" clearable style="width: 200px">
+        <el-form-item label="发布状态">
+          <el-select v-model="subject.queryParams.publishStatus" placeholder="发布状态" clearable>
             <el-option v-for="dict in post_subject_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="审核状态" prop="auditStatus">
-          <el-select v-model="subject.queryParams.auditStatus" placeholder="审核状态" clearable style="width: 200px">
+        <el-form-item label="审核状态">
+          <el-select v-model="subject.queryParams.auditStatus" placeholder="审核状态" clearable>
             <el-option v-for="dict in post_subject_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="subject.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="subject.resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+      </FilterBar>
 
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
@@ -28,7 +24,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['post:subject:remove']" :disabled="subject.multiple" :icon="Delete" plain type="danger" @click="subject.handleDelete">删除</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="subject.showSearch" @query-table="subject.getList" />
       </el-row>
 
       <el-table v-loading="subject.loading" :data="subject.list" @selection-change="subject.handleSelectionChange">
@@ -104,7 +99,7 @@
 
 <script setup name="Subject">
 // ==================== 导入区域 ====================
-import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Edit, Plus } from '@element-plus/icons-vue';
 
 import { listSubject, addSubject, delSubject, getSubject, updateSubject } from '@/api/post/subject';
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
@@ -115,7 +110,6 @@ const { post_subject_publish_status, post_subject_audit_status } = useDict('post
 
 // ==================== 表单引用 ====================
 const subjectRef = ref(null);
-const queryRef = ref(null);
 
 // 表单校验规则
 const rules = {
@@ -152,7 +146,6 @@ const subject = useCrud({
     // 单行删除带专栏标题
     deleteConfirm: (ids, row) => `是否确认删除专栏${row?.title ? `"${row.title}"` : `编号为"${ids}"的数据项`}？`
   },
-  queryRef,
   formRef: subjectRef
 });
 

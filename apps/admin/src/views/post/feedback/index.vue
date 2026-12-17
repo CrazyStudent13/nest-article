@@ -8,29 +8,28 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="feedback.showSearch" :inline="true" :model="feedback.queryParams" @submit.prevent>
+      <FilterBar :loading="feedback.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="feedback.handleQuery">
         <el-form-item label="反馈类型">
-          <el-select v-model="feedback.queryParams.type" clearable placeholder="全部" style="width: 120px" @change="feedback.handleQuery">
+          <el-select v-model="feedback.queryParams.type" clearable placeholder="全部">
             <el-option v-for="dict in post_feedback_type" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="处理状态">
-          <el-select v-model="feedback.queryParams.status" clearable placeholder="全部" style="width: 120px" @change="feedback.handleQuery">
+          <el-select v-model="feedback.queryParams.status" clearable placeholder="全部">
             <el-option v-for="dict in post_feedback_status" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="提交人"><el-input v-model="feedback.queryParams.userName" clearable placeholder="请输入提交人昵称" @keyup.enter="feedback.handleQuery" /></el-form-item>
-        <el-form-item label="提交时间">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" style="width: 240px" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" @change="feedback.handleQuery" />
+        <el-form-item label="提交人">
+          <el-input v-model="feedback.queryParams.userName" clearable placeholder="请输入提交人昵称" @keyup.enter="feedback.handleQuery" />
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="feedback.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="提交时间">
+            <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
+          </el-form-item>
+        </template>
+      </FilterBar>
       <el-row class="mb8">
         <el-button v-hasPermi="['post:feedback:remove']" :disabled="feedback.multiple" :icon="Delete" plain type="danger" @click="feedback.handleDelete">删除</el-button>
-        <right-toolbar v-model:show-search="feedback.showSearch" @query-table="feedback.getList" />
       </el-row>
       <el-table v-loading="feedback.loading" :data="feedback.list" @selection-change="feedback.handleSelectionChange">
         <el-table-column type="selection" width="55" />
@@ -138,7 +137,7 @@
   </div>
 </template>
 <script setup name="FeedbackManagement">
-import { Delete, Edit, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Edit } from '@element-plus/icons-vue';
 
 import { delFeedback, handleFeedback, listFeedback } from '@/api/post/feedback';
 import { markTodoRead } from '@/api/post/workbench';
@@ -178,6 +177,9 @@ onActivated(() => {
     feedback.handleQuery();
   }
 });
+
+// 折叠区生效条件数：提交时间
+const moreActiveCount = computed(() => (Array.isArray(dateRange.value) && dateRange.value.length === 2 ? 1 : 0));
 
 // ---------- 详情/处理抽屉：内容列点击与操作列「处理」共用；提交后重拉列表 ----------
 // 打开即视为已读：乐观置位（不重拉列表），标记失败静默——与工作区共用 30 号逐条已读（POST /post/workbench/read）

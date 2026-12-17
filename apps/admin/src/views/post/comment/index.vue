@@ -2,21 +2,24 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="comment.showSearch" :inline="true" :model="comment.queryParams" @submit.prevent>
-        <el-form-item label="文章标题"><el-input v-model="comment.queryParams.title" clearable placeholder="请输入文章标题" @keyup.enter="comment.handleQuery" /></el-form-item>
-        <el-form-item label="评论人"><el-input v-model="comment.queryParams.nickName" clearable placeholder="请输入评论人昵称" @keyup.enter="comment.handleQuery" /></el-form-item>
-        <el-form-item label="评论内容"><el-input v-model="comment.queryParams.content" clearable placeholder="请输入评论内容关键字" @keyup.enter="comment.handleQuery" /></el-form-item>
-        <el-form-item label="评论时间">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" style="width: 240px" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" @change="comment.handleQuery" />
+      <FilterBar :loading="comment.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="comment.handleQuery">
+        <el-form-item label="文章标题">
+          <el-input v-model="comment.queryParams.title" clearable placeholder="请输入文章标题" @keyup.enter="comment.handleQuery" />
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="comment.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-form-item label="评论人">
+          <el-input v-model="comment.queryParams.nickName" clearable placeholder="请输入评论人昵称" @keyup.enter="comment.handleQuery" />
         </el-form-item>
-      </el-form>
+        <el-form-item label="评论内容">
+          <el-input v-model="comment.queryParams.content" clearable placeholder="请输入评论内容关键字" @keyup.enter="comment.handleQuery" />
+        </el-form-item>
+        <template #more>
+          <el-form-item label="评论时间">
+            <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
+          </el-form-item>
+        </template>
+      </FilterBar>
       <el-row class="mb8">
         <el-button v-hasPermi="['post:comment:remove']" :disabled="comment.multiple" :icon="Delete" plain type="danger" @click="comment.handleDelete">删除</el-button>
-        <right-toolbar v-model:show-search="comment.showSearch" @query-table="comment.getList" />
       </el-row>
       <el-table v-loading="comment.loading" :data="comment.list" @selection-change="comment.handleSelectionChange">
         <el-table-column type="selection" width="55" />
@@ -56,13 +59,14 @@
   </div>
 </template>
 <script setup name="CommentManagement">
-import { Delete, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete } from '@element-plus/icons-vue';
 
 import { listComment, delComment } from '@/api/post/comment';
 import { addDateRange } from '@/composables/common/useCommon';
 import { useCrud } from '@/composables/common/useCrud';
 
 const dateRange = ref([]);
+const moreActiveCount = computed(() => (Array.isArray(dateRange.value) && dateRange.value.length === 2 ? 1 : 0));
 
 // 评论管理列表（无新增/编辑）
 const comment = useCrud({

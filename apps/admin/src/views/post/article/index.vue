@@ -63,28 +63,26 @@
         <el-divider v-if="subject.state.selectNode.id && subject.state.selectNode.id !== 0" content-position="left">文章列表</el-divider>
 
         <!-- 搜索表单 -->
-        <el-form ref="queryArticleRef" v-no-enter :inline="true" :model="article.queryParams">
-        <el-form-item label="标题" prop="title">
-          <el-input v-model="article.queryParams.title" clearable placeholder="请输入文章标题" style="width: 200px" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
-        </el-form-item>
-        <el-form-item label="作者" prop="author">
-          <el-input v-model="article.queryParams.author" clearable placeholder="请输入作者" style="width: 150px" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
-        </el-form-item>
-        <el-form-item label="发布" prop="publishStatus">
-          <el-select v-model="article.queryParams.publishStatus" clearable placeholder="请选择发布状态" style="width: 150px">
-            <el-option v-for="dict in post_article_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="审核" prop="auditStatus">
-          <el-select v-model="article.queryParams.auditStatus" clearable placeholder="请选择审核状态" style="width: 150px">
-            <el-option v-for="dict in post_article_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="article.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="article.resetQuery">重置</el-button>
-        </el-form-item>
-        </el-form>
+        <FilterBar :loading="article.loading" :more-active="moreActiveCount" @reset="article.resetQuery" @search="article.handleQuery">
+          <el-form-item label="标题">
+            <el-input v-model="article.queryParams.title" clearable placeholder="请输入文章标题" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
+          </el-form-item>
+          <el-form-item label="作者">
+            <el-input v-model="article.queryParams.author" clearable placeholder="请输入作者" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
+          </el-form-item>
+          <el-form-item label="发布">
+            <el-select v-model="article.queryParams.publishStatus" clearable placeholder="请选择发布状态">
+              <el-option v-for="dict in post_article_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <template #more>
+            <el-form-item label="审核">
+              <el-select v-model="article.queryParams.auditStatus" clearable placeholder="请选择审核状态">
+                <el-option v-for="dict in post_article_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+              </el-select>
+            </el-form-item>
+          </template>
+        </FilterBar>
 
         <!-- 操作按钮 -->
         <el-row class="mb8" :gutter="10">
@@ -94,7 +92,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['post:article:remove']" :disabled="article.multiple" :icon="Delete" plain type="danger" @click="article.handleDelete">删除</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="article.showSearch" @query-table="article.getList" />
         </el-row>
 
         <!-- 数据表格 -->
@@ -168,7 +165,7 @@
 </template>
 
 <script setup name="Article">
-import { Delete, Edit, Loading, Plus, Refresh, Search, View } from '@element-plus/icons-vue';
+import { Delete, Edit, Loading, Plus, View } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
 import { formatDateTime } from '@nest-article/utils';
 import '@nest-article/editor/style.css';
@@ -190,8 +187,6 @@ const { post_article_publish_status, post_article_audit_status } = useDict('post
 
 // 使用专栏管理 composable
 const subject = useSubject();
-
-const queryArticleRef = ref(null);
 
 // 文章管理（编辑对话框复用 ArticleForm 子组件，绑定 open/title/form）
 const article = useCrud({
@@ -218,9 +213,11 @@ const article = useCrud({
   texts: {
     // 单行删除带文章标题，批量删除带选中篇数
     deleteConfirm: (ids, row) => `是否确认删除文章${row?.title ? `"${row.title}"` : `选中的 ${Array.isArray(ids) ? ids.length : 1} 篇文章`}？`
-  },
-  queryRef: queryArticleRef
+  }
 });
+
+// 折叠区生效条件数：审核状态
+const moreActiveCount = computed(() => (article.queryParams.auditStatus ? 1 : 0));
 
 // ---------- 「文章列表 / 审核队列」tab ----------
 // 审核队列只对持 post:article:audit 的角色可见（队列与人工审核接口同权限串）

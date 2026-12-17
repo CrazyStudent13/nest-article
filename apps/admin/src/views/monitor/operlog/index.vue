@@ -1,31 +1,29 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="operlog.showSearch" ref="queryRef" v-no-enter :inline="true" label-width="68px" :model="operlog.queryParams">
-        <el-form-item label="系统模块" prop="title">
-          <el-input v-model="operlog.queryParams.title" clearable placeholder="请输入系统模块" style="width: 240px" @keyup.enter="operlog.handleQuery" />
+      <FilterBar :loading="operlog.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="operlog.handleQuery">
+        <el-form-item label="系统模块">
+          <el-input v-model="operlog.queryParams.title" clearable placeholder="请输入系统模块" @keyup.enter="operlog.handleQuery" />
         </el-form-item>
-        <el-form-item label="操作人员" prop="operName">
-          <el-input v-model="operlog.queryParams.operName" clearable placeholder="请输入操作人员" style="width: 240px" @keyup.enter="operlog.handleQuery" />
+        <el-form-item label="操作人员">
+          <el-input v-model="operlog.queryParams.operName" clearable placeholder="请输入操作人员" @keyup.enter="operlog.handleQuery" />
         </el-form-item>
-        <el-form-item label="类型" prop="businessType">
-          <el-select v-model="operlog.queryParams.businessType" clearable placeholder="操作类型" style="width: 240px">
+        <el-form-item label="类型">
+          <el-select v-model="operlog.queryParams.businessType" clearable placeholder="操作类型">
             <el-option v-for="dict in sys_oper_type" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-select v-model="operlog.queryParams.status" clearable placeholder="操作状态" style="width: 240px">
-            <el-option v-for="dict in sys_common_status" :key="dict.value" :label="dict.label" :value="dict.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="操作时间" style="width: 308px">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="operlog.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="状态">
+            <el-select v-model="operlog.queryParams.status" clearable placeholder="操作状态">
+              <el-option v-for="dict in sys_common_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="操作时间">
+            <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
+          </el-form-item>
+        </template>
+      </FilterBar>
 
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
@@ -37,7 +35,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['monitor:operlog:export']" :icon="Download" plain type="warning" @click="operlog.handleExport">导出</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="operlog.showSearch" @query-table="operlog.getList" />
       </el-row>
 
       <el-table ref="operlogRef" v-loading="operlog.loading" :data="operlog.list" :default-sort="defaultSort" @selection-change="operlog.handleSelectionChange" @sort-change="handleSortChange">
@@ -127,7 +124,7 @@
 </template>
 
 <script setup name="Operlog">
-import { Delete, Download, Refresh, Search, View } from '@element-plus/icons-vue';
+import { Delete, Download, View } from '@element-plus/icons-vue';
 
 import { list, delOperlog, cleanOperlog } from '@/api/monitor/operlog';
 import { addDateRange } from '@/composables/common/useCommon';
@@ -137,7 +134,6 @@ import { useDict } from '@/composables/common/useDict';
 const { sys_oper_type, sys_common_status } = useDict('sys_oper_type', 'sys_common_status');
 
 const operlogRef = ref(null);
-const queryRef = ref(null);
 const open = ref(false);
 const form = ref({});
 const dateRange = ref([]);
@@ -153,8 +149,15 @@ const operlog = useCrud({
   idKey: 'operId',
   name: '日志',
   query: { title: undefined, operName: undefined, businessType: undefined, status: undefined, orderByColumn: undefined, isAsc: undefined },
-  exportUrl: 'monitor/operlog/export',
-  queryRef
+  exportUrl: 'monitor/operlog/export'
+});
+
+// 折叠区生效条件数：状态 + 操作时间
+const moreActiveCount = computed(() => {
+  let count = 0;
+  if (operlog.queryParams.status) count++;
+  if (Array.isArray(dateRange.value) && dateRange.value.length === 2) count++;
+  return count;
 });
 
 // 重置按钮操作：额外清空日期范围并恢复默认排序
