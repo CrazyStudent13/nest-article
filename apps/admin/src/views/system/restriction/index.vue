@@ -1,53 +1,44 @@
 <!-- 用户处罚（系统管理/用户处罚）：禁评 / 禁言的查询与解除入口。
-     列表支持用户/类型/状态/来源/处罚时间筛选，状态由服务端按时间实时推导（生效中/已到期/已解除或被替代）；
+     筛选使用公共 FilterBar：主筛选为用户关键词（昵称或登录账号）/ 处罚类型 / 记录状态，来源与处罚时间收进「更多筛选」；
+     列表状态由服务端按时间实时推导（生效中/已到期/已解除或被替代）；
      新增处罚统一在用户管理列表行内发起（GrantRestrictionDialog，仅可选纯注册会员并通知用户），本页只处理提前解除。 -->
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="showSearch" :inline="true" :model="query" @submit.prevent>
-        <el-form-item label="用户昵称">
-          <el-input v-model="query.nickName" clearable placeholder="请输入用户昵称" style="width: 180px" @keyup.enter="handleQuery" />
-        </el-form-item>
-        <el-form-item label="用户账号">
-          <el-input v-model="query.userName" clearable placeholder="请输入用户账号" style="width: 180px" @keyup.enter="handleQuery" />
+      <FilterBar :loading="loading" :more-active="moreActiveCount" @reset="resetQuery" @search="handleQuery">
+        <el-form-item label="用户">
+          <el-input v-model.trim="query.keyword" clearable placeholder="昵称 / 登录账号" @keyup.enter="handleQuery" />
         </el-form-item>
         <el-form-item label="处罚类型">
-          <el-select v-model="query.type" clearable placeholder="全部" style="width: 120px">
+          <el-select v-model="query.type" clearable placeholder="全部">
             <el-option v-for="item in typeOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="记录状态">
-          <el-select v-model="query.status" clearable placeholder="全部" style="width: 140px">
+          <el-select v-model="query.status" clearable placeholder="全部">
             <el-option v-for="item in statusOptions" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="来源">
-          <el-select v-model="query.source" clearable placeholder="全部" style="width: 120px">
-            <el-option label="手动处罚" value="manual" />
-            <el-option label="举报处理联动" value="report" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="处罚时间">
-          <el-date-picker
-            v-model="dateRange"
-            :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
-            end-placeholder="结束日期"
-            range-separator="-"
-            start-placeholder="开始日期"
-            style="width: 240px"
-            type="daterange"
-            value-format="YYYY-MM-DD HH:mm:ss"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
-
-      <el-row class="mb8">
-        <right-toolbar v-model:show-search="showSearch" @query-table="getList" />
-      </el-row>
+        <template #more>
+          <el-form-item label="来源">
+            <el-select v-model="query.source" clearable placeholder="全部">
+              <el-option label="手动处罚" value="manual" />
+              <el-option label="举报处理联动" value="report" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="处罚时间">
+            <el-date-picker
+              v-model="dateRange"
+              :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
+              end-placeholder="结束日期"
+              range-separator="-"
+              start-placeholder="开始日期"
+              type="daterange"
+              value-format="YYYY-MM-DD HH:mm:ss"
+            />
+          </el-form-item>
+        </template>
+      </FilterBar>
 
       <el-table v-loading="loading" :data="list">
         <el-table-column label="被处罚用户" min-width="170">
@@ -111,7 +102,7 @@
 </template>
 
 <script setup lang="ts" name="UserRestriction">
-import { Refresh, Search, Unlock } from '@element-plus/icons-vue';
+import { Unlock } from '@element-plus/icons-vue';
 import {
   USER_RESTRICTION_STATUS_LABELS,
   UserRestrictionStatusEnum,
@@ -126,7 +117,6 @@ import { confirmRevokeRestriction, restrictionTypeLabel } from '@/composables/sy
 
 import type { UserRestrictionAdminItem } from '@nest-article/shared';
 
-const showSearch = ref(true);
 const loading = ref(false);
 const list = ref<UserRestrictionAdminItem[]>([]);
 const total = ref(0);
@@ -135,11 +125,17 @@ const dateRange = ref<string[]>([]);
 const query = reactive({
   pageNum: 1,
   pageSize: 10,
-  nickName: '',
-  userName: '',
+  keyword: '',
   type: '',
   status: '',
   source: ''
+});
+
+const moreActiveCount = computed(() => {
+  let count = 0;
+  if (query.source) count += 1;
+  if (Array.isArray(dateRange.value) && dateRange.value.length === 2) count += 1;
+  return count;
 });
 
 const typeOptions = (Object.values(UserRestrictionTypeEnum) as string[]).map((value) => ({
@@ -180,8 +176,7 @@ const handleQuery = () => {
 const resetQuery = () => {
   query.pageNum = 1;
   query.pageSize = 10;
-  query.nickName = '';
-  query.userName = '';
+  query.keyword = '';
   query.type = '';
   query.status = '';
   query.source = '';

@@ -10,8 +10,8 @@ export interface UserRestrictionQuery {
   pageNum?: number;
   pageSize?: number;
   userId?: number;
-  nickName?: string;
-  userName?: string;
+  /** 被处罚用户关键词（昵称或登录账号，模糊） */
+  keyword?: string;
   type?: string;
   status?: string;
   source?: string;
