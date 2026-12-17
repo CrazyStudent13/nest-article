@@ -2,7 +2,7 @@ import { computed, ref } from 'vue';
 
 import { getUserAvatar } from '@/utils/image';
 
-/** 处罚目标用户最小展示字段（用户列表行、会员搜索选项与确认弹窗共用） */
+/** 处罚目标用户最小展示字段（用户列表行与确认弹窗共用） */
 export interface RestrictionTargetUser {
   userId?: number;
   userName?: string;
@@ -11,11 +11,11 @@ export interface RestrictionTargetUser {
 }
 
 /** 处罚目标展示名：昵称优先、账号兜底、最后退回用户编号 */
-export const restrictionTargetName = (user?: RestrictionTargetUser | null) =>
+const restrictionTargetName = (user?: RestrictionTargetUser | null) =>
   (user?.nickName || '').trim() || (user?.userName || '').trim() || (user?.userId ? `用户 #${user.userId}` : '未选择用户');
 
 /** 昵称作主标题时，仅当登录账号与昵称不同才单独展示账号 */
-export const restrictionTargetAccount = (user?: RestrictionTargetUser | null) => {
+const restrictionTargetAccount = (user?: RestrictionTargetUser | null) => {
   const nickName = (user?.nickName || '').trim();
   const userName = (user?.userName || '').trim();
   return nickName && userName && nickName !== userName ? userName : '';

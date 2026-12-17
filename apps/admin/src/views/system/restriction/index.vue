@@ -1,6 +1,6 @@
-<!-- 用户处罚（系统管理/用户处罚）：禁评 / 禁言的独立管理入口。
+<!-- 用户处罚（系统管理/用户处罚）：禁评 / 禁言的查询与解除入口。
      列表支持用户/类型/状态/来源/处罚时间筛选，状态由服务端按时间实时推导（生效中/已到期/已解除或被替代）；
-     新增处罚走 GrantRestrictionDialog（只可选纯注册会员、原因必填并通知用户），生效中的记录可填写说明提前解除。 -->
+     新增处罚统一在用户管理列表行内发起（GrantRestrictionDialog，仅可选纯注册会员并通知用户），本页只处理提前解除。 -->
 <template>
   <div class="app-container">
     <div class="main-card">
@@ -46,7 +46,6 @@
       </el-form>
 
       <el-row class="mb8">
-        <el-button v-hasPermi="['system:restriction:add']" :icon="Plus" plain type="primary" @click="openGrant">新增处罚</el-button>
         <right-toolbar v-model:show-search="showSearch" @query-table="getList" />
       </el-row>
 
@@ -108,13 +107,11 @@
       </el-table>
       <pagination v-show="total > 0" v-model:limit="query.pageSize" v-model:page="query.pageNum" :total="total" @pagination="getList" />
     </div>
-
-    <GrantRestrictionDialog v-model="grantOpen" @success="getList" />
   </div>
 </template>
 
 <script setup lang="ts" name="UserRestriction">
-import { Plus, Refresh, Search, Unlock } from '@element-plus/icons-vue';
+import { Refresh, Search, Unlock } from '@element-plus/icons-vue';
 import {
   USER_RESTRICTION_STATUS_LABELS,
   UserRestrictionStatusEnum,
@@ -127,13 +124,10 @@ import UserHoverCard from '@/components/UserHoverCard/index.vue';
 import { addDateRange } from '@/composables/common/useCommon';
 import { confirmRevokeRestriction, restrictionTypeLabel } from '@/composables/system/useRestrictionAdmin';
 
-import GrantRestrictionDialog from './components/GrantRestrictionDialog.vue';
-
 import type { UserRestrictionAdminItem } from '@nest-article/shared';
 
 const showSearch = ref(true);
 const loading = ref(false);
-const grantOpen = ref(false);
 const list = ref<UserRestrictionAdminItem[]>([]);
 const total = ref(0);
 const dateRange = ref<string[]>([]);
@@ -193,10 +187,6 @@ const resetQuery = () => {
   query.source = '';
   dateRange.value = [];
   getList();
-};
-
-const openGrant = () => {
-  grantOpen.value = true;
 };
 
 const handleRevoke = async (row: any) => {

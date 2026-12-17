@@ -1,6 +1,6 @@
-<!-- 新增用户处罚弹窗：禁评（轻档，仅拦评论/回复）或禁言（重档，同时拦发文/更新/审核提交）。
-     从用户管理行进入时目标用户已确定，标题栏内直接展示用户信息胶囊；从处罚页独立新增时先搜索选择纯注册会员。
-     提交前弹出结构化确认（对象、类型、时长、原因与生效提示）；同档顺延/升档/禁言生效中拒绝重复禁评均由服务端统一裁定。 -->
+<!-- 用户处罚弹窗（从用户管理列表行内进入）：禁评（轻档，仅拦评论/回复）或禁言（重档，同时拦发文/更新/审核提交）。
+     目标用户已确定，标题栏内直接展示用户信息胶囊；提交前弹出结构化确认（对象、类型、时长、原因与生效提示），
+     同档顺延/升档/禁言生效中拒绝重复禁评均由服务端统一裁定。 -->
 <template>
   <el-dialog v-model="visible" align-center append-to-body class="grant-dialog" :close-on-click-modal="false" width="min(720px, calc(100vw - 48px))">
     <template #header>
@@ -9,9 +9,9 @@
           <span class="grant-header__icon">
             <el-icon><WarningFilled /></el-icon>
           </span>
-          <h3 class="grant-header__title">{{ hasPreset ? '用户处罚' : '新增处罚' }}</h3>
+          <h3 class="grant-header__title">用户处罚</h3>
         </div>
-        <div v-if="hasPreset" class="grant-target-chip">
+        <div v-if="presetUser" class="grant-target-chip">
           <span class="grant-target-chip__avatar">
             <img v-if="targetAvatar" alt="" :src="targetAvatar" @error="onAvatarError" />
             <template v-else>{{ targetInitial }}</template>
@@ -24,23 +24,6 @@
     </template>
 
     <el-form ref="formRef" class="grant-form" label-position="top" :model="form" :rules="rules">
-      <el-form-item v-if="!hasPreset" label="处罚用户" prop="userId">
-        <el-select
-          v-model="form.userId"
-          :loading="membersLoading"
-          filterable
-          :remote-method="loadMembers"
-          remote
-          reserve-keyword
-          placeholder="输入昵称或账号搜索注册会员"
-          style="width: 100%"
-          @focus="ensureMemberOptions"
-        >
-          <el-option v-for="item in memberOptions" :key="item.userId" :label="formatMember(item)" :value="item.userId" />
-        </el-select>
-        <div class="grant-hint">仅可处罚普通注册会员。</div>
-      </el-form-item>
-
       <el-form-item label="处罚类型" prop="type">
         <el-radio-group v-model="form.type" class="grant-types">
           <el-radio v-for="item in typeOptions" :key="item.value" :value="item.value" class="grant-type">
@@ -112,7 +95,7 @@
     :reason="form.reason.trim()"
     :submitting="submitting"
     :type="form.type"
-    :user="selectedMember"
+    :user="presetUser"
     @confirm="confirmGrant"
   />
 </template>
@@ -128,11 +111,11 @@ import {
 } from '@nest-article/shared';
 import { formatDateTime } from '@nest-article/utils';
 
-import { grantRestriction, searchRestrictionMembers, type RestrictionMemberOption } from '@/api/system/restriction';
+import { grantRestriction } from '@/api/system/restriction';
 import { restrictionTypeLabel } from '@/composables/system/useRestrictionAdmin';
 
 import GrantConfirmDialog from './GrantConfirmDialog.vue';
-import { restrictionTargetAccount, restrictionTargetName, useRestrictionTarget } from './useRestrictionTarget';
+import { useRestrictionTarget } from './useRestrictionTarget';
 
 import type { RestrictionTargetUser } from './useRestrictionTarget';
 
@@ -159,16 +142,12 @@ const visible = computed({
 const formRef = ref();
 const submitting = ref(false);
 const confirmOpen = ref(false);
-const membersLoading = ref(false);
-const memberOptions = ref<RestrictionMemberOption[]>([]);
 const form = reactive<{
-  userId: number | undefined;
   type: string;
   duration: string;
   endTime: string;
   reason: string;
 }>({
-  userId: undefined,
   type: UserRestrictionTypeEnum.COMMENT,
   duration: UserRestrictionDurationEnum.SEVEN_DAYS,
   endTime: '',
@@ -176,7 +155,6 @@ const form = reactive<{
 });
 
 const rules = {
-  userId: [{ required: true, message: '请选择处罚用户', trigger: 'change' }],
   type: [{ required: true, message: '请选择处罚类型', trigger: 'change' }],
   duration: [{ required: true, message: '请选择处罚时长', trigger: 'change' }],
   reason: [
@@ -209,12 +187,7 @@ const durationOptions = Object.values(UserRestrictionDurationEnum).map((value) =
   label: USER_RESTRICTION_DURATION_LABELS[value]
 }));
 
-const hasPreset = computed(() => !!props.presetUser?.userId);
-const formatMember = (member?: RestrictionTargetUser | null) => {
-  if (!member) return '';
-  const account = restrictionTargetAccount(member);
-  return account ? `${restrictionTargetName(member)}（${account}）` : restrictionTargetName(member);
-};
+const targetUserId = computed(() => props.presetUser?.userId);
 
 const {
   displayName: targetDisplayName,
@@ -242,17 +215,11 @@ const disablePastDate = (date: Date) => {
 };
 const parseEndTime = (value: string) => new Date(value.replace(' ', 'T'));
 
-const selectedMember = computed(
-  () => props.presetUser || memberOptions.value.find((item) => item.userId === form.userId) || null
-);
-
 const resetForm = () => {
-  form.userId = props.presetUser?.userId;
   form.type = props.presetType || UserRestrictionTypeEnum.COMMENT;
   form.duration = UserRestrictionDurationEnum.SEVEN_DAYS;
   form.endTime = '';
   form.reason = '';
-  memberOptions.value = [];
   resetAvatar();
   nextTick(() => formRef.value?.clearValidate?.());
 };
@@ -264,26 +231,9 @@ watch(
   }
 );
 
-const loadMembers = async (keyword = '') => {
-  membersLoading.value = true;
-  try {
-    const res = await searchRestrictionMembers(keyword);
-    memberOptions.value = res.data ?? [];
-  } catch {
-    /* 请求层已提示错误，保留当前候选项 */
-  } finally {
-    membersLoading.value = false;
-  }
-};
-
-const ensureMemberOptions = () => {
-  if (!memberOptions.value.length) loadMembers('');
-};
-
 const submit = async () => {
   const valid = await formRef.value?.validate?.().catch(() => false);
-  if (!valid) return;
-  if (!form.userId) return;
+  if (!valid || !targetUserId.value) return;
   if (form.duration === UserRestrictionDurationEnum.CUSTOM) {
     if (!form.endTime) {
       ElMessage.warning('请选择自定义截止时间');
@@ -298,12 +248,12 @@ const submit = async () => {
 };
 
 const confirmGrant = async () => {
-  if (!form.userId) return;
+  if (!targetUserId.value) return;
   const typeLabel = restrictionTypeLabel(form.type);
   submitting.value = true;
   try {
     await grantRestriction({
-      userId: form.userId,
+      userId: targetUserId.value,
       type: form.type,
       duration: form.duration,
       ...(form.duration === UserRestrictionDurationEnum.CUSTOM

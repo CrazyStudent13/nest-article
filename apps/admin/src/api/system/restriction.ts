@@ -18,27 +18,12 @@ export interface UserRestrictionQuery {
   params?: { beginTime?: string; endTime?: string };
 }
 
-export interface RestrictionMemberOption {
-  userId: number;
-  userName: string;
-  nickName: string;
-}
-
 /** 处罚记录分页（GET /system/restriction/list） */
 export function listRestrictions(query: UserRestrictionQuery) {
   return requestEnvelope<PageResult<UserRestrictionAdminItem>>({
     url: '/system/restriction/list',
     method: 'get',
     params: query
-  });
-}
-
-/** 新增处罚用户选择器：只返回纯注册会员（管理员/编辑等后台账号不可被处罚） */
-export function searchRestrictionMembers(keyword?: string) {
-  return requestEnvelope<RestrictionMemberOption[]>({
-    url: '/system/restriction/members',
-    method: 'get',
-    params: keyword ? { keyword } : {}
   });
 }
 
