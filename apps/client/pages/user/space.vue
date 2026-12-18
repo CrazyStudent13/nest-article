@@ -1,4 +1,4 @@
-<!-- 个人空间页：带 ?id= 看他人空间（公开资料接口取昵称/头像+文章统计+点赞栏，零文章用户同样能解析出资料），否则自己的空间（完整账号信息+编辑资料入口）；文章 tab 标题搜索+时间正/倒序（400ms 防抖），专栏 tab 我创建的/我订阅的子栏复用 ColumnCard，点赞 tab 展示空间主人点赞过的文章（公开），关注/粉丝 tab 展示空间主人的关注与粉丝列表（公开，条目带访问者视角三态关注按钮）；各列表接口失败显示失败态与重试，不伪装成「还没有」 -->
+<!-- 个人空间页：带 ?id= 看他人空间（公开资料接口取昵称/头像+文章统计+点赞栏，零文章用户同样能解析出资料），否则自己的空间（完整账号信息+编辑资料+访客视角预览入口）；各 tab 按空间主人的服务端隐私设置过滤（文章/专栏始终公开，收藏集/关注/粉丝/点赞可设为仅自己可见），隐藏的 tab 不渲染也不请求；本人空间正常视图保留全部 tab 并给隐藏项加「仅自己可见」标记，访客视角预览下按访客规则隐藏 tab 并显示提示条；文章 tab 标题搜索+时间正/倒序（400ms 防抖），专栏 tab 我创建的/我订阅的子栏复用 ColumnCard，点赞 tab 展示空间主人点赞过的文章（公开），关注/粉丝 tab 展示空间主人的关注与粉丝列表（公开，条目带访问者视角三态关注按钮）；各列表接口失败显示失败态与重试，不伪装成「还没有」 -->
 <template>
   <div class="space-page">
     <!-- 无效 ?id= 或公开资料查无此人：游客与登录用户统一显示占位态，不静默回落自己空间也不展示「用户 null」 -->
@@ -22,14 +22,16 @@
             <!-- 账号被举报处置停用：昵称右侧对外可见的状态标识，内容仍可浏览 -->
             <span v-if="spaceStopped" class="profile-stopped">该用户已被停用</span>
           </h2>
-          <!-- 他人空间：公开统计（自己/他人同一套展示）；首次成功加载前不渲染，加载失败时不显示误导性的 0 -->
-          <div v-if="!isSelf && spaceStats" class="profile-stats">
-            <span class="stat"><b>{{ spaceStats.total }}</b> 文章</span>
-            <span class="stat"><b>{{ spaceStats.reads }}</b> 阅读</span>
-            <span class="stat"><b>{{ spaceStats.likes }}</b> 获赞</span>
+          <!-- 公开资料视图（他人空间或本人访客视角预览）：个性签名有内容时只展示签名 -->
+          <p v-if="!ownerView && publicSignature" class="profile-signature">{{ publicSignature }}</p>
+          <!-- 没设置个性签名时才用公开统计兜底；首次成功加载前不渲染，加载失败时不显示误导性的 0 -->
+          <div v-else-if="showPublicStats" class="profile-stats">
+            <span class="stat"><b>{{ spaceStats?.total ?? 0 }}</b> 文章</span>
+            <span class="stat"><b>{{ spaceStats?.reads ?? 0 }}</b> 阅读</span>
+            <span class="stat"><b>{{ spaceStats?.likes ?? 0 }}</b> 获赞</span>
           </div>
-          <!-- 仅自己可见的账号信息；性别并入昵称行，昵称与名称重复不再展示；自己的文章数据未来走专门的个人数据入口 -->
-          <dl v-if="isSelf" class="profile-fields">
+          <!-- 仅自己可见的账号信息（访客视角预览时隐藏）；性别并入昵称行，昵称与名称重复不再展示；自己的文章数据未来走专门的个人数据入口 -->
+          <dl v-if="ownerView" class="profile-fields">
             <div class="field-row"><dt>账号</dt><dd>{{ user?.userName }}</dd></div>
             <div class="field-row"><dt>注册时间</dt><dd>{{ registerTime }}</dd></div>
             <div class="field-row field-row--full"><dt>签名</dt><dd>{{ signature }}</dd></div>
@@ -37,7 +39,14 @@
         </div>
 
         <div v-if="isSelf" class="profile-actions">
-          <button class="btn ghost" type="button" @click="goSettings">编辑资料</button>
+          <button v-if="!previewVisitor" class="btn ghost" type="button" @click="goSettings">编辑资料</button>
+          <button class="btn ghost preview-btn" type="button" @click="toggleVisitorPreview">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            {{ previewVisitor ? '退出访客视角' : '访客视角' }}
+          </button>
         </div>
         <!-- 他人空间（且已登录）：关注按钮三态 + 举报入口（存在待处理举报时置灰）；未登录不渲染，关注动作入口由文章页作者卡承接游客 -->
         <div v-else-if="isLoggedIn" class="profile-actions">
@@ -47,12 +56,28 @@
       </div>
     </div>
 
-    <!-- 内容卡：文章 / 专栏 / 关注 / 粉丝 / 点赞 tab 统一（点赞仅本人空间），通知入口统一收归头部铃铛 -->
+    <!-- 内容卡：文章 / 专栏 / 关注 / 粉丝 / 点赞 tab 统一（按隐私设置过滤，隐藏项不渲染不请求），通知入口统一收归头部铃铛 -->
     <div class="feed-panel content-panel">
+      <!-- 访客视角预览提示：本人空间按访客规则隐藏私密 tab 与本人专属操作，可随时退出 -->
+      <div v-if="previewVisitor" class="visitor-preview-banner">
+        <span class="preview-text">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+          当前为访客视角预览，访客看不到的模块已隐藏
+        </span>
+        <button class="preview-exit" type="button" @click="previewVisitor = false">退出预览</button>
+      </div>
+      <!-- 访客视角/他人空间：隐私设置读取失败时保守隐藏受控模块，并给出重试入口 -->
+      <div v-if="!ownerView && privacyError" class="privacy-load-error">
+        <span>隐私设置读取失败，部分模块暂未展示</span>
+        <button class="privacy-retry" type="button" @click="retrySpacePrivacy">重试</button>
+      </div>
       <div class="tab-bar">
         <div class="tab-items">
           <button
-            v-for="t in tabs"
+            v-for="t in visibleTabs"
             :key="t.key"
             class="tab-item"
             :class="{ active: activeTab === t.key }"
@@ -60,6 +85,12 @@
             @click="switchTab(t.key)"
           >
             {{ t.label }}
+            <span v-if="isTabPrivate(t.key)" class="tab-private" title="仅自己可见">
+              <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden="true">
+                <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" />
+              </svg>
+              仅自己可见
+            </span>
           </button>
         </div>
         <!-- 文章/点赞 tab 的搜索与时间排序；关注/粉丝栏不提供搜索（同掘金）；收藏集 tab 显示新建入口（排序内嵌搜索框前置位） -->
@@ -83,8 +114,8 @@
               />
             </div>
           </template>
-          <!-- 新建收藏集入口（仅收藏集 tab + 本人空间，同掘金收藏集栏右上角） -->
-          <button v-else-if="activeTab === 'collect' && isSelf" class="create-collect-btn" type="button" @click="openCollectEdit(null)">
+          <!-- 新建收藏集入口（仅收藏集 tab + 本人正常视图，访客视角预览下隐藏） -->
+          <button v-else-if="activeTab === 'collect' && ownerView" class="create-collect-btn" type="button" @click="openCollectEdit(null)">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
@@ -114,7 +145,7 @@
           未找到与“{{ keyword }}”相关的文章
         </CommonEmptyState>
         <CommonEmptyState v-else>
-          {{ isSelf ? '还没有发布过文章' : 'TA 还没有发布过文章' }}
+          {{ ownerView ? '还没有发布过文章' : 'TA 还没有发布过文章' }}
         </CommonEmptyState>
       </template>
 
@@ -127,15 +158,16 @@
             type="button"
             @click="switchSubjectBox('created')"
           >
-            {{ isSelf ? '我创建的' : 'TA 创建的' }} {{ createdSubjectTotal }}
+            {{ ownerView ? '我创建的' : 'TA 创建的' }} {{ createdSubjectTotal }}
           </button>
           <button
+            v-if="canViewSubscribed"
             class="pill"
             :class="{ active: subjectBox === 'subscribed' }"
             type="button"
             @click="switchSubjectBox('subscribed')"
           >
-            {{ isSelf ? '我订阅的' : 'TA 订阅的' }} {{ subscribedSubjectTotal }}
+            {{ ownerView ? '我订阅的' : 'TA 订阅的' }} {{ subscribedSubjectTotal }}
           </button>
         </div>
 
@@ -153,11 +185,11 @@
           专栏加载失败
           <button class="btn primary empty-action" type="button" @click="retryCurrentSubjects">重试</button>
         </CommonEmptyState>
-        <CommonEmptyState v-else-if="subjectBox === 'created'">
-          {{ isSelf ? '还没有创建专栏' : 'TA 还没有创建专栏' }}
+        <CommonEmptyState v-else-if="subjectBox === 'created' || !canViewSubscribed">
+          {{ ownerView ? '还没有创建专栏' : 'TA 还没有创建专栏' }}
         </CommonEmptyState>
         <CommonEmptyState v-else>
-          {{ isSelf ? '还没有订阅专栏，去专栏频道发现感兴趣的内容吧' : 'TA 还没有订阅专栏' }}
+          {{ ownerView ? '还没有订阅专栏，去专栏频道发现感兴趣的内容吧' : 'TA 还没有订阅专栏' }}
         </CommonEmptyState>
       </template>
 
@@ -186,7 +218,7 @@
           未找到与“{{ keyword }}”相关的文章
         </CommonEmptyState>
         <CommonEmptyState v-else>
-          {{ isSelf ? '还没有点赞过文章，去信息流给好内容点个赞吧' : 'TA 还没有点赞过文章' }}
+          {{ ownerView ? '还没有点赞过文章，去信息流给好内容点个赞吧' : 'TA 还没有点赞过文章' }}
         </CommonEmptyState>
       </template>
 
@@ -213,7 +245,7 @@
           <button class="btn primary empty-action" type="button" @click="loadFollowUsers()">重试</button>
         </CommonEmptyState>
         <CommonEmptyState v-else>
-          {{ isSelf ? '还没有关注任何人，去文章页发现感兴趣的作者吧' : 'TA 还没有关注任何人' }}
+          {{ ownerView ? '还没有关注任何人，去文章页发现感兴趣的作者吧' : 'TA 还没有关注任何人' }}
         </CommonEmptyState>
       </template>
 
@@ -240,7 +272,7 @@
           <button class="btn primary empty-action" type="button" @click="loadFansUsers()">重试</button>
         </CommonEmptyState>
         <CommonEmptyState v-else>
-          {{ isSelf ? '还没有粉丝，持续输出优质内容就会有人关注你' : 'TA 还没有粉丝' }}
+          {{ ownerView ? '还没有粉丝，持续输出优质内容就会有人关注你' : 'TA 还没有粉丝' }}
         </CommonEmptyState>
       </template>
 
@@ -253,7 +285,7 @@
             type="button"
             @click="switchCollectBox('created')"
           >
-            {{ isSelf ? '我创建的' : 'TA 创建的' }} {{ createdTotal }}
+            {{ ownerView ? '我创建的' : 'TA 创建的' }} {{ createdTotal }}
           </button>
           <button
             class="pill"
@@ -261,7 +293,7 @@
             type="button"
             @click="switchCollectBox('subscribed')"
           >
-            {{ isSelf ? '我订阅的' : 'TA 订阅的' }} {{ subscribedTotal + subscribedSubjectTotal }}
+            {{ ownerView ? '我订阅的' : 'TA 订阅的' }} {{ subscribedTotal + subscribedSubjectTotal }}
           </button>
         </div>
 
@@ -271,7 +303,7 @@
               v-for="item in createdCollections"
               :key="item.id || item.name"
               :collection-info="item"
-              :mine="isSelf"
+              :mine="ownerView"
               @click="goCollection(item)"
               @edit="openCollectEdit(item)"
               @remove="onCollectionRemove(item)"
@@ -283,7 +315,7 @@
             <button class="btn primary empty-action" type="button" @click="loadCreatedCollections()">重试</button>
           </CommonEmptyState>
           <CommonEmptyState v-else>
-            {{ isSelf ? '还没有收藏集，点击右上角新建一个吧' : 'TA 还没有创建收藏集' }}
+            {{ ownerView ? '还没有收藏集，点击右上角新建一个吧' : 'TA 还没有创建收藏集' }}
           </CommonEmptyState>
           <CommonPagination
             :page="createdPage"
@@ -324,7 +356,7 @@
             <button class="btn primary empty-action" type="button" @click="retrySubscribed">重试</button>
           </CommonEmptyState>
           <CommonEmptyState v-else-if="!subscribedSubjects.length && !subscribedCollections.length">
-            {{ isSelf ? '还没有订阅内容，去专栏或收藏集页订阅吧' : 'TA 还没有订阅内容' }}
+            {{ ownerView ? '还没有订阅内容，去专栏或收藏集页订阅吧' : 'TA 还没有订阅内容' }}
           </CommonEmptyState>
           <CommonPagination
             :page="subscribedPage"
@@ -354,6 +386,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
 import type { Article, Collection, FollowUserItem, LikedArticleItem, Subject, ViewerFollowState } from '@nest-article/shared'
+import { isSpacePrivacyModule, useSpacePrivacy } from '~/composables/user/useSpacePrivacy'
 
 // 登录守卫走 auth middleware：未登录/恢复失败回首页；带 ?id= 看他人空间时走 guest 旁路公开可看（authGuestQuery）
 definePageMeta({
@@ -370,7 +403,7 @@ const { fetchGuestArticles } = useArticleManage()
 const { fetchGuestSubjects, fetchSubscribedSubjects } = useSubject()
 const { fetchGuestCollections, fetchGuestSubscribed } = useCollect()
 
-// 签名：取用户资料，未设置时给占位文案
+// 签名：本人资料卡展示（未设置给占位文案）；访客视图仅在用户设置过签名时展示
 const signature = computed(() => user.value?.signature?.trim() || '暂未设置签名')
 
 // ---------- 空间归属：带 ?id= 看指定用户空间（guest 公开数据），不带 ?id= 才是自己的空间 ----------
@@ -396,11 +429,50 @@ const targetUserId = computed(() => {
 })
 const isSelf = computed(() => !invalidQueryId.value && !!user.value?.userId && user.value.userId === targetUserId.value)
 
+// ---------- 隐私设置：按空间主人服务端配置控制访客可见 tab；本人正常视图保留全部 tab，访客视角按访客规则隐藏 ----------
+const spacePrivacy = useSpacePrivacy(targetUserId, { source: 'guest' })
+const {
+  settings: privacySettings,
+  loaded: privacyLoaded,
+  error: privacyError,
+  load: loadSpacePrivacy,
+  reset: resetSpacePrivacy,
+  isVisible: isPrivacyVisible
+} = spacePrivacy
+const previewVisitor = ref(false)
+const ownerView = computed(() => isSelf.value && !previewVisitor.value)
+// 访客视角（他人空间或本人访客视角预览）只有确认配置后才露出可配置模块：加载中/失败保守隐藏，
+// 避免隐藏的 tab 先闪出来，也避免提前请求隐藏模块的数据
+const isTabVisible = (key: string) => {
+  if (ownerView.value || !isSpacePrivacyModule(key)) {
+    return true
+  }
+  return privacyLoaded.value && isPrivacyVisible(key)
+}
+// 本人正常视图里被设为仅自己可见的 tab 带标记；访客视角与他人空间直接不渲染该 tab
+const isTabPrivate = (key: string) => ownerView.value && isSpacePrivacyModule(key) && !isPrivacyVisible(key)
+// 专栏 tab 的「订阅的」属于隐私设置里「订阅的专栏与收藏集」，跟随收藏集同受 collect 开关控制
+const canViewSubscribed = computed(() => ownerView.value || (privacyLoaded.value && isPrivacyVisible('collect')))
+const toggleVisitorPreview = () => {
+  previewVisitor.value = !previewVisitor.value
+}
+
 // 他人资料：公开资料接口取昵称头像（不依赖文章行捎带——零文章用户的空间此前
 // 只能显示占位名）；接口返回空时标记 guestNotFound，渲染「用户不存在」占位态
-const spaceProfile = ref<{ nickName?: string; avatar?: string; status?: string }>({})
+const spaceProfile = ref<{ nickName?: string; avatar?: string; signature?: string; status?: string }>({})
+// 公开资料请求是否已结束（成功或失败）：决定无签名时是否可以用统计兜底，避免资料未回来前先闪统计行
+const spaceProfileLoaded = ref(false)
+// 访客可见的个性签名：本人访客视角取当前资料，他人/游客空间取公开资料；未设置则为空不渲染
+const publicSignature = computed(() => {
+  const raw = isSelf.value ? user.value?.signature : spaceProfile.value.signature
+  return raw?.trim() || ''
+})
 // 文章 / 阅读 / 获赞统计：首次成功加载前为 null（资料卡不渲染统计行）
 const spaceStats = ref<{ total: number; reads: number; likes: number } | null>(null)
+// 统计仅在公开视图且用户没有个性签名时兜底展示
+const showPublicStats = computed(
+  () => !ownerView.value && !publicSignature.value && (isSelf.value || spaceProfileLoaded.value) && !!spaceStats.value
+)
 const guestNotFound = ref(false)
 const userNotFound = computed(() => invalidQueryId.value || (!isSelf.value && guestNotFound.value))
 let profileSeq = 0
@@ -415,17 +487,43 @@ const loadGuestProfile = async (userId: number) => {
     }
     if (profile) {
       guestNotFound.value = false
-      spaceProfile.value = { nickName: profile.nickName, avatar: profile.avatar ?? undefined, status: profile.status }
+      spaceProfile.value = {
+        nickName: profile.nickName,
+        avatar: profile.avatar ?? undefined,
+        signature: profile.signature ?? undefined,
+        status: profile.status
+      }
     } else {
       guestNotFound.value = true
     }
   } catch {
     /* 静默：网络波动不误判为用户不存在，保留占位名 */
+  } finally {
+    if (seq === profileSeq && userId === targetUserId.value) {
+      spaceProfileLoaded.value = true
+    }
   }
 }
 
+// 当前 tab 对应的数据加载（文章列表在初始化时始终加载，不在此列）
+const loadActiveTabData = (tab: string) => {
+  if (tab === 'like') {
+    loadLikedArticles()
+  } else if (tab === 'subject') {
+    enterSubjectTab()
+  } else if (tab === 'collect') {
+    enterCollectTab()
+  } else if (tab === 'follow') {
+    loadFollowUsers()
+  } else if (tab === 'fans') {
+    loadFansUsers()
+  }
+}
+
+let spaceInitSeq = 0
 // ---------- 页面初始化：自己的空间要求登录，他人空间公开可看（两种情形都由 auth middleware 判定先行） ----------
-const initSpace = () => {
+const initSpace = async () => {
+  const seq = ++spaceInitSeq
   // 切换空间时清掉搜索词/排序/点赞列表/收藏集/关注粉丝列表/上一位的资料，避免带到下一位
   // （列表 reset 同时作废上一位空间在飞的请求，迟到的旧结果不会写回）
   if (keywordTimer) {
@@ -434,9 +532,20 @@ const initSpace = () => {
   }
   keyword.value = ''
   timeOrder.value = 'desc'
+  // 切换空间退出访客视角并复位隐私态（未加载前可配置 tab 先收起，不请求隐藏 tab 的数据）
+  previewVisitor.value = false
+  resetSpacePrivacy()
+  const desiredTab = activeTab.value
+  if (!isTabVisible(activeTab.value)) {
+    activeTab.value = 'article'
+  }
+  if (!isSelf.value && subjectBox.value === 'subscribed') {
+    subjectBox.value = 'created'
+  }
   profileSeq++
   guestNotFound.value = false
   spaceProfile.value = {}
+  spaceProfileLoaded.value = false
   spaceStats.value = null
   articleList.reset()
   likedList.reset()
@@ -460,29 +569,45 @@ const initSpace = () => {
     loadGuestProfile(userId)
   }
   loadMyArticles()
-  if (activeTab.value === 'like') {
-    loadLikedArticles()
-  } else if (activeTab.value === 'subject') {
-    enterSubjectTab()
-  } else if (activeTab.value === 'collect') {
-    enterCollectTab()
-  } else if (activeTab.value === 'follow') {
-    loadFollowUsers()
-  } else if (activeTab.value === 'fans') {
-    loadFansUsers()
+  const privacyPromise = loadSpacePrivacy()
+  // 本人正常视图全部 tab 立即可见，不等隐私请求；访客视角要等隐私配置到位后再决定是否加载受控 tab
+  if (ownerView.value) {
+    loadActiveTabData(activeTab.value)
+    return
+  }
+  await privacyPromise
+  if (seq !== spaceInitSeq) {
+    return
+  }
+  if (privacyLoaded.value && isTabVisible(desiredTab)) {
+    activeTab.value = desiredTab
+  } else if (!isTabVisible(activeTab.value)) {
+    activeTab.value = 'article'
+  }
+  loadActiveTabData(activeTab.value)
+}
+
+const retrySpacePrivacy = async () => {
+  const seq = spaceInitSeq
+  await loadSpacePrivacy()
+  if (seq !== spaceInitSeq) {
+    return
+  }
+  if (!isTabVisible(activeTab.value)) {
+    activeTab.value = 'article'
   }
 }
 
 onMounted(() => {
   // middleware 已保证：登录态就绪（自己的空间）或 guest 旁路放行（他人空间）
-  initSpace()
+  void initSpace()
   syncUserReportStatus()
 })
 
 // SPA 内切换不同用户空间（含切往无效 ?id= 或从无效 ?id= 切回有效用户）时重载
 watch([targetUserId, invalidQueryId], ([val, inv], [oldVal, oldInv]) => {
   if (val !== oldVal || inv !== oldInv) {
-    initSpace()
+    void initSpace()
     syncUserReportStatus()
   }
 })
@@ -535,8 +660,8 @@ const spaceStopped = computed(() => !isSelf.value && spaceProfile.value.status =
 // 字典接口只要求登录态，挂在 isSelf 上按需拉取——游客/过期会话不发这条请求（401 会弹登录框）
 const sexOptions = useDict('sys_user_sex', { enabled: isSelf })
 const sexTag = computed(() => {
-  // 他人空间只有公开昵称/头像,性别仅本人在自己的空间展示
-  if (!isSelf.value) {
+  // 他人空间与访客视角预览均按公开资料展示，性别仅本人在自己的正常空间展示
+  if (!ownerView.value) {
     return ''
   }
   const sex = user.value?.sex ?? ''
@@ -567,7 +692,22 @@ const tabs = [
   { key: 'fans', label: '粉丝' },
   { key: 'like', label: '点赞' }
 ]
+// 访客视角（他人空间或本人预览）只渲染公开 tab；本人正常视图保留全部（隐藏项带「仅自己可见」标记）
+const visibleTabs = computed(() => tabs.filter((t) => isTabVisible(t.key)))
 const activeTab = ref('article')
+
+// 进入/退出访客视角预览或隐私配置到位/变化时：隐藏 tab 回落到文章；「订阅的」子栏被 collect 隐藏时回落到「我创建的」
+watch([previewVisitor, privacySettings, privacyLoaded], () => {
+  if (!isTabVisible(activeTab.value)) {
+    activeTab.value = 'article'
+  }
+  if (!canViewSubscribed.value && subjectBox.value === 'subscribed') {
+    subjectBox.value = 'created'
+    if (activeTab.value === 'subject' && !createdSubjectsLoaded.value) {
+      loadCreatedSubjects()
+    }
+  }
+})
 
 // ---------- 文章列表：标题搜索（后端 LIKE）+ 时间正/倒序（后端排序参数），输入 400ms 防抖 ----------
 const keyword = ref('')
@@ -648,12 +788,14 @@ const subscribedSubjectList = usePagedList<Subject>((params) => fetchSubscribedS
 const { total: subscribedSubjectTotal, list: subscribedSubjects, error: subscribedSubjectsError } = subscribedSubjectList
 const subscribedSubjectsLoaded = ref(false)
 
-const currentSubjects = computed(() => (subjectBox.value === 'created' ? createdSubjects.value : subscribedSubjects.value))
+const currentSubjects = computed(() =>
+  subjectBox.value === 'created' || !canViewSubscribed.value ? createdSubjects.value : subscribedSubjects.value
+)
 const subjectLoading = computed(() => createdSubjectList.loading.value || subscribedSubjectList.loading.value)
 
 // 当前子栏的失败态与重试（各子栏各看各的）：失败后「已加载过」标记已置位，重试直接调加载函数
 const currentSubjectsError = computed(() =>
-  subjectBox.value === 'created' ? createdSubjectsError.value : subscribedSubjectsError.value
+  subjectBox.value === 'created' || !canViewSubscribed.value ? createdSubjectsError.value : subscribedSubjectsError.value
 )
 
 const retryCurrentSubjects = () => {
@@ -684,6 +826,9 @@ const loadSubscribedSubjects = () => {
 }
 
 const switchSubjectBox = (box: 'created' | 'subscribed') => {
+  if (box === 'subscribed' && !canViewSubscribed.value) {
+    return
+  }
   if (subjectBox.value === box) {
     return
   }
@@ -698,12 +843,16 @@ const switchSubjectBox = (box: 'created' | 'subscribed') => {
 
 // 收藏集 tab 的「我订阅的」也要展示订阅的专栏：进入该 tab 时确保订阅专栏已拉取（pill 计数含两者）
 const ensureSubscribedSubjects = () => {
+  if (!canViewSubscribed.value) {
+    return
+  }
   if (!subscribedSubjectsLoaded.value) {
     loadSubscribedSubjects()
   }
 }
 
 // 进入专栏 tab（tab 切换/空间切换共用入口）：订阅的专栏进入 tab 即确保已拉（pill 计数要准），「我创建的」首次进入才拉。
+// 访客视角下收藏集模块被隐藏时「订阅的」不展示也不请求；
 // 两侧各看各的标记——订阅侧可能已在收藏集 tab 拉过，若拿「订阅未加载」当加载「我创建的」的前提，
 // 先进收藏集再首次进专栏时它会被整段跳过：pill 显示 0、列表误报「还没有创建专栏」，再点当前子栏也不触发
 const enterSubjectTab = () => {
@@ -875,7 +1024,7 @@ const retrySubscribed = () => {
   if (subscribedCollectionsError.value) {
     loadSubscribedCollections()
   }
-  if (subscribedSubjectsError.value) {
+  if (canViewSubscribed.value && subscribedSubjectsError.value) {
     loadSubscribedSubjects()
   }
 }
@@ -1017,16 +1166,16 @@ const goColumn = (item: any) => {
 }
 
 .profile-panel {
-  padding: 24px;
+  padding: 18px 24px;
 
   @media (max-width: 640px) {
-    padding: 16px;
+    padding: 14px 16px;
   }
 }
 
 .profile-head {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   align-items: flex-start;
 
   .avatar-static {
@@ -1034,9 +1183,10 @@ const goColumn = (item: any) => {
     line-height: 0;
   }
 
+  // 资料区只保留昵称+签名后更紧凑，头像略收紧
   .avatar {
-    width: 64px;
-    height: 64px;
+    width: 56px;
+    height: 56px;
     border-radius: var(--radius-full);
     object-fit: cover;
     background-color: var(--color-bg);
@@ -1047,7 +1197,7 @@ const goColumn = (item: any) => {
     &.avatar-fallback {
       background-image: var(--gradient-brand);
       color: #fff;
-      line-height: 64px;
+      line-height: 56px;
       text-align: center;
     }
   }
@@ -1057,10 +1207,11 @@ const goColumn = (item: any) => {
     min-width: 0;
 
     .profile-name {
-      font-size: 20px;
+      font-size: 18px;
       font-weight: 600;
+      line-height: 1.4;
       color: var(--color-text-1);
-      margin-bottom: 10px;
+      margin-bottom: 8px;
 
       .sex-suffix {
         font-size: 14px;
@@ -1125,14 +1276,24 @@ const goColumn = (item: any) => {
       }
     }
 
+    // 公开个性签名：访客视图下用户设置过才展示，长签名允许换行；此时下方不再展示统计
+    .profile-signature {
+      margin: -4px 0 0;
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--color-text-2);
+      overflow-wrap: anywhere;
+    }
+
+    // 无签名时的兜底统计
     .profile-stats {
       display: flex;
-      gap: 24px;
+      gap: 20px;
       font-size: 13px;
       color: var(--color-text-2);
 
       .stat b {
-        font-size: 16px;
+        font-size: 15px;
         color: var(--color-text-1);
         margin-right: 4px;
       }
@@ -1147,6 +1308,10 @@ const goColumn = (item: any) => {
 
     // 与 FollowButton 默认尺寸对齐（padding/字号/行高/最小宽一致），两钮等高同宽、间距由 gap 统一
     .btn.ghost {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
       min-width: 84px;
       padding: 7px 18px;
       border-radius: var(--radius-sm);
@@ -1250,6 +1415,85 @@ const goColumn = (item: any) => {
 .content-panel {
   min-height: 320px;
 
+  // 访客视角预览提示条：置于 tab 栏上方，说明当前看到的是访客可见内容
+  .visitor-preview-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--color-border-light);
+    background-color: var(--color-primary-light);
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--color-primary);
+
+    .preview-text {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+
+      svg {
+        flex-shrink: 0;
+      }
+    }
+
+    .preview-exit {
+      flex-shrink: 0;
+      padding: 0;
+      border: 0;
+      background-color: transparent;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--color-primary);
+      white-space: nowrap;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    @media (max-width: 640px) {
+      padding: 10px 12px;
+    }
+  }
+
+  // 隐私设置读取失败提示（访客视角/他人空间）：与访客预览条同位置，弱化为错误色条
+  .privacy-load-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--color-border-light);
+    background-color: #fef2f2;
+    font-size: 13px;
+    line-height: 20px;
+    color: #d1242f;
+
+    .privacy-retry {
+      flex-shrink: 0;
+      padding: 0;
+      border: 0;
+      background-color: transparent;
+      font-size: 13px;
+      font-weight: 500;
+      color: #d1242f;
+      white-space: nowrap;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+
+    @media (max-width: 640px) {
+      padding: 10px 12px;
+    }
+  }
+
   .tab-bar {
     display: flex;
     align-items: center;
@@ -1263,6 +1507,9 @@ const goColumn = (item: any) => {
 
     .tab-item {
       position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       padding: 10px 16px 12px;
       border: 0;
       background-color: transparent;
@@ -1278,6 +1525,26 @@ const goColumn = (item: any) => {
       &.active {
         color: var(--color-primary);
         font-weight: 500;
+      }
+
+      // 本人正常视图里隐藏 tab 的「仅自己可见」标记
+      .tab-private {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+        padding: 1px 6px;
+        border-radius: var(--radius-full);
+        background-color: var(--color-bg);
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 16px;
+        color: var(--color-text-3);
+        white-space: nowrap;
+
+        svg {
+          flex-shrink: 0;
+        }
       }
 
       // 短圆条下划线：底部越界 2px，正好压在 tab 行边框上

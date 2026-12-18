@@ -11,6 +11,7 @@ import { PostCollectionSubEntity } from './entities/collection-sub.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { UserDto } from 'src/module/system/user/user.decorator';
+import { SpacePrivacyService } from 'src/module/system/user/space-privacy.service';
 import {
   ListAdminCollectionDto,
   ListCollectionArticleDto,
@@ -44,6 +45,7 @@ export class PostCollectionService {
     private readonly subRepo: Repository<PostCollectionSubEntity>,
     @InjectRepository(PostArticleEntity)
     private readonly articleRepo: Repository<PostArticleEntity>,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
 
   /**
@@ -262,6 +264,8 @@ export class PostCollectionService {
       if (collection.userId === userId) {
         throw new BusinessException(400, '不能订阅自己的收藏集');
       }
+      // 收藏集空间模块隐藏时等同于不可发现：不能绕过前端继续新建订阅（已有订阅仍可退订止损）
+      await this.spacePrivacyService.assertVisible(collection.userId, 'collect', userId);
 
       const inserted: any = await manager.query(
         'INSERT IGNORE INTO post_collection_sub (collection_id, user_id) VALUES (?, ?)',
@@ -340,6 +344,8 @@ export class PostCollectionService {
    * 默认收藏夹置顶，其余按最近更新在前
    */
   async findGuestList(query: ListGuestCollectionDto, user?: UserDto) {
+    // 空间主人的隐私设置：收藏集整页受 collect 开关控制（含本人补建默认夹，隐藏时访客直接 403）
+    await this.spacePrivacyService.assertVisible(query.userId, 'collect', user?.userId);
     const isOwnerView = !!user?.userId && (user.userId === query.userId || user.roles?.includes('admin'));
     if (isOwnerView) {
       await this.ensureDefaultCollection(query.userId);
@@ -387,6 +393,8 @@ export class PostCollectionService {
     if (!collection || !this.canView(collection, user)) {
       throw new BusinessException(500, '收藏集不存在');
     }
+    // 直链详情同样受所属用户的 collect 开关约束，防止绕过空间页直接访问隐藏收藏集
+    await this.spacePrivacyService.assertVisible(collection.userId, 'collect', user?.userId);
 
     const [userInfoRow] = await attachUserInfo([collection], this.collectionRepo.manager.getRepository(UserEntity));
     const isMine = !!user?.userId && user.userId === collection.userId;
@@ -420,6 +428,7 @@ export class PostCollectionService {
     if (!collection || !this.canView(collection, user)) {
       throw new BusinessException(500, '收藏集不存在');
     }
+    await this.spacePrivacyService.assertVisible(collection.userId, 'collect', user?.userId);
 
     const entity = this.relationRepo.createQueryBuilder('relation');
     entity
@@ -476,7 +485,22 @@ export class PostCollectionService {
    * 指定用户订阅的收藏集列表（guest/subscribed：我订阅的/他人的订阅列表，本人/访客共用）
    * 只回公开收藏集（私密集不建立订阅关系，转私密后也从此隐藏），按订阅时间倒序
    */
-  async findGuestSubscribed(query: ListGuestSubDto) {
+  async findGuestSubscribed(query: ListGuestSubDto, user?: UserDto) {
+    // 订阅的收藏集属于空间「收藏集」模块，随 collect 开关一并隐藏
+    await this.spacePrivacyService.assertVisible(query.userId, 'collect', user?.userId);
+    // 入口校验的是订阅人自己的空间开关；列表里的收藏集还属于各创建者，创建者隐藏 collect 时同样不能在别人的订阅列表里露出。
+    // 先取候选创建者再按隐私设置生成排除列表，在分页/计数前过滤，避免先分页后剔除导致页大小与 total 错位。
+    const ownerRows: Array<Record<string, any>> = await this.subRepo
+      .createQueryBuilder('candidateSub')
+      .innerJoin(PostCollectionEntity, 'candidateCollection', 'candidateCollection.id = candidateSub.collectionId')
+      .select('DISTINCT candidateCollection.userId', 'ownerId')
+      .where('candidateSub.userId = :subscriberId', { subscriberId: query.userId })
+      .getRawMany();
+    const hiddenOwnerIds = await this.spacePrivacyService.findHiddenUserIds(
+      ownerRows.map((row) => Number(row.ownerId)),
+      'collect',
+      user?.userId,
+    );
     const entity = this.subRepo.createQueryBuilder('sub');
     entity
       .innerJoin(PostCollectionEntity, 'collection', 'collection.id = sub.collectionId')
@@ -494,6 +518,9 @@ export class PostCollectionService {
       .where('sub.userId = :userId', { userId: query.userId })
       .andWhere('collection.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('collection.visibility = :visibility', { visibility: '0' });
+    if (hiddenOwnerIds.length) {
+      entity.andWhere('collection.userId NOT IN (:...hiddenOwnerIds)', { hiddenOwnerIds });
+    }
 
     paginate(entity, query);
     entity.orderBy('sub.createTime', 'DESC');
@@ -523,6 +550,21 @@ export class PostCollectionService {
    * 私密收藏集不产生通知行；自己收录自己的文章不算接收通知
    */
   async findReceivedList(userId: number, query: ListReceivedCollectDto) {
+    // 收到的收藏同样投影了他人创建的收藏集：创建者把 collect 设为仅自己可见后，旧通知与未读角标都不能继续露出它。
+    // 候选范围仅限“我的已发布文章收到的收藏”，在分页前排除隐藏创建者；计数与列表共用该过滤。
+    const ownerRows: Array<Record<string, any>> = await this.relationRepo
+      .createQueryBuilder('candidateRelation')
+      .innerJoin(PostArticleEntity, 'candidateArticle', 'candidateArticle.id = candidateRelation.articleId')
+      .innerJoin(PostCollectionEntity, 'candidateCollection', 'candidateCollection.id = candidateRelation.collectionId')
+      .select('DISTINCT candidateCollection.userId', 'ownerId')
+      .where('candidateArticle.userId = :userId', { userId })
+      .andWhere('candidateRelation.userId <> :userId', { userId })
+      .getRawMany();
+    const hiddenOwnerIds = await this.spacePrivacyService.findHiddenUserIds(
+      ownerRows.map((row) => Number(row.ownerId)),
+      'collect',
+      userId,
+    );
     const entity = this.relationRepo.createQueryBuilder('relation');
     entity
       .innerJoin(PostArticleEntity, 'article', 'article.id = relation.articleId')
@@ -535,6 +577,9 @@ export class PostCollectionService {
       .andWhere('relation.userId <> :userId', { userId })
       .andWhere('collection.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('collection.visibility = :visibility', { visibility: '0' });
+    if (hiddenOwnerIds.length) {
+      entity.andWhere('collection.userId NOT IN (:...hiddenOwnerIds)', { hiddenOwnerIds });
+    }
 
     applyLike(entity, 'article.title', query.title);
 

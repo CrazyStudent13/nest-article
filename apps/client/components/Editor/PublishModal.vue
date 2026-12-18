@@ -1,10 +1,17 @@
-<!-- 编辑器发布/保存弹窗：封面 16:9 裁剪上传（悬浮移除）/选专栏（无已发布专栏整行隐藏）/简介/提交。
+<!-- 编辑器发布/保存弹窗：封面 16:9 裁剪上传（点击选择或拖拽图片到封面框，悬浮移除）/
+     选专栏（无已发布专栏整行隐藏）/简介/提交。
      状态与动作来自页面侧 usePublish() 的同一 reactive store 实例（publish prop），显隐 v-model；
      标题与按钮文案由 store 按角色给出：会员为「提交审核/提交修改」并注明通过后才会公开，
      管理角色编辑模式（editId）下为「编辑文章/保存修改」 -->
 <template>
   <Teleport to="body">
-    <div v-if="open" class="publish-overlay" @click.self="open = false">
+    <div
+      v-if="open"
+      class="publish-overlay"
+      @click.self="open = false"
+      @dragover="handleOverlayDragOver"
+      @drop="handleOverlayDrop"
+    >
       <div class="publish-modal">
         <div class="modal-head">
           <h2>{{ publish.publishTitle }}</h2>
@@ -16,7 +23,14 @@
 
         <label class="modal-row">
           <span class="row-label">封面</span>
-          <span class="row-field">
+          <span
+            class="row-field cover-field"
+            :class="{ dragging: coverDragging }"
+            @dragenter="handleCoverDragEnter"
+            @dragover="handleCoverDragOver"
+            @dragleave="handleCoverDragLeave"
+            @drop="handleCoverDrop"
+          >
             <button class="cover-box" type="button" :disabled="publish.coverUploading" @click="coverInput?.click()">
               <img v-if="publish.publishForm.cover" class="cover-img" :src="publish.coverPreview" alt="封面" />
               <span v-else class="cover-placeholder">
@@ -24,11 +38,11 @@
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
-                {{ publish.coverUploading ? '上传中…' : '上传封面' }}
+                {{ publish.coverUploading ? '上传中…' : '点击或拖拽上传封面' }}
               </span>
               <!-- 悬浮移除：已选封面时 hover 显现，点击不触发更换 -->
               <span
-                v-if="publish.publishForm.cover && !publish.coverUploading"
+                v-if="publish.publishForm.cover && !publish.coverUploading && !coverDragging"
                 class="cover-remove"
                 role="button"
                 tabindex="-1"
@@ -36,12 +50,13 @@
               >
                 移除
               </span>
+              <span v-if="coverDragging" class="cover-drop-mask">松开上传封面</span>
             </button>
             <input ref="coverInput" class="img-input" type="file" accept="image/*" @change="publish.handleCoverChange" />
           </span>
         </label>
         <!-- 上传前提示限制，超限时顶部 toast 提醒 -->
-        <p class="upload-hint">封面支持 JPG、PNG，不超过 5M</p>
+        <p class="upload-hint">封面支持 JPG、PNG，不超过 5M，可拖拽图片到此上传</p>
 
         <!-- 没有任何已发布专栏时整行隐藏，发布不再强制选专栏；加载失败出「重新加载」供原地重试 -->
         <div v-if="publish.subjectsLoading || publish.subjects.length || publish.subjectsError" class="modal-row">
@@ -108,6 +123,32 @@ const open = defineModel<boolean>()
 
 // 封面选择框元素（上传动作 publish.handleCoverChange 从事件对象取文件并重置 value）
 const coverInput = ref<HTMLInputElement | null>(null)
+
+// 封面拖拽上传：与点击选择共用 publish.handleCoverFile；拖拽事件由 useFileDrop 统一处理
+const {
+  dragging: coverDragging,
+  reset: resetCoverDragging,
+  handleDragEnter: handleCoverDragEnter,
+  handleDragOver: handleCoverDragOver,
+  handleDragLeave: handleCoverDragLeave,
+  handleDrop: handleCoverDrop,
+  handleOverlayDragOver,
+  handleOverlayDrop
+} = useFileDrop({
+  disabled: () => props.publish.coverUploading,
+  onFiles: (files) => {
+    const [file] = files
+    if (file) {
+      void props.publish.handleCoverFile(file)
+    }
+  }
+})
+
+watch(open, (visible) => {
+  if (!visible) {
+    resetCoverDragging()
+  }
+})
 </script>
 
 <style lang="less" scoped>
@@ -223,6 +264,11 @@ const coverInput = ref<HTMLInputElement | null>(null)
       color: var(--color-text-3);
     }
 
+    .cover-field.dragging .cover-box {
+      border-color: var(--color-primary);
+      border-style: solid;
+    }
+
     .cover-box {
       width: 240px;
       height: 135px;
@@ -279,6 +325,19 @@ const coverInput = ref<HTMLInputElement | null>(null)
         &:hover {
           background-color: rgba(209, 36, 47, 0.8);
         }
+      }
+
+      // 拖入图片时的提示层：覆盖封面预览，提示松手即上传
+      .cover-drop-mask {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background-color: var(--color-primary-light);
+        font-size: 13px;
+        color: var(--color-primary);
+        pointer-events: none;
       }
     }
 

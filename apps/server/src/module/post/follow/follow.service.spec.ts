@@ -59,7 +59,7 @@ describe('PostFollowService', () => {
     const manager = makeManager();
     userRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     followRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
-    service = new PostFollowService(followRepo as any, userRepo as any);
+    service = new PostFollowService(followRepo as any, userRepo as any, { assertVisible: jest.fn().mockResolvedValue(undefined) } as any);
   });
 
   // 事务内 manager：findOne/query/count/delete 各自独立 mock，测试内按需覆写

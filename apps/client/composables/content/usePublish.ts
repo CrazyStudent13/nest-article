@@ -165,11 +165,9 @@ export const usePublish = (options: PublishOptions) => {
     publishForm.cover = ''
   }
 
-  const handleCoverChange = async (event: Event) => {
-    const inputEl = event.target as HTMLInputElement
-    const file = inputEl.files?.[0]
-    inputEl.value = ''
-    if (!file) {
+  // 封面文件处理（点击选择与拖拽上传共用）：校验类型/大小 → 16:9 裁剪 → 上传
+  const handleCoverFile = async (file: File) => {
+    if (coverUploading.value) {
       return
     }
     if (!/^image\//.test(file.type)) {
@@ -197,6 +195,16 @@ export const usePublish = (options: PublishOptions) => {
     } finally {
       coverUploading.value = false
     }
+  }
+
+  const handleCoverChange = async (event: Event) => {
+    const inputEl = event.target as HTMLInputElement
+    const file = inputEl.files?.[0]
+    inputEl.value = ''
+    if (!file) {
+      return
+    }
+    await handleCoverFile(file)
   }
 
   const confirmPublish = async () => {
@@ -288,6 +296,7 @@ export const usePublish = (options: PublishOptions) => {
     openPublish,
     resetPublishForm,
     removeCover,
+    handleCoverFile,
     handleCoverChange,
     confirmPublish
   })

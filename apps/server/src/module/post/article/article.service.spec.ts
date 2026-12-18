@@ -602,15 +602,17 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 /**
  * 删除文章：
  * - 审核中的文章不能删除（待审核记录会指向已删文章，审核人无从处理）
+ * - 普通作者仅可删除草稿；已发布/已下架的文章只能下架，不能删除
  * - 删除仍走 assertOwnership：仅超管可删他人文章，编辑不因内容管理身份获得删除权
  */
-describe('PostArticleService.remove（审核锁定与归属）', () => {
+describe('PostArticleService.remove（审核锁定、归属与发布状态）', () => {
   const articleRepo = { find: jest.fn(), update: jest.fn() };
   const auditService = { hasPendingAudit: jest.fn() };
   let service: PostArticleService;
 
   const member = { userId: 7, user: { userId: 7 }, roles: ['member'], permissions: ['post:article:edit'] };
   const editor = { userId: 3, user: { userId: 3 }, roles: ['editor'], permissions: ['post:article:edit', 'post:article:audit', 'post:article:publish'] };
+  const admin = { userId: 1, user: { userId: 1 }, roles: ['admin'], permissions: ['*:*:*'] };
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -620,7 +622,7 @@ describe('PostArticleService.remove（审核锁定与归属）', () => {
   });
 
   it('审核中的文章不能删除：403，不落库', async () => {
-    articleRepo.find.mockResolvedValue([{ id: 10, userId: 7 }]);
+    articleRepo.find.mockResolvedValue([{ id: 10, userId: 7, publishStatus: '1' }]);
     auditService.hasPendingAudit.mockResolvedValue(true);
 
     await expect(service.remove([10], member as any)).rejects.toMatchObject({
@@ -631,16 +633,44 @@ describe('PostArticleService.remove（审核锁定与归属）', () => {
   });
 
   it('编辑不能删除他人文章：删除仍仅超管放行', async () => {
-    articleRepo.find.mockResolvedValue([{ id: 10, userId: 99 }]);
+    articleRepo.find.mockResolvedValue([{ id: 10, userId: 99, publishStatus: '0' }]);
 
     await expect(service.remove([10], editor as any)).rejects.toMatchObject({ code: 403, msg: '无权删除部分文章' });
     expect(articleRepo.update).not.toHaveBeenCalled();
   });
 
-  it('作者删除自己的未审核文章：批量软删除', async () => {
-    articleRepo.find.mockResolvedValue([{ id: 10, userId: 7 }]);
+  it('作者删除自己的草稿：批量软删除', async () => {
+    articleRepo.find.mockResolvedValue([{ id: 10, userId: 7, publishStatus: '0' }]);
 
     await service.remove([10], member as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith({ id: expect.anything() }, { delFlag: '1' });
+  });
+
+  it('作者不能删除已发布文章：403，不落库', async () => {
+    articleRepo.find.mockResolvedValue([{ id: 10, userId: 7, publishStatus: '2' }]);
+
+    await expect(service.remove([10], member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '已发布或已下架的文章不能删除',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('作者不能删除已下架文章：403，不落库', async () => {
+    articleRepo.find.mockResolvedValue([{ id: 10, userId: 7, publishStatus: '3' }]);
+
+    await expect(service.remove([10], member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '已发布或已下架的文章不能删除',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('超管可删除已发布文章：批量软删除', async () => {
+    articleRepo.find.mockResolvedValue([{ id: 10, userId: 7, publishStatus: '2' }]);
+
+    await service.remove([10], admin as any);
 
     expect(articleRepo.update).toHaveBeenCalledWith({ id: expect.anything() }, { delFlag: '1' });
   });

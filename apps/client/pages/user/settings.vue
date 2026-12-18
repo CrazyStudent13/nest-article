@@ -1,4 +1,4 @@
-<!-- 个人设置页：左侧菜单切换三面板——个人资料（昵称/性别/签名可改，邮箱仅展示不可改+头像 1:1 裁剪上传）、账号设置（邮箱重置密码，注销按钮占位未开放）、通用设置（浅色/深色/跟随系统，仅存当前浏览器）；未登录弹登录框并回首页 -->
+<!-- 个人设置页：左侧菜单切换四面板——个人资料（昵称/性别/签名可改，邮箱仅展示不可改+头像 1:1 裁剪上传）、隐私设置（个人空间各模块公开范围，服务端持久化）、账号设置（邮箱重置密码，注销按钮占位未开放）、通用设置（浅色/深色/跟随系统，仅存当前浏览器）；未登录弹登录框并回首页 -->
 <template>
   <div class="settings-page">
     <div class="settings-card">
@@ -77,6 +77,57 @@
           </div>
         </template>
 
+        <!-- 隐私设置：主区域只放可开关模块，固定公开/不公开项收在底部说明区，避免与可设置项抢层级 -->
+        <template v-else-if="activeMenu === 'privacy'">
+          <h1 class="panel-title">隐私设置</h1>
+          <div class="panel-body">
+            <h2 class="section-title">个人空间展示</h2>
+            <p class="section-desc">以下模块默认所有人可见，可按需设为仅自己可见；关闭后访客看不到对应标签页，切换后即时保存。</p>
+
+            <div v-if="privacyLoading && !privacyLoaded" class="privacy-status">正在读取隐私设置…</div>
+            <div v-else-if="privacyError && !privacyLoaded" class="privacy-status is-error">
+              <span>{{ privacyError }}</span>
+              <button class="privacy-retry" type="button" @click="loadPrivacy()">重试</button>
+            </div>
+            <div v-else class="privacy-list">
+              <div v-for="opt in SPACE_PRIVACY_OPTIONS" :key="opt.key" class="privacy-item">
+                <div class="privacy-item-info">
+                  <span class="privacy-item-label">{{ opt.label }}</span>
+                  <span class="privacy-item-desc">{{ opt.desc }}</span>
+                </div>
+                <div class="privacy-toggle">
+                  <span class="privacy-state" :class="{ 'is-private': !privacySettings[opt.key] }">
+                    {{ privacySettings[opt.key] ? '所有人可见' : '仅自己可见' }}
+                  </span>
+                  <button
+                    class="privacy-switch"
+                    :class="{ on: privacySettings[opt.key] }"
+                    type="button"
+                    role="switch"
+                    :aria-checked="privacySettings[opt.key]"
+                    :aria-label="`${opt.label}是否对外公开`"
+                    :disabled="privacySaving || !privacyLoaded"
+                    @click="togglePrivacy(opt)"
+                  >
+                    <span class="switch-thumb" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 固定规则：不可配置项收到底部弱化展示；与上方列表共用最后一行底边框作唯一分隔线，标题与「个人空间展示」同级 -->
+            <div class="privacy-fixed">
+              <h2 class="section-title privacy-fixed-title">固定规则</h2>
+              <div class="privacy-fixed-grid">
+                <span class="privacy-fixed-tag is-public">始终公开</span>
+                <span class="privacy-fixed-text">文章、专栏：访客始终可见，无需设置</span>
+                <span class="privacy-fixed-tag is-private">始终不公开</span>
+                <span class="privacy-fixed-text">邮箱：仅本人可见，不会展示给其他访客</span>
+              </div>
+            </div>
+          </div>
+        </template>
+
         <!-- 账号设置 -->
         <template v-else-if="activeMenu === 'account'">
           <h1 class="panel-title">账号设置</h1>
@@ -145,6 +196,8 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import { SPACE_PRIVACY_OPTIONS, useSpacePrivacy } from '~/composables/user/useSpacePrivacy'
+import type { SpacePrivacyOption } from '~/composables/user/useSpacePrivacy'
 
 // 登录守卫走 auth middleware：未登录弹登录框并回首页，token 失效恢复失败同样回首页
 definePageMeta({
@@ -163,6 +216,11 @@ const menus = [
     icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.42 0-8 2.24-8 5v3h16v-3c0-2.76-3.58-5-8-5z"/></svg>'
   },
   {
+    key: 'privacy',
+    label: '隐私设置',
+    icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg>'
+  },
+  {
     key: 'account',
     label: '账号设置',
     icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M21 2h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1zm-9 5H3a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM21 13h-6a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-7a1 1 0 0 0-1-1z"/></svg>'
@@ -176,6 +234,48 @@ const menus = [
 const activeMenu = ref('profile')
 
 // 页面守卫与登录态恢复已由 auth middleware 先行（主题初始化由 plugins/theme.client 全局负责）
+
+// ---------- 隐私设置（服务端持久化：本人读取/保存走 profile 接口，切换开关即时保存） ----------
+const privacyUserId = computed(() => user.value?.userId ?? null)
+const {
+  settings: privacySettings,
+  loading: privacyLoading,
+  loaded: privacyLoaded,
+  saving: privacySaving,
+  error: privacyError,
+  load: loadPrivacy,
+  reset: resetPrivacy,
+  setVisible: setPrivacyVisible
+} = useSpacePrivacy(privacyUserId, { source: 'profile' })
+
+// 登录后拉取本人设置；退出清空本地态；换号重新拉取（SSR 阶段不做依赖登录态的读取，交给客户端）
+watch(
+  privacyUserId,
+  (id) => {
+    if (!import.meta.client) {
+      return
+    }
+    if (!id) {
+      resetPrivacy()
+      return
+    }
+    loadPrivacy()
+  },
+  { immediate: true }
+)
+
+const togglePrivacy = async (option: SpacePrivacyOption) => {
+  if (privacySaving.value || !privacyLoaded.value) {
+    return
+  }
+  const next = !privacySettings.value[option.key]
+  try {
+    await setPrivacyVisible(option.key, next)
+    showToast(`隐私设置已更新：「${option.label}」${next ? '所有人可见' : '仅自己可见'}`, 'success')
+  } catch (error: any) {
+    showToast(error?.message || '保存失败，请稍后重试', 'error')
+  }
+}
 
 // ---------- 个人资料 ----------
 const avatarUrl = computed(() => toCoverUrl(config.public.apiBase, user.value?.avatar))
@@ -664,6 +764,161 @@ void registerTime
       color: var(--color-text-3);
       cursor: not-allowed;
     }
+  }
+}
+
+// 隐私设置：可开关模块为主列表（上方唯一视觉重心），固定规则收到底部弱化说明区
+.privacy-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 0;
+  border-top: 1px solid var(--color-border-light);
+  border-bottom: 1px solid var(--color-border-light);
+  font-size: 13px;
+  color: var(--color-text-3);
+
+  &.is-error {
+    color: #d1242f;
+  }
+
+  .privacy-retry {
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    font-size: 13px;
+    color: var(--color-primary);
+    cursor: pointer;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
+
+.privacy-list {
+  border-top: 1px solid var(--color-border-light);
+
+  .privacy-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--color-border-light);
+
+    .privacy-item-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+
+      .privacy-item-label {
+        flex-shrink: 0;
+        font-size: 14px;
+        font-weight: 500;
+        color: var(--color-text-1);
+        white-space: nowrap;
+      }
+
+      .privacy-item-desc {
+        min-width: 0;
+        font-size: 12px;
+        color: var(--color-text-3);
+      }
+    }
+  }
+}
+
+.privacy-toggle {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  .privacy-state {
+    font-size: 12px;
+    color: var(--color-text-2);
+    white-space: nowrap;
+
+    &.is-private {
+      color: var(--color-text-3);
+    }
+  }
+
+  .privacy-switch {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-full);
+    background-color: var(--color-border);
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+
+    .switch-thumb {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background-color: #fff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+      transition: transform 0.2s ease;
+    }
+
+    &.on {
+      background-color: var(--color-primary);
+
+      .switch-thumb {
+        transform: translateX(18px);
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+}
+
+// 底部固定规则：沿用上方列表最后一行的底边框作为唯一分隔线，不再额外加 border-top 形成双线；
+// 左右不内缩，与上方标题/列表左缘对齐；标题复用 .section-title 与「个人空间展示」同级；
+// 两列网格让「始终公开 / 始终不公开」占同一列宽，右侧说明文字也自然对齐
+.privacy-fixed {
+  margin-top: 24px;
+
+  .privacy-fixed-title {
+    margin-bottom: 10px;
+  }
+
+  .privacy-fixed-grid {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 4px 10px;
+    font-size: 12px;
+    line-height: 20px;
+    color: var(--color-text-3);
+  }
+
+  .privacy-fixed-tag {
+    font-weight: 500;
+    color: var(--color-text-2);
+    white-space: nowrap;
+  }
+
+  .privacy-fixed-text {
+    min-width: 0;
   }
 }
 

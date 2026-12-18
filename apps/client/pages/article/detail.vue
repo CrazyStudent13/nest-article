@@ -1,4 +1,4 @@
-<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑/删除仅作者本人可见，删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex）；作者本人的草稿 / 待发布（审核中）/ 已下架文章在登录态就绪后带 token 重查，可见「已下架」「审核中，仅自己可见」横幅 -->
+<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑仅作者本人可见，删除仅作者本人的草稿可见（已发布/已下架只能下架），删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex）；作者本人的草稿 / 待发布（审核中）/ 已下架文章在登录态就绪后带 token 重查，可见「已下架」「审核中，仅自己可见」横幅 -->
 <template>
   <div class="detail">
     <!-- 悬浮工具栏与两个弹窗只在文章存在时渲染：空态页面上留着一条点了没反应的操作栏，收藏/举报还会带着空 id 发请求 -->
@@ -74,7 +74,7 @@
           </NuxtLink>
           <span v-if="canEdit" class="meta-actions">
             <button class="edit-btn" type="button" @click="goEdit">编辑</button>
-            <button class="del-btn" type="button" :disabled="deleting" @click="removeArticle">
+            <button v-if="canDelete" class="del-btn" type="button" :disabled="deleting" @click="removeArticle">
               {{ deleting ? '删除中…' : '删除' }}
             </button>
           </span>
@@ -441,11 +441,12 @@ const scrollToCommentsIfRequested = () => {
 onMounted(scrollToCommentsIfRequested)
 watch(() => route.query.comment, scrollToCommentsIfRequested)
 
-// 编辑/删除入口：仅当前登录用户是文章作者时可见
+// 编辑/删除入口：仅当前登录用户是文章作者时可见；删除仅限草稿（未发布过），已发布/已下架只能下架（服务端 remove 同口径拦截）
 const { user, ensureUserRestored } = useUser()
 const canEdit = computed(
   () => !!user.value?.userId && !!article.value.userInfo?.userId && user.value.userId === article.value.userInfo.userId
 )
+const canDelete = computed(() => canEdit.value && article.value.publishStatus === '0')
 const goEdit = () => navigateTo({ path: '/editor/new', query: { id: String(article.value.id || '') } })
 
 // ---------- 举报：登录态下查询已举报态（登录/切文章后补查，时机同点赞态）；作者本人不显示入口（服务端亦拒绝自查举报），未登录点击引导登录；提交成功回写置灰态 ----------
@@ -490,7 +491,7 @@ const onReportDone = () => {
   showToast('举报已提交，感谢你帮助维护社区环境', 'success')
 }
 
-// 删除后回首页（需 post:article:remove 权限，失败透传后端 msg）
+// 删除草稿后回首页（需 post:article:remove 权限，失败透传后端 msg）
 const deleting = ref(false)
 const removeArticle = async () => {
   const ok = await confirmAction({

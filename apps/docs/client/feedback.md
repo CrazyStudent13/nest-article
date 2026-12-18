@@ -15,7 +15,7 @@
 
 - **至多 3 张**，服务端 DTO 校验：数组 ≤3 项、每项 `/profile/` 前缀的相对 URL（只收本站上传通道产物，防外链注入）与长度 ≤255
 - **库内形态**：`post_feedback.attachments` varchar(1000) JSON 数组字符串（无附件 null），出库反序列化为数组，脏数据兜底空数组——不建关联表，附件只随单据读写
-- **client 交互**：弹窗附件区缩略图（76px）+ 删除 + 虚线「+」选图（`accept="image/*" multiple`），textarea 支持直接**粘贴截图**（paste 事件截获剪贴板图片文件走同一上传通道）；上传中禁止提交
+- **client 交互**：弹窗附件区为整行宽拖拽区（空态整块可点击选图或拖入图片，拖入高亮并提示松开上传；有图后固定三列宫格，每张附件与「添加截图」入口各占一格，不横向溢排），缩略图带删除按钮并支持 `accept="image/*" multiple` 选图，textarea 支持直接**粘贴截图**（paste 事件截获剪贴板图片文件走同一上传通道）；上传中禁止提交、拖拽与添加
 - **admin 展示**：列表内容列 40px 缩略图、处理弹窗 80px 缩略图，均 el-image `preview-teleported` 点击大图预览
 
 - **提交只要求登录，不挂权限串**：反馈是所有登录用户的基本能力（同点赞/关注/举报登录路径口径），挂权限串等于向普通用户关闭入口；防刷靠用户维度 24h 窗口频控（`idx_user_id` + `create_time` 统计，超限报错「反馈提交过于频繁，请 24 小时后再试」）
@@ -42,7 +42,7 @@
 - **全站右下角悬浮入口**：`app.vue` ClientOnly 挂载（编辑器等独立布局外也可见），44px 圆钮常驻基准位 `right: 28px / bottom: 28px`（z-index 95）
 - **与既有悬浮元素堆叠**：评论区「查看更多评论」FAB 胶囊（`CommentSection .comment-more-fab`，页面级偶发）让位到 `bottom: 84px`（基准位 + 圆钮 44px + 间距 12px），两者同现时垂直堆叠不硬叠
 - **未登录点击弹登录框**：登录意图 pattern（同关注 feed）——记住本次意图，登录成功自动打开反馈弹窗；关掉登录框未登录则放弃意图，避免之后在别处登录被连带弹窗
-- **反馈弹窗（Feedback/FeedbackDialog.vue）**：类型下拉走字典 `useDict('post_feedback_type')`（弹窗 `v-if` 挂载即登录态，满足字典登录守卫）；内容 textarea maxlength 500 与服务端 DTO 同限；截图附件区（选图/粘贴/删除/上传中态）走 `useUpload` 的 `/common/upload` 通道；提交成功 toast「反馈已提交」并关弹窗；频控等业务报错在弹窗内提示（保留填写现场）
+- **反馈弹窗（Feedback/FeedbackDialog.vue）**：类型下拉走字典 `useDict('post_feedback_type')`（弹窗 `v-if` 挂载即登录态，满足字典登录守卫）；内容 textarea maxlength 500 与服务端 DTO 同限；截图附件区（整行宽拖拽区 + 固定三列宫格，点击/拖拽/粘贴/删除/上传中态）走 `useUpload` 的 `/common/upload` 通道；提交成功 toast「反馈已提交」并关弹窗；频控等业务报错在弹窗内提示（保留填写现场）
 
 ## 管理端（交互管理/反馈管理）
 

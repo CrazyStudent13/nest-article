@@ -1,9 +1,9 @@
 <!-- 创作者中心文章管理行卡：纯文字行（状态徽标+标题 | meta | 操作按钮），区别于 C 端信息流卡片。
      状态与操作按文章审核状态机展示（交接文档模块 5 的状态表）：
-     待提交审核（预览/编辑/提交审核）、未通过审核（预览/编辑/重新提交）、审核中（预览提交稿/撤回）、
+     待提交审核（预览/编辑/提交审核/删除）、未通过审核（预览/编辑/重新提交）、审核中（预览提交稿/撤回）、
      修改审核中（预览提交稿/撤回，线上仍是旧内容）、
      已发布（标题新窗口打开文章详情，不再给预览按钮）、修改未通过（编辑/重新提交）、已下架（可重新上架）；
-     审核中锁定内容且不能删除 -->
+     审核中锁定内容且不能删除；删除仅限草稿（含本地草稿），已发布/已下架只能下架 -->
 <template>
   <article class="article-row">
     <div class="main">
@@ -150,10 +150,10 @@ const rowTitle = computed(() => {
 
 // 操作矩阵（交接文档模块 5 的状态表）：
 // - 审核中：可预览本次提交稿 + 撤回（服务端同时锁定内容修改与删除）
-// - 草稿/已下架未过审：预览 + 编辑 + 提交审核/重新提交（草稿未提交过为「提交审核」，被驳回为「重新提交」）
+// - 草稿/已下架未过审：预览 + 编辑 + 提交审核/重新提交（草稿未提交过为「提交审核」，被驳回为「重新提交」）；仅草稿给删除，已下架不可删除
 // - 已发布：不显示预览（标题新窗口打开正式文章）+ 编辑（内容修改走修改稿审核）+ 下架；
-//   修改稿未通过时额外给「重新提交」（进编辑器改完再提交）
-// - 已下架且内容已过审：预览 + 可直接重新上架
+//   修改稿未通过时额外给「重新提交」（进编辑器改完再提交）；不可删除
+// - 已下架且内容已过审：预览 + 可直接重新上架；不可删除（已发布/已下架只能下架，服务端同口径拦截）
 // - 本地草稿未落库：无正文快照可预览，维持编辑/删除
 const actions = computed(() => {
   // 默认：非本地草稿、非已发布（草稿/审核中/未过审/已下架）都先给预览，下面按状态补其余动作
@@ -165,21 +165,21 @@ const actions = computed(() => {
     return { ...base, withdraw: true }
   }
   if (status.value === '0') {
-    // 草稿：从未提交过为首次提交，被驳回为重新提交（保留原文逻辑，编辑入口始终给）
+    // 草稿：从未提交过为首次提交，被驳回为重新提交（保留原文逻辑，编辑入口始终给；未发布过可删除）
     const rejected = props.article.auditStatus === '3'
     return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', remove: true }
   }
   if (status.value === '2') {
     // 已发布：可编辑（修改稿审核）/下架；修改稿未通过时给「重新提交」直达编辑器补改
     const rejected = props.article.auditStatus === '3'
-    return { ...base, preview: false, edit: true, submit: rejected, submitLabel: '重新提交', toggle: true, toggleLabel: '下架', remove: true }
+    return { ...base, preview: false, edit: true, submit: rejected, submitLabel: '重新提交', toggle: true, toggleLabel: '下架' }
   }
   // 已下架：内容已有通过结论可直接重新上架；否则需编辑后重新提交审核（服务端对未过审内容上架会 403）
   if (props.article.canRepublish) {
-    return { ...base, toggle: true, toggleLabel: '重新上架', remove: true }
+    return { ...base, toggle: true, toggleLabel: '重新上架' }
   }
   const rejected = props.article.auditStatus === '3'
-  return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核', remove: true }
+  return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核' }
 })
 
 const timeLabel = computed(() => (props.local ? '保存于' : status.value === '2' ? '发布于' : '创建于'))

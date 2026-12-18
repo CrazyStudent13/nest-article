@@ -133,7 +133,7 @@ describe('用户发言处罚-服务层写入口接入', () => {
       save: jest.fn(),
       update: jest.fn(),
     };
-    const service = new PostSubjectService(subjectRepo as any, {} as any, {} as any, restriction as any);
+    const service = new PostSubjectService(subjectRepo as any, {} as any, {} as any, restriction as any, {} as any);
 
     await expect(service.create({ title: '新专栏', desc: '简介' } as any, member)).rejects.toMatchObject({ code: USER_RESTRICTED_CODE });
     await expect(service.update({ id: 5, title: '改名的专栏' } as any, member)).rejects.toMatchObject({ code: USER_RESTRICTED_CODE });

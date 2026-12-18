@@ -23,8 +23,8 @@ export class PostLikeController {
   @ApiOperation({ summary: '点赞-指定用户的公开点赞列表' })
   @NotRequireAuth()
   @Get('/guest/list')
-  findGuestList(@Query() query: ListGuestLikeDto) {
-    return this.likeService.findUserList(query.userId, query);
+  findGuestList(@Query() query: ListGuestLikeDto, @User() user?: UserDto) {
+    return this.likeService.findUserList(query.userId, query, user?.userId);
   }
 
   /**

@@ -20,6 +20,7 @@ describe('PostNotifyService（已读水位）', () => {
       chain[step] = jest.fn().mockReturnValue(chain);
     }
     chain.getCount = jest.fn().mockResolvedValue(0);
+    chain.getRawMany = jest.fn().mockResolvedValue([]);
     chain.getRawAndEntities = jest.fn().mockResolvedValue({ raw: [], entities: [] });
     return chain;
   };
@@ -45,6 +46,7 @@ describe('PostNotifyService（已读水位）', () => {
     followRepo: { createQueryBuilder: jest.fn().mockReturnValue(followChain) },
     noticeRepo: { createQueryBuilder: jest.fn().mockReturnValue(systemChain) },
   };
+  const spacePrivacy = { findHiddenUserIds: jest.fn() };
   let service: PostNotifyService;
 
   beforeEach(() => {
@@ -62,11 +64,24 @@ describe('PostNotifyService（已读水位）', () => {
         chain[step].mockReturnValue(chain);
       }
       chain.getCount.mockResolvedValue(0);
+      chain.getRawMany.mockResolvedValue([]);
       chain.getRawAndEntities.mockResolvedValue({ raw: [], entities: [] });
     }
+    spacePrivacy.findHiddenUserIds.mockResolvedValue([]);
     // transaction 直接以 mock manager 执行回调
     readRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb({ query: jest.fn() }));
-    service = new PostNotifyService(readRepo as any, repos.commentRepo as any, repos.likeRepo as any, repos.commentLikeRepo as any, repos.collectRepo as any, repos.collectionRepo as any, repos.articleRepo as any, repos.followRepo as any, repos.noticeRepo as any);
+    service = new PostNotifyService(
+      readRepo as any,
+      repos.commentRepo as any,
+      repos.likeRepo as any,
+      repos.commentLikeRepo as any,
+      repos.collectRepo as any,
+      repos.collectionRepo as any,
+      repos.articleRepo as any,
+      repos.followRepo as any,
+      repos.noticeRepo as any,
+      spacePrivacy as any,
+    );
   });
 
   describe('markRead', () => {
@@ -185,6 +200,18 @@ describe('PostNotifyService（已读水位）', () => {
       expect(createTimeFilters(likeChain)).toHaveLength(0);
       expect(createTimeFilters(commentLikeChain)).toHaveLength(0);
       expect(res.data).toMatchObject({ like: 3, total: 3 });
+    });
+
+    it('收到的收藏：创建者隐藏 collect 后排除其收藏，未读 collect 角标与列表同口径', async () => {
+      readRepo.find.mockResolvedValue([]);
+      collectChain.getRawMany.mockResolvedValue([{ ownerId: 99 }, { ownerId: 100 }]);
+      spacePrivacy.findHiddenUserIds.mockResolvedValue([99]);
+
+      await service.unreadCount(7);
+
+      expect(spacePrivacy.findHiddenUserIds).toHaveBeenCalledWith([99, 100], 'collect', 7);
+      expect(collectChain.andWhere).toHaveBeenCalledWith('collection.userId NOT IN (:...hiddenOwnerIds)', { hiddenOwnerIds: [99] });
+      expect(collectChain.getCount).toHaveBeenCalled();
     });
 
     it('update：有水位时按 publish_time 秒级截断比较，并保留订阅/关注时间基线', async () => {
