@@ -681,6 +681,7 @@ export class PostArticleService {
 
   /**
    * 删除文章（软删除，支持单个或多个）
+   * 普通作者仅可删除未发布的草稿；已发布/已下架的文章只能下架，删除权仅超管保留
    * @param ids 文章ID或ID数组
    * @param user 当前登录用户信息
    * @returns 操作结果
@@ -709,6 +710,17 @@ export class PostArticleService {
     const unauthorizedArticles = articles.filter((article) => !assertOwnership(user, article));
     if (unauthorizedArticles.length > 0) {
       throw new BusinessException(403, '无权删除部分文章');
+    }
+
+    // 已发布/已下架的文章不允许普通作者删除（保留文章与互动数据，只能走下架）；超管不受限
+    if (!user?.roles?.includes('admin')) {
+      const publishedArticles = articles.filter(
+        (article) =>
+          article.publishStatus === PublishStatusEnum.PUBLISHED || article.publishStatus === PublishStatusEnum.OFFLINE,
+      );
+      if (publishedArticles.length > 0) {
+        throw new BusinessException(403, '已发布或已下架的文章不能删除');
+      }
     }
 
     // 审核中的文章不能删除：否则待审核记录会指向一篇已删文章，审核人无从处理

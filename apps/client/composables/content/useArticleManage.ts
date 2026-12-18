@@ -73,7 +73,7 @@ export const useArticleManage = () => {
     await apiFetch('/api/post/article/subject', { method: 'PUT', body: payload })
   }
 
-  // 删除（软删除）：审核中的文章服务端会拒绝删除，需先撤回
+  // 删除（软删除）：普通用户仅可删除草稿（已发布/已下架只能下架，服务端 403 拒绝）；审核中的文章需先撤回
   const deleteArticle = async (id: number | string) => {
     await apiFetch(`/api/post/article/${id}`, { method: 'DELETE' })
   }

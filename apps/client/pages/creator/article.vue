@@ -1,4 +1,4 @@
-<!-- 创作者中心-文章管理：状态 tab + 标题搜索 + 分页列表，操作含 编辑/提交审核/撤回/上下架/删除。
+<!-- 创作者中心-文章管理：状态 tab + 标题搜索 + 分页列表，操作含 编辑/提交审核/撤回/上下架/删除（删除仅限草稿，已发布/已下架只能下架）。
      状态与操作按文章审核状态机展示（行卡 ArticleRow 负责徽标与操作矩阵，本页负责动作与数据刷新）：
      会员的发布/修改走提交审核（列表行直接提交或进编辑器改完再提交），会员「发布」在文章未过审时改为进编辑器提交审核 -->
 <template>
@@ -82,7 +82,7 @@ definePageMeta({
 
 const { user, isLoggedIn } = useUser()
 const config = useRuntimeConfig()
-// 禁言期间仍可撤回审核、下架、删除；提交审核/重新上架在按钮与服务层双重拦截，并展示具体原因与到期时间
+// 禁言期间仍可撤回审核、下架、删除草稿；提交审核/重新上架在按钮与服务层双重拦截，并展示具体原因与到期时间
 const { isMuted, muteNotice } = useRestriction()
 const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit, fetchLatestAudit } = useArticleManage()
 const { fetchSubjects } = useSubject()
@@ -463,7 +463,7 @@ const togglePublish = async (row: Article) => {
   }
 }
 
-// 删除：本地草稿只清本机存储；线上文章软删除后刷新当前页
+// 删除：本地草稿只清本机存储；线上草稿（未发布过）软删除后刷新当前页（已发布/已下架无删除入口，服务端同口径拦截）
 const removeRow = async (row: Article) => {
   const localId = (row as LocalRow).localDraftId
   if (localId) {
