@@ -1,7 +1,12 @@
-<!-- 创作者中心专栏新建/编辑弹窗：标题+简介+封面（16:9 裁剪上传）；新建必须显式传 publishStatus='2'（后端默认 '0'，公开站不显示） -->
+<!-- 创作者中心专栏新建/编辑弹窗：标题+简介+封面（16:9 裁剪上传，支持点击选择或拖拽图片）；新建必须显式传 publishStatus='2'（后端默认 '0'，公开站不显示） -->
 <template>
   <Teleport to="body">
-    <div class="column-overlay" @click.self="emit('close')">
+    <div
+      class="column-overlay"
+      @click.self="emit('close')"
+      @dragover="handleOverlayDragOver"
+      @drop="handleOverlayDrop"
+    >
       <div class="column-modal">
         <div class="modal-head">
           <h2>{{ isEdit ? '编辑专栏' : '新建专栏' }}</h2>
@@ -36,7 +41,14 @@
 
         <label class="modal-row">
           <span class="row-label"><em v-if="!isEdit" class="required-mark" aria-hidden="true">*</em>封面</span>
-          <span class="row-field">
+          <span
+            class="row-field cover-field"
+            :class="{ dragging: coverDragging }"
+            @dragenter="handleCoverDragEnter"
+            @dragover="handleCoverDragOver"
+            @dragleave="handleCoverDragLeave"
+            @drop="handleCoverDrop"
+          >
             <button class="cover-box" type="button" :disabled="coverUploading" @click="coverInput?.click()">
               <img v-if="form.cover" class="cover-img" :src="coverPreview" alt="封面" />
               <span v-else class="cover-placeholder">
@@ -44,16 +56,17 @@
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
-                {{ coverUploading ? '上传中…' : '上传封面' }}
+                {{ coverUploading ? '上传中…' : '点击或拖拽上传封面' }}
               </span>
               <!-- 悬浮移除：已选封面时 hover 显现，点击不触发更换 -->
-              <span v-if="form.cover && !coverUploading" class="cover-remove" role="button" tabindex="-1" @click.stop="form.cover = ''">移除</span>
+              <span v-if="form.cover && !coverUploading && !coverDragging" class="cover-remove" role="button" tabindex="-1" @click.stop="form.cover = ''">移除</span>
+              <span v-if="coverDragging" class="cover-drop-mask">松开上传封面</span>
             </button>
             <input ref="coverInput" class="img-input" type="file" accept="image/*" @change="handleCoverChange" />
           </span>
         </label>
         <!-- 上传前提示限制，超限时顶部 toast 提醒 -->
-        <p class="upload-hint">封面支持 JPG、PNG，不超过 5M{{ isEdit ? '' : '（必填）' }}</p>
+        <p class="upload-hint">封面支持 JPG、PNG，不超过 5M，可拖拽图片到此上传{{ isEdit ? '' : '（必填）' }}</p>
 
         <div class="modal-actions">
           <button class="btn ghost" type="button" @click="emit('close')">取消</button>
@@ -100,14 +113,11 @@ onMounted(() => {
 
 const coverPreview = computed(() => toCoverUrl(config.public.apiBase, form.cover))
 
-// 封面上传：裁剪 16:9 后传 common/upload（专栏封面归档到 subject/cover 目录）
+// 封面上传：裁剪 16:9 后传 common/upload（专栏封面归档到 subject/cover 目录）；点击选择与拖拽共用
 const { uploadImage } = useUpload()
 
-const handleCoverChange = async (event: Event) => {
-  const inputEl = event.target as HTMLInputElement
-  const file = inputEl.files?.[0]
-  inputEl.value = '' // 允许连续选择同一文件
-  if (!file) {
+const handleCoverFile = async (file: File) => {
+  if (coverUploading.value) {
     return
   }
   if (!/^image\//.test(file.type)) {
@@ -131,6 +141,35 @@ const handleCoverChange = async (event: Event) => {
     coverUploading.value = false
   }
 }
+
+const handleCoverChange = async (event: Event) => {
+  const inputEl = event.target as HTMLInputElement
+  const file = inputEl.files?.[0]
+  inputEl.value = '' // 允许连续选择同一文件
+  if (!file) {
+    return
+  }
+  await handleCoverFile(file)
+}
+
+// 封面拖拽上传：与点击选择共用 handleCoverFile；拖拽事件由 useFileDrop 统一处理
+const {
+  dragging: coverDragging,
+  handleDragEnter: handleCoverDragEnter,
+  handleDragOver: handleCoverDragOver,
+  handleDragLeave: handleCoverDragLeave,
+  handleDrop: handleCoverDrop,
+  handleOverlayDragOver,
+  handleOverlayDrop
+} = useFileDrop({
+  disabled: () => coverUploading.value,
+  onFiles: (files) => {
+    const [file] = files
+    if (file) {
+      void handleCoverFile(file)
+    }
+  }
+})
 
 const confirmSubmit = async () => {
   const title = form.title.trim()
@@ -306,6 +345,11 @@ const confirmSubmit = async () => {
     }
   }
 
+  .cover-field.dragging .cover-box {
+    border-color: var(--color-primary);
+    border-style: solid;
+  }
+
   .cover-box {
     width: 240px;
     height: 135px;
@@ -361,6 +405,19 @@ const confirmSubmit = async () => {
       &:hover {
         background-color: rgba(209, 36, 47, 0.8);
       }
+    }
+
+    // 拖入图片时的提示层：覆盖封面预览，提示松手即上传
+    .cover-drop-mask {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--color-primary-light);
+      font-size: 13px;
+      color: var(--color-primary);
+      pointer-events: none;
     }
   }
 
