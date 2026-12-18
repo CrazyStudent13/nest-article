@@ -12,6 +12,7 @@ import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
+import { SpacePrivacyModule } from 'src/module/system/user/space-privacy.module';
 
 /**
  * 互动通知模块
@@ -32,6 +33,7 @@ import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity
       PostSubjectEntity,
       SysNoticeEntity,
     ]),
+    SpacePrivacyModule,
   ],
   controllers: [PostNotifyController],
   providers: [PostNotifyService],

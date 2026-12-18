@@ -15,6 +15,7 @@ import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
+import { SpacePrivacyService } from 'src/module/system/user/space-privacy.service';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { paginate } from 'src/common/query';
 import { UpdateListDto } from './dto/index';
@@ -65,6 +66,7 @@ export class PostNotifyService {
     private readonly followRepo: Repository<PostFollowEntity>,
     @InjectRepository(SysNoticeEntity)
     private readonly noticeRepo: Repository<SysNoticeEntity>,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
 
   /**
@@ -102,8 +104,8 @@ export class PostNotifyService {
    * 收到的收藏未读条件：他人把我的已发布文章收进 ta 的公开收藏集，
    * 与 collection.service.findReceivedList 口径严格一致（私密集不产生通知，自收藏不计）
    */
-  private receivedCollectQb(userId: number) {
-    return this.collectRepo
+  private receivedCollectQb(userId: number, hiddenOwnerIds: number[] = []) {
+    const qb = this.collectRepo
       .createQueryBuilder('relation')
       .innerJoin(PostArticleEntity, 'article', 'article.id = relation.articleId')
       .innerJoin(PostCollectionEntity, 'collection', 'collection.id = relation.collectionId')
@@ -113,6 +115,30 @@ export class PostNotifyService {
       .andWhere('relation.userId <> :userId', { userId })
       .andWhere('collection.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('collection.visibility = :visibility', { visibility: '0' });
+    if (hiddenOwnerIds.length) {
+      qb.andWhere('collection.userId NOT IN (:...hiddenOwnerIds)', { hiddenOwnerIds });
+    }
+    return qb;
+  }
+
+  /**
+   * “收到的收藏”候选创建者：只查我收到的收藏涉及哪些收藏集主人，再交给隐私服务批量判断。
+   * 与 collection.findReceivedList 的列表口径同源，隐藏后列表与未读角标一起消失。
+   */
+  private async hiddenCollectOwnerIds(userId: number): Promise<number[]> {
+    const ownerRows: Array<Record<string, any>> = await this.collectRepo
+      .createQueryBuilder('candidateRelation')
+      .innerJoin(PostArticleEntity, 'candidateArticle', 'candidateArticle.id = candidateRelation.articleId')
+      .innerJoin(PostCollectionEntity, 'candidateCollection', 'candidateCollection.id = candidateRelation.collectionId')
+      .select('DISTINCT candidateCollection.userId', 'ownerId')
+      .where('candidateArticle.userId = :userId', { userId })
+      .andWhere('candidateRelation.userId <> :userId', { userId })
+      .getRawMany();
+    return this.spacePrivacyService.findHiddenUserIds(
+      ownerRows.map((row) => Number(row.ownerId)),
+      'collect',
+      userId,
+    );
   }
 
   /**
@@ -196,7 +222,7 @@ export class PostNotifyService {
    * 互动五分类走时间 > 水位；system 走逐条已读（NOT EXISTS 标记，无水位比较）
    */
   async unreadCount(userId: number) {
-    const watermarks = await this.readRepo.find({ where: { userId } });
+    const [watermarks, hiddenCollectOwnerIds] = await Promise.all([this.readRepo.find({ where: { userId } }), this.hiddenCollectOwnerIds(userId)]);
     const readMap = new Map(watermarks.map((row) => [row.category, row.readTime]));
 
     const commentQb = this.receivedCommentQb(userId);
@@ -216,7 +242,7 @@ export class PostNotifyService {
       commentLikeQb.andWhere('like.createTime > :commentLikeRead', { commentLikeRead: likeRead });
     }
 
-    const collectQb = this.receivedCollectQb(userId);
+    const collectQb = this.receivedCollectQb(userId, hiddenCollectOwnerIds);
     const collectRead = readMap.get(NotifyCategory.COLLECT);
     if (collectRead) {
       collectQb.andWhere('relation.createTime > :collectRead', { collectRead });

@@ -39,7 +39,7 @@ describe('PostLikeService', () => {
   beforeEach(() => {
     jest.resetAllMocks();
     mockQuery();
-    service = new PostLikeService(likeRepo as any, articleRepo as any);
+    service = new PostLikeService(likeRepo as any, articleRepo as any, { assertVisible: jest.fn().mockResolvedValue(undefined) } as any);
   });
 
   describe('findAdminList', () => {

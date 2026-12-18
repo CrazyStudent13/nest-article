@@ -10,6 +10,7 @@ import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostSubjectDto, UpdatePostSubjectDto, ListPostSubjectDto, PublishStatusEnum } from './dto/index';
 import { UserDto } from 'src/module/system/user/user.decorator';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
+import { SpacePrivacyService } from 'src/module/system/user/space-privacy.service';
 
 @Injectable()
 export class PostSubjectService {
@@ -21,6 +22,7 @@ export class PostSubjectService {
     @InjectRepository(PostArticleEntity)
     private readonly postArticleRepository: Repository<PostArticleEntity>,
     private readonly restrictionService: UserRestrictionService,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
 
   async create(createDto: CreatePostSubjectDto, user: UserDto) {
@@ -340,6 +342,8 @@ export class PostSubjectService {
     if (!userId) {
       throw new BusinessException(400, '缺少用户ID');
     }
+    // 空间「收藏集」模块的描述包含「订阅的专栏与收藏集」：collect 隐藏时订阅专栏列表一并对非本人拒绝
+    await this.spacePrivacyService.assertVisible(userId, 'collect', user?.userId);
 
     const entity = this.postSubjectSubRepository.createQueryBuilder('sub');
     entity

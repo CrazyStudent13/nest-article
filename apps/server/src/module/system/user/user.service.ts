@@ -12,7 +12,7 @@ import { EMAIL_RE, normalizeEmail } from '@nest-article/utils';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { CreateUserDto, UpdateUserDto, ListUserDto, ChangeStatusDto, ResetPwdDto, UpdateProfileDto, UpdatePwdDto } from './dto/index';
+import { CreateUserDto, UpdateUserDto, ListUserDto, ChangeStatusDto, ResetPwdDto, UpdateProfileDto, UpdatePwdDto, UpdateSpacePrivacyDto } from './dto/index';
 
 import { UserEntity } from './entities/sys-user.entity';
 import { SysUserWithRoleEntity } from './entities/user-width-role.entity';
@@ -25,6 +25,7 @@ import { UserType } from './dto/user';
 import { Cacheable, CacheEvict } from 'src/common/decorators/redis.decorator';
 import { UserRestrictionService } from '../restriction/user-restriction.service';
 import { PostArticleEntity } from 'src/module/post/article/entities/article.entity';
+import { SpacePrivacyService } from './space-privacy.service';
 
 @Injectable()
 export class UserService {
@@ -43,6 +44,7 @@ export class UserService {
     private readonly restrictionService: UserRestrictionService,
     @InjectRepository(PostArticleEntity)
     private readonly articleRepo: Repository<PostArticleEntity>,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
   /**
    * 后台创建用户
@@ -206,7 +208,7 @@ export class UserService {
   }
 
   /**
-   * 用户公开资料（guest 公开）：昵称、头像与账号状态，与文章列表携带的 userInfo 同口径；
+   * 用户公开资料（guest 公开）：昵称、头像、个性签名与账号状态，与文章列表携带的 userInfo 同口径；
    * 供他人空间资料卡使用——零文章用户的空间此前只能从文章行捎带资料，取不到时显示占位名。
    * status 仅供前台展示「该用户已被停用」标识（举报处置的对外可见性），不暴露其他账号字段；
    * 用户不存在/已删除时返回 null，前端降级占位展示
@@ -217,9 +219,28 @@ export class UserService {
     }
     const data = await this.userRepo.findOne({
       where: { userId, delFlag: '0' },
-      select: ['userId', 'nickName', 'avatar', 'status'],
+      select: ['userId', 'nickName', 'avatar', 'signature', 'status'],
     });
-    return ResultData.ok(data ? { userId: data.userId, nickName: data.nickName, avatar: data.avatar || null, status: data.status } : null);
+    return ResultData.ok(
+      data
+        ? { userId: data.userId, nickName: data.nickName, avatar: data.avatar || null, signature: data.signature || null, status: data.status }
+        : null,
+    );
+  }
+
+  /** 个人中心 - 读取本人的空间隐私设置 */
+  async getSpacePrivacy(userId: number) {
+    return ResultData.ok(await this.spacePrivacyService.getSettings(userId));
+  }
+
+  /** 个人中心 - 更新本人的空间隐私设置（补丁式） */
+  async updateSpacePrivacy(userId: number, dto: UpdateSpacePrivacyDto) {
+    return ResultData.ok(await this.spacePrivacyService.updateSettings(userId, dto));
+  }
+
+  /** guest - 指定用户空间隐私设置（仅模块可见性开关，供他人空间与访客视角过滤 tab） */
+  async findGuestSpacePrivacy(userId: number) {
+    return ResultData.ok(await this.spacePrivacyService.getSettings(userId));
   }
 
   @Cacheable(CacheEnum.SYS_USER_KEY, '{userId}')
