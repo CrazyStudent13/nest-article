@@ -40,6 +40,11 @@ const READ_DEDUP_EXPIRES_SECONDS = 24 * 60 * 60;
  * 禁言放行只认这些键——author / source / sort / scheduledPublishTime 等元数据不在其列，出现就要过禁言校验
  */
 const MUTE_PASSTHROUGH_KEYS: readonly string[] = [...AUDITABLE_KEYS, 'subjectId'];
+/** 请求值与文章行现值是否相同：null / undefined / 空串视为同一个「空」 */
+const isSameValue = (incoming: unknown, current: unknown): boolean => {
+  const normalize = (value: unknown) => (value === undefined || value === null || value === '' ? null : value);
+  return normalize(incoming) === normalize(current);
+};
 
 /**
  * 文章服务类
@@ -522,7 +527,8 @@ export class PostArticleService {
    * - publishStatus：管理角色（持 post:article:publish）可任意流转，直接发布与直接改内容都同事务
    *   补一条「管理直发、自动通过」的审核记录；作者仅能对自己的文章做已发布↔已下架自管理，
    *   重新上架要求当前内容已有通过结论，且因举报被下架的文章不能自行恢复（申诉走管理员）
-   * - 禁言放行只认未变的内容字段与专栏归属：请求里夹带 author / source 等元数据时照常过禁言校验
+   * - 元数据：无 publish 权限的作者对已发布过的文章经本端点只能调专栏归属与上下架——来源须提交审核修改，
+   *   作者署名 / 排序 / 定时发布等不在审核快照里的字段只允许管理角色改；禁言放行只认未变的内容字段与专栏归属
    * publishTime 服务端落值（首次发布时补当前时间），不接受请求体指定
    * @param updateDto 更新数据
    * @param user 当前登录用户信息
@@ -579,6 +585,25 @@ export class PostArticleService {
     const noActualChange = !contentChanged && (publishStatus === undefined || publishStatus === article.publishStatus) && !carriesMetadata;
     if (!onlySelfUnpublish && !noActualChange) {
       await this.restrictionService.assertAllowed(actorId, 'publish');
+    }
+    // 无 publish 权限的作者（普通会员）对已发布过的文章（当前在线或曾发布，publishTime 非空）不能经本端点改元数据：
+    // - 来源随审核快照生效（提交时冻结、通过时写回），直接改等于绕过审核，须走提交审核
+    // - 作者署名 / 排序 / 定时发布等不在审核快照里：改了之后已下架的文章可直接重新上架而不经审核，只允许管理角色改。
+    //   会员端对已发布文章只发 title / subjectId / publishStatus（上下架），改内容与来源都走提交审核，不受影响
+    if (!hasPublishPerm && article.publishTime && carriesMetadata) {
+      if (safeUpdateData.source !== undefined && safeUpdateData.source !== article.source) {
+        throw new BusinessException(403, '文章来源随审核内容生效，请提交审核修改');
+      }
+      const selfServiceDenied = Object.keys(safeUpdateData).some(
+        (key) =>
+          !MUTE_PASSTHROUGH_KEYS.includes(key) &&
+          key !== 'source' &&
+          safeUpdateData[key] !== undefined &&
+          !isSameValue(safeUpdateData[key], article[key]),
+      );
+      if (selfServiceDenied) {
+        throw new BusinessException(403, '文章发布后作者署名等信息不支持自行修改，如需调整请联系管理员');
+      }
     }
     const pendingAudit = contentChanged || publishStatus === PublishStatusEnum.PUBLISHED ? await this.auditService.hasPendingAudit([id]) : false;
 
