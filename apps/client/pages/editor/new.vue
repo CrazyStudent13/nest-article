@@ -85,12 +85,12 @@
         <ul v-show="publishModeMenuOpen" class="publish-menu" role="listbox" aria-label="发布方式">
           <li>
             <button class="publish-option" :class="{ active: !publish.useSchedule }" type="button" role="option" :aria-selected="!publish.useSchedule" @click="openPublish('immediate')">
-              审核通过后立即发布
+              立即发布
             </button>
           </li>
           <li>
             <button class="publish-option" :class="{ active: publish.useSchedule }" type="button" role="option" :aria-selected="publish.useSchedule" @click="openPublish('scheduled')">
-              定时发布…
+              定时发布
             </button>
           </li>
         </ul>
@@ -921,6 +921,7 @@ const loadArticle = async (id: string) => {
       right: 0;
       z-index: 100;
       min-width: 100%;
+      width: max-content;
       margin: 0;
       padding: 4px;
       list-style: none;
@@ -933,7 +934,7 @@ const loadArticle = async (id: string) => {
     .publish-option {
       display: block;
       width: 100%;
-      padding: 6px 10px;
+      padding: 6px 12px;
       border: 0;
       border-radius: var(--radius-sm);
       background-color: transparent;
