@@ -68,13 +68,13 @@
         <div v-if="actionable" class="opinion-hits__state" :class="`is-${summaryTone}`">
           <template v-if="!summary.allHandled">还有 {{ summary.pending }} 条 AI 批注待确认，全部处理完才能提交审核结论。</template>
           <template v-else-if="summary.accepted > 0">已确认 {{ summary.accepted }} 条「要求修改」，将随驳回反馈给作者；本次需「驳回」退回修改。</template>
-          <template v-else>全部 AI 批注已忽略，可以通过并发布。</template>
+          <template v-else>全部 AI 批注已忽略，可以{{ approveText }}。</template>
         </div>
       </div>
       <div v-else class="opinion-empty">
         <div class="opinion-empty__title">AI 没有提出需要逐条处理的批注</div>
         <p class="opinion-empty__text">
-          {{ actionable ? '可直接「通过并发布」；仍建议先点右上角「查看全文」核对截图、图片与 AI 未覆盖的内容。' : '本条记录没有需要审核人处理的 AI 批注。' }}
+          {{ actionable ? `可直接「${approveText}」；仍建议先点右上角「查看全文」核对截图、图片与 AI 未覆盖的内容。` : '本条记录没有需要审核人处理的 AI 批注。' }}
         </p>
       </div>
 
@@ -123,7 +123,9 @@ const props = defineProps({
   // 与 verdict.hits 下标一一对应的审核人处理结果：'' 待确认 / 'accept' 要求修改 / 'ignore' 忽略
   decisions: { type: Array, default: () => [] },
   // 是否可操作（待审核记录）：已办结记录只读回查，不显示忽略按钮/处理提示
-  actionable: { type: Boolean, default: false }
+  actionable: { type: Boolean, default: false },
+  // 通过按钮的文案（提示文字里引用）：文章因举报下架时抽屉传「通过（保持下架）」，与底部按钮一致
+  approveText: { type: String, default: '通过并发布' }
 });
 
 const emit = defineEmits(['reanalyze', 'view-detail', 'ignore-all']);

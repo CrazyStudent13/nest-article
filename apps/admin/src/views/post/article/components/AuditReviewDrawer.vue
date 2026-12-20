@@ -4,6 +4,7 @@
      「要求修改 / 忽略」，并提供「全部忽略」快捷操作。逐条全部处理完才能提交审核结论；有「要求修改」时只能驳回，
      驳回理由在有「要求修改」批注时可不填；没有批注/全部忽略时驳回仍需理由。已办结记录同一入口只读回查最终批注。
      修改稿可切「当前线上版本」预览（无批注）；全屏预览由抽屉自己持有（ArticlePreview Teleport 到 body，ESC 只关预览）。
+     文章因举报下架（record.takenDownByReport）时通过只更新内容、保持下架：标题栏标「因举报下架」，通过按钮为「通过（保持下架）」。
      打开即标记工作台待办已读；审核与重新分析成功后重拉当前记录并通知父级刷新队列。 -->
 <template>
   <el-drawer v-model="open" append-to-body class="drawer-full-width audit-review-drawer" :close-on-click-modal="false" :close-on-press-escape="!auditPreviewOpen" @closed="handleClosed">
@@ -13,6 +14,8 @@
         <template v-if="record">
           <dict-tag type="post_audit_record_status" :value="record.status" />
           <el-tag disable-transitions effect="plain" size="small">{{ kindLabel(record.kind) }}</el-tag>
+          <!-- 文章因举报下架：作者重提后通过也只更新内容、保持下架（record.takenDownByReport 为 true 才显示） -->
+          <el-tag v-if="takenDownByReport" disable-transitions effect="plain" size="small" type="warning">因举报下架</el-tag>
           <span class="review-header__id">记录 #{{ record.id }}</span>
         </template>
       </div>
@@ -42,6 +45,7 @@
               :ai-enabled="detail.aiEnabled"
               :ai-error="record.aiError"
               :ai-status="record.aiStatus"
+              :approve-text="approveButtonText"
               :categories="ruleCategories"
               :decisions="decisions"
               :reanalyzable="isPending && detail.aiEnabled && record.aiStatus !== AuditAiStatusEnum.RUNNING"
@@ -109,7 +113,7 @@
             </el-tooltip>
             <el-tooltip :disabled="!approveBlockReason" :content="approveBlockReason" placement="top">
               <span>
-                <el-button :disabled="!!approveBlockReason" :loading="submitting" type="primary" @click="handleApprove">通过并发布</el-button>
+                <el-button :disabled="!!approveBlockReason" :loading="submitting" type="primary" @click="handleApprove">{{ approveButtonText }}</el-button>
               </span>
             </el-tooltip>
           </template>
@@ -168,7 +172,7 @@
     :accepted-count="acceptedCount"
     :ai-reason="record?.aiReason || ''"
     :effect-text="approveEffect"
-    :offline="isOffline"
+    :offline="isOffline || takenDownByReport"
     :remark="remark.trim()"
     :risk-level="record?.riskLevel"
     :submitting="submitting"
@@ -331,7 +335,7 @@ const handleIgnoreAll = () => {
   drafts.value.forEach((draft) => {
     draft.decision = AuditReviewAnnotationDecisionEnum.IGNORE;
   });
-  ElMessage.success('已全部标记为忽略，可通过并发布');
+  ElMessage.success(`已全部标记为忽略，可${approveButtonText.value}`);
 };
 
 const tagName = (key) => ruleCategories.value.find((item) => item.key === key)?.name || key;
@@ -565,6 +569,11 @@ const handleClosed = () => {
 // ---------- 审核动作 ----------
 // 文章当前是否已下架：已下架的文章通过时保持下架（举报下架的内容不能借审核重新上线），确认框与结果提示据此说明
 const isOffline = computed(() => record.value?.articlePublishStatus === PublishStatusEnum.OFFLINE);
+// 文章是否因举报下架：服务端在审核记录上回填布尔字段 takenDownByReport（文章被举报下架、作者重提后为 true），为 true 时通过只更新内容、保持下架。
+// 防御式读取——共享类型里还没有这个字段、旧服务端也不返回：只有严格等于 true 才算，缺失 / 其它值一律按 false，现有行为不变
+const takenDownByReport = computed(() => record.value?.takenDownByReport === true);
+// 通过按钮文案：因举报下架时不再写「通过并发布」（抽屉底部按钮、AI 意见面板的提示与「全部忽略」的结果提示共用）
+const approveButtonText = computed(() => (takenDownByReport.value ? '通过（保持下架）' : '通过并发布'));
 const targetName = computed(() => (isRevision.value ? '这份修改稿' : '这篇首次提交的文章'));
 
 // 通过按钮的禁用原因：逐条批注全处理 + 没有「要求修改」+ 含图时已勾选人工看过
@@ -582,6 +591,7 @@ const footerHint = computed(() => (isPending.value ? approveBlockReason.value : 
 const remarkPlaceholder = computed(() => (acceptedCount.value > 0 ? `已确认 ${acceptedCount.value} 条「要求修改」批注，会随驳回反馈给作者，驳回理由选填（可补充总体说明）；通过时选填，仅作审核备注` : '驳回时必填：说明驳回原因，会通过系统通知发给作者；通过时选填，仅作审核备注'));
 
 const approveEffect = computed(() => {
+  if (takenDownByReport.value) return '通过后仅更新内容，文章保持下架。';
   if (isOffline.value) return '文章当前已下架，通过后只更新内容，不会重新上架。';
   return isRevision.value ? '通过后线上内容将替换为这份修改稿。' : '通过后文章将对外发布。';
 });
@@ -631,7 +641,7 @@ const submitReview = (action) =>
         }));
       }
       await reviewArticleAudit(payload);
-      ElMessage.success(approve ? (isOffline.value ? '审核通过，文章保持已下架' : '审核通过并发布') : '已驳回');
+      ElMessage.success(approve ? (takenDownByReport.value || isOffline.value ? '审核通过，文章保持已下架' : '审核通过并发布') : '已驳回');
       emit('success');
       // 重拉当前记录：转为只读的结论展示
       await loadDetail(true);
