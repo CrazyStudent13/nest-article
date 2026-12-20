@@ -37,7 +37,7 @@
 
     <template #footer>
       <el-button @click="visible = false">关 闭</el-button>
-      <el-button v-if="rule && rule.isActive !== '1' && canEdit" :loading="activating === rule.id" type="primary" @click="emit('activate', rule)">恢复此版本生效</el-button>
+      <el-button v-if="rule && rule.isActive !== '1' && canEdit" :disabled="!!activating" :loading="activating === rule.id" type="primary" @click="emit('activate', rule)">恢复此版本生效</el-button>
     </template>
   </el-dialog>
 </template>
@@ -58,7 +58,7 @@ const props = defineProps({
   rule: { type: Object, default: null },
   // 有 post:auditRule:edit 才显示「恢复此版本生效」
   canEdit: { type: Boolean, default: false },
-  // 正在恢复生效的版本 id
+  // 正在恢复生效的版本 id（恢复请求进行中：该版本按钮 loading；正在恢复别的版本时禁用）
   activating: { type: Number, default: null }
 });
 

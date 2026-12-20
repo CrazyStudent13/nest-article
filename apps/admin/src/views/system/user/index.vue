@@ -86,8 +86,9 @@
                 <el-tooltip v-if="scope.row.restrictable" content="禁评 / 禁言处罚" placement="top">
                   <el-button v-hasPermi="['system:restriction:add']" :icon="Mute" link type="warning" @click="openRestriction(scope.row)" />
                 </el-tooltip>
+                <!-- 解除请求进行中：本行按钮 loading、其余行禁用（确认框开着时不变，用户点「确认解除」才上锁） -->
                 <el-tooltip v-if="scope.row.activeRestriction" content="解除处罚" placement="top">
-                  <el-button v-hasPermi="['system:restriction:revoke']" :icon="Unlock" link type="danger" @click="handleRevokeRestriction(scope.row)" />
+                  <el-button v-hasPermi="['system:restriction:revoke']" :disabled="revokingRestriction" :icon="Unlock" :loading="revokingRestriction && revokingRestrictionId === scope.row.activeRestriction.id" link type="danger" @click="handleRevokeRestriction(scope.row)" />
                 </el-tooltip>
               </template>
             </el-table-column>
@@ -287,7 +288,7 @@ import { addDateRange } from '@/composables/common/useCommon';
 import { useCrud } from '@/composables/common/useCrud';
 import { useDict } from '@/composables/common/useDict';
 import { download } from '@/composables/common/useRequest';
-import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel } from '@/composables/system/useRestrictionAdmin';
+import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel, revokingRestriction, revokingRestrictionId } from '@/composables/system/useRestrictionAdmin';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
 import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';

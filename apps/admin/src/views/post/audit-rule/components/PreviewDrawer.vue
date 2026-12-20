@@ -1,7 +1,8 @@
 <!-- 试跑面板（右侧抽屉，最宽 1400px、窄屏按 96vw 收窄）：用某个规则版本对一批文章逐篇调用模型试跑。
      单栏纵向流：顶部是规则来源与试跑操作，中间是整宽的文章选择区（筛选 + 分页 + 多选，上限 5 篇、跨页保留），
      点「开始试跑」后结论以折叠列表出现在列表下方并自动滚过去：每篇一行（标题 + 风险标签），默认全部收起，
-     点开才看模型 / 命中分类 / 理由与原文命中；逐篇串行调用、边跑边出。
+     点开才看模型 / 命中分类 / 理由与原文命中；逐篇串行调用、边跑边出。运行中可点「停止」或直接关抽屉：
+     没跑完的文章标为已停止，关闭抽屉后旧循环作废，重开不会接着跑上一轮。
      规则来源用下拉框：当前表单规则（未保存也能试跑）/ 已生效版本 / 历史版本；
      结论不落库、只作参考；每篇一次模型调用，逐篇串行避免打满 AI 限流。抽屉不设底部按钮栏，关闭用右上角 × 或 ESC。 -->
 <template>
@@ -19,6 +20,7 @@
         <div class="pd__actions">
           <span class="pd__selected">已选 {{ selectedIds.length }} / {{ MAX_ARTICLES }} 篇</span>
           <el-button v-if="selectedIds.length && !running" link type="primary" @click="clearSelection">清空选择</el-button>
+          <el-button v-if="running" @click="stopPreview">停止</el-button>
           <el-button :disabled="!runtime?.enabled || !selectedIds.length || running" :loading="running" type="primary" @click="runPreview">
             {{ running ? `试跑中 ${doneCount}/${selectedIds.length}` : `开始试跑${selectedIds.length ? `（${selectedIds.length} 篇）` : ''}` }}
           </el-button>
@@ -101,11 +103,13 @@
                   {{ riskLabel(item.verdict?.riskLevel) || '未给出结论' }}
                 </el-tag>
                 <el-tag v-else-if="item.status === 'failed'" disable-transitions effect="light" size="small" type="danger">试跑失败</el-tag>
+                <el-tag v-else-if="item.status === 'stopped'" disable-transitions effect="light" size="small" type="info">已停止</el-tag>
                 <el-tag v-else disable-transitions effect="light" size="small" type="info">试跑中</el-tag>
               </div>
             </template>
             <!-- 展开内容平铺：模型 / 分类 / 理由 / 命中片段，标题行已有风险标签 -->
             <div v-if="item.status === 'running'" class="pd__result-running">正在分析…</div>
+            <div v-else-if="item.status === 'stopped'" class="pd__result-running">试跑已停止，这篇没有得出结论</div>
             <template v-else-if="item.status === 'done'">
               <div class="pd__result-meta">
                 <span v-if="item.verdict?.model">模型 {{ item.verdict.model }}</span>
@@ -134,6 +138,7 @@
 </template>
 
 <script setup>
+import { useSubmitLock } from '@nest-article/ui';
 import { formatDateTime } from '@nest-article/utils';
 import { ElMessage } from 'element-plus';
 
@@ -171,7 +176,13 @@ const visible = computed({
 // 规则来源：form = 当前表单（可能未保存）；active = 当前生效版本（服务端取）；v:<id> = 历史版本（取该版本内容）
 const ruleSource = ref('form');
 const versionRule = ref(null);
-const running = ref(false);
+// 试跑提交锁：busy 即「开始试跑」按钮的 loading，点击的同一时刻同步上锁（启用判断、取规则 payload、整批串行调用都在锁内），
+// 整批跑完、被停止或抽屉关闭作废后才解锁；进行中的重复点击由锁忽略
+const { busy: running, run: runPreviewTask } = useSubmitLock();
+// 试跑代次：每点一次「开始试跑」递增；抽屉关闭 / 重开、点「停止」时也递增，旧循环在每次 await 之后对不上代次就退出、不再写结果
+let runGeneration = 0;
+// 当前在途的试跑请求：停止 / 关闭抽屉时中止，旧循环不必等模型返回（单次最长 90s）才释放锁
+let previewAbort = null;
 const results = ref([]);
 const lastSourceLabel = ref('');
 // 结论区在列表下方：开始试跑后滚过去，别让用户自己找
@@ -224,7 +235,11 @@ const filters = ref({ title: '', author: '', publishStatus: '', auditStatus: '' 
 
 const doneCount = computed(() => results.value.filter((item) => item.status === 'done' || item.status === 'failed').length);
 
+// 文章列表请求序号：连点搜索 / 翻页时后发先至，只认最后一次请求的结果（关抽屉重开后，旧页的响应也不会盖掉第一页）
+let articleSeq = 0;
+
 const loadArticles = async () => {
+  const seq = ++articleSeq;
   searching.value = true;
   try {
     const res = await listArticle({
@@ -235,13 +250,15 @@ const loadArticles = async () => {
       pageNum: pageNum.value,
       pageSize
     });
+    if (seq !== articleSeq) return;
     rows.value = res.data?.list || [];
     total.value = Number(res.data?.total) || 0;
   } catch {
+    if (seq !== articleSeq) return;
     rows.value = [];
     total.value = 0;
   } finally {
-    searching.value = false;
+    if (seq === articleSeq) searching.value = false;
   }
 };
 
@@ -268,8 +285,18 @@ const clearSelection = () => {
   selectedIds.value = [];
 };
 
-// 打开抽屉时重置状态并拉第一页
+// 作废当前这一轮试跑：代次递增让旧循环在下一次 await 之后退出，并中止在途的模型请求（抽屉关闭 / 重开、点「停止」、组件卸载时调用）
+const invalidateRun = () => {
+  runGeneration += 1;
+  previewAbort?.abort();
+  previewAbort = null;
+};
+
+// 打开抽屉时重置状态并拉第一页；关闭时作废进行中的试跑：中止在途请求、旧循环退出，按钮 loading 随锁释放复位，
+// 重开不会接着跑上一轮（此前关闭只清空结果，running 要等旧循环自然结束才复位，期间「开始试跑」一直禁用）
 watch(visible, (open) => {
+  // 打开时也作废一次：兜住带着进行中的试跑重开的情况
+  invalidateRun();
   if (!open) return;
   ruleSource.value = 'form';
   versionRule.value = null;
@@ -282,6 +309,9 @@ watch(visible, (open) => {
   filters.value = { title: '', author: '', publishStatus: '', auditStatus: '' };
   void loadArticles();
 });
+
+// 离开页面时同样作废：不在已卸载的组件上继续写结果、发事件
+onBeforeUnmount(invalidateRun);
 
 // 按规则来源产出 preview 接口的 payload；历史版本先取该版本内容快照
 const resolvePayload = async () => {
@@ -307,47 +337,67 @@ const resolvePayload = async () => {
   }
 };
 
-const runPreview = async () => {
-  if (!props.runtime?.enabled) {
-    ElMessage.warning('AI 辅助审核未启用，请先到「AI 接入」tab 里配置');
-    return;
-  }
-  if (!selectedIds.value.length) {
-    ElMessage.warning('请先选择要试跑的文章');
-    return;
-  }
-  const resolved = await resolvePayload();
-  if (!resolved) return;
-  lastSourceLabel.value = resolved.label;
+// 开始试跑：入口同步上锁（runPreviewTask 在点击的同一时刻上锁，启用判断、取规则 payload、整批串行调用都在锁内），
+// 进行中的重复点击由锁忽略；此前锁落在 await resolvePayload() 之后，取规则期间连点会起两轮循环
+const runPreview = () =>
+  runPreviewTask(async () => {
+    if (!props.runtime?.enabled) {
+      ElMessage.warning('AI 辅助审核未启用，请先到「AI 接入」tab 里配置');
+      return;
+    }
+    if (!selectedIds.value.length) {
+      ElMessage.warning('请先选择要试跑的文章');
+      return;
+    }
+    const generation = ++runGeneration;
+    const resolved = await resolvePayload();
+    // 取规则期间抽屉被关闭 / 重开或点了停止：这一轮作废
+    if (!resolved || generation !== runGeneration) return;
+    lastSourceLabel.value = resolved.label;
 
-  // 逐篇串行调用：每篇一次模型请求，最多 5 篇，避免并发打满 AI 限流
-  const titles = new Map(rows.value.map((row) => [row.id, row.title]));
-  results.value = selectedIds.value.map((articleId) => ({ articleId, title: titles.get(articleId) || `文章 #${articleId}`, status: 'running', verdict: null, error: '' }));
-  openKeys.value = [];
-  running.value = true;
-  // 结论区刚挂到列表下方，等渲染完再滚过去
-  await nextTick();
-  resultsRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  try {
-    for (const item of results.value) {
+    // 逐篇串行调用：每篇一次模型请求，最多 5 篇，避免并发打满 AI 限流
+    const titles = new Map(rows.value.map((row) => [row.id, row.title]));
+    results.value = selectedIds.value.map((articleId) => ({ articleId, title: titles.get(articleId) || `文章 #${articleId}`, status: 'running', verdict: null, error: '' }));
+    openKeys.value = [];
+    // 结论区刚挂到列表下方，等渲染完再滚过去
+    await nextTick();
+    if (generation !== runGeneration) return;
+    resultsRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    const batch = results.value;
+    const controller = new AbortController();
+    previewAbort = controller;
+    for (const item of batch) {
       try {
-        const res = await previewAuditRule({ articleId: item.articleId, ...resolved.payload });
+        const res = await previewAuditRule({ articleId: item.articleId, ...resolved.payload }, { signal: controller.signal });
+        if (generation !== runGeneration) return;
         item.verdict = res.data || null;
         item.status = 'done';
       } catch (error) {
+        // 被「停止」或关闭抽屉作废（请求已中止）：不再写结果，直接退出
+        if (generation !== runGeneration) return;
         item.status = 'failed';
         item.error = error?.message || '试跑失败';
       }
     }
-  } finally {
-    running.value = false;
-  }
-  const summary = {
-    total: results.value.length,
-    highRisk: results.value.filter((item) => item.status === 'done' && item.verdict?.riskLevel === '3').length,
-    failed: results.value.filter((item) => item.status === 'failed').length
-  };
-  emit('finished', summary);
+    previewAbort = null;
+    const summary = {
+      total: batch.length,
+      highRisk: batch.filter((item) => item.status === 'done' && item.verdict?.riskLevel === '3').length,
+      failed: batch.filter((item) => item.status === 'failed').length
+    };
+    emit('finished', summary);
+  });
+
+// 停止试跑：作废当前这一轮（中止在途请求），还没轮到与正在分析的文章标成「已停止」，已出结论的保留；被停止的一轮不产出试跑摘要
+const stopPreview = () => {
+  if (!running.value) return;
+  invalidateRun();
+  results.value.forEach((item) => {
+    if (item.status === 'running') {
+      item.status = 'stopped';
+    }
+  });
 };
 </script>
 
