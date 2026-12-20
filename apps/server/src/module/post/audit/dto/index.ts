@@ -4,6 +4,10 @@ import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
 import { ArticleSourceEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditReviewAnnotationDecisionEnum, AuditRiskLevelEnum, AuditAiStatusEnum } from '@nest-article/shared';
 
+/** 定时时间必须带时区（Z 或 ±HH:mm）；不带时区的本地时间会被 new Date 按服务器时区解释，和用户选择相差数小时 */
+const SCHEDULE_TIMEZONE_SUFFIX = /(Z|[+-]\d{2}:\d{2})$/;
+const SCHEDULE_TIMEZONE_MESSAGE = '定时发布时间必须携带时区（Z 或 ±HH:mm）';
+
 /**
  * 提交审核 DTO（作者）
  * 新文章不传 articleId；传 articleId 时按文章当前状态分流：
@@ -56,6 +60,7 @@ export class SubmitArticleAuditDto {
   })
   @IsOptional()
   @IsDateString()
+  @Matches(SCHEDULE_TIMEZONE_SUFFIX, { message: SCHEDULE_TIMEZONE_MESSAGE })
   scheduledPublishTime?: string;
 }
 
@@ -71,6 +76,7 @@ export class RescheduleArticleDto {
 
   @ApiProperty({ required: true, description: '新的定时发布时间（ISO 8601 带时区），须在 8 小时后至 7 天内' })
   @IsDateString()
+  @Matches(SCHEDULE_TIMEZONE_SUFFIX, { message: SCHEDULE_TIMEZONE_MESSAGE })
   scheduledPublishTime: string;
 }
 
