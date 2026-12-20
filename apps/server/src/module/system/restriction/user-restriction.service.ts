@@ -46,6 +46,7 @@ export interface GrantRestrictionOptions {
  * - mute 禁言：拦评论 / 回复 + 新建/更新文章专栏、提交文章审核、上架；撤回/下架/删除/调整归属不拦。
  * 同一用户同一时刻只保留一条生效处罚：同档再次处罚按原到期时间顺延；禁评可升级为禁言；
  * 禁言生效中拒绝再发禁评。旧记录标“被替代”保留，完整历史可回溯。
+ * 并发授予（管理端与举报联动同时处罚同一用户）由目标用户行上的行锁串行，不会出现两条同时生效。
  */
 @Injectable()
 export class UserRestrictionService {
@@ -140,7 +141,8 @@ export class UserRestrictionService {
 
   /**
    * 事务内授予处罚（管理端独立入口与举报处理联动共用）
-   * 必须在调用方事务 manager 内执行：关旧记录 + 插新记录 + 写处罚通知同事务，失败一起回滚。
+   * 必须在调用方事务 manager 内执行：锁目标用户行 + 加锁读旧记录 + 关旧记录 + 插新记录 + 写处罚通知同事务，失败一起回滚。
+   * 同一用户的并发授予靠目标用户行上的排他锁串行（锁在事务提交时才释放，脱离事务调用等于没加锁）。
    */
   async grantInTransaction(
     manager: EntityManager,
@@ -173,9 +175,12 @@ export class UserRestrictionService {
     }
 
     // 仅注册会员可作为处罚目标：后台账号（admin / common / editor 等）即便能登录前台也不在处罚面
+    // 读目标用户行时加排他锁（SELECT … FOR UPDATE，随调用方事务提交释放）：同一用户的授予（管理端入口与举报联动）
+    // 在这里排队串行，后面的读旧记录、关旧插新都排在拿到锁之后，两个并发授予不会各自看不到对方而留下两条同时生效
     const target = await manager.findOne(UserEntity, {
       where: { userId, delFlag: '0' },
       select: ['userId', 'nickName'],
+      lock: { mode: 'pessimistic_write' },
     });
     if (!target) {
       throw new BusinessException(400, '被处罚用户不存在');
@@ -190,7 +195,12 @@ export class UserRestrictionService {
     }
 
     const now = new Date();
-    const existingRows = await manager.find(UserRestrictionEntity, { where: { userId, revokedAt: IsNull() } });
+    // 旧记录同样用加锁读：举报联动的事务在调用本方法之前已经做过普通查询，可重复读的快照早已建立，
+    // 等锁期间别的事务提交的新处罚在快照里不可见；加锁读取的是拿到锁之后最新已提交的状态
+    const existingRows = await manager.find(UserRestrictionEntity, {
+      where: { userId, revokedAt: IsNull() },
+      lock: { mode: 'pessimistic_write' },
+    });
     const activeRows = existingRows.filter((row) => this.isActive(row, now));
     const current = this.pickEffective(activeRows, now);
 
