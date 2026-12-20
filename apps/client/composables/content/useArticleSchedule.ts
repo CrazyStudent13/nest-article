@@ -12,13 +12,10 @@ const toInput = (time: number) => dayjs(time).format('YYYY-MM-DDTHH:mm')
  * 文章是否处于「待发布（定时）」：内容已过审、等待到点（publish_status=1 待发布 + 定时时间非空）。
  * 服务端约定定时时间非空当且仅当处于该状态，游客详情不回 auditStatus，凭这两个字段即可判定
  */
-export const isArticleScheduled = (article?: Pick<Article, 'publishStatus' | 'scheduledPublishTime'> | null) =>
-  article?.publishStatus === PublishStatusEnum.PENDING && !!article.scheduledPublishTime
+export const isArticleScheduled = (article?: Pick<Article, 'publishStatus' | 'scheduledPublishTime'> | null) => article?.publishStatus === PublishStatusEnum.PENDING && !!article.scheduledPublishTime
 
 /** 可选窗口文案（选择器提示与校验失败提示共用） */
-export const SCHEDULE_WINDOW_LABEL = `${ARTICLE_SCHEDULE_MIN_LEAD_MS / 3600000} 小时后至 ${
-  ARTICLE_SCHEDULE_MAX_LEAD_MS / 86400000
-} 天内`
+export const SCHEDULE_WINDOW_LABEL = `${ARTICLE_SCHEDULE_MIN_LEAD_MS / 3600000} 小时后至 ${ARTICLE_SCHEDULE_MAX_LEAD_MS / 86400000} 天内`
 
 /** datetime-local 选择器的下限：now + 8 小时，向上取整到分钟（贴着下限选的时间到达服务端时已不足 8 小时会被拒） */
 export const scheduleMinInput = () => toInput(Math.ceil((Date.now() + ARTICLE_SCHEDULE_MIN_LEAD_MS) / MINUTE) * MINUTE)

@@ -1,6 +1,8 @@
 <!-- 创作者中心-文章管理：状态 tab + 标题搜索 + 分页列表，操作含 编辑/提交审核/撤回/上下架/删除（删除仅限草稿，已发布/已下架只能下架）。
      状态与操作按文章审核状态机展示（行卡 ArticleRow 负责徽标与操作矩阵，本页负责动作与数据刷新）：
-     会员的发布/修改走提交审核（列表行直接提交或进编辑器改完再提交），会员「发布」在文章未过审时改为进编辑器提交审核。
+     会员的发布/修改走提交审核（列表行直接提交或进编辑器改完再提交），会员「发布」在文章未过审时改为进编辑器提交审核；
+     行内动作带行级提交锁（提交审核/撤回/下架/重新上架/删除/立即发布/取消定时）：点击即同步上锁、重入被忽略，
+     进行中该行操作禁用并显示「…中…」（带确认框的动作用户确认后才显示）。
      定时发布：内容已过审、等待到点的文章归「待发布」tab（publishStatus=1 且 auditStatus=2），行卡可改时间/立即发布/取消定时 -->
 <template>
   <div class="creator-article">
@@ -32,6 +34,7 @@
           :local="isLocalRow(row)"
           :muted="isMuted"
           :subject-name="subjectMap[row.subjectId ?? 0]"
+          :busy-action="rowBusy.get(rowKey(row)) ?? null"
           @preview="openRowPreview(row)"
           @edit="goEdit(row)"
           @submit="submitAuditRow(row)"
@@ -76,7 +79,9 @@ import { ArticlePreview } from '@nest-article/editor'
 import '@nest-article/editor/style.css'
 import '@nest-article/markdown/style.css'
 import { formatDateTime } from '@nest-article/utils'
+import { useSubmitLock, type SubmitLock } from '@nest-article/ui'
 import { readDrafts, writeDrafts, type DraftItem } from '~/composables/content/useDraftBox'
+import type { CreatorRowAction } from '~/components/Creator/ArticleRow.vue'
 
 definePageMeta({
   layout: 'creator',
@@ -400,93 +405,148 @@ const goEdit = (row: Article) => {
   return navigateTo({ path: '/editor/new', query: { id: String(row.id) } })
 }
 
-// 提交审核（列表行直接提交当前内容）：草稿/已下架且内容未过审时用；已发布文章的修改稿只能进编辑器改完再提交，
-// 管理角色仍走编辑器里的原保存/发布逻辑（免审直发，不产生审核提交）
-const submitAuditRow = async (row: Article) => {
-  if (isMuted.value) {
-    showToast(muteNotice.value, 'error')
-    return
+// ---------- 行内动作（提交审核/撤回/上下架/删除）：行级提交锁 ----------
+// 每行一把 useSubmitLock（只建一个 ref、不依赖组件实例，点击时按需创建；Map 随页面实例存亡）：
+// 点击的同一时刻同步上锁，进行中重复点击被锁忽略。带确认框的动作在确认框打开期间就已上锁，但此时不显示 loading；
+// 用户确认后才登记为进行中——该行操作按钮禁用、该动作显示「…中…」，直到请求与其后的列表刷新全部结束
+type RowKey = ReturnType<typeof rowKey>
+const rowLocks = new Map<RowKey, SubmitLock>()
+const rowLockOf = (key: RowKey) => {
+  let lock = rowLocks.get(key)
+  if (!lock) {
+    lock = useSubmitLock()
+    rowLocks.set(key, lock)
   }
-  if (row.publishStatus === '2' || isContentManager.value) {
-    return goEdit(row)
-  }
-  const rejected = row.auditStatus === '3'
-  const ok = await confirmAction({
-    title: rejected ? '重新提交审核' : '提交审核',
-    message: rejected
-      ? '重新提交后需审核通过才会公开，确定提交当前内容吗？也可以先编辑修改。'
-      : '提交后需审核通过才会公开，确定提交这篇文章吗？',
-    confirmText: '提交审核'
+  return lock
+}
+// 进行中的行动作（用户确认之后才登记；确认框打开期间与动作结束后为空）
+const rowBusy = ref(new Map<RowKey, CreatorRowAction>())
+
+// 行动作统一入口：prepare 为前置判断与确认框（返回 false 则直接结束，不进入进行中），
+// perform 为真正的请求及其后的刷新（错误提示由 perform 自行处理）
+const runRowAction = (row: Article, action: CreatorRowAction, prepare: () => Promise<boolean>, perform: () => Promise<void>) => {
+  const key = rowKey(row)
+  return rowLockOf(key).run(async () => {
+    if (!(await prepare())) {
+      return
+    }
+    rowBusy.value.set(key, action)
+    try {
+      await perform()
+    } finally {
+      rowBusy.value.delete(key)
+    }
   })
-  if (!ok) {
-    return
-  }
-  try {
-    // 列表行已带全量内容字段（content 由 /my/list 返回），直接送审；失败（限频/内容无变化等）展示服务端文案
-    await submitArticleAudit({
-      articleId: row.id!,
-      title: row.title || '',
-      content: row.content || '',
-      desc: row.desc || undefined,
-      cover: row.cover || undefined,
-      subjectId: row.subjectId,
-      source: row.source
-    })
-    showToast('已提交审核，通过后才会公开', 'success')
-    loadCounts()
-    return loadList()
-  } catch (error: any) {
-    showToast(error?.message || '提交审核失败，请稍后重试', 'error')
-  }
 }
 
-// 撤回审核：待审核记录 id 由 /my/list 回填（pendingAuditId），不行则提示服务端文案（记录可能刚被处理）
-const withdrawAuditRow = async (row: Article) => {
+// 提交审核（列表行直接提交当前内容）：草稿/已下架且内容未过审时用；已发布文章的修改稿只能进编辑器改完再提交，
+// 管理角色仍走编辑器里的原保存/发布逻辑（免审直发，不产生审核提交）
+const submitAuditRow = (row: Article) =>
+  runRowAction(
+    row,
+    'submit',
+    async () => {
+      if (isMuted.value) {
+        showToast(muteNotice.value, 'error')
+        return false
+      }
+      // 已发布文章的修改稿 / 管理角色：进编辑器走各自链路，没有进行中的请求
+      if (row.publishStatus === '2' || isContentManager.value) {
+        await goEdit(row)
+        return false
+      }
+      const rejected = row.auditStatus === '3'
+      return confirmAction({
+        title: rejected ? '重新提交审核' : '提交审核',
+        message: rejected
+          ? '重新提交后需审核通过才会公开，确定提交当前内容吗？也可以先编辑修改。'
+          : '提交后需审核通过才会公开，确定提交这篇文章吗？',
+        confirmText: '提交审核'
+      })
+    },
+    async () => {
+      try {
+        // 列表行已带全量内容字段（content 由 /my/list 返回），直接送审；失败（限频/内容无变化等）展示服务端文案
+        await submitArticleAudit({
+          articleId: row.id!,
+          title: row.title || '',
+          content: row.content || '',
+          desc: row.desc || undefined,
+          cover: row.cover || undefined,
+          subjectId: row.subjectId,
+          source: row.source
+        })
+        showToast('已提交审核，通过后才会公开', 'success')
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '提交审核失败，请稍后重试', 'error')
+      }
+    }
+  )
+
+// 撤回审核：待审核记录 id 由 /my/list 回填（pendingAuditId），没有则不响应（行卡不给撤回按钮，服务端文案兜底记录刚被处理的情况）
+const withdrawAuditRow = (row: Article) => {
   const auditId = row.pendingAuditId
   if (!auditId) {
-    return
+    return Promise.resolve()
   }
-  const ok = await confirmAction({
-    title: '撤回审核',
-    message:
-      row.publishStatus === '2'
-        ? '撤回后本次修改作废，可以重新编辑；线上仍展示原内容。确定撤回吗？'
-        : '撤回后本次提交作废，文章回到可编辑状态。确定撤回吗？',
-    confirmText: '撤回',
-    danger: true
-  })
-  if (!ok) {
-    return
-  }
-  try {
-    await withdrawArticleAudit(auditId)
-    showToast('已撤回审核', 'success')
-    loadCounts()
-    return loadList()
-  } catch (error: any) {
-    showToast(error?.message || '撤回失败，请稍后重试', 'error')
-  }
+  return runRowAction(
+    row,
+    'withdraw',
+    () =>
+      confirmAction({
+        title: '撤回审核',
+        message:
+          row.publishStatus === '2'
+            ? '撤回后本次修改作废，可以重新编辑；线上仍展示原内容。确定撤回吗？'
+            : '撤回后本次提交作废，文章回到可编辑状态。确定撤回吗？',
+        confirmText: '撤回',
+        danger: true
+      }),
+    async () => {
+      try {
+        await withdrawArticleAudit(auditId)
+        showToast('已撤回审核', 'success')
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '撤回失败，请稍后重试', 'error')
+      }
+    }
+  )
 }
 
 // 下架 / 重新上架：后端 PUT 为补丁式更新，只传状态字段（title/subjectId 为 DTO 必填）不影响内容；
 // 已下架但内容未过审的行卡不给「重新上架」按钮（服务端会 403），这里兜底改为进编辑器提交审核
-const togglePublish = async (row: Article) => {
-  if (row.publishStatus === '3' && !row.canRepublish) {
-    return goEdit(row)
-  }
+const togglePublish = (row: Article) => {
   const target = row.publishStatus === '2' ? '3' : '2'
-  if (isMuted.value && target === '2') {
-    showToast(muteNotice.value, 'error')
-    return
-  }
-  try {
-    await updateArticle({ id: row.id!, title: row.title ?? '', subjectId: row.subjectId, publishStatus: target })
-    showToast(target === '2' ? '已重新上架' : '已下架', 'success')
-    loadCounts()
-    return loadList()
-  } catch (error: any) {
-    showToast(error?.message || '操作失败，请稍后重试', 'error')
-  }
+  return runRowAction(
+    row,
+    'toggle',
+    async () => {
+      if (row.publishStatus === '3' && !row.canRepublish) {
+        // 内容未过审：进编辑器提交审核，没有进行中的请求
+        await goEdit(row)
+        return false
+      }
+      if (isMuted.value && target === '2') {
+        showToast(muteNotice.value, 'error')
+        return false
+      }
+      return true
+    },
+    async () => {
+      try {
+        await updateArticle({ id: row.id!, title: row.title ?? '', subjectId: row.subjectId, publishStatus: target })
+        showToast(target === '2' ? '已重新上架' : '已下架', 'success')
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '操作失败，请稍后重试', 'error')
+      }
+    }
+  )
 }
 
 // ---------- 定时发布（内容已过审、等待到点）：改时间 / 立即发布 / 取消定时 ----------
@@ -505,82 +565,96 @@ const rescheduleRow = (row: Article) => {
 }
 
 // 立即发布：内容已过审无需再审；禁言期按钮置灰且这里兜底（服务端同样拦截）
-const publishNowRow = async (row: Article) => {
-  if (isMuted.value) {
-    showToast(muteNotice.value, 'error')
-    return
-  }
-  const ok = await confirmAction({
-    title: '立即发布',
-    message: `文章内容已通过审核，确定立即发布「${row.title}」吗？`,
-    confirmText: '立即发布'
-  })
-  if (!ok) {
-    return
-  }
-  try {
-    await publishArticleNow({ id: row.id! })
-    showToast('已发布', 'success')
-    onScheduleChanged()
-  } catch (error: any) {
-    showToast(error?.message || '发布失败，请稍后重试', 'error')
-  }
-}
+const publishNowRow = (row: Article) =>
+  runRowAction(
+    row,
+    'publishNow',
+    async () => {
+      if (isMuted.value) {
+        showToast(muteNotice.value, 'error')
+        return false
+      }
+      return confirmAction({
+        title: '立即发布',
+        message: `文章内容已通过审核，确定立即发布「${row.title}」吗？`,
+        confirmText: '立即发布'
+      })
+    },
+    async () => {
+      try {
+        await publishArticleNow({ id: row.id! })
+        showToast('已发布', 'success')
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '发布失败，请稍后重试', 'error')
+      }
+    }
+  )
 
-// 取消定时：文章回草稿箱、审核状态回到未提交，要发需重新提交审核（服务端与撤回审核同一回退口径）
-const cancelScheduleRow = async (row: Article) => {
-  const ok = await confirmAction({
-    title: '取消定时发布',
-    message: `取消后「${row.title}」回到草稿箱，需要重新提交审核才能发布。确定取消吗？`,
-    confirmText: '取消定时',
-    danger: true
-  })
-  if (!ok) {
-    return
-  }
-  try {
-    await cancelArticleSchedule({ id: row.id! })
-    showToast('已取消定时，文章回到草稿箱', 'success')
-    onScheduleChanged()
-  } catch (error: any) {
-    showToast(error?.message || '取消失败，请稍后重试', 'error')
-  }
-}
+// 取消定时：文章回草稿箱、审核状态回到未提交，要发需重新提交审核（服务端与撤回审核同一回退口径）；
+// 禁言期也可取消（止损型操作）
+const cancelScheduleRow = (row: Article) =>
+  runRowAction(
+    row,
+    'cancelSchedule',
+    () =>
+      confirmAction({
+        title: '取消定时发布',
+        message: `取消后「${row.title}」回到草稿箱，需要重新提交审核才能发布。确定取消吗？`,
+        confirmText: '取消定时',
+        danger: true
+      }),
+    async () => {
+      try {
+        await cancelArticleSchedule({ id: row.id! })
+        showToast('已取消定时，文章回到草稿箱', 'success')
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '取消失败，请稍后重试', 'error')
+      }
+    }
+  )
 
 // 删除：本地草稿只清本机存储；线上草稿（未发布过）软删除后刷新当前页（已发布/已下架无删除入口，服务端同口径拦截）
-const removeRow = async (row: Article) => {
+const removeRow = (row: Article) => {
   const localId = (row as LocalRow).localDraftId
-  if (localId) {
-    const ok = await confirmAction({
-      title: '删除本地草稿',
-      message: `确定删除本地草稿「${row.title}」吗？删除后不可恢复。`,
-      confirmText: '删除',
-      danger: true
-    })
-    if (!ok) {
-      return
+  return runRowAction(
+    row,
+    'remove',
+    () =>
+      confirmAction(
+        localId
+          ? {
+              title: '删除本地草稿',
+              message: `确定删除本地草稿「${row.title}」吗？删除后不可恢复。`,
+              confirmText: '删除',
+              danger: true
+            }
+          : {
+              title: '删除文章',
+              message: `确定删除文章「${row.title}」吗？删除后不可恢复。`,
+              confirmText: '删除',
+              danger: true
+            }
+      ),
+    async () => {
+      if (localId) {
+        writeDrafts(readDrafts().filter((d) => d.id !== localId))
+        refreshLocalDrafts()
+        showToast('已删除本地草稿', 'success')
+        return
+      }
+      try {
+        await deleteArticle(row.id!)
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '删除失败，请稍后重试', 'error')
+      }
     }
-    writeDrafts(readDrafts().filter((d) => d.id !== localId))
-    refreshLocalDrafts()
-    showToast('已删除本地草稿', 'success')
-    return
-  }
-  const ok = await confirmAction({
-    title: '删除文章',
-    message: `确定删除文章「${row.title}」吗？删除后不可恢复。`,
-    confirmText: '删除',
-    danger: true
-  })
-  if (!ok) {
-    return
-  }
-  try {
-    await deleteArticle(row.id!)
-    loadCounts()
-    return loadList()
-  } catch (error: any) {
-    showToast(error?.message || '删除失败，请稍后重试', 'error')
-  }
+  )
 }
 </script>
 

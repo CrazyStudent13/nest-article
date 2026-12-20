@@ -4,7 +4,8 @@
      修改审核中（预览提交稿/撤回，线上仍是旧内容）、
      已发布（标题新窗口打开文章详情，不再给预览按钮）、修改未通过（编辑/重新提交）、已下架（可重新上架）、
      待发布·定时（预览/修改时间/立即发布/取消定时：内容已过审并锁定，到点自动发布）；
-     审核中锁定内容且不能删除；删除仅限草稿（含本地草稿），已发布/已下架只能下架 -->
+     审核中锁定内容且不能删除；删除仅限草稿（含本地草稿），已发布/已下架只能下架。
+     操作的进行中态由页面经 busyAction 传入（页面持有行级提交锁）：进行中本行操作按钮禁用、该动作显示「…中…」 -->
 <template>
   <article class="article-row">
     <div class="main">
@@ -36,36 +37,42 @@
     </div>
 
     <div class="actions">
-      <button v-if="actions.preview" class="act-btn" type="button" @click="emit('preview')">预览</button>
-      <button v-if="actions.edit" class="act-btn primary" type="button" @click="emit('edit')">编辑</button>
+      <button v-if="actions.preview" class="act-btn" type="button" :disabled="rowBusy" @click="emit('preview')">预览</button>
+      <button v-if="actions.edit" class="act-btn primary" type="button" :disabled="rowBusy" @click="emit('edit')">编辑</button>
       <button
         v-if="actions.submit"
         class="act-btn primary"
         type="button"
-        :disabled="muted"
+        :disabled="rowBusy || muted"
         :title="muted ? '禁言期间不能提交审核或重新上架' : ''"
         @click="emit('submit')"
-      >{{ actions.submitLabel }}</button>
-      <button v-if="actions.withdraw" class="act-btn" type="button" @click="emit('withdraw')">撤回</button>
-      <button v-if="actions.reschedule" class="act-btn" type="button" @click="emit('reschedule')">修改时间</button>
+      >{{ actionLabel('submit', actions.submitLabel) }}</button>
+      <button v-if="actions.withdraw" class="act-btn" type="button" :disabled="rowBusy" @click="emit('withdraw')">
+        {{ actionLabel('withdraw', '撤回') }}
+      </button>
+      <button v-if="actions.reschedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('reschedule')">修改时间</button>
       <button
         v-if="actions.publishNow"
         class="act-btn primary"
         type="button"
-        :disabled="muted"
+        :disabled="rowBusy || muted"
         :title="muted ? '禁言期间不能发布文章' : ''"
         @click="emit('publishNow')"
-      >立即发布</button>
-      <button v-if="actions.cancelSchedule" class="act-btn" type="button" @click="emit('cancelSchedule')">取消定时</button>
+      >{{ actionLabel('publishNow', '立即发布') }}</button>
+      <button v-if="actions.cancelSchedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('cancelSchedule')">
+        {{ actionLabel('cancelSchedule', '取消定时') }}
+      </button>
       <button
         v-if="actions.toggle"
         class="act-btn"
         type="button"
-        :disabled="muted && actions.toggleLabel === '重新上架'"
+        :disabled="rowBusy || (muted && actions.toggleLabel === '重新上架')"
         :title="muted && actions.toggleLabel === '重新上架' ? '禁言期间不能重新上架文章' : ''"
         @click="emit('toggle')"
-      >{{ actions.toggleLabel }}</button>
-      <button v-if="actions.remove" class="act-btn danger" type="button" @click="emit('remove')">删除</button>
+      >{{ actionLabel('toggle', actions.toggleLabel) }}</button>
+      <button v-if="actions.remove" class="act-btn danger" type="button" :disabled="rowBusy" @click="emit('remove')">
+        {{ actionLabel('remove', '删除') }}
+      </button>
     </div>
   </article>
 </template>
@@ -85,6 +92,9 @@ const STATUS_MAP: Record<string, string> = {
   '3': '已下架'
 }
 
+/** 行动作名：页面侧的行级提交锁据此标记进行中的动作（修改时间只开弹窗，不占提交锁） */
+export type CreatorRowAction = 'submit' | 'withdraw' | 'toggle' | 'remove' | 'publishNow' | 'cancelSchedule'
+
 const props = defineProps<{
   article: Article
   subjectName?: string
@@ -92,6 +102,9 @@ const props = defineProps<{
   local?: boolean
   /** 禁言重档生效中：禁止提交审核/重新上架/立即发布；下架、撤回、取消定时、删除等止损操作仍可点 */
   muted?: boolean
+  /** 本行进行中的动作（用户确认后起、动作结束止）：本行操作按钮整体禁用，该动作显示「…中…」；
+   *  空表示空闲，或确认框还开着（此时不上 loading） */
+  busyAction?: CreatorRowAction | null
 }>()
 
 const emit = defineEmits<{
@@ -105,6 +118,11 @@ const emit = defineEmits<{
   (e: 'publishNow'): void
   (e: 'cancelSchedule'): void
 }>()
+
+// 本行有动作进行中：操作按钮整体禁用，同一行不并发写
+const rowBusy = computed(() => !!props.busyAction)
+// 动作文案：进行中的动作显示「…中…」（如「提交审核中…」），其余维持原文案
+const actionLabel = (action: CreatorRowAction, label: string) => (props.busyAction === action ? `${label}中…` : label)
 
 const status = computed(() => props.article.publishStatus || '0')
 // 待审核记录 id：列表接口 /my/list 回填，非空即该文章有审核中的提交（首次发布或修改）

@@ -15,7 +15,7 @@
 | 点赞/取消赞、关注/取关、收藏/取消收藏、订阅/退订、反馈、举报、个人资料/头像/密码 | 可 | 可 | 可 |
 
 - 禁评只拦评论 / 回复；禁言同时包含评论与发帖限制。二者都**不限制点赞等轻互动**。
-- 处罚**只针对注册会员**（`sys_role.role_key='member'` 且没有任何其他角色）。管理员、普通后台角色、编辑、审核机器人等账号不能作为处罚目标，新增弹窗的候选用户也只列纯注册会员。
+- 处罚**只针对注册会员**（`sys_role.role_key='member'` 且没有任何其他角色）。管理员、普通后台角色、编辑、审核机器人等账号不能作为处罚目标；新增处罚统一从用户管理列表发起，只有标记 `restrictable` 的纯注册会员行显示处罚入口。
 - 已有账号停用逻辑不变：停用不能登录；发言处罚不踢下线，用户保持登录态，只是受限操作被拦。
 
 ## 数据与生效规则
@@ -39,7 +39,7 @@
 
 - 菜单 219，权限 `system:restriction:list`；按钮权限 `system:restriction:add`（新增处罚）、`system:restriction:revoke`（解除）。默认只授超级管理员通配与普通角色（role_id=2），编辑角色不授权。
 - 列表可按用户昵称 / 账号、处罚类型、记录状态（生效中 / 已到期 / 已解除或被替代）、来源、处罚时间筛选；列展示原因（对用户展示原文）、生效时间、到期时间、操作人、来源举报单和当前状态。
-- 新增处罚弹窗：从用户管理行「处罚」进入时目标用户已确定，标题直接展示「处罚 账号」、不再重复选择（从用户处罚页独立新增时先搜索纯注册会员）。随后选禁评 / 禁言（附影响说明）→ 选时长（自定义时选截止时间）→ 填写处罚原因 → 二次确认。原因必填（≤255 字）且必须写清具体事实。
+- 新增处罚弹窗：从用户管理行「处罚」进入，目标用户已确定，标题旁直接展示目标用户（头像、昵称、账号）、不再搜索选人。随后选禁评（轻档）/ 禁言（重档）（标准单选，下方附所选类型的影响说明）→ 选时长（自定义时选截止时间）→ 填写处罚原因 → 二次确认。原因必填（≤255 字）且必须写清具体事实。
 - 生效中的记录可“解除”并填解除说明（可选）；已到期 / 已解除 / 被替代的记录不能重复解除。解除后权限立即恢复。
 - 用户管理页状态列显示“禁评中 / 禁言中”徽标（悬浮可看原因与到期时间），处于生效处罚中的用户整行浅红底标红、账号名红色加粗，并可在该行直接「解除处罚」（需 `system:restriction:revoke` 权限，可选填解除原因并二次确认）；只有 `restrictable=true` 的纯注册会员行显示禁评/禁言处罚入口。悬浮用户账号可看通用 `UserHoverCard` 资料卡（头像旁展示昵称、性别括号后缀与邮箱，不展示 ID；处于禁评 / 禁言时昵称与邮箱标红并在邮箱后显示处罚状态标签；下方用 `el-descriptions` 展示个性签名、注册时间、最后登录、登录地点（IP）、备注信息、停用原因及处罚原因 / 解封时间等私密资料，标签统一四字定宽对齐；邮箱或账号与昵称重复时不重复展示，手机号暂不展示），列表行内同时展示文章数、粉丝量、获赞、阅读等关键数据。用户处罚记录列表与用户管理列表行高一致，被处罚用户列只展示登录账号 / 邮箱，悬浮同样可看该资料卡；已解除原因在状态标签 tooltip。
 - 管理操作接入操作日志（`@Operlog`）。
@@ -74,7 +74,7 @@
 2. `PostArticleService.create` → `publish`（新建草稿也拦）。
 3. `PostAuditService.submit` → `publish`（先于每小时限频自增与并发锁，被拒不消耗配额）。
 4. `PostSubjectService.create` / `update` → `publish`。
-5. `PostArticleService.update` → `publish`，但放行“本人仅把已发布文章改为已下架”和内容无实际变化的请求；所有内容改动、重新上架、提交修改都会被拦。
+5. `PostArticleService.update` → `publish`，但放行“本人仅把已发布文章改为已下架”和“无实际内容变化”的请求——放行只认值未变的标题 / 简介 / 正文 / 封面与专栏归属（`subjectId`），请求里其余键（署名 / 来源 / 排序 / 定时发布等）值确有变化时照常过校验；所有内容改动、重新上架、提交修改都会被拦。
 
 不挂校验的写操作：评论/文章删除自己的内容、评论点赞/文章点赞、关注、收藏/取消收藏、专栏订阅、反馈、举报、通知已读、个人资料/头像/密码等；审核撤回 `PostAuditService.withdraw` 与文章删除 `PostArticleService.remove` 也不拦。
 
@@ -83,7 +83,6 @@
 | 方法与路径 | 鉴权 | 说明 |
 | --- | --- | --- |
 | `GET /api/system/restriction/list` | `system:restriction:list` | 处罚记录分页、筛选（状态由服务端实时推导） |
-| `GET /api/system/restriction/members?keyword=` | `system:restriction:add` | 新增弹窗用户选择器：只回纯注册会员，最多 50 条 |
 | `POST /api/system/restriction` | `system:restriction:add` | 手动处罚：`{ userId, type, reason, duration, endTime? }` |
 | `PUT /api/system/restriction/:id/revoke` | `system:restriction:revoke` | 提前解除：`{ reason? }` |
 | `PUT /api/post/report/handle/:id` | `post:report:handle` | 原举报处理入口；新增 `commentBan` / `muteUser` 及 `restrictionDuration` / `restrictionEndTime` / `restrictionReason` |

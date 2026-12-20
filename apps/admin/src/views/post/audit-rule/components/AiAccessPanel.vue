@@ -2,6 +2,7 @@
      多行配置表：每行一套 接口地址 / 模型 / 密钥 / 高级设置，同一时间只有一行「使用中」，审核与试跑都用它；
      启停只在列表行操作（启用一份自动停用其它份），新建 / 编辑弹窗不管启停，第一份配置建完即启用；
      表格里密钥只显示掩码（如 sk-12345*****abcd），编辑弹窗里密钥留空表示不改、可勾选清除；
+     新建 / 编辑弹窗的配置名称、接口地址、模型必填，长度与格式约束和服务端 DTO 对齐；
      高级设置收在带边框的展开条里（默认收起、整行可点）；测试连接用当前填写值或已保存密钥发一次最小请求。 -->
 <template>
   <div v-loading="loading" class="ai-access">
@@ -42,8 +43,8 @@
       </el-table-column>
       <el-table-column v-if="canEdit" label="操作" width="170">
         <template #default="{ row }">
-          <el-button v-if="!row.enabled" :disabled="togglingId === row.id" link type="primary" @click="toggleEnabled(row, true)">启用</el-button>
-          <el-button v-else :disabled="togglingId === row.id" link type="warning" @click="toggleEnabled(row, false)">停用</el-button>
+          <el-button v-if="!row.enabled" :disabled="toggling" :loading="toggling && togglingRowId === row.id" link type="primary" @click="toggleEnabled(row, true)">启用</el-button>
+          <el-button v-else :disabled="toggling" :loading="toggling && togglingRowId === row.id" link type="warning" @click="toggleEnabled(row, false)">停用</el-button>
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="danger" @click="confirmRemove(row)">删除</el-button>
         </template>
@@ -53,18 +54,18 @@
       </template>
     </el-table>
 
-    <el-dialog v-model="dialogVisible" :close-on-click-modal="false" :title="editingId ? '编辑配置' : '新建配置'" width="640px">
-      <el-form class="ai-access__form" label-position="top" @submit.prevent>
-        <el-form-item label="配置名称">
+    <AppDialog v-model="dialogVisible" :title="editingId ? '编辑配置' : '新建配置'" width="640px">
+      <el-form ref="formRef" class="ai-access__form" :model="form" :rules="rules" label-position="top" @submit.prevent>
+        <el-form-item label="配置名称" prop="name">
           <el-input v-model="form.name" maxlength="30" placeholder="如 DeepSeek 正式" />
         </el-form-item>
 
         <div class="ai-access__grid">
-          <el-form-item label="接口地址（OpenAI 兼容）">
-            <el-input v-model="form.baseUrl" placeholder="https://api.deepseek.com" />
+          <el-form-item label="接口地址（OpenAI 兼容）" prop="baseUrl">
+            <el-input v-model="form.baseUrl" maxlength="255" placeholder="https://api.deepseek.com" />
           </el-form-item>
-          <el-form-item label="模型">
-            <el-input v-model="form.model" placeholder="deepseek-flash" />
+          <el-form-item label="模型" prop="model">
+            <el-input v-model="form.model" maxlength="64" placeholder="deepseek-flash" />
           </el-form-item>
         </div>
 
@@ -118,12 +119,13 @@
           <el-button :loading="saving" type="primary" @click="handleSave">保存</el-button>
         </div>
       </template>
-    </el-dialog>
+    </AppDialog>
   </div>
 </template>
 
 <script setup>
 import { ArrowRight } from '@element-plus/icons-vue';
+import { useSubmitLock } from '@nest-article/ui';
 import { formatDateTime } from '@nest-article/utils';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
@@ -144,11 +146,16 @@ const emit = defineEmits(['saved']);
 
 const loading = ref(true);
 const items = ref([]);
-const togglingId = ref(null);
+// 行内启停的提交锁：busy 即启停请求进行中（点击即上锁，启停与其后的列表刷新结束才解锁）；
+// togglingRowId 是正在启停的那一行，按钮只在自己这一行显示 loading，请求期间其余行的启停按钮禁用
+const { busy: toggling, run: runToggle } = useSubmitLock();
+const togglingRowId = ref(null);
 
 const dialogVisible = ref(false);
-const saving = ref(false);
-const testing = ref(false);
+const formRef = ref(null);
+// 保存 / 测试连接各用一个提交锁：busy 直接绑到弹窗底部对应按钮的 loading（点击即上锁，任务结束解锁；进行中的重复点击由锁忽略）
+const { busy: saving, run: runSave } = useSubmitLock();
+const { busy: testing, run: runTest } = useSubmitLock();
 const testResult = ref(null);
 const advancedOpen = ref(false);
 const editingId = ref(null);
@@ -164,6 +171,34 @@ const form = reactive({
   pollMs: 15000,
   extraBody: ''
 });
+
+// 与 server SaveAiAuditConfigDto + AiAuditConfigService.prepareInput 对齐：名称必填、最长 30；接口地址必填、最长 255、
+// 须是 http(s) 地址；模型必填、最长 64。此前三个字段都不校验，空值要发到服务端才被拒
+const validateBaseUrl = (rule, value, callback) => {
+  // 与服务端 normalizeBaseUrl 同口径：先去首尾空格与末尾斜杠，再要求 http(s):// 开头且后面还有内容
+  const input = String(value || '').trim();
+  const baseUrl = input.replace(/\/+$/, '');
+  if (baseUrl && !/^https?:\/\/[^\s]+$/i.test(baseUrl)) {
+    callback(new Error('接口地址必须是 http(s) 开头的合法地址'));
+    return;
+  }
+  callback();
+};
+const rules = {
+  name: [
+    { required: true, whitespace: true, message: '请填写配置名称', trigger: 'blur' },
+    { max: 30, message: '配置名称最多 30 个字', trigger: 'blur' }
+  ],
+  baseUrl: [
+    { required: true, whitespace: true, message: '请填写接口地址', trigger: 'blur' },
+    { max: 255, message: '接口地址最多 255 个字符', trigger: 'blur' },
+    { validator: validateBaseUrl, trigger: 'blur' }
+  ],
+  model: [
+    { required: true, whitespace: true, message: '请填写模型', trigger: 'blur' },
+    { max: 64, message: '模型名最多 64 个字符', trigger: 'blur' }
+  ]
+};
 
 const apiKeyPlaceholder = computed(() => (editing.value?.apiKeyConfigured ? '留空表示不修改' : '粘贴 API Key（如 sk-...）'));
 const storedKeyConfigured = computed(() => !!editing.value?.apiKeyConfigured && !form.clearApiKey);
@@ -196,6 +231,8 @@ const openCreate = () => {
   testResult.value = null;
   advancedOpen.value = false;
   dialogVisible.value = true;
+  // 弹窗内容常驻：清掉上次打开留下的校验红字
+  nextTick(() => formRef.value?.clearValidate());
 };
 
 const openEdit = (row) => {
@@ -214,72 +251,76 @@ const openEdit = (row) => {
   testResult.value = null;
   advancedOpen.value = false;
   dialogVisible.value = true;
+  nextTick(() => formRef.value?.clearValidate());
 };
 
-const handleSave = async () => {
-  saving.value = true;
-  try {
-    const payload = {
-      name: form.name.trim(),
-      baseUrl: form.baseUrl.trim(),
-      model: form.model.trim(),
-      apiKey: form.apiKey.trim() || undefined,
-      clearApiKey: form.clearApiKey || undefined,
-      timeoutMs: form.timeoutMs,
-      maxInputChars: form.maxInputChars,
-      pollMs: form.pollMs,
-      extraBody: form.extraBody.trim() || undefined
-    };
-    const autoEnable = !editingId.value && items.value.length === 0;
-    if (editingId.value) {
-      // 不带 enabled：启停以列表行操作为准，编辑不改变启停状态
-      await updateAiAuditConfig(editingId.value, payload);
-    } else {
-      // 第一份配置建完即启用；已有配置时新建为备用，启停在列表里操作
-      await createAiAuditConfig({ ...payload, enabled: autoEnable });
+// 保存：入口同步上锁（runSave 在点击的同一时刻上锁，进行中的重复点击由锁忽略），保存请求与其后的列表刷新结束才解锁
+const handleSave = () =>
+  runSave(async () => {
+    // 校验不通过时 validate 会 reject，这里转成 false 结束本次提交：锁随任务结束释放
+    const valid = await formRef.value?.validate?.().catch(() => false);
+    if (!valid) return;
+    try {
+      const payload = {
+        name: form.name.trim(),
+        baseUrl: form.baseUrl.trim(),
+        model: form.model.trim(),
+        apiKey: form.apiKey.trim() || undefined,
+        clearApiKey: form.clearApiKey || undefined,
+        timeoutMs: form.timeoutMs,
+        maxInputChars: form.maxInputChars,
+        pollMs: form.pollMs,
+        extraBody: form.extraBody.trim() || undefined
+      };
+      const autoEnable = !editingId.value && items.value.length === 0;
+      if (editingId.value) {
+        // 不带 enabled：启停以列表行操作为准，编辑不改变启停状态
+        await updateAiAuditConfig(editingId.value, payload);
+      } else {
+        // 第一份配置建完即启用；已有配置时新建为备用，启停在列表里操作
+        await createAiAuditConfig({ ...payload, enabled: autoEnable });
+      }
+      ElMessage.success(editingId.value ? '配置已保存' : autoEnable ? '配置已创建并启用' : '配置已创建');
+      dialogVisible.value = false;
+      await load();
+      emit('saved');
+    } catch {
+      // 业务失败（如启用但没填密钥）由请求层统一提示
     }
-    ElMessage.success(editingId.value ? '配置已保存' : autoEnable ? '配置已创建并启用' : '配置已创建');
-    dialogVisible.value = false;
-    await load();
-    emit('saved');
-  } catch {
-    // 业务失败（如启用但没填密钥）由请求层统一提示
-  } finally {
-    saving.value = false;
-  }
-};
+  });
 
-const handleTest = async () => {
-  testing.value = true;
-  try {
-    const res = await testAiAuditConfig({
-      id: editingId.value || undefined,
-      baseUrl: form.baseUrl.trim() || undefined,
-      model: form.model.trim() || undefined,
-      apiKey: form.apiKey.trim() || undefined,
-      extraBody: form.extraBody.trim()
-    });
-    testResult.value = res.data || { ok: false, latencyMs: 0, message: '测试未返回结果' };
-  } catch {
-    testResult.value = { ok: false, latencyMs: 0, message: '测试请求失败' };
-  } finally {
-    testing.value = false;
-  }
-};
+// 测试连接：入口同步上锁，请求结束（成功或失败都写入 testResult）才解锁
+const handleTest = () =>
+  runTest(async () => {
+    try {
+      const res = await testAiAuditConfig({
+        id: editingId.value || undefined,
+        baseUrl: form.baseUrl.trim() || undefined,
+        model: form.model.trim() || undefined,
+        apiKey: form.apiKey.trim() || undefined,
+        extraBody: form.extraBody.trim()
+      });
+      testResult.value = res.data || { ok: false, latencyMs: 0, message: '测试未返回结果' };
+    } catch {
+      testResult.value = { ok: false, latencyMs: 0, message: '测试请求失败' };
+    }
+  });
 
-const toggleEnabled = async (row, enabled) => {
-  togglingId.value = row.id;
-  try {
-    await setAiAuditConfigEnabled(row.id, enabled);
-    ElMessage.success(enabled ? '已启用该配置，其它配置已自动停用' : '已停用该配置');
-    await load();
-    emit('saved');
-  } catch {
-    /* 失败由请求层提示 */
-  } finally {
-    togglingId.value = null;
-  }
-};
+// 行内启用 / 停用：入口同步上锁；进行中再点任何一行都由锁忽略，不会改写正在 loading 的那一行
+const toggleEnabled = (row, enabled) =>
+  runToggle(async () => {
+    togglingRowId.value = row.id;
+    try {
+      await setAiAuditConfigEnabled(row.id, enabled);
+      ElMessage.success(enabled ? '已启用该配置，其它配置已自动停用' : '已停用该配置');
+      await load();
+      emit('saved');
+    } catch {
+      /* 失败由请求层提示 */
+    } finally {
+      togglingRowId.value = null;
+    }
+  });
 
 const confirmRemove = async (row) => {
   const activeHint = row.enabled ? '；它正在使用中，删除后 AI 辅助审核会变为未启用' : '';

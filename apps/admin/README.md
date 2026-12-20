@@ -31,6 +31,10 @@ Element Plus API/组件与 `src/composables/*` 均已配置自动导入，无需
 - [Element Plus 自动导入](../../docs/admin/element-plus-auto-import.md)
 - [useAuth 权限验证](../../docs/admin/useauth.md)
 
+## 弹窗
+
+统一使用 `AppDialog`（`src/components/AppDialog`，自动注册），不要直接写 `<el-dialog>`。它只包一层 `el-dialog`、不带任何样式，固定默认挂到 body、禁用点遮罩关闭；其余属性、事件、插槽按 `el-dialog` 的写法原样透传。
+
 ## 项目文档站
 
 开发/部署全量文档在 `apps/docs`（VitePress）：本地开发 `pnpm --filter docs dev` 后访问 http://localhost:6173/manual/ （热更新）；容器栈内由 blog-nginx 托管为 http://localhost:8888/manual/ （静态构建，随 `docker compose up -d --build` 更新）。含在线部署、自动部署密钥配置、开发协作规范与发布记录。

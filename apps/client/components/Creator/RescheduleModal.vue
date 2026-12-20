@@ -29,13 +29,8 @@
 
 <script setup lang="ts">
 import type { Article } from '@nest-article/shared'
-import {
-  SCHEDULE_WINDOW_LABEL,
-  scheduleMaxInput,
-  scheduleMinInput,
-  toScheduleInput,
-  validateScheduleInput
-} from '~/composables/content/useArticleSchedule'
+import { useSubmitLock } from '@nest-article/ui'
+import { SCHEDULE_WINDOW_LABEL, scheduleMaxInput, scheduleMinInput, toScheduleInput, validateScheduleInput } from '~/composables/content/useArticleSchedule'
 
 const props = defineProps<{
   // 待修改的文章（标题展示 + 取当前定时时间回填）；弹窗关闭时可为 null
@@ -50,7 +45,8 @@ const emit = defineEmits<{
 const open = defineModel<boolean>()
 const value = ref('')
 const tip = ref('')
-const saving = ref(false)
+// 保存的提交锁：点击的同一时刻同步上锁（进行中重复点击被忽略），保存请求结束才解锁；busy 即保存按钮的禁用与「保存中…」
+const { busy: saving, run: runSave } = useSubmitLock()
 
 const { rescheduleArticle } = useArticleManage()
 
@@ -63,7 +59,10 @@ watch(open, (visible) => {
   }
 })
 
-const submit = async () => {
+// 保存入口：锁在点击的同一时刻上，保存过程见 doSubmit
+const submit = () => runSave(doSubmit)
+
+const doSubmit = async () => {
   const invalid = validateScheduleInput(value.value)
   if (invalid) {
     tip.value = invalid
@@ -72,7 +71,6 @@ const submit = async () => {
   if (!props.article?.id) {
     return
   }
-  saving.value = true
   tip.value = ''
   try {
     // 转成带时区的 ISO 串：服务端按绝对时刻校验窗口，不受浏览器与服务端时区差异影响
@@ -82,8 +80,6 @@ const submit = async () => {
     emit('done')
   } catch (error: any) {
     tip.value = error?.message || '保存失败，请稍后重试'
-  } finally {
-    saving.value = false
   }
 }
 </script>

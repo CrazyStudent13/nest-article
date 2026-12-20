@@ -88,8 +88,8 @@
         </el-form>
         <template #footer>
           <div class="drawer-footer">
-            <el-button type="primary" @click="subject.submitForm">确 定</el-button>
             <el-button @click="subject.cancel">取 消</el-button>
+            <el-button type="primary" @click="subject.submitForm">确 定</el-button>
           </div>
         </template>
       </el-drawer>

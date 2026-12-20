@@ -158,6 +158,7 @@
 
 <script setup lang="ts">
 import { formatRelativeTime } from '@nest-article/utils'
+import { useSubmitLock } from '@nest-article/ui'
 import type { CommentItem } from '@nest-article/shared'
 
 const props = withDefaults(
@@ -198,7 +199,8 @@ const myAvatarUrl = computed(() => toCoverUrl(config.public.apiBase, user.value?
 
 // ---------- 回复模式:非空时编辑器处于回复状态,提交携带 parentId ----------
 const commentDraft = ref('')
-const commentBusy = ref(false)
+// 发布评论的提交锁：点击「发布」的同一时刻同步上锁，评论请求结束才解锁；进行中重复点击被锁忽略
+const { busy: commentBusy, run: runSubmit } = useSubmitLock()
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const replyTo = ref<CommentItem | null>(null)
 
@@ -458,16 +460,18 @@ const toggleThread = (thread: CommentThread) => {
 }
 
 // ---------- 发表:带 parentId 即回复;计数回抛父组件同步文章冗余字段 ----------
-const submitComment = async () => {
+// 发布入口：锁在点击的同一时刻上（按钮「发布中…」+ 禁用），内容校验与请求都在锁内；发布过程见 doSubmitComment
+const submitComment = () => runSubmit(doSubmitComment)
+
+const doSubmitComment = async () => {
   const content = commentDraft.value.trim()
-  if (!content || commentBusy.value) {
+  if (!content) {
     return
   }
   const articleId = props.articleId
   if (!articleId) {
     return
   }
-  commentBusy.value = true
   try {
     const created = await addComment(articleId, content, replyTo.value?.id ?? undefined)
     // 请求期间已切到别的文章:评论虽已发出,但不能写进当前文章的列表与计数
@@ -492,8 +496,6 @@ const submitComment = async () => {
     }
   } catch (error: any) {
     showToast(error?.message || '评论发布失败，请稍后再试', 'error')
-  } finally {
-    commentBusy.value = false
   }
 }
 

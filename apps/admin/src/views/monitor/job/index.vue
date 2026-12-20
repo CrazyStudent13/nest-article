@@ -74,7 +74,7 @@
       <pagination v-show="job.total > 0" v-model:limit="job.queryParams.pageSize" v-model:page="job.queryParams.pageNum" :total="job.total" @pagination="job.getList" />
 
       <!-- 添加或修改定时任务对话框 -->
-      <el-dialog v-model="job.open" append-to-body :title="job.title" width="820px">
+      <AppDialog v-model="job.open" :title="job.title" width="820px">
         <el-form ref="jobRef" v-no-enter label-width="120px" :model="job.form" :rules="rules">
           <el-row>
             <el-col :span="12">
@@ -151,18 +151,18 @@
         </el-form>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="job.submitForm">确 定</el-button>
             <el-button @click="job.cancel">取 消</el-button>
+            <el-button type="primary" @click="job.submitForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
-      <el-dialog v-model="openCron" append-to-body destroy-on-close title="Cron表达式生成器">
+      <AppDialog v-model="openCron" destroy-on-close title="Cron表达式生成器">
         <crontab ref="crontabRef" :expression="expression" @fill="crontabFill" @hide="openCron = false" />
-      </el-dialog>
+      </AppDialog>
 
       <!-- 任务日志详细 -->
-      <el-dialog v-model="openView" append-to-body title="任务详细" width="700px">
+      <AppDialog v-model="openView" title="任务详细" width="700px">
         <el-form label-width="120px" :model="job.form">
           <el-row>
             <el-col :span="12">
@@ -209,7 +209,7 @@
             <el-button @click="openView = false">关 闭</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
     </div>
   </div>
 </template>

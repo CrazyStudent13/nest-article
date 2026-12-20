@@ -2,15 +2,10 @@
      目标用户已确定，标题栏内直接展示用户信息胶囊；提交前弹出结构化确认（对象、类型、时长、原因与生效提示），
      同档顺延/升档/禁言生效中拒绝重复禁评均由服务端统一裁定。 -->
 <template>
-  <el-dialog v-model="visible" align-center append-to-body class="grant-dialog" :close-on-click-modal="false" width="min(720px, calc(100vw - 48px))">
-    <template #header>
+  <AppDialog v-model="visible" width="min(720px, calc(100vw - 48px))">
+    <template #header="{ titleId, titleClass }">
       <div class="grant-header">
-        <div class="grant-header__heading">
-          <span class="grant-header__icon">
-            <el-icon><WarningFilled /></el-icon>
-          </span>
-          <h3 class="grant-header__title">用户处罚</h3>
-        </div>
+        <span :id="titleId" :class="titleClass">用户处罚</span>
         <div v-if="presetUser" class="grant-target-chip">
           <span class="grant-target-chip__avatar">
             <img v-if="targetAvatar" alt="" :src="targetAvatar" @error="onAvatarError" />
@@ -23,24 +18,12 @@
       </div>
     </template>
 
-    <el-form ref="formRef" class="grant-form" label-position="top" :model="form" :rules="rules">
+    <el-form ref="formRef" label-position="top" :model="form" :rules="rules">
       <el-form-item label="处罚类型" prop="type">
-        <el-radio-group v-model="form.type" class="grant-types">
-          <el-radio v-for="item in typeOptions" :key="item.value" :value="item.value" class="grant-type">
-            <span class="grant-type__icon">
-              <el-icon><component :is="item.icon" /></el-icon>
-            </span>
-            <span class="grant-type__body">
-              <span class="grant-type__head">
-                <span class="grant-type__title">{{ item.label }}</span>
-                <span class="grant-type__badge">{{ item.badge }}</span>
-              </span>
-              <span class="grant-type__scope">{{ item.scope }}</span>
-              <span class="grant-type__note">{{ item.note }}</span>
-            </span>
-            <el-icon v-if="form.type === item.value" class="grant-type__check"><CircleCheckFilled /></el-icon>
-          </el-radio>
+        <el-radio-group v-model="form.type">
+          <el-radio v-for="item in typeOptions" :key="item.value" :value="item.value">{{ item.label }}（{{ item.badge }}）</el-radio>
         </el-radio-group>
+        <div class="grant-hint">{{ selectedType.scope }}；{{ selectedType.note }}</div>
       </el-form-item>
 
       <el-form-item label="处罚时长" prop="duration">
@@ -86,7 +69,7 @@
         <el-button :loading="submitting" type="danger" @click="submit">确认处罚</el-button>
       </div>
     </template>
-  </el-dialog>
+  </AppDialog>
 
   <GrantConfirmDialog
     v-model="confirmOpen"
@@ -101,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChatDotRound, CircleCheckFilled, Clock, Mute, WarningFilled } from '@element-plus/icons-vue';
+import { Clock } from '@element-plus/icons-vue';
 import {
   USER_RESTRICTION_DURATION_LABELS,
   USER_RESTRICTION_DURATION_MS,
@@ -109,6 +92,7 @@ import {
   UserRestrictionDurationEnum,
   UserRestrictionTypeEnum
 } from '@nest-article/shared';
+import { useSubmitLock } from '@nest-article/ui';
 import { formatDateTime } from '@nest-article/utils';
 
 import { grantRestriction } from '@/api/system/restriction';
@@ -130,7 +114,7 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void;
+  (e: 'update:modelValue', value: boolean);
   (e: 'success'): void;
 }>();
 
@@ -140,7 +124,9 @@ const visible = computed({
 });
 
 const formRef = ref();
-const submitting = ref(false);
+// 确认处罚提交锁：用户在确认弹窗里点「确认处罚」的同一时刻同步上锁（表单校验、打开确认弹窗不上锁）；
+// submitting 即确认弹窗「确认处罚」与表单弹窗「确认处罚」的 loading，处罚请求结束才解锁，进行中的重复点击由锁忽略
+const { busy: submitting, run: runGrant } = useSubmitLock();
 const confirmOpen = ref(false);
 const form = reactive<{
   type: string;
@@ -168,7 +154,6 @@ const typeOptions = [
     value: UserRestrictionTypeEnum.COMMENT,
     label: USER_RESTRICTION_TYPE_LABELS[UserRestrictionTypeEnum.COMMENT],
     badge: '轻档',
-    icon: ChatDotRound,
     scope: '仅限制评论与回复，其余功能不受影响',
     note: '生效期间可升级为禁言'
   },
@@ -176,11 +161,11 @@ const typeOptions = [
     value: UserRestrictionTypeEnum.MUTE,
     label: USER_RESTRICTION_TYPE_LABELS[UserRestrictionTypeEnum.MUTE],
     badge: '重档',
-    icon: Mute,
     scope: '限制评论、回复、发文与专栏',
     note: '生效中不能再叠加禁评'
   }
 ];
+const selectedType = computed(() => typeOptions.find((item) => item.value === form.type) || typeOptions[0]);
 
 const durationOptions = Object.values(UserRestrictionDurationEnum).map((value) => ({
   value,
@@ -247,75 +232,40 @@ const submit = async () => {
   confirmOpen.value = true;
 };
 
-const confirmGrant = async () => {
-  if (!targetUserId.value) return;
-  const typeLabel = restrictionTypeLabel(form.type);
-  submitting.value = true;
-  try {
-    await grantRestriction({
-      userId: targetUserId.value,
-      type: form.type,
-      duration: form.duration,
-      ...(form.duration === UserRestrictionDurationEnum.CUSTOM
-        ? { endTime: parseEndTime(form.endTime).toISOString() }
-        : {}),
-      reason: form.reason.trim()
-    });
-    ElMessage.success(`已对该用户执行${typeLabel}，站内处罚通知已发送`);
-    confirmOpen.value = false;
-    visible.value = false;
-    emit('success');
-  } catch {
-    /* 请求层已弹出服务端提示；关闭确认层回到表单保留填写现场，便于调整后重试 */
-    confirmOpen.value = false;
-  } finally {
-    submitting.value = false;
-  }
-};
+// 确认弹窗点「确认处罚」后提交：入口同步上锁（runGrant 在点击的同一时刻上锁，不落在请求之后）
+const confirmGrant = () =>
+  runGrant(async () => {
+    if (!targetUserId.value) return;
+    const typeLabel = restrictionTypeLabel(form.type);
+    try {
+      await grantRestriction({
+        userId: targetUserId.value,
+        type: form.type,
+        duration: form.duration,
+        ...(form.duration === UserRestrictionDurationEnum.CUSTOM
+          ? { endTime: parseEndTime(form.endTime).toISOString() }
+          : {}),
+        reason: form.reason.trim()
+      });
+      ElMessage.success(`已对该用户执行${typeLabel}，站内处罚通知已发送`);
+      confirmOpen.value = false;
+      visible.value = false;
+      emit('success');
+    } catch {
+      /* 请求层已弹出服务端提示；关闭确认层回到表单保留填写现场，便于调整后重试 */
+      confirmOpen.value = false;
+    }
+  });
 </script>
 
 <style lang="scss">
 @use './_grant-dialog.scss' as *;
-
-.grant-dialog.el-dialog {
-  @include grant-dialog-chrome(18px 24px 20px, 14px 24px 18px, true);
-}
 
 .grant-header {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 14px;
-  padding-right: 36px;
-
-  &__heading {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-  }
-
-  &__icon {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
-    font-size: 18px;
-    color: var(--el-color-warning);
-    background-color: var(--el-color-warning-light-9);
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.4;
-    color: var(--el-text-color-primary);
-    white-space: nowrap;
-  }
 }
 
 .grant-target-chip {
@@ -362,161 +312,6 @@ const confirmGrant = async () => {
     font-size: 11px;
     line-height: 1.5;
   }
-}
-
-.grant-form {
-  .el-form-item {
-    margin-bottom: 20px;
-
-    &:last-child {
-      margin-bottom: 4px;
-    }
-  }
-
-  .el-form-item__label {
-    height: auto;
-    margin-bottom: 8px;
-    padding: 0 0 0 2px;
-    font-size: 13px;
-    font-weight: 600;
-    line-height: 1.4;
-    color: var(--el-text-color-regular);
-  }
-}
-
-.grant-types {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 12px;
-  width: 100%;
-}
-
-.grant-type.el-radio {
-  position: relative;
-  display: flex;
-  align-items: flex-start;
-  align-self: stretch;
-  width: 100%;
-  height: 100%;
-  box-sizing: border-box;
-  margin: 0;
-  padding: 14px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 12px;
-  background-color: var(--el-bg-color);
-  white-space: normal;
-  transition:
-    border-color 0.18s ease,
-    background-color 0.18s ease,
-    box-shadow 0.18s ease;
-
-  &:hover {
-    border-color: var(--el-color-primary-light-5);
-  }
-
-  .el-radio__input {
-    display: none;
-  }
-
-  .el-radio__label {
-    display: flex;
-    align-items: flex-start;
-    gap: 10px;
-    width: 100%;
-    padding-left: 0;
-    font-weight: inherit;
-    line-height: normal;
-    color: inherit;
-    white-space: normal;
-  }
-
-  &.is-checked {
-    border-color: var(--el-color-primary);
-    background-color: var(--el-color-primary-light-9);
-    box-shadow: 0 0 0 3px var(--el-color-primary-light-9);
-
-    .grant-type__icon {
-      background-color: var(--el-bg-color);
-      color: var(--el-color-primary);
-    }
-
-    .grant-type__badge {
-      background-color: var(--el-bg-color);
-      color: var(--el-color-primary);
-    }
-  }
-}
-
-.grant-type__icon {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background-color: var(--el-fill-color-light);
-  color: var(--el-text-color-secondary);
-  font-size: 18px;
-  transition:
-    background-color 0.18s ease,
-    color 0.18s ease;
-}
-
-.grant-type__body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  padding-right: 14px;
-}
-
-.grant-type__head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.grant-type__title {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  color: var(--el-text-color-primary);
-}
-
-.grant-type__badge {
-  padding: 1px 7px;
-  border-radius: 999px;
-  background-color: var(--el-fill-color);
-  color: var(--el-text-color-secondary);
-  font-size: 11px;
-  line-height: 1.5;
-  transition:
-    background-color 0.18s ease,
-    color 0.18s ease;
-}
-
-.grant-type__scope {
-  margin-top: 4px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--el-text-color-regular);
-}
-
-.grant-type__note {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--el-text-color-secondary);
-}
-
-.grant-type__check {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  font-size: 16px;
-  color: var(--el-color-primary);
 }
 
 .grant-duration-row {
@@ -572,10 +367,6 @@ const confirmGrant = async () => {
 }
 
 @media (max-width: 520px) {
-  .grant-types {
-    grid-template-columns: 1fr;
-  }
-
   .grant-duration-row {
     flex-wrap: wrap;
 

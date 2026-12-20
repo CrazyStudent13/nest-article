@@ -3,7 +3,7 @@
      非生效版本且有 edit 权限时，底部可以直接「恢复此版本生效」（二次确认由父级兜住）。
      管理端多在 1920×1080 以上使用，弹窗宽度按 1200px 设计（小屏用 92vw 自适应），内容按三列元信息 + 全宽标准 / 分类表排布。 -->
 <template>
-  <el-dialog v-model="visible" :title="title" append-to-body width="min(1200px, 92vw)" v-loading="loading">
+  <AppDialog v-model="visible" :title="title" width="min(1200px, 92vw)" v-loading="loading">
     <div v-if="rule" class="rule-version-body">
       <el-descriptions :column="3" border size="small">
         <el-descriptions-item label="版本">v{{ rule.version }}</el-descriptions-item>
@@ -37,9 +37,9 @@
 
     <template #footer>
       <el-button @click="visible = false">关 闭</el-button>
-      <el-button v-if="rule && rule.isActive !== '1' && canEdit" :loading="activating === rule.id" type="primary" @click="emit('activate', rule)">恢复此版本生效</el-button>
+      <el-button v-if="rule && rule.isActive !== '1' && canEdit" :disabled="!!activating" :loading="activating === rule.id" type="primary" @click="emit('activate', rule)">恢复此版本生效</el-button>
     </template>
-  </el-dialog>
+  </AppDialog>
 </template>
 
 <script setup>
@@ -58,7 +58,7 @@ const props = defineProps({
   rule: { type: Object, default: null },
   // 有 post:auditRule:edit 才显示「恢复此版本生效」
   canEdit: { type: Boolean, default: false },
-  // 正在恢复生效的版本 id
+  // 正在恢复生效的版本 id（恢复请求进行中：该版本按钮 loading；正在恢复别的版本时禁用）
   activating: { type: Number, default: null }
 });
 

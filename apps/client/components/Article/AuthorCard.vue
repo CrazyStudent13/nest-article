@@ -64,22 +64,48 @@ const avatarUrl = computed(() => toCoverUrl(config.public.apiBase, props.author.
 // 是否作者本人：登录态恢复后比对 userId（SSR 阶段 user 为空，按钮先按游客渲染，水合后自行隐藏）
 const isSelf = computed(() => !!user.value?.userId && user.value.userId === props.author.userId)
 
-// 统计数据来自 guest 文章列表按 userId 过滤：total 即文章数，readNum/likeNum 求和即累计阅读/获赞
-// 站内规模小 pageSize 100 够用；父组件保证仅在有 userId 时渲染本卡片
-const { data } = await useFetch<{ data?: { list?: Array<{ readNum?: number; likeNum?: number }>; total?: number } | null }>(`${config.public.apiBase}/api/post/article/guest/list`, {
-  query: computed(() => ({ userId: props.author.userId, pageNum: 1, pageSize: 100 })),
-  immediate: !!props.author.userId,
-  default: () => ({ data: null })
-})
+// 统计数据来自 guest 文章列表按 userId 过滤：total 即文章数，readNum/likeNum 求和即累计阅读/获赞。
+// 取满全部页再求和（首页 100 条只是前 100 篇的数），页数上限 10（覆盖 1000 篇）防异常大 total 把请求拖死；
+// useAsyncData 支持 SSR 首屏直出，作者切换（详情页 article.userInfo 变化）时经 watch 重取；
+// 父组件保证仅在有 userId 时渲染本卡片（无 userId 时处理器直接返回空，不发请求）
+const AUTHOR_STATS_PAGE_SIZE = 100
+const AUTHOR_STATS_MAX_PAGES = 10
 
-const stats = computed(() => {
-  const list = data.value?.data?.list || []
-  return {
-    total: data.value?.data?.total || 0,
-    reads: list.reduce((sum, item) => sum + (item.readNum || 0), 0),
-    likes: list.reduce((sum, item) => sum + (item.likeNum || 0), 0)
+const { data: statsData } = await useAsyncData(
+  `author-card-stats-${props.author.userId ?? 'none'}`,
+  async () => {
+    const userId = props.author.userId
+    if (!userId) {
+      return null
+    }
+    let reads = 0
+    let likes = 0
+    let total = 0
+    for (let pageNum = 1; pageNum <= AUTHOR_STATS_MAX_PAGES; pageNum += 1) {
+      const res = await $fetch<{ data?: { list?: Array<{ readNum?: number; likeNum?: number }>; total?: number } | null }>(
+        `${config.public.apiBase}/api/post/article/guest/list`,
+        { query: { userId, pageNum, pageSize: AUTHOR_STATS_PAGE_SIZE } }
+      )
+      const list = res.data?.list || []
+      total = res.data?.total || total
+      reads += list.reduce((sum, item) => sum + (item.readNum || 0), 0)
+      likes += list.reduce((sum, item) => sum + (item.likeNum || 0), 0)
+      // 取满：整页返回且 total 还有余量才翻下一页
+      if (list.length < AUTHOR_STATS_PAGE_SIZE || total <= pageNum * AUTHOR_STATS_PAGE_SIZE) {
+        break
+      }
+    }
+    return { total, reads, likes }
+  },
+  {
+    // 显式 immediate：挂载即取（SSR 首屏直出）；作者变化经 watch 重取
+    immediate: true,
+    watch: [() => props.author.userId],
+    default: () => null
   }
-})
+)
+
+const stats = computed(() => statsData.value || { total: 0, reads: 0, likes: 0 })
 </script>
 
 <style lang="less" scoped>

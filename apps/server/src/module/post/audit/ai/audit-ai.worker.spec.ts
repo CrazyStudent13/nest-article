@@ -140,6 +140,88 @@ describe('PostAuditAiWorker', () => {
       }
     });
 
+    describe('轮询间隔热生效（poll_ms 改了不用重启）', () => {
+      /** 模拟管理端把轮询间隔改成 pollMs 并已保存：下一轮刷新后生效 */
+      const changePollMs = (pollMs: number) => aiConfigService.getSync.mockReturnValue({ pollMs, enabled: true });
+
+      it('调大：旧间隔到期的这一轮发现间隔变了，按新间隔重建定时器，新周期从这一轮起算', async () => {
+        await start();
+        changePollMs(60000);
+        await jest.advanceTimersByTimeAsync(15000);
+        expect(auditRepo.query).toHaveBeenCalledTimes(4);
+        // 旧定时器被清掉，只剩重建后的那一个
+        expect(jest.getTimerCount()).toBe(1);
+
+        // 按旧间隔 30 秒处会再触发一轮；按新间隔还没到
+        await jest.advanceTimersByTimeAsync(30000);
+        expect(auditRepo.query).toHaveBeenCalledTimes(4);
+        await jest.advanceTimersByTimeAsync(29999);
+        expect(auditRepo.query).toHaveBeenCalledTimes(4);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(auditRepo.query).toHaveBeenCalledTimes(6);
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(auditRepo.query).toHaveBeenCalledTimes(8);
+      });
+
+      it('调小：下一轮就按新间隔触发', async () => {
+        await start();
+        changePollMs(5000);
+        await jest.advanceTimersByTimeAsync(15000);
+        expect(auditRepo.query).toHaveBeenCalledTimes(4);
+
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(auditRepo.query).toHaveBeenCalledTimes(6);
+        await jest.advanceTimersByTimeAsync(5000);
+        expect(auditRepo.query).toHaveBeenCalledTimes(8);
+      });
+
+      it('新间隔配置过小或缺失：与启动时一样回落默认的 15 秒', async () => {
+        await start();
+        changePollMs(100);
+        await jest.advanceTimersByTimeAsync(15000);
+        expect(jest.getTimerCount()).toBe(1);
+        await jest.advanceTimersByTimeAsync(100);
+        expect(auditRepo.query).toHaveBeenCalledTimes(4);
+        await jest.advanceTimersByTimeAsync(14900);
+        expect(auditRepo.query).toHaveBeenCalledTimes(6);
+      });
+
+      it('间隔没变时不动定时器；关闭后清理的是重建后的那一个定时器', async () => {
+        const clearIntervalSpy = jest.spyOn(globalThis, 'clearInterval');
+        await start();
+        await jest.advanceTimersByTimeAsync(15000);
+        expect(clearIntervalSpy).not.toHaveBeenCalled();
+        expect(jest.getTimerCount()).toBe(1);
+
+        changePollMs(60000);
+        await jest.advanceTimersByTimeAsync(15000);
+        expect(clearIntervalSpy).toHaveBeenCalledTimes(1);
+        expect(jest.getTimerCount()).toBe(1);
+
+        worker.onApplicationShutdown();
+        expect(jest.getTimerCount()).toBe(0);
+        await jest.advanceTimersByTimeAsync(120000);
+        expect(auditRepo.query).toHaveBeenCalledTimes(6);
+      });
+
+      it('一轮刷新配置期间服务关闭：刷新回来发现间隔变了也不再重建定时器', async () => {
+        let finishRefresh: () => void = () => undefined;
+        aiConfigService.refresh.mockImplementationOnce(() => new Promise<void>((resolve) => (finishRefresh = resolve)));
+        await start();
+        changePollMs(60000);
+        await jest.advanceTimersByTimeAsync(15000);
+        // 定时器已触发，这一轮卡在刷新配置上
+        expect(aiConfigService.refresh).toHaveBeenCalledTimes(1);
+
+        worker.onApplicationShutdown();
+        expect(jest.getTimerCount()).toBe(0);
+        finishRefresh();
+        await flush();
+
+        expect(jest.getTimerCount()).toBe(0);
+      });
+    });
+
     it('单飞：上一轮没跑完时，定时器触发与即时触发都不再开新的一轮', async () => {
       let finishAnalysis: (value: typeof verdict) => void = () => undefined;
       analyzer.analyze.mockImplementation(() => new Promise((resolve) => (finishAnalysis = resolve)));

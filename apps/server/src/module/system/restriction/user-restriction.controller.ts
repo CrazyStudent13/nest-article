@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BusinessType } from 'src/common/constant/business.constant';
 import { Operlog } from 'src/common/decorators/operlog.decorator';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
@@ -23,14 +23,6 @@ export class UserRestrictionController {
   @Get('/list')
   findList(@Query() query: ListUserRestrictionDto) {
     return this.restrictionService.findList(query);
-  }
-
-  @ApiOperation({ summary: '用户处罚-可处罚会员搜索（新增弹窗用户选择器）' })
-  @ApiQuery({ name: 'keyword', required: false, description: '账号或昵称模糊关键字' })
-  @RequirePermission('system:restriction:add')
-  @Get('/members')
-  findMembers(@Query('keyword') keyword?: string) {
-    return this.restrictionService.findMemberOptions(keyword);
   }
 
   @ApiOperation({ summary: '用户处罚-新增禁评/禁言' })

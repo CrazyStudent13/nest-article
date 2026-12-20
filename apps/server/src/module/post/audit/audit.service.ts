@@ -40,11 +40,29 @@ import {
 } from './audit.util';
 import { AiAuditConfigService } from './ai/ai-config.service';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
+import { findArticleReportTakedowns } from '../report/report.service';
+import type { ReportTakedownReason } from '../report/report.service';
 
 /** 提交审核频控：每用户每小时上限（防反复提交/撤回刷模型调用；先占额后处理，与举报/反馈同口径） */
 const MAX_AUDIT_SUBMITS_PER_HOUR = 10;
 const AUDIT_SUBMIT_RATE_WINDOW_MS = 60 * 60 * 1000;
 const AUDIT_SUBMIT_RATE_KEY_PREFIX = 'audit:submit:rate:';
+
+/**
+ * 提交限频计数：自增与补过期时间在同一段 Lua 里原子执行（Redis 单线程串行执行脚本，中间不会插入其它命令，
+ * 也不会出现「自增成功、补过期没发出去」的中间态）
+ * - 键没有过期时间（首次自增，或历史遗留的永不过期计数键）时补上窗口长度：固定窗口从第一次提交算起，
+ *   之后的提交不续期
+ * - 不用 RedisService.incr：它是先 INCR 再按返回值补 PEXPIRE 的两条命令，进程在两条之间崩溃 / 连接断开
+ *   会留下永不过期的计数键，用户从此被永久限频（返回值不再是 1，之后也不会再补过期）
+ */
+const AUDIT_SUBMIT_RATE_SCRIPT = `
+local count = redis.call('INCR', KEYS[1])
+if redis.call('PTTL', KEYS[1]) < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+return count
+`;
 
 /** 提交并发锁：同人同一时刻只处理一笔提交（防双击重复建文章），秒级过期兜底 */
 const AUDIT_SUBMIT_LOCK_KEY_PREFIX = 'audit:submit:lock:';
@@ -65,6 +83,43 @@ const BACKFILL_BATCH_SIZE = 200;
 /** 审核详情里返回的同文章历史记录条数上限 */
 const HISTORY_LIMIT = 20;
 
+/**
+ * 审核详情历史列表要取的列：与 toRecord 输出的键一一对应（不含正文，也不含输出里没有的 aiAttempts / aiStartedAt）
+ * 历史一次最多取 HISTORY_LIMIT 条，正文是 longtext 且管理端历史列表不展示——不裁列会把 20 份全文读出来白丢；
+ * toRecord 加输出字段时要同步补进来（单测对照历史行输出的键）
+ */
+const HISTORY_SELECT: Array<keyof PostArticleAuditEntity> = [
+  'id',
+  'articleId',
+  'userId',
+  'kind',
+  'channel',
+  'status',
+  'title',
+  'desc',
+  'cover',
+  'contentHash',
+  'subjectId',
+  'source',
+  'scheduledPublishTime',
+  'reviewUserId',
+  'reviewTime',
+  'reviewRemark',
+  'reviewAnnotations',
+  'aiStatus',
+  'riskLevel',
+  'riskTags',
+  'aiReason',
+  'aiHits',
+  'aiModel',
+  'aiRuleId',
+  'aiTruncated',
+  'aiError',
+  'aiFinishedAt',
+  'createTime',
+  'finishTime',
+];
+
 /** AI 后台分析的触发入口（由 PostAuditAiWorker 注册；未启用 AI 时为空） */
 export interface AuditAiRunner {
   kick(): void;
@@ -76,7 +131,8 @@ export interface AuditAiRunner {
  * 一条审核记录 = 作者的一次提交（冻结内容快照），状态机：
  * 待审核 → 已通过 / 未通过 / 已撤回（三种终态不可逆）
  * - 提交：新文章直接建成「待发布」，草稿/已下架文章先写入内容，已发布文章只存修改稿（线上旧版不动）
- * - 通过：快照覆盖文章行并发布（首次发布写入发布时间；已下架的文章保持下架）
+ * - 通过：快照覆盖文章行并发布（首次发布写入发布时间）；已下架的文章保持下架——含审核期间被下架的修改稿，
+ *   以及因举报下架后重新提交的（显式写回已下架，恢复发布须申诉）
  * - 驳回：无「要求修改」批注时理由必填，有批注时可直接以批注退回；修改稿驳回不动线上内容
  * - 人工结论全部走条件更新（status='0'）做乐观锁，与通知同事务落库（同举报/反馈处理口径）
  *
@@ -122,14 +178,14 @@ export class PostAuditService implements OnApplicationBootstrap {
   }
 
   /**
-   * 服务启动时回填存量文章（幂等，失败只记日志不影响启动）
+   * 服务启动时回填存量文章：放到后台执行，不阻塞启动——存量文章多时要分多批跑完，
+   * 不能让服务为此晚开始监听；回填幂等可重入（中途停机下次启动接着跑），失败只记日志
    */
   async onApplicationBootstrap() {
-    try {
-      await this.backfillLegacyApproved();
-    } catch (error) {
+    // 不 await：钩子立即返回，回填在后台跑完；拒绝在这里兜住，不会变成未处理的 Promise 拒绝
+    void this.backfillLegacyApproved().catch((error) => {
       this.logger.error(`存量文章审核状态回填失败：${(error as Error)?.message}`, error as Error);
-    }
+    });
   }
 
   /**
@@ -160,7 +216,9 @@ export class PostAuditService implements OnApplicationBootstrap {
       throw new BusinessException(400, SCHEDULE_WINDOW_MESSAGE);
     }
 
-    const submitted = await this.redisService.incr(`${AUDIT_SUBMIT_RATE_KEY_PREFIX}${userId}`, AUDIT_SUBMIT_RATE_WINDOW_MS);
+    const submitted = (await this.redisService
+      .getClient()
+      .eval(AUDIT_SUBMIT_RATE_SCRIPT, 1, `${AUDIT_SUBMIT_RATE_KEY_PREFIX}${userId}`, AUDIT_SUBMIT_RATE_WINDOW_MS)) as number;
     if (submitted > MAX_AUDIT_SUBMITS_PER_HOUR) {
       throw new BusinessException(429, `提交过于频繁，每小时最多提交 ${MAX_AUDIT_SUBMITS_PER_HOUR} 次审核`);
     }
@@ -351,13 +409,16 @@ export class PostAuditService implements OnApplicationBootstrap {
 
   /**
    * 人工审核（通过 / 驳回）
-   * - 通过：快照（含专栏归属与来源）覆盖文章行；未下架的置为已发布并补首次发布时间，已下架的保持下架；
+   * - 通过：快照（含专栏归属与来源）覆盖文章行；未下架的置为已发布并补首次发布时间，已下架的保持下架
+   *   （含因举报下架后重新提交的：提交时文章行被置为待发布，这里写回已下架，通知说明恢复须申诉）；
    *   提交时选了定时且尚未到点的转「待发布（定时）」，已过点（审核晚了）的通过即发布
    * - 驳回：没有「要求修改」批注时理由必填；有「要求修改」批注时可直接以批注作为退回理由（总体理由可不再另写）；
    *   修改稿驳回不动线上内容，首次发布驳回回到提交前的非公开状态
    * - 逐条批注：记录有 AI 命中时每条必须标为 accept（要求修改）或 ignore（忽略）；有 accept 时整体只能驳回。
    *   审核人确认后的批注随审核记录落库：管理端回查看完整处理结果，作者端只在驳回时拿到 accept 的条目
    * - 结论与作者通知同事务落库；条件更新（status='0'）保证并发审核只有一方生效
+   * - 通过时文章行的更新同样带状态条件（未删除 + 读取时的发布状态）：读取后被并发下架 / 删除则回滚报错，
+   *   不把已下架的文章写回已发布，重试时按最新状态走「保持下架」
    * @param dto 审核动作与理由
    * @param reviewerUserId 审核人 userId
    */
@@ -458,17 +519,30 @@ export class PostAuditService implements OnApplicationBootstrap {
 
       const isRevision = record.kind === AuditRecordKindEnum.REVISION;
       const conclusion = { auditUserId: reviewerUserId, auditTime: now };
-      // 通过时不改变已下架状态：举报下架的文章不能借修改稿重新上线
+      // 通过时保持下架的文章都只更新内容，不借审核通过重新上线：
+      // - 审核期间被下架的修改稿（作者自行下架 / 举报处置下架）：线上旧版已被下架，发布状态写回现值
+      // - 因举报下架后作者重新提交的：提交时文章行已被置为「待发布」，这里显式写回已下架——
+      //   不写回就会按首次发布直接上线（举报拦截原本只在作者自行重新上架的入口上）
+      // 从未发布的草稿、作者自愿下架后的重新提交不受影响，照常通过即上线
       const staysOffline = article.publishStatus === PublishStatusEnum.OFFLINE;
+      // 只对当前未在线的文章判定：在线文章（如举报处理后已被管理员恢复）留有成立下架的举报也维持在线
+      const takenDownByReport =
+        approve &&
+        article.publishStatus !== PublishStatusEnum.PUBLISHED &&
+        (await findArticleReportTakedowns(manager, [article.id])).has(article.id);
 
-      // 定时发布：通过时尚未到点 → 转待发布（定时），由后台任务到点发布；已过点（审核晚了）→ 立即发布
+      // 定时发布：通过时尚未到点 → 转待发布（定时），由后台任务到点发布；已过点（审核晚了）→ 立即发布。
+      // 保持下架的（审核期间被下架 / 因举报下架后重新提交）不转定时：这类文章本就不支持定时，这里防御性排除
       const scheduledAt = record.scheduledPublishTime ? new Date(record.scheduledPublishTime) : null;
-      const toSchedule = !!scheduledAt && scheduledAt.getTime() > now.getTime() && !staysOffline;
+      const toSchedule = !!scheduledAt && scheduledAt.getTime() > now.getTime() && !staysOffline && !takenDownByReport;
 
       if (approve) {
-        await manager.update(
+        // 状态条件带上读取时的发布状态：读取后文章被并发下架（举报处置 / 管理员流转）或删除时 affected=0，
+        // 整个事务回滚（审核记录仍是待审核），不会把已下架的文章按过期的读取值写回已发布；审核人刷新后重试即可，
+        // 重试时读到的是已下架，走上面「保持下架」的分支
+        const approved = await manager.update(
           PostArticleEntity,
-          { id: article.id },
+          { id: article.id, delFlag: '0', publishStatus: article.publishStatus },
           {
             title: record.title,
             desc: record.desc,
@@ -476,8 +550,9 @@ export class PostAuditService implements OnApplicationBootstrap {
             cover: record.cover,
             subjectId: record.subjectId ?? article.subjectId,
             source: record.source ?? article.source,
-            ...(staysOffline
-              ? {}
+            // 保持下架时显式写回（不依赖行上的现值）；定时提交且尚未到点的转「待发布（定时）」；其余置为已发布并补首次发布时间
+            ...(staysOffline || takenDownByReport
+              ? { publishStatus: PublishStatusEnum.OFFLINE }
               : toSchedule
                 ? { publishStatus: PublishStatusEnum.PENDING, scheduledPublishTime: scheduledAt }
                 : { publishStatus: PublishStatusEnum.PUBLISHED, ...(article.publishTime ? {} : { publishTime: now }) }),
@@ -486,6 +561,9 @@ export class PostAuditService implements OnApplicationBootstrap {
             auditRemark: null,
           },
         );
+        if (!approved.affected) {
+          throw new BusinessException(500, '文章状态已变化，请刷新后重试');
+        }
       } else if (isRevision) {
         await manager.update(PostArticleEntity, { id: article.id }, { ...conclusion, auditStatus: AuditStatusEnum.REJECTED, auditRemark: articleRemark });
       } else {
@@ -497,7 +575,7 @@ export class PostAuditService implements OnApplicationBootstrap {
       }
 
       await manager.insert(SysNoticeEntity, {
-        ...this.buildResultNotice(record, article, approve, staysOffline, remark, acceptedCount, toSchedule ? scheduledAt : null),
+        ...this.buildResultNotice(record, article, approve, staysOffline, remark, acceptedCount, takenDownByReport, toSchedule ? scheduledAt : null),
         noticeType: AUDIT_NOTICE_TYPE,
         userId: record.userId,
         status: StatusEnum.NORMAL,
@@ -589,7 +667,13 @@ export class PostAuditService implements OnApplicationBootstrap {
       authorName: raw[index]?.author_nick_name ?? null,
       reviewerName: raw[index]?.reviewer_nick_name ?? null,
       articlePublishStatus: raw[index]?.article_del_flag === '0' ? raw[index]?.article_publish_status : null,
+      takenDownByReport: false,
     }));
+    // 队列行回填「因举报下架」：这类文章通过审核也保持下架（恢复须申诉），管理端据此提示审核人
+    const takenDown = await this.loadTakenDownByReport(entities.map((record, index) => ({ articleId: record.articleId, publishStatus: list[index].articlePublishStatus })));
+    for (const row of list) {
+      row.takenDownByReport = takenDown.has(row.articleId);
+    }
 
     return ResultData.ok({ list, total });
   }
@@ -612,6 +696,7 @@ export class PostAuditService implements OnApplicationBootstrap {
 
     const history = await this.auditRepo.find({
       where: { articleId: record.articleId, id: Not(auditId) },
+      select: HISTORY_SELECT,
       order: { id: 'DESC' },
       take: HISTORY_LIMIT,
     });
@@ -629,6 +714,10 @@ export class PostAuditService implements OnApplicationBootstrap {
         reviewerName: record.reviewUserId ? (names.get(record.reviewUserId) ?? null) : null,
         articlePublishStatus: live?.publishStatus ?? null,
         imageCount: countContentImages(record.content),
+        // 文章因举报下架：这条提交通过后也保持下架（恢复须申诉）
+        takenDownByReport: (
+          await this.loadTakenDownByReport([{ articleId: record.articleId, publishStatus: live?.publishStatus ?? null }])
+        ).has(record.articleId),
       },
       live: live
         ? {
@@ -877,8 +966,21 @@ export class PostAuditService implements OnApplicationBootstrap {
   }
 
   /**
+   * 回填「因举报下架」标记（审核队列行与详情用，判定口径见 findArticleReportTakedowns）：
+   * 只查当前未在线的文章——在线文章不会被审核通过改成下架，文章已删的也无从恢复；
+   * 没有需要查的文章时不发查询
+   * @param targets 文章 id 与当前发布状态的配对（发布状态为 null 表示文章已删）
+   * @returns 因举报下架的文章 id 集合（值为下架原因）
+   */
+  private async loadTakenDownByReport(targets: Array<{ articleId: number; publishStatus: string | null }>): Promise<Map<number, ReportTakedownReason>> {
+    const offlineArticleIds = targets.filter((item) => item.publishStatus && item.publishStatus !== PublishStatusEnum.PUBLISHED).map((item) => item.articleId);
+    return findArticleReportTakedowns(this.auditRepo.manager, offlineArticleIds);
+  }
+
+  /**
    * 存量文章回填：已发布 / 已下架且没有任何通过记录的文章，各补一条「存量迁入、已通过」的记录
-   * 不补基线的话，这些文章第一次下架再上架就会被当成「未审内容」拦下；幂等，重复执行不会重复写
+   * 不补基线的话，这些文章第一次下架再上架就会被当成「未审内容」拦下；
+   * 幂等：写入前在事务内锁文章行并复核没有通过记录，多实例同时启动或重复执行都只写一条
    */
   private async backfillLegacyApproved() {
     let total = 0;
@@ -900,10 +1002,28 @@ export class PostAuditService implements OnApplicationBootstrap {
       }
 
       const articleIds = rows.map((row) => Number(row.id));
-      const articles = await this.articleRepo.find({ where: { id: In(articleIds) } });
       const now = new Date();
-      await this.auditRepo.manager.transaction(async (manager) => {
-        for (const article of articles) {
+      // 幂等写入：候选查询（没有通过记录）与写入之间没有唯一约束兜底，多实例同时启动会各写一条。
+      // 事务内先按 id 升序锁住这批文章行，再复核「确实没有通过记录」才补——后到的实例会等先到的提交，
+      // 复核时已能看到对方写的通过记录而跳过；复核用锁定读（读最新已提交版本），不受本事务快照影响
+      const backfilled = await this.auditRepo.manager.transaction(async (manager) => {
+        const articles = await manager.find(PostArticleEntity, {
+          where: { id: In(articleIds), delFlag: '0', publishStatus: In([PublishStatusEnum.PUBLISHED, PublishStatusEnum.OFFLINE]) },
+          order: { id: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!articles.length) {
+          return [] as PostArticleEntity[];
+        }
+        const approved = await manager.find(PostArticleAuditEntity, {
+          where: { articleId: In(articles.map((article) => article.id)), status: AuditRecordStatusEnum.APPROVED },
+          select: ['articleId'],
+          lock: { mode: 'pessimistic_write' },
+        });
+        const approvedArticleIds = new Set(approved.map((item) => item.articleId));
+        // 候选查询后状态已变（被删除 / 流转）或已被别的实例补过的文章不再补
+        const targets = articles.filter((article) => !approvedArticleIds.has(article.id));
+        for (const article of targets) {
           const content = normalizeContent(article);
           await manager.insert(PostArticleAuditEntity, {
             articleId: article.id,
@@ -925,10 +1045,13 @@ export class PostAuditService implements OnApplicationBootstrap {
             finishTime: now,
           });
         }
-        await manager.update(PostArticleEntity, { id: In(articleIds) }, { auditStatus: AuditStatusEnum.APPROVED });
+        if (targets.length) {
+          await manager.update(PostArticleEntity, { id: In(targets.map((article) => article.id)) }, { auditStatus: AuditStatusEnum.APPROVED });
+        }
+        return targets;
       });
 
-      total += articles.length;
+      total += backfilled.length;
       if (rows.length < BACKFILL_BATCH_SIZE) {
         break;
       }
@@ -942,6 +1065,7 @@ export class PostAuditService implements OnApplicationBootstrap {
   /**
    * 审核结果通知文案（Markdown 正文，通知详情页渲染）：
    * 标题带文章标题摘要（通知列表只显示标题，多篇时可区分），正文带理由或文章链接
+   * @param takenDownByReport 通过时文章因举报下架而保持下架（与审核期间被下架的 staysOffline 文案不同：恢复须申诉，不能自行重新上架）
    * @param scheduledAt 非 null 表示文章转入「待发布（定时）」（通过时尚未到点的定时提交）
    */
   private buildResultNotice(
@@ -951,12 +1075,19 @@ export class PostAuditService implements OnApplicationBootstrap {
     staysOffline: boolean,
     remark: string,
     annotationCount = 0,
+    takenDownByReport = false,
     scheduledAt: Date | null = null,
   ) {
     const summary = summarizeNoticeTitle(record.title);
     const articleLink = `[点击查看](/article/detail?id=${article.id})`;
     const title = `《${record.title}》`;
 
+    if (approve && takenDownByReport) {
+      return {
+        noticeTitle: `你的文章《${summary}》已通过审核，因举报下架保持下架`,
+        noticeContent: `你的文章${title}已通过审核，内容已更新：${articleLink}。但文章因举报被下架，本次通过后仍保持下架、不会重新上线；如需恢复发布，请联系管理员申诉。`,
+      };
+    }
     if (approve && scheduledAt) {
       return {
         noticeTitle: `你的文章《${summary}》已通过审核，将定时发布`,

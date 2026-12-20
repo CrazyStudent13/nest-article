@@ -6373,7 +6373,7 @@ create table
   ) engine = innodb comment = '文章审核规则库';
 
 -- ----------------------------
--- 34、AI 辅助审核接入配置库（单行）
+-- 34、AI 辅助审核接入配置库（多行）
 -- ----------------------------
 drop table if exists post_ai_audit_config;
 

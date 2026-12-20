@@ -1,6 +1,6 @@
 <template>
   <!-- 授权用户 -->
-  <el-dialog v-model="visible" append-to-body title="选择用户" top="5vh" width="800px">
+  <AppDialog v-model="visible" title="选择用户" top="5vh" width="800px">
     <FilterBar :loading="selectUser.loading" @reset="selectUser.resetQuery" @search="selectUser.handleQuery">
       <el-form-item label="用户账号">
         <el-input v-model.trim="selectUser.queryParams.userName" clearable placeholder="请输入用户账号" @keyup.enter="selectUser.handleQuery" />
@@ -31,11 +31,11 @@
     </el-row>
     <template #footer>
       <div class="dialog-footer">
-        <el-button type="primary" @click="handleSelectUser">确 定</el-button>
         <el-button @click="visible = false">取 消</el-button>
+        <el-button type="primary" @click="handleSelectUser">确 定</el-button>
       </div>
     </template>
-  </el-dialog>
+  </AppDialog>
 </template>
 
 <script setup name="SelectUser">

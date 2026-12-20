@@ -32,7 +32,8 @@ props：
 - `uploadImage?: (file: File) => Promise<string>` — 图片上传回调，返回 markdown 可用的 URL；未传时粘贴/按钮上传静默忽略并 `console.warn`。回调内 reject 即取消插入（提示由宿主负责）；
 - `placeholder?: string` — 默认 `请输入内容（支持 Markdown 语法）`；
 - `height?: string` — 编辑器整体高度，默认 `100%`；
-- `preview?: boolean` — 左写右预览开关，默认 `true`（≤900px 窄屏自动隐藏预览）。
+- `preview?: boolean` — 左写右预览开关，默认 `true`（≤900px 窄屏自动隐藏预览）；
+- `readonly?: boolean` — 只读态，默认 `false`（向后兼容，不传时行为完全不变）：textarea 只读、工具栏整体隐藏，快捷键、粘贴图片与文件拖入入口全部短路（拖入不拦截默认行为，浏览器直接拒绝投放），供宿主在审核锁定等只读场景使用。
 
 emits：
 
