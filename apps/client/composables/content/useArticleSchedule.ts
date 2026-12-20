@@ -1,4 +1,4 @@
-// 文章定时发布（client 侧公共逻辑）：「待发布（定时）」判定、可选时间窗口与 datetime-local 取值换算。
+// 文章定时发布（client 侧公共逻辑）：「待发布（定时）」判定、可选时间窗口与站内日期时间选择器的取值换算。
 // 可选窗口与服务端同一来源（@nest-article/shared 的 ARTICLE_SCHEDULE_MIN_LEAD_MS / MAX_LEAD_MS：8 小时后至 7 天内），
 // 提交审核与过审后改时间共用同一窗口；服务端同样校验，这里只为把选择器范围与提示做在前面
 import dayjs from 'dayjs'
@@ -17,14 +17,14 @@ export const isArticleScheduled = (article?: Pick<Article, 'publishStatus' | 'sc
 /** 可选窗口文案（选择器提示与校验失败提示共用） */
 export const SCHEDULE_WINDOW_LABEL = `${ARTICLE_SCHEDULE_MIN_LEAD_MS / 3600000} 小时后至 ${ARTICLE_SCHEDULE_MAX_LEAD_MS / 86400000} 天内`
 
-/** datetime-local 选择器的下限：now + 8 小时，向上取整到分钟（贴着下限选的时间到达服务端时已不足 8 小时会被拒） */
+/** 日期时间选择器的下限：now + 8 小时，向上取整到分钟（贴着下限选的时间到达服务端时已不足 8 小时会被拒） */
 export const scheduleMinInput = () => toInput(Math.ceil((Date.now() + ARTICLE_SCHEDULE_MIN_LEAD_MS) / MINUTE) * MINUTE)
 
-/** datetime-local 选择器的上限：now + 7 天 */
+/** 日期时间选择器的上限：now + 7 天 */
 export const scheduleMaxInput = () => toInput(Date.now() + ARTICLE_SCHEDULE_MAX_LEAD_MS)
 
 /**
- * 校验 datetime-local 的值是否在可选窗口内（按本机时区解析）
+ * 校验 YYYY-MM-DDTHH:mm 表单值是否在可选窗口内（按本机时区解析）
  * @returns 不在窗口内时返回提示文案，合法返回空串
  */
 export const validateScheduleInput = (value: string): string => {
@@ -39,5 +39,5 @@ export const validateScheduleInput = (value: string): string => {
 /** 切到「定时发布」时的默认时间：明天 09:00（距现在 10～34 小时，恒在窗口内） */
 export const defaultScheduleInput = () => dayjs().add(1, 'day').hour(9).minute(0).second(0).format('YYYY-MM-DDTHH:mm')
 
-/** 服务端回的定时时间（ISO 串）转 datetime-local 的值 */
+/** 服务端回的定时时间（ISO 串）转日期时间选择器的值 */
 export const toScheduleInput = (value?: string | null) => (value ? dayjs(value).format('YYYY-MM-DDTHH:mm') : '')

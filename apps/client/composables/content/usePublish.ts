@@ -11,7 +11,7 @@ import type { Ref } from 'vue'
 import { stripMarkdownFrontMatter } from '@nest-article/markdown'
 import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
 import { useSubmitLock } from '@nest-article/ui'
-import { defaultScheduleInput, scheduleMaxInput, scheduleMinInput, validateScheduleInput } from './useArticleSchedule'
+import { defaultScheduleInput, validateScheduleInput } from './useArticleSchedule'
 
 const AUTO_DESC_MAX = 100
 
@@ -106,7 +106,7 @@ export const usePublish = (options: PublishOptions) => {
     desc: '',
     source: '0',
     publishMode: 'immediate' as PublishMode,
-    // datetime-local 的值（YYYY-MM-DDTHH:mm，本机时区）；提交时转成带时区的 ISO 串
+    // 站内日期时间选择器的值（YYYY-MM-DDTHH:mm，本机时区）；提交时转成带时区的 ISO 串
     scheduledPublishTime: ''
   })
   const coverUploading = ref(false)
@@ -369,8 +369,6 @@ export const usePublish = (options: PublishOptions) => {
     confirmLabel,
     confirmBusyLabel,
     auditNotice,
-    scheduleMin: scheduleMinInput,
-    scheduleMax: scheduleMaxInput,
     initScheduleTime,
     fetchSubjects,
     openPublish,

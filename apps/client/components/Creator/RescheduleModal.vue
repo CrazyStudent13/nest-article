@@ -10,13 +10,13 @@
           <button class="modal-close" type="button" @click="open = false">×</button>
         </div>
         <p class="reschedule-article">{{ article?.title || '' }}</p>
-        <label class="modal-row">
+        <div class="modal-row">
           <span class="row-label">定时时间</span>
           <span class="row-field">
-            <input v-model="value" class="form-input" type="datetime-local" :min="scheduleMinInput()" :max="scheduleMaxInput()" />
+            <CommonScheduleDateTimePicker v-model="value" />
           </span>
-        </label>
-        <p class="range-hint">可选范围：{{ SCHEDULE_WINDOW_LABEL }}；想更早发布请用「立即发布」</p>
+        </div>
+        <p class="range-hint">可选 {{ SCHEDULE_WINDOW_LABEL }}；更早发布请用「立即发布」</p>
         <p v-if="tip" class="form-tip tip-error">{{ tip }}</p>
         <div class="modal-actions">
           <button class="btn ghost" type="button" @click="open = false">取消</button>
@@ -30,7 +30,7 @@
 <script setup lang="ts">
 import type { Article } from '@nest-article/shared'
 import { useSubmitLock } from '@nest-article/ui'
-import { SCHEDULE_WINDOW_LABEL, scheduleMaxInput, scheduleMinInput, toScheduleInput, validateScheduleInput } from '~/composables/content/useArticleSchedule'
+import { SCHEDULE_WINDOW_LABEL, toScheduleInput, validateScheduleInput } from '~/composables/content/useArticleSchedule'
 
 const props = defineProps<{
   // 待修改的文章（标题展示 + 取当前定时时间回填）；弹窗关闭时可为 null
@@ -146,11 +146,12 @@ const doSubmit = async () => {
 
       .row-label {
         flex-shrink: 0;
-        width: 48px;
+        width: 56px;
         padding-top: 8px;
         font-size: 13px;
         color: var(--color-text-2);
         text-align: right;
+        white-space: nowrap;
       }
 
       .row-field {
@@ -162,32 +163,15 @@ const doSubmit = async () => {
       }
     }
 
-    .form-input {
-      flex: 1;
-      min-width: 0;
-      padding: 8px 12px;
-      border: 1px solid var(--color-border-light);
-      border-radius: var(--radius-sm);
-      background-color: var(--color-bg);
-      font-size: 13px;
-      color: var(--color-text-1);
-      outline: none;
-      transition: border-color 0.2s ease;
-
-      &:focus {
-        border-color: var(--color-primary);
-      }
-    }
-
-    // 可选范围提示：与输入区左缘对齐
+    // 可选范围提示：与输入区左缘对齐（标签列宽 56px + 间距 12px）
     .range-hint {
-      margin: -6px 0 14px 60px;
+      margin: -6px 0 14px 68px;
       font-size: 12px;
       color: var(--color-text-3);
     }
 
     .form-tip {
-      margin: 0 0 4px 60px;
+      margin: 0 0 4px 68px;
       font-size: 12px;
 
       &.tip-error {

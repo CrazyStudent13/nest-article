@@ -25,19 +25,13 @@
 
         <!-- 定时发布（仅会员的首发文章可选）：切到定时后出现，时间的可选范围与服务端同一窗口（8 小时后至 7 天内） -->
         <template v-if="publish.useSchedule">
-          <label class="modal-row">
+          <div class="modal-row">
             <span class="row-label">定时时间</span>
             <span class="row-field">
-              <input
-                v-model="publish.publishForm.scheduledPublishTime"
-                class="form-input"
-                type="datetime-local"
-                :min="publish.scheduleMin()"
-                :max="publish.scheduleMax()"
-              />
+              <CommonScheduleDateTimePicker v-model="publish.publishForm.scheduledPublishTime" />
             </span>
-          </label>
-          <p class="upload-hint">可选范围：{{ SCHEDULE_WINDOW_LABEL }}；审核在定时时间之后才通过的话，通过即发布</p>
+          </div>
+          <p class="upload-hint">可选 {{ SCHEDULE_WINDOW_LABEL }}；审核晚于定时时间通过则立即发布</p>
         </template>
 
         <label class="modal-row">
