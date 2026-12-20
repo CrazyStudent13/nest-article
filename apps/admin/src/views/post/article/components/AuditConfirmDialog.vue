@@ -1,6 +1,8 @@
 <!-- 审核结论二次确认弹窗（通过 / 驳回共用）：
      不再用 ElMessageBox + 大段纯文本换行；改成结构化排版——标题与图标、文章名、结果影响说明、
-     AI 风险提示块（仅通过且中/高风险时）、驳回批注/备注说明，底部危险/主按钮区分动作。 -->
+     AI 风险提示块（仅通过且中/高风险时）、驳回批注/备注说明，底部危险/主按钮区分动作。
+     点「确定」后弹窗不自行收起：只 emit confirm，由父级的提交锁同步上锁并回传 submitting，
+     确定按钮在请求期间保持 loading、取消不可点，请求结束（成功 / 失败）后由父级收起。 -->
 <template>
   <el-dialog v-model="visible" append-to-body align-center class="audit-confirm-dialog" :close-on-click-modal="false" width="min(500px, calc(100vw - 32px))">
     <template #header>
@@ -52,8 +54,8 @@
 
     <template #footer>
       <div class="audit-confirm__footer">
-        <el-button @click="visible = false">取 消</el-button>
-        <el-button :type="isApprove ? 'primary' : 'danger'" @click="confirm">
+        <el-button :disabled="submitting" @click="visible = false">取 消</el-button>
+        <el-button :loading="submitting" :type="isApprove ? 'primary' : 'danger'" @click="confirm">
           {{ isApprove ? '确定通过' : '确定驳回' }}
         </el-button>
       </div>
@@ -80,7 +82,9 @@ const props = defineProps({
   // 驳回时确认的「要求修改」批注条数（>0 时说明会把批注反馈给作者）
   acceptedCount: { type: Number, default: 0 },
   // 驳回时填写的总体备注（有值时展示在弹窗内）
-  remark: { type: String, default: '' }
+  remark: { type: String, default: '' },
+  // 审核请求进行中（父级提交锁的 busy）：确定按钮 loading、取消不可点；弹窗开着但还没点确定时为 false
+  submitting: { type: Boolean, default: false }
 });
 
 const emit = defineEmits(['update:modelValue', 'confirm']);
@@ -97,8 +101,9 @@ const aiRiskTone = computed(() => {
 });
 const rejectEffectText = computed(() => (props.acceptedCount > 0 ? `将退回作者修改，并把 ${props.acceptedCount} 条「要求修改」批注反馈给作者。` : '将退回作者修改。'));
 
+// 只通知父级、不自行收起：emit 是同步调用，父级的提交锁在这次点击的同一时刻上锁并回传 submitting，
+// 请求期间弹窗保持打开（确定按钮 loading），请求结束后由父级收起
 const confirm = () => {
-  emit('update:modelValue', false);
   emit('confirm');
 };
 </script>

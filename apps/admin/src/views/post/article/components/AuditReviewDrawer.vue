@@ -170,6 +170,7 @@
     :offline="isOffline"
     :remark="remark.trim()"
     :risk-level="record?.riskLevel"
+    :submitting="submitting"
     :target-name="targetName"
     :title="record?.title || ''"
     @confirm="submitReview(confirmAction)" />
@@ -207,7 +208,9 @@ const emit = defineEmits(['success']);
 
 const open = ref(false);
 const loading = ref(false);
-const submitting = ref(false);
+// 审核结论提交锁：busy 即底部「驳回 / 通过」与确认弹窗「确定」的 loading。
+// 锁在用户于确认弹窗里点「确定」的同一时刻同步上（弹窗开着、还没确认时不上锁也不显示 loading），请求与其后的详情重拉结束才解锁
+const { busy: submitting, run: runSubmitReview } = useSubmitLock();
 // 重新分析提交锁：busy 即「重新分析」按钮的 loading（点击的同一时刻上锁，重新排队与重拉详情结束后解锁；进行中的重复点击由锁忽略）
 const { busy: reanalyzing, run: runReanalyze } = useSubmitLock();
 // 当前审核记录 id
@@ -604,37 +607,39 @@ const handleReject = () => {
   confirmOpen.value = true;
 };
 
-// 弹窗点「确定通过 / 确定驳回」后提交（弹窗自身先收起）；请求结果、失败重拉仍走 submitReview 原逻辑
-const submitReview = async (action) => {
-  const approve = action === AuditReviewActionEnum.APPROVE;
-  submitting.value = true;
-  try {
-    const payload = {
-      auditId: record.value.id,
-      action,
-      remark: remark.value.trim() || undefined,
-      // 正文含图片时把「已人工查看图片」的声明带给服务端（服务端会强校验）
-      imagesReviewed: approve && imageConfirmRequired.value ? imagesReviewed.value : undefined
-    };
-    if (drafts.value.length) {
-      payload.annotations = drafts.value.map((draft, hitIndex) => ({
-        hitIndex,
-        decision: draft.decision,
-        note: (draft.note || '').trim() || undefined
-      }));
+// 弹窗点「确定通过 / 确定驳回」后提交：入口同步上锁（runSubmitReview 在点击的同一时刻上锁，进行中的重复点击由锁忽略），
+// 弹窗保持打开、确定按钮 loading；请求结果、失败重拉沿用原逻辑，请求结束后（成功 / 失败）在这里收起弹窗
+const submitReview = (action) =>
+  runSubmitReview(async () => {
+    const approve = action === AuditReviewActionEnum.APPROVE;
+    try {
+      const payload = {
+        auditId: record.value.id,
+        action,
+        remark: remark.value.trim() || undefined,
+        // 正文含图片时把「已人工查看图片」的声明带给服务端（服务端会强校验）
+        imagesReviewed: approve && imageConfirmRequired.value ? imagesReviewed.value : undefined
+      };
+      if (drafts.value.length) {
+        payload.annotations = drafts.value.map((draft, hitIndex) => ({
+          hitIndex,
+          decision: draft.decision,
+          note: (draft.note || '').trim() || undefined
+        }));
+      }
+      await reviewArticleAudit(payload);
+      ElMessage.success(approve ? (isOffline.value ? '审核通过，文章保持已下架' : '审核通过并发布') : '已驳回');
+      emit('success');
+      // 重拉当前记录：转为只读的结论展示
+      await loadDetail(true);
+    } catch {
+      // 业务失败（如已被并发处理）由请求层统一弹出；重拉详情同步成最新状态，避免对着过期状态重复操作
+      await loadDetail(true);
+    } finally {
+      // 成功与失败都收起确认弹窗：失败时记录可能已被并发办结，弹窗里的内容不再可信，按重拉后的详情展示
+      confirmOpen.value = false;
     }
-    await reviewArticleAudit(payload);
-    ElMessage.success(approve ? (isOffline.value ? '审核通过，文章保持已下架' : '审核通过并发布') : '已驳回');
-    emit('success');
-    // 重拉当前记录：转为只读的结论展示
-    await loadDetail(true);
-  } catch {
-    // 业务失败（如已被并发处理）由请求层统一弹出；重拉详情同步成最新状态，避免对着过期状态重复操作
-    await loadDetail(true);
-  } finally {
-    submitting.value = false;
-  }
-};
+  });
 
 // 重新分析：入口同步上锁（锁在 runReanalyze 被调用的同一时刻上，不落在请求之后），进行中的重复点击由锁直接忽略
 const handleReanalyze = () =>
