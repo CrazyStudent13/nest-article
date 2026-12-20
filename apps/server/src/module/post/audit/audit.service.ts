@@ -607,6 +607,8 @@ export class PostAuditService implements OnApplicationBootstrap {
         'audit.title',
         'audit.desc',
         'audit.cover',
+        // 定时提交的冻结时间：队列行据此区分「通过即发布」与「通过后转待发布（定时）」
+        'audit.scheduledPublishTime',
         'audit.reviewUserId',
         'audit.reviewTime',
         'audit.reviewRemark',

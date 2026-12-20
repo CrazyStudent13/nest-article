@@ -1394,6 +1394,19 @@ describe('PostAuditService', () => {
 
       expect((res.data.list as Array<Record<string, any>>)[0]).toMatchObject({ reviewerName: '审核乙', articlePublishStatus: null });
     });
+
+    it('定时提交的队列行带冻结的定时时间（列清单是显式写的，漏了这一列行上就恒为 null）', async () => {
+      const scheduled = new Date('2026-12-21T09:00:00.000+08:00');
+      chain.getRawAndEntities.mockResolvedValue({
+        raw: [{ article_publish_status: '1', article_del_flag: '0' }],
+        entities: [recordRow({ scheduledPublishTime: scheduled })],
+      });
+
+      const res = await service.findList({ pageNum: 1, pageSize: 10 } as any);
+
+      expect(chain.select.mock.calls[0][0]).toContain('audit.scheduledPublishTime');
+      expect((res.data.list as Array<Record<string, any>>)[0].scheduledPublishTime).toBe(scheduled);
+    });
   });
 
   describe('findDetail（审核详情）', () => {

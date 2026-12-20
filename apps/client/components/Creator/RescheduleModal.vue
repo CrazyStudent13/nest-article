@@ -41,8 +41,9 @@ const emit = defineEmits<{
   (e: 'done'): void
 }>()
 
-// 显隐双向绑定：页面置 true 打开，遮罩点击 / × / 取消 / 保存成功后关闭
-const open = defineModel<boolean>()
+// 显隐双向绑定：模型名须与页面的 v-model:open 对应（漏写名字会退化成 modelValue，弹窗永远打不开）；
+// 页面置 true 打开，遮罩点击 / × / 取消 / 保存成功后关闭
+const open = defineModel<boolean>('open', { default: false })
 const value = ref('')
 const tip = ref('')
 // 保存的提交锁：点击的同一时刻同步上锁（进行中重复点击被忽略），保存请求结束才解锁；busy 即保存按钮的禁用与「保存中…」
