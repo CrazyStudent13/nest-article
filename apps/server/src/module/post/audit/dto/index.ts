@@ -292,16 +292,18 @@ export class SetAiAuditEnabledDto {
 }
 
 /**
- * 测试 AI 接入连接 DTO：优先用入参字段；带 id 时用该行已保存的密钥；都没有用当前使用中配置
+ * 测试 AI 接入连接 DTO：密钥与接口地址同源——入参给了 apiKey 才用入参的地址；
+ * 只带 id 时用该行已保存的密钥，且只能发往该行保存的地址（地址改了要重填密钥）；
+ * 都没带时回落当前使用中配置，地址也只用该配置的
  */
 export class TestAiAuditConfigDto {
-  @ApiProperty({ required: false, description: '配置ID（带上用它已保存的密钥）' })
+  @ApiProperty({ required: false, description: '配置ID（带上用它已保存的密钥与地址）' })
   @IsOptional()
   @IsNumber()
   @Min(1)
   id?: number;
 
-  @ApiProperty({ required: false, description: '接口地址（留空用配置里的）' })
+  @ApiProperty({ required: false, description: '接口地址（只有同时传了 apiKey 才允许与已保存的不同）' })
   @IsOptional()
   @IsString()
   @Length(0, 255)
@@ -313,7 +315,7 @@ export class TestAiAuditConfigDto {
   @Length(0, 64)
   model?: string;
 
-  @ApiProperty({ required: false, description: 'API Key（留空用已保存的密钥）' })
+  @ApiProperty({ required: false, description: 'API Key（留空用已保存的密钥，只发往该配置保存的地址）' })
   @IsOptional()
   @IsString()
   @Length(0, 200)
