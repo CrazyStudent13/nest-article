@@ -179,6 +179,7 @@
 import { WarningFilled } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
 import { AuditAiStatusEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditReviewAnnotationDecisionEnum, PublishStatusEnum } from '@nest-article/shared';
+import { useSubmitLock } from '@nest-article/ui';
 import { formatDateTime } from '@nest-article/utils';
 
 import { getArticle } from '@/api/post/article';
@@ -207,7 +208,8 @@ const emit = defineEmits(['success']);
 const open = ref(false);
 const loading = ref(false);
 const submitting = ref(false);
-const reanalyzing = ref(false);
+// 重新分析提交锁：busy 即「重新分析」按钮的 loading（点击的同一时刻上锁，重新排队与重拉详情结束后解锁；进行中的重复点击由锁忽略）
+const { busy: reanalyzing, run: runReanalyze } = useSubmitLock();
 // 当前审核记录 id
 const currentId = ref(null);
 // 审核详情（record / live / history / aiEnabled）；加载失败为 null
@@ -634,18 +636,17 @@ const submitReview = async (action) => {
   }
 };
 
-const handleReanalyze = async () => {
-  reanalyzing.value = true;
-  try {
-    await reanalyzeArticleAudit(record.value.id);
-    ElMessage.success('已重新排队分析，结论稍后自动刷新');
-    await loadDetail(true);
-  } catch {
-    /* 失败（AI 未接入 / 分析进行中 / 审核已结束）由请求层统一弹出 */
-  } finally {
-    reanalyzing.value = false;
-  }
-};
+// 重新分析：入口同步上锁（锁在 runReanalyze 被调用的同一时刻上，不落在请求之后），进行中的重复点击由锁直接忽略
+const handleReanalyze = () =>
+  runReanalyze(async () => {
+    try {
+      await reanalyzeArticleAudit(record.value.id);
+      ElMessage.success('已重新排队分析，结论稍后自动刷新');
+      await loadDetail(true);
+    } catch {
+      /* 失败（AI 未接入 / 分析进行中 / 审核已结束）由请求层统一弹出 */
+    }
+  });
 
 defineExpose({ openAudit });
 </script>
