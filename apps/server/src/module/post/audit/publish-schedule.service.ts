@@ -10,7 +10,7 @@ import { UserDto } from 'src/module/system/user/user.decorator';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { RescheduleArticleDto } from './dto/index';
-import { AUDIT_NOTICE_TYPE, SCHEDULE_WINDOW_MESSAGE, formatScheduleTime, isSchedulePending, isScheduleTimeInWindow, revertArticleState, summarizeNoticeTitle } from './audit.util';
+import { AUDIT_NOTICE_TYPE, SCHEDULE_WINDOW_MESSAGE, formatScheduleTime, isSchedulePending, isScheduleTimeInWindow, normalizeNoticeArticleTitle, revertArticleState } from './audit.util';
 
 /** 一轮最多发布的篇数：到点文章积压（如停机后重启）时分批消化 */
 const PUBLISH_BATCH_SIZE = 100;
@@ -210,7 +210,7 @@ export class PostArticleScheduleService {
     if (notify) {
       // 通知写入失败随事务回滚（文章留在待发布，下一轮重试），不留「已发布但没通知」以外的中间态
       await manager.insert(SysNoticeEntity, {
-        noticeTitle: `你的文章《${summarizeNoticeTitle(article.title)}》已定时发布`,
+        noticeTitle: `你的文章《${normalizeNoticeArticleTitle(article.title)}》已定时发布`,
         noticeContent: `你的文章《${article.title}》已按定时设置（${formatScheduleTime(article.scheduledPublishTime)}）自动发布：[点击查看](/article/detail?id=${article.id})`,
         noticeType: AUDIT_NOTICE_TYPE,
         userId: article.userId,

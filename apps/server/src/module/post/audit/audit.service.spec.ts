@@ -569,8 +569,10 @@ describe('PostAuditService', () => {
 
     it('通过定时发布（尚未到点）：快照覆盖文章行但转「待发布（定时）」、不落发布时间，通知写明定时时间', async () => {
       const scheduledAt = new Date(Date.now() + 12 * 3600 * 1000);
+      const fullTitle = '卡琳典狱长（Karryn’s Prison）v1.3.1完整文章名称验证通知标题不再截断';
+      expect(Array.from(fullTitle).length).toBeLessThanOrEqual(64);
       manager.findOne
-        .mockResolvedValueOnce(auditRow({ scheduledPublishTime: scheduledAt }))
+        .mockResolvedValueOnce(auditRow({ title: fullTitle, scheduledPublishTime: scheduledAt }))
         .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING }));
 
       await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
@@ -585,7 +587,8 @@ describe('PostAuditService', () => {
       });
       expect(articleUpdate?.[2]).not.toHaveProperty('publishTime');
       const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
-      expect(notice.noticeTitle).toContain('将定时发布');
+      // 通知标题保留完整文章名（不再截成 20 字摘要加省略号）；列表前端负责换行展示全称
+      expect(notice.noticeTitle).toBe(`你的文章《${fullTitle}》已通过审核，将定时发布`);
       expect(notice.noticeContent).toContain(formatScheduleTime(scheduledAt));
       expect(notice.noticeContent).toContain('/article/detail?id=10');
     });

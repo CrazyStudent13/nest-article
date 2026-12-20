@@ -47,7 +47,9 @@ describe('PostArticleScheduleService', () => {
   describe('publishDue（后台任务每轮调用）', () => {
     it('按「未删除 + 待发布 + 已通过 + 到点」取数，条件更新置为已发布、落实际发布时间并清空定时时间，通知同事务', async () => {
       const now = new Date();
-      const due = scheduledRow({ scheduledPublishTime: new Date(now.getTime() - 60 * 1000) });
+      const fullTitle = '这是一篇标题很长很长的文章名称用于验证定时发布通知标题保留完整名称不截断';
+      expect(Array.from(fullTitle).length).toBeLessThanOrEqual(64);
+      const due = scheduledRow({ title: fullTitle, scheduledPublishTime: new Date(now.getTime() - 60 * 1000) });
       articleRepo.find.mockResolvedValue([due]);
 
       expect(await service.publishDue(now)).toBe(1);
@@ -66,7 +68,7 @@ describe('PostArticleScheduleService', () => {
       expect(manager.insert).toHaveBeenCalledTimes(1);
       const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
       expect(notice).toMatchObject({ noticeType: '5', userId: 7, status: '0', createBy: 'system' });
-      expect(notice.noticeTitle).toContain('已定时发布');
+      expect(notice.noticeTitle).toBe(`你的文章《${fullTitle}》已定时发布`);
       expect(notice.noticeContent).toContain('/article/detail?id=10');
     });
 
