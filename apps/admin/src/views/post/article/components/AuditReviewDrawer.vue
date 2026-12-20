@@ -582,13 +582,14 @@ const scheduledPublishAt = computed(() => {
 });
 const scheduledPublishText = computed(() => (scheduledPublishAt.value === null ? '' : formatDateTime(scheduledPublishAt.value, 'YYYY-MM-DD HH:mm')));
 const scheduledBadgeLabel = computed(() => (record.value?.status === AuditRecordStatusEnum.REJECTED || record.value?.status === AuditRecordStatusEnum.WITHDRAWN ? '原定定时' : '定时发布'));
-// 仅首发文章、未保持下架且定时时间尚未到：通过后进入待发布定时，不是立即公开
-const scheduledAfterApprove = computed(
-  () => isPending.value && !isRevision.value && !takenDownByReport.value && !isOffline.value && scheduledPublishAt.value !== null && scheduledPublishAt.value > Date.now()
-);
-const scheduledMissed = computed(
-  () => isPending.value && !isRevision.value && !takenDownByReport.value && !isOffline.value && scheduledPublishAt.value !== null && scheduledPublishAt.value <= Date.now()
-);
+// 本次通过相对定时时间的位置：只算一次当前时刻，避免临界毫秒下「尚未到点」与「已过点」同时为假。
+// 仅首发文章、未保持下架且带定时时间才参与；upcoming → 通过后进入待发布定时，missed → 通过即发布
+const scheduledApprovePhase = computed<'none' | 'upcoming' | 'missed'>(() => {
+  if (!isPending.value || isRevision.value || takenDownByReport.value || isOffline.value || scheduledPublishAt.value === null) return 'none';
+  return scheduledPublishAt.value > Date.now() ? 'upcoming' : 'missed';
+});
+const scheduledAfterApprove = computed(() => scheduledApprovePhase.value === 'upcoming');
+const scheduledMissed = computed(() => scheduledApprovePhase.value === 'missed');
 // 通过按钮文案：因举报下架时不再写「通过并发布」（抽屉底部按钮、AI 意见面板的提示与「全部忽略」的结果提示共用）
 const approveButtonText = computed(() => (takenDownByReport.value ? '通过（保持下架）' : scheduledAfterApprove.value ? '通过（定时发布）' : '通过并发布'));
 const targetName = computed(() => (isRevision.value ? '这份修改稿' : '这篇首次提交的文章'));
