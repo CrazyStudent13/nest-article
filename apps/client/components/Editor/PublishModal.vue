@@ -3,7 +3,8 @@
      状态与动作来自页面侧 usePublish() 的同一 reactive store 实例（publish prop），显隐 v-model；
      标题与按钮文案由 store 按角色给出：会员为「提交审核/提交修改」并注明通过后才会公开，
      管理角色编辑模式（editId）下为「编辑文章/保存修改」。
-     会员的首发文章可选「发布方式」：审核通过后立即发布 / 定时发布（可选范围与校验见 useArticleSchedule） -->
+     会员的首发文章可定时发布：确认按钮是拆分按钮，主按钮按当前发布方式提交（默认审核通过后立即发布），
+     箭头展开发布方式菜单，切到定时后在弹窗内选时间（可选范围与校验见 useArticleSchedule） -->
 <template>
   <Teleport to="body">
     <div
@@ -22,28 +23,7 @@
         <!-- 会员审核说明：提交后不立即公开，修改已发布文章时通过前对外仍是原内容 -->
         <p v-if="publish.auditNotice" class="audit-note">{{ publish.auditNotice }}</p>
 
-        <!-- 发布方式（仅会员的首发文章可定时）：定时时间的可选范围与服务端同一窗口（8 小时后至 7 天内），
-             切到定时时由 initScheduleTime 给出默认时间 -->
-        <div v-if="publish.canSchedule" class="modal-row">
-          <span class="row-label">发布方式</span>
-          <span class="row-field mode-field">
-            <label class="mode-option">
-              <input v-model="publish.publishForm.publishMode" class="mode-radio" type="radio" name="publish-mode" value="immediate" />
-              审核通过后立即发布
-            </label>
-            <label class="mode-option">
-              <input
-                v-model="publish.publishForm.publishMode"
-                class="mode-radio"
-                type="radio"
-                name="publish-mode"
-                value="scheduled"
-                @change="publish.initScheduleTime"
-              />
-              定时发布
-            </label>
-          </span>
-        </div>
+        <!-- 定时发布（仅会员的首发文章可选）：切到定时后出现，时间的可选范围与服务端同一窗口（8 小时后至 7 天内） -->
         <template v-if="publish.useSchedule">
           <label class="modal-row">
             <span class="row-label">定时时间</span>
@@ -129,14 +109,39 @@
 
         <div class="modal-actions">
           <button class="btn ghost" type="button" @click="open = false">取消</button>
-          <button
-            class="btn primary"
-            type="button"
-            :disabled="publish.publishing || publish.subjectsLoading || publish.coverUploading"
-            @click="publish.confirmPublish"
-          >
-            {{ publish.publishing ? publish.confirmBusyLabel : publish.confirmLabel }}
-          </button>
+          <!-- 可定时时为拆分按钮：主按钮按当前发布方式提交，箭头展开方式菜单；菜单朝上展开（按钮在弹窗底部） -->
+          <div ref="splitRef" class="split-btn" :class="{ split: publish.canSchedule, open: modeMenuOpen }">
+            <button class="btn primary split-main" type="button" :disabled="publish.publishing || publish.subjectsLoading || publish.coverUploading" @click="publish.confirmPublish">
+              {{ submitLabel }}
+            </button>
+            <template v-if="publish.canSchedule">
+              <button
+                class="btn primary split-toggle"
+                type="button"
+                :disabled="publish.publishing"
+                aria-haspopup="listbox"
+                aria-label="选择发布方式"
+                :aria-expanded="modeMenuOpen"
+                @click="modeMenuOpen = !modeMenuOpen"
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+              <ul v-show="modeMenuOpen" class="split-menu" role="listbox" aria-label="发布方式">
+                <li>
+                  <button class="split-option" :class="{ active: !publish.useSchedule }" type="button" role="option" :aria-selected="!publish.useSchedule" @click="pickPublishMode('immediate')">
+                    审核通过后立即发布
+                  </button>
+                </li>
+                <li>
+                  <button class="split-option" :class="{ active: publish.useSchedule }" type="button" role="option" :aria-selected="publish.useSchedule" @click="pickPublishMode('scheduled')">
+                    定时发布…
+                  </button>
+                </li>
+              </ul>
+            </template>
+          </div>
         </div>
       </div>
     </div>
@@ -187,7 +192,59 @@ const {
 watch(open, (visible) => {
   if (!visible) {
     resetCoverDragging()
+    modeMenuOpen.value = false
   }
+})
+
+// 发布方式菜单（可定时时才有）：主按钮文案随当前方式变化，定时下显示「定时发布」
+const modeMenuOpen = ref(false)
+const splitRef = ref<HTMLElement | null>(null)
+const submitLabel = computed(() => {
+  if (props.publish.publishing) {
+    return props.publish.confirmBusyLabel
+  }
+  return props.publish.useSchedule ? '定时发布' : props.publish.confirmLabel
+})
+
+// 切到定时时给出默认时间（明天 09:00，恒在可选窗口内），避免空值直接提交
+const pickPublishMode = (mode: 'immediate' | 'scheduled') => {
+  props.publish.publishForm.publishMode = mode
+  if (mode === 'scheduled') {
+    props.publish.initScheduleTime()
+  }
+  modeMenuOpen.value = false
+}
+
+const onDocumentClick = (event: MouseEvent) => {
+  if (modeMenuOpen.value && splitRef.value && !splitRef.value.contains(event.target as Node)) {
+    modeMenuOpen.value = false
+  }
+}
+
+const onDocumentKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && modeMenuOpen.value) {
+    modeMenuOpen.value = false
+  }
+}
+
+// 提交期间收起菜单
+watch(
+  () => props.publish.publishing,
+  (publishing) => {
+    if (publishing) {
+      modeMenuOpen.value = false
+    }
+  }
+)
+
+onMounted(() => {
+  document.addEventListener('click', onDocumentClick)
+  document.addEventListener('keydown', onDocumentKeydown)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDocumentClick)
+  document.removeEventListener('keydown', onDocumentKeydown)
 })
 </script>
 
@@ -246,13 +303,15 @@ watch(open, (visible) => {
       gap: 12px;
       margin-bottom: 14px;
 
+      // 四字标签（定时时间）13px 约需 52px，列宽留到 56px 且不换行（此前 48px 会把四字标签折成两行）
       .row-label {
         flex-shrink: 0;
-        width: 48px;
+        width: 56px;
         padding-top: 8px;
         font-size: 13px;
         color: var(--color-text-2);
         text-align: right;
+        white-space: nowrap;
       }
 
       .row-field {
@@ -284,28 +343,6 @@ watch(open, (visible) => {
           }
         }
       }
-
-      // 发布方式：单选组横排，换行时左缘对齐
-      .mode-field {
-        flex-wrap: wrap;
-        gap: 4px 16px;
-        padding-top: 5px;
-
-        .mode-option {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          font-size: 13px;
-          color: var(--color-text-1);
-          cursor: pointer;
-
-          .mode-radio {
-            margin: 0;
-            accent-color: var(--color-primary);
-            cursor: pointer;
-          }
-        }
-      }
     }
 
     // 会员审核说明：浅色提示条，与表单行留出间距
@@ -319,9 +356,9 @@ watch(open, (visible) => {
       color: var(--color-primary);
     }
 
-    // 封面上传限制的前置提示：与输入区左缘对齐
+    // 封面上传限制的前置提示：与输入区左缘对齐（标签列宽 56px + 间距 12px）
     .upload-hint {
-      margin: -6px 0 14px 60px;
+      margin: -6px 0 14px 68px;
       font-size: 12px;
       color: var(--color-text-3);
     }
@@ -430,7 +467,7 @@ watch(open, (visible) => {
     }
 
     .form-tip {
-      margin: 0 0 4px 60px;
+      margin: 0 0 4px 68px;
       font-size: 12px;
 
       &.tip-error {
@@ -477,6 +514,78 @@ watch(open, (visible) => {
           }
         }
       }
+    }
+
+    // 拆分按钮：主按钮 + 箭头共用一个主色块（中间以细线分隔）；不可定时时不带箭头，与普通按钮无异
+    .split-btn {
+      display: inline-flex;
+      position: relative;
+
+      &.split .split-main {
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+      }
+
+      .split-toggle {
+        padding: 7px 8px;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        border-left: 1px solid rgba(255, 255, 255, 0.35);
+
+        svg {
+          display: block;
+          color: #fff;
+          transition: transform 0.2s ease;
+        }
+      }
+
+      // 菜单朝上展开：按钮位于弹窗底部，朝下会被视口裁掉
+      .split-menu {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 6px);
+        z-index: 30;
+        min-width: 100%;
+        margin: 0;
+        padding: 4px;
+        list-style: none;
+        background-color: var(--color-surface);
+        border: 1px solid var(--color-border-light);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-2);
+      }
+
+      .split-option {
+        display: block;
+        width: 100%;
+        padding: 6px 10px;
+        border: 0;
+        border-radius: var(--radius-sm);
+        background-color: transparent;
+        font-size: 13px;
+        color: var(--color-text-2);
+        text-align: left;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 0.15s ease,
+          color 0.15s ease;
+
+        &:hover {
+          background-color: var(--color-bg);
+          color: var(--color-text-1);
+        }
+
+        &.active {
+          background-color: var(--color-primary-light);
+          color: var(--color-primary);
+          font-weight: 500;
+        }
+      }
+    }
+
+    .split-btn.open .split-toggle svg {
+      transform: rotate(180deg);
     }
   }
 }
