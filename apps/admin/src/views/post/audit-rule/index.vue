@@ -126,6 +126,8 @@
 </template>
 
 <script setup name="Audit-rule">
+import { useSubmitLock } from '@nest-article/ui';
+
 import { activateAuditRule, getAuditRule, getCurrentAuditRule, listAuditRule, saveAuditRule } from '@/api/post/audit-rule';
 import { checkPermi } from '@/utils/permission';
 
@@ -155,7 +157,8 @@ const current = ref(null);
 const runtime = ref(null);
 const versions = ref([]);
 const loading = ref(true);
-const saving = ref(false);
+// 保存提交锁：busy 即保存确认弹窗「保存并生效」与面板头部「保存并生效」的 loading（点击弹窗按钮的同一时刻上锁，保存与其后的重新加载结束才解锁）
+const { busy: saving, run: runSave } = useSubmitLock();
 // 保存确认弹窗：版本说明是给新版本写的，只在这个弹窗里填
 const saveOpen = ref(false);
 const saveNote = ref('');
@@ -283,21 +286,19 @@ const handleSave = async () => {
   saveOpen.value = true;
 };
 
-// 弹窗里点「保存并生效」：失败保留弹窗与已填说明，方便直接重试
-const confirmSave = async () => {
-  saving.value = true;
-  try {
-    const res = await saveAuditRule({ ...buildRulePayload(), note: saveNote.value.trim() || undefined });
-    ElMessage.success(`已保存为版本 v${res.data?.version ?? ''} 并生效`);
-    saveOpen.value = false;
-    resetPreview();
-    await loadAll();
-  } catch {
-    /* 失败由请求层统一弹出，保留表单现场 */
-  } finally {
-    saving.value = false;
-  }
-};
+// 弹窗里点「保存并生效」：入口同步上锁（runSave 在点击的同一时刻上锁，进行中的重复点击由锁忽略）；失败保留弹窗与已填说明，方便直接重试
+const confirmSave = () =>
+  runSave(async () => {
+    try {
+      const res = await saveAuditRule({ ...buildRulePayload(), note: saveNote.value.trim() || undefined });
+      ElMessage.success(`已保存为版本 v${res.data?.version ?? ''} 并生效`);
+      saveOpen.value = false;
+      resetPreview();
+      await loadAll();
+    } catch {
+      /* 失败由请求层统一弹出，保留表单现场 */
+    }
+  });
 
 const handleReset = async () => {
   if (!dirty.value) {
