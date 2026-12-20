@@ -38,41 +38,17 @@
 
     <div class="side">
       <div class="actions">
-        <button v-if="actions.preview" class="act-btn" type="button" :disabled="rowBusy" @click="emit('preview')">预览</button>
-        <button v-if="actions.edit" class="act-btn primary" type="button" :disabled="rowBusy" @click="emit('edit')">编辑</button>
         <button
-          v-if="actions.submit"
-          class="act-btn primary"
-          type="button"
-          :disabled="rowBusy || muted"
-          :title="muted ? '禁言期间不能提交审核或重新上架' : ''"
-          @click="emit('submit')"
-        >{{ actionLabel('submit', actions.submitLabel) }}</button>
-        <button v-if="actions.withdraw" class="act-btn" type="button" :disabled="rowBusy" @click="emit('withdraw')">
-          {{ actionLabel('withdraw', '撤回') }}
-        </button>
-        <button v-if="actions.reschedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('reschedule')">修改时间</button>
-        <button
-          v-if="actions.publishNow"
-          class="act-btn primary"
-          type="button"
-          :disabled="rowBusy || muted"
-          :title="muted ? '禁言期间不能发布文章' : ''"
-          @click="emit('publishNow')"
-        >{{ actionLabel('publishNow', '立即发布') }}</button>
-        <button v-if="actions.cancelSchedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('cancelSchedule')">
-          {{ actionLabel('cancelSchedule', '取消定时') }}
-        </button>
-        <button
-          v-if="actions.toggle"
+          v-for="action in actionItems"
+          :key="action.key"
           class="act-btn"
+          :class="{ primary: action.primary, danger: action.danger }"
           type="button"
-          :disabled="rowBusy || (muted && actions.toggleLabel === '重新上架')"
-          :title="muted && actions.toggleLabel === '重新上架' ? '禁言期间不能重新上架文章' : ''"
-          @click="emit('toggle')"
-        >{{ actionLabel('toggle', actions.toggleLabel) }}</button>
-        <button v-if="actions.remove" class="act-btn danger" type="button" :disabled="rowBusy" @click="emit('remove')">
-          {{ actionLabel('remove', '删除') }}
+          :disabled="action.disabled"
+          :title="action.title"
+          @click="emitRowAction(action.key)"
+        >
+          {{ actionText(action) }}
         </button>
       </div>
       <!-- 定时提示单独放右栏底部：上方留给操作，下方与左侧 meta 同一行右对齐；窄屏时落到整行底部 -->
@@ -125,8 +101,6 @@ const emit = defineEmits<{
 
 // 本行有动作进行中：操作按钮整体禁用，同一行不并发写
 const rowBusy = computed(() => !!props.busyAction)
-// 动作文案：进行中的动作显示「…中…」（如「提交审核中…」），其余维持原文案
-const actionLabel = (action: CreatorRowAction, label: string) => (props.busyAction === action ? `${label}中…` : label)
 
 const status = computed(() => props.article.publishStatus || '0')
 // 待审核记录 id：列表接口 /my/list 回填，非空即该文章有审核中的提交（首次发布或修改）
@@ -253,6 +227,34 @@ const actions = computed(() => {
   const rejected = props.article.auditStatus === '3'
   return { ...base, edit: true, submit: true, submitLabel: rejected ? '重新提交' : '提交审核' }
 })
+
+type RowActionEvent = 'preview' | 'edit' | CreatorRowAction | 'reschedule'
+type RowActionItem = { key: RowActionEvent; label: string; primary?: boolean; danger?: boolean; disabled?: boolean; title?: string }
+
+// 把上面的状态动作矩阵投影成按钮：顺序、主次色、禁用与禁言提示集中在这里，模板只渲染一个列表
+const actionItems = computed<RowActionItem[]>(() => {
+  const a = actions.value
+  const items: RowActionItem[] = []
+  const add = (show: boolean | string, key: RowActionEvent, label: string, options: Omit<RowActionItem, 'key' | 'label'> = {}) => {
+    if (show) items.push({ key, label, ...options, disabled: rowBusy.value || !!options.disabled })
+  }
+  add(a.preview, 'preview', '预览')
+  add(a.edit, 'edit', '编辑', { primary: true })
+  add(a.submit, 'submit', a.submitLabel, { primary: true, disabled: props.muted, title: props.muted ? '禁言期间不能提交审核或重新上架' : undefined })
+  add(a.withdraw, 'withdraw', '撤回')
+  add(a.reschedule, 'reschedule', '修改时间')
+  add(a.publishNow, 'publishNow', '立即发布', { primary: true, disabled: props.muted, title: props.muted ? '禁言期间不能发布文章' : undefined })
+  add(a.cancelSchedule, 'cancelSchedule', '取消定时')
+  const republishBlocked = props.muted && a.toggleLabel === '重新上架'
+  add(a.toggle, 'toggle', a.toggleLabel, { disabled: republishBlocked, title: republishBlocked ? '禁言期间不能重新上架文章' : undefined })
+  add(a.remove, 'remove', '删除', { danger: true })
+  return items
+})
+
+// 进行中的动作显示「…中…」（如「提交审核中…」），其余维持原文案
+const actionText = (action: RowActionItem) => (props.busyAction === action.key ? `${action.label}中…` : action.label)
+// defineEmits 的重载签名不能直接接联合事件名；按钮 key 已由 RowActionItem 约束为上面声明的九个事件之一
+const emitRowAction = (event: RowActionEvent) => (emit as unknown as (event: RowActionEvent) => void)(event)
 
 const timeLabel = computed(() => (props.local ? '保存于' : status.value === '2' ? '发布于' : '创建于'))
 
