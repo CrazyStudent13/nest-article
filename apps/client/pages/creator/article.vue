@@ -669,4 +669,41 @@ const removeRow = (row: Article) => {
   font-size: 13px;
   line-height: 1.7;
 }
+
+// 文章管理状态 tab：六个 tab 比旧页面多一个，名称与括号数量必须保持同一行；空间不足时整组工具换行，窄屏只横向滚动 tab 组
+.feed-panel {
+  .tab-bar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .tab-items {
+    flex-shrink: 0;
+    max-width: 100%;
+    gap: 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .tab-item {
+    flex-shrink: 0;
+    padding-right: 10px;
+    padding-left: 10px;
+    white-space: nowrap;
+  }
+
+  .tab-tools {
+    flex: 1 1 180px;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+
+  .tab-tools :deep(.search-box) {
+    max-width: 100%;
+  }
+}
 </style>
