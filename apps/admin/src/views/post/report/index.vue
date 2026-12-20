@@ -154,6 +154,7 @@
 <script setup name="ReportManagement">
 import { Delete, Edit } from '@element-plus/icons-vue';
 import { USER_RESTRICTION_DURATION_LABELS, UserRestrictionDurationEnum } from '@nest-article/shared';
+import { useSubmitLock } from '@nest-article/ui';
 
 import { delReport, handleReport, listReport } from '@/api/post/report';
 import { markTodoRead } from '@/api/post/workbench';
@@ -225,7 +226,9 @@ const restrictionDurationOptions = Object.values(UserRestrictionDurationEnum).ma
   label: USER_RESTRICTION_DURATION_LABELS[value] || value
 }));
 const handleOpen = ref(false);
-const handleSubmitting = ref(false);
+// 处理举报提交锁：busy 即弹窗「确定」按钮的 loading（点击的同一时刻同步上锁，禁评 / 禁言联动的校验与处理请求都在锁内，请求结束才解锁；
+// 进行中的重复点击由锁忽略）。由原手写 handleSubmitting 标志位统一迁移到提交锁
+const { busy: handleSubmitting, run: runSubmitHandle } = useSubmitLock();
 const handleRow = ref(null);
 const handleForm = reactive({
   status: '1',
@@ -264,56 +267,55 @@ const openHandle = (row) => {
   handleOpen.value = true;
 };
 
-const submitHandle = async () => {
-  if (!handleRow.value) return;
-  // 结论为成立但目标动作未选择时视为「仅记录结论」，不拦截；备注超长由 maxlength + 服务端双重兜底
-  const isDisableUser = handleForm.status === '1' && handleForm.handleAction === 'disableUser';
-  const isRestriction = isRestrictionAction.value;
-  if (isRestriction) {
-    if (!handleForm.restrictionDuration) {
-      ElMessage.warning('请选择处罚时长');
-      return;
-    }
-    if (handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM) {
-      if (!handleForm.restrictionEndTime) {
-        ElMessage.warning('请选择自定义截止时间');
+// 入口同步上锁：校验 → 处理请求都在锁内，请求结束才解锁
+const submitHandle = () =>
+  runSubmitHandle(async () => {
+    if (!handleRow.value) return;
+    // 结论为成立但目标动作未选择时视为「仅记录结论」，不拦截；备注超长由 maxlength + 服务端双重兜底
+    const isDisableUser = handleForm.status === '1' && handleForm.handleAction === 'disableUser';
+    const isRestriction = isRestrictionAction.value;
+    if (isRestriction) {
+      if (!handleForm.restrictionDuration) {
+        ElMessage.warning('请选择处罚时长');
         return;
       }
-      if (new Date(handleForm.restrictionEndTime.replace(' ', 'T')).getTime() <= Date.now()) {
-        ElMessage.warning('自定义截止时间必须晚于当前时间');
+      if (handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM) {
+        if (!handleForm.restrictionEndTime) {
+          ElMessage.warning('请选择自定义截止时间');
+          return;
+        }
+        if (new Date(handleForm.restrictionEndTime.replace(' ', 'T')).getTime() <= Date.now()) {
+          ElMessage.warning('自定义截止时间必须晚于当前时间');
+          return;
+        }
+      }
+      if (!handleForm.restrictionReason.trim()) {
+        ElMessage.warning('请填写对用户展示的处罚原因，通知中会明确写明');
         return;
       }
     }
-    if (!handleForm.restrictionReason.trim()) {
-      ElMessage.warning('请填写对用户展示的处罚原因，通知中会明确写明');
-      return;
+    try {
+      await handleReport(handleRow.value.id, {
+        status: handleForm.status,
+        handleAction: handleForm.status === '1' && handleForm.handleAction ? handleForm.handleAction : undefined,
+        handleRemark: handleForm.handleRemark || undefined,
+        // 停用原因展示在被停用用户的登录拦截提示中（空则服务端用默认文案）
+        stopReason: isDisableUser ? handleForm.stopReason.trim() || DEFAULT_STOP_REASON : undefined,
+        // 禁评 / 禁言联动：时长与对用户展示的原因必填，服务端同事务写处罚记录与处罚通知
+        restrictionDuration: isRestriction ? handleForm.restrictionDuration : undefined,
+        restrictionEndTime:
+          isRestriction && handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM
+            ? new Date(handleForm.restrictionEndTime.replace(' ', 'T')).toISOString()
+            : undefined,
+        restrictionReason: isRestriction ? handleForm.restrictionReason.trim() : undefined
+      });
+      ElMessage.success('处理完成');
+      handleOpen.value = false;
+      report.getList();
+    } catch {
+      /* 业务失败（如已被并发处理）由请求层统一弹出，保持弹窗现场 */
     }
-  }
-  handleSubmitting.value = true;
-  try {
-    await handleReport(handleRow.value.id, {
-      status: handleForm.status,
-      handleAction: handleForm.status === '1' && handleForm.handleAction ? handleForm.handleAction : undefined,
-      handleRemark: handleForm.handleRemark || undefined,
-      // 停用原因展示在被停用用户的登录拦截提示中（空则服务端用默认文案）
-      stopReason: isDisableUser ? handleForm.stopReason.trim() || DEFAULT_STOP_REASON : undefined,
-      // 禁评 / 禁言联动：时长与对用户展示的原因必填，服务端同事务写处罚记录与处罚通知
-      restrictionDuration: isRestriction ? handleForm.restrictionDuration : undefined,
-      restrictionEndTime:
-        isRestriction && handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM
-          ? new Date(handleForm.restrictionEndTime.replace(' ', 'T')).toISOString()
-          : undefined,
-      restrictionReason: isRestriction ? handleForm.restrictionReason.trim() : undefined
-    });
-    ElMessage.success('处理完成');
-    handleOpen.value = false;
-    report.getList();
-  } catch {
-    /* 业务失败（如已被并发处理）由请求层统一弹出，保持弹窗现场 */
-  } finally {
-    handleSubmitting.value = false;
-  }
-};
+  });
 
 // 重置按钮操作：额外清空日期范围
 const resetQuery = () => {
