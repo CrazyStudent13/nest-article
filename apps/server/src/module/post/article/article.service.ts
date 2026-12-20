@@ -530,6 +530,8 @@ export class PostArticleService {
    * - 元数据：无 publish 权限的作者对已发布过的文章经本端点只能调专栏归属与上下架——来源须提交审核修改，
    *   作者署名 / 排序 / 定时发布等不在审核快照里的字段只允许管理角色改；禁言放行只认未变的内容字段与专栏归属
    * publishTime 服务端落值（首次发布时补当前时间），不接受请求体指定
+   * 写入一律带状态条件（未删除 + 读取时的发布状态与审核状态）：先查后写之间文章被并发提交审核、流转或删除时
+   * affected=0，报「文章状态已变化，请刷新后重试」而不按过期的读取值落库
    * @param updateDto 更新数据
    * @param user 当前登录用户信息
    * @returns 操作结果
@@ -661,6 +663,12 @@ export class PostArticleService {
       }
     }
 
+    // 写入条件带上读取时的文章状态（先查后写竞态）：上方的内容锁定、权限与审核结论判定都基于开头读到的那一行，
+    // 读取后文章若被并发提交审核（audit_status → 审核中，行内已是提交稿）、审核结论写回、状态流转或软删除，
+    // 这些判定就已过期。条件不满足时 affected=0 直接失败，调用方重试会重新走一遍判定——
+    // 不会把内容写进审核中的文章，也不会把并发下架的文章按过期的读取值写回
+    const expectedState = { id, delFlag: '0', publishStatus: article.publishStatus, auditStatus: article.auditStatus };
+
     // 无 publish 权限的作者自管理分支（发布↔下架自流转）：条件更新防 check-then-act 竞态——
     // 读取后文章被并发自动下架/管理员流转（publish_status 已非读取值）时 affected=0 直接失败，
     // 重试会重新走上方举报拦截、阈值检查与审核结论判定，不会绕过
@@ -675,7 +683,10 @@ export class PostArticleService {
     } else if (hasPublishPerm && (contentChanged || statusUpdate.publishStatus === PublishStatusEnum.PUBLISHED)) {
       // 管理角色直接发布 / 直接改动内容：文章写入与自动通过记录同事务
       await this.postArticleRepository.manager.transaction(async (manager) => {
-        await manager.update(PostArticleEntity, { id }, { ...safeUpdateData, ...statusUpdate });
+        const res = await manager.update(PostArticleEntity, expectedState, { ...safeUpdateData, ...statusUpdate });
+        if (!res.affected) {
+          throw new BusinessException(500, '文章状态已变化，请刷新后重试');
+        }
         const next = { ...article, ...safeUpdateData, ...statusUpdate } as PostArticleEntity;
         if ((statusUpdate.publishStatus ?? article.publishStatus) === PublishStatusEnum.PUBLISHED) {
           await this.auditService.recordManagerApproval(
@@ -687,7 +698,11 @@ export class PostArticleService {
         }
       });
     } else {
-      await this.postArticleRepository.update({ id }, { ...safeUpdateData, ...statusUpdate });
+      // 草稿 / 已下架文章的内容与归属调整、原样保存：同样带状态条件
+      const res = await this.postArticleRepository.update(expectedState, { ...safeUpdateData, ...statusUpdate });
+      if (!res.affected) {
+        throw new BusinessException(500, '文章状态已变化，请刷新后重试');
+      }
     }
 
     // 恢复上架通知：管理端角色把已下架文章重新发布时，定向通知作者（sys_notice type=3 举报反馈通道）。
