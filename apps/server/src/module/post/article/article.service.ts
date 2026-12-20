@@ -12,7 +12,7 @@ import {
   hasPermission,
   paginate,
 } from 'src/common/query';
-import { AuditRecordKindEnum, AuditStatusEnum, PublishStatusEnum, ReportStatusEnum } from '@nest-article/shared';
+import { AuditRecordKindEnum, AuditStatusEnum, PublishStatusEnum } from '@nest-article/shared';
 import { StatusEnum } from 'src/common/enum/index';
 import { PostArticleEntity } from './entities/article.entity';
 import { CreatePostArticleDto, UpdatePostArticleDto, UpdateArticleSubjectDto, ListPostArticleDto } from './dto/index';
@@ -21,7 +21,7 @@ import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { PostReportEntity } from '../report/entities/report.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
-import { AUTO_OFFLINE_REPORTERS } from '../report/report.service';
+import { REPORT_TAKEDOWN_MESSAGES, findArticleReportTakedowns } from '../report/report.service';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { PostAuditService } from '../audit/audit.service';
@@ -597,20 +597,11 @@ export class PostArticleService {
           throw new BusinessException(500, '仅支持已发布↔已下架切换');
         }
         if (isRepublishAction) {
-          const reported = await this.reportRepo.findOne({
-            where: { targetType: 'post', targetId: id, status: ReportStatusEnum.UPHELD, handleAction: 'unpublish' },
-            select: ['id'],
-          });
-          if (reported) {
-            throw new BusinessException(403, '该文章因举报已下架，如需恢复发布请联系管理员申诉');
-          }
-          // 因大量举报被自动下架的文章同样不允许作者自行恢复（复核前防反复横跳），口径与 report.service 阈值一致
-          const pendingRows: Array<{ cnt: string }> = await this.reportRepo.query(
-            'SELECT COUNT(DISTINCT reporter_id) AS cnt FROM post_report WHERE target_type = ? AND target_id = ? AND status = ?',
-            ['post', id, ReportStatusEnum.PENDING],
-          );
-          if (Number(pendingRows[0]?.cnt || 0) >= AUTO_OFFLINE_REPORTERS) {
-            throw new BusinessException(403, '该文章被大量用户举报待复核，如需恢复发布请联系管理员');
+          // 因举报下架的文章不允许作者自行恢复（复核前防反复横跳）：管理员核实成立后下架的长期拦截，
+          // 大量举报自动下架的在待处理人数回落到阈值以下前拦截，口径见 findArticleReportTakedowns（与人工审核通过共用）
+          const takedownReason = (await findArticleReportTakedowns(this.reportRepo.manager, [id])).get(id);
+          if (takedownReason) {
+            throw new BusinessException(403, REPORT_TAKEDOWN_MESSAGES[takedownReason]);
           }
           // 内容被改过（或从未过审）必须先提交审核：带上本次请求的内容字段一起判定
           if (!(await this.auditService.isContentApproved({ ...article, ...safeUpdateData } as PostArticleEntity))) {

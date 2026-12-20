@@ -29,6 +29,8 @@ import { ListArticleAuditDto, ReviewArticleAuditDto, SubmitArticleAuditDto } fro
 import { computeContentHash, countContentImages, normalizeContent, parseJsonColumn } from './audit.util';
 import { AiAuditConfigService } from './ai/ai-config.service';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
+import { findArticleReportTakedowns } from '../report/report.service';
+import type { ReportTakedownReason } from '../report/report.service';
 
 /** 提交审核频控：每用户每小时上限（防反复提交/撤回刷模型调用；先占额后处理，与举报/反馈同口径） */
 const MAX_AUDIT_SUBMITS_PER_HOUR = 10;
@@ -68,7 +70,8 @@ export interface AuditAiRunner {
  * 一条审核记录 = 作者的一次提交（冻结内容快照），状态机：
  * 待审核 → 已通过 / 未通过 / 已撤回（三种终态不可逆）
  * - 提交：新文章直接建成「待发布」，草稿/已下架文章先写入内容，已发布文章只存修改稿（线上旧版不动）
- * - 通过：快照覆盖文章行并发布（首次发布写入发布时间；已下架的文章保持下架）
+ * - 通过：快照覆盖文章行并发布（首次发布写入发布时间）；已下架的文章保持下架——含审核期间被下架的修改稿，
+ *   以及因举报下架后重新提交的（显式写回已下架，恢复发布须申诉）
  * - 驳回：无「要求修改」批注时理由必填，有批注时可直接以批注退回；修改稿驳回不动线上内容
  * - 人工结论全部走条件更新（status='0'）做乐观锁，与通知同事务落库（同举报/反馈处理口径）
  *
@@ -322,6 +325,7 @@ export class PostAuditService implements OnApplicationBootstrap {
   /**
    * 人工审核（通过 / 驳回）
    * - 通过：快照（含专栏归属与来源）覆盖文章行；未下架的置为已发布并补首次发布时间，已下架的保持下架
+   *   （含因举报下架后重新提交的：提交时文章行被置为待发布，这里写回已下架，通知说明恢复须申诉）
    * - 驳回：没有「要求修改」批注时理由必填；有「要求修改」批注时可直接以批注作为退回理由（总体理由可不再另写）；
    *   修改稿驳回不动线上内容，首次发布驳回回到提交前的非公开状态
    * - 逐条批注：记录有 AI 命中时每条必须标为 accept（要求修改）或 ignore（忽略）；有 accept 时整体只能驳回。
@@ -427,8 +431,17 @@ export class PostAuditService implements OnApplicationBootstrap {
 
       const isRevision = record.kind === AuditRecordKindEnum.REVISION;
       const conclusion = { auditUserId: reviewerUserId, auditTime: now };
-      // 通过时不改变已下架状态：举报下架的文章不能借修改稿重新上线
+      // 通过时保持下架的文章都只更新内容，不借审核通过重新上线：
+      // - 审核期间被下架的修改稿（作者自行下架 / 举报处置下架）：线上旧版已被下架，发布状态写回现值
+      // - 因举报下架后作者重新提交的：提交时文章行已被置为「待发布」，这里显式写回已下架——
+      //   不写回就会按首次发布直接上线（举报拦截原本只在作者自行重新上架的入口上）
+      // 从未发布的草稿、作者自愿下架后的重新提交不受影响，照常通过即上线
       const staysOffline = article.publishStatus === PublishStatusEnum.OFFLINE;
+      // 只对当前未在线的文章判定：在线文章（如举报处理后已被管理员恢复）留有成立下架的举报也维持在线
+      const takenDownByReport =
+        approve &&
+        article.publishStatus !== PublishStatusEnum.PUBLISHED &&
+        (await findArticleReportTakedowns(manager, [article.id])).has(article.id);
 
       if (approve) {
         await manager.update(
@@ -441,7 +454,10 @@ export class PostAuditService implements OnApplicationBootstrap {
             cover: record.cover,
             subjectId: record.subjectId ?? article.subjectId,
             source: record.source ?? article.source,
-            ...(staysOffline ? {} : { publishStatus: PublishStatusEnum.PUBLISHED, ...(article.publishTime ? {} : { publishTime: now }) }),
+            // 保持下架时显式写回（不依赖行上的现值）；其余置为已发布并补首次发布时间
+            ...(staysOffline || takenDownByReport
+              ? { publishStatus: PublishStatusEnum.OFFLINE }
+              : { publishStatus: PublishStatusEnum.PUBLISHED, ...(article.publishTime ? {} : { publishTime: now }) }),
             ...conclusion,
             auditStatus: AuditStatusEnum.APPROVED,
             auditRemark: null,
@@ -458,7 +474,7 @@ export class PostAuditService implements OnApplicationBootstrap {
       }
 
       await manager.insert(SysNoticeEntity, {
-        ...this.buildResultNotice(record, article, approve, staysOffline, remark, acceptedCount),
+        ...this.buildResultNotice(record, article, approve, staysOffline, remark, acceptedCount, takenDownByReport),
         noticeType: AUDIT_NOTICE_TYPE,
         userId: record.userId,
         status: StatusEnum.NORMAL,
@@ -550,7 +566,13 @@ export class PostAuditService implements OnApplicationBootstrap {
       authorName: raw[index]?.author_nick_name ?? null,
       reviewerName: raw[index]?.reviewer_nick_name ?? null,
       articlePublishStatus: raw[index]?.article_del_flag === '0' ? raw[index]?.article_publish_status : null,
+      takenDownByReport: false,
     }));
+    // 队列行回填「因举报下架」：这类文章通过审核也保持下架（恢复须申诉），管理端据此提示审核人
+    const takenDown = await this.loadTakenDownByReport(entities.map((record, index) => ({ articleId: record.articleId, publishStatus: list[index].articlePublishStatus })));
+    for (const row of list) {
+      row.takenDownByReport = takenDown.has(row.articleId);
+    }
 
     return ResultData.ok({ list, total });
   }
@@ -590,6 +612,10 @@ export class PostAuditService implements OnApplicationBootstrap {
         reviewerName: record.reviewUserId ? (names.get(record.reviewUserId) ?? null) : null,
         articlePublishStatus: live?.publishStatus ?? null,
         imageCount: countContentImages(record.content),
+        // 文章因举报下架：这条提交通过后也保持下架（恢复须申诉）
+        takenDownByReport: (
+          await this.loadTakenDownByReport([{ articleId: record.articleId, publishStatus: live?.publishStatus ?? null }])
+        ).has(record.articleId),
       },
       live: live
         ? {
@@ -838,6 +864,18 @@ export class PostAuditService implements OnApplicationBootstrap {
   }
 
   /**
+   * 回填「因举报下架」标记（审核队列行与详情用，判定口径见 findArticleReportTakedowns）：
+   * 只查当前未在线的文章——在线文章不会被审核通过改成下架，文章已删的也无从恢复；
+   * 没有需要查的文章时不发查询
+   * @param targets 文章 id 与当前发布状态的配对（发布状态为 null 表示文章已删）
+   * @returns 因举报下架的文章 id 集合（值为下架原因）
+   */
+  private async loadTakenDownByReport(targets: Array<{ articleId: number; publishStatus: string | null }>): Promise<Map<number, ReportTakedownReason>> {
+    const offlineArticleIds = targets.filter((item) => item.publishStatus && item.publishStatus !== PublishStatusEnum.PUBLISHED).map((item) => item.articleId);
+    return findArticleReportTakedowns(this.auditRepo.manager, offlineArticleIds);
+  }
+
+  /**
    * 存量文章回填：已发布 / 已下架且没有任何通过记录的文章，各补一条「存量迁入、已通过」的记录
    * 不补基线的话，这些文章第一次下架再上架就会被当成「未审内容」拦下；幂等，重复执行不会重复写
    */
@@ -922,6 +960,7 @@ export class PostAuditService implements OnApplicationBootstrap {
   /**
    * 审核结果通知文案（Markdown 正文，通知详情页渲染）：
    * 标题带文章标题摘要（通知列表只显示标题，多篇时可区分），正文带理由或文章链接
+   * @param takenDownByReport 通过时文章因举报下架而保持下架（与审核期间被下架的 staysOffline 文案不同：恢复须申诉，不能自行重新上架）
    */
   private buildResultNotice(
     record: PostArticleAuditEntity,
@@ -930,11 +969,18 @@ export class PostAuditService implements OnApplicationBootstrap {
     staysOffline: boolean,
     remark: string,
     annotationCount = 0,
+    takenDownByReport = false,
   ) {
     const summary = this.summarize(record.title);
     const articleLink = `[点击查看](/article/detail?id=${article.id})`;
     const title = `《${record.title}》`;
 
+    if (approve && takenDownByReport) {
+      return {
+        noticeTitle: `你的文章《${summary}》已通过审核，因举报下架保持下架`,
+        noticeContent: `你的文章${title}已通过审核，内容已更新：${articleLink}。但文章因举报被下架，本次通过后仍保持下架、不会重新上线；如需恢复发布，请联系管理员申诉。`,
+      };
+    }
     if (approve && staysOffline) {
       return {
         noticeTitle: `你的文章《${summary}》修改已通过审核`,
