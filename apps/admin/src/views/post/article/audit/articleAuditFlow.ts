@@ -60,6 +60,10 @@ export const buildArticleAuditFlowView = (record: Record<string, any> | null, op
   const publishStatus = live?.publishStatus ?? record.articlePublishStatus ?? null;
   // 文章因举报下架（服务端在审核记录上回填 takenDownByReport；旧服务端 / 字段缺失按 false）：作者重提后通过也只更新内容、保持下架
   const takenDownByReport = record.takenDownByReport === true;
+  // 定时发布：仅首发文章可带。尚未到点通过 → 进入待发布等待定时；已过点才通过 → 立即发布。
+  const scheduledAt = record.scheduledPublishTime ? dayjs(record.scheduledPublishTime) : null;
+  const hasScheduled = !!scheduledAt?.isValid() && !isRevision;
+  const scheduledFuture = hasScheduled && scheduledAt!.valueOf() > Date.now();
 
   const submittedAt = formatMoment(record.createTime);
   const submitHint = [kindLabel(record.kind), submittedAt].filter(Boolean).join(' · ') || '已提交';
@@ -99,9 +103,23 @@ export const buildArticleAuditFlowView = (record: Record<string, any> | null, op
   }
   nodes.push(reviewNode);
 
-  // ---------- 两条分支：通过 → 发布上线 / 驳回 → 退回作者 ----------
-  const approveHint = isApproved ? (publishStatus === PublishStatusEnum.OFFLINE ? '结论生效，文章保持下架' : isRevision ? '修改稿已替换线上内容' : '文章已发布，对外可见') : isPending ? (takenDownByReport ? '通过后仅更新内容，文章保持下架' : '通过后自动发布') : '本次未走这条分支';
-  nodes.push({ id: 'approve', title: '发布上线', hint: approveHint, state: isApproved ? 'done' : isPending ? 'pending' : 'muted' });
+  // ---------- 两条分支：通过 → 发布上线（首发定时文章为定时发布） / 驳回 → 退回作者 ----------
+  const scheduledPath = hasScheduled && (isPending || isApproved) && !takenDownByReport && publishStatus !== PublishStatusEnum.OFFLINE;
+  let approveHint: string;
+  if (isApproved) {
+    if (publishStatus === PublishStatusEnum.OFFLINE) approveHint = '结论生效，文章保持下架';
+    else if (isRevision) approveHint = '修改稿已替换线上内容';
+    else if (scheduledPath && publishStatus === PublishStatusEnum.PENDING) approveHint = `已通过，待 ${formatMoment(live?.scheduledPublishTime || record.scheduledPublishTime)} 定时发布`;
+    else approveHint = '文章已发布，对外可见';
+  } else if (isPending) {
+    if (takenDownByReport || publishStatus === PublishStatusEnum.OFFLINE) approveHint = '通过后仅更新内容，文章保持下架';
+    else if (hasScheduled && scheduledFuture) approveHint = `通过后 ${formatMoment(record.scheduledPublishTime)} 定时发布`;
+    else if (hasScheduled) approveHint = '原定定时已过，通过即发布';
+    else approveHint = '通过后自动发布';
+  } else {
+    approveHint = '本次未走这条分支';
+  }
+  nodes.push({ id: 'approve', title: scheduledPath ? '定时发布' : '发布上线', hint: approveHint, state: isApproved ? 'done' : isPending ? 'pending' : 'muted' });
 
   const rejectHint = isRejected ? (isRevision ? '修改稿退回作者，线上仍是旧版' : '退回作者修改，未公开发布') : isPending ? '驳回后通知作者修改' : '本次未走这条分支';
   nodes.push({ id: 'reject', title: '退回作者', hint: rejectHint, state: isRejected ? 'error' : isPending ? 'pending' : 'muted' });

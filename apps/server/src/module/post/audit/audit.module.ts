@@ -8,6 +8,8 @@ import { AuditAiProvider } from './ai/openai-compatible.provider';
 import { PostAuditAiAnalyzer } from './ai/audit-ai.analyzer';
 import { PostAuditAiWorker } from './ai/audit-ai.worker';
 import { AiAuditConfigService } from './ai/ai-config.service';
+import { PostArticleScheduleService } from './publish-schedule.service';
+import { PostArticleScheduleWorker } from './publish-schedule.worker';
 import { PostArticleAuditEntity } from './entities/audit.entity';
 import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
 import { PostAiAuditConfigEntity } from './entities/ai-config.entity';
@@ -25,6 +27,9 @@ import { UserRestrictionModule } from 'src/module/system/restriction/user-restri
  *
  * AI 辅助（ai/ 目录）：Provider 负责调 OpenAI 兼容接口，Analyzer 负责一次「提示词 → 模型 → 校验」，
  * Worker 在后台轮询给排队中的审核记录补风险结论（只在 AI 启用时启动）；审核规则由 PostAuditRuleService 维护，版本可追溯
+ *
+ * 定时发布：PostArticleScheduleService 承接到点发布与作者的改时间 / 立即发布 / 取消定时，
+ * PostArticleScheduleWorker 轮询调用；文章控制器经 exports 注入该服务（路由挂在 /post/article/schedule）
  */
 @Module({
   imports: [
@@ -33,7 +38,7 @@ import { UserRestrictionModule } from 'src/module/system/restriction/user-restri
     UserRestrictionModule,
   ],
   controllers: [PostAuditController, PostAuditRuleController],
-  providers: [PostAuditService, PostAuditRuleService, AiAuditConfigService, AuditAiProvider, PostAuditAiAnalyzer, PostAuditAiWorker],
-  exports: [PostAuditService],
+  providers: [PostAuditService, PostAuditRuleService, AiAuditConfigService, AuditAiProvider, PostAuditAiAnalyzer, PostAuditAiWorker, PostArticleScheduleService, PostArticleScheduleWorker],
+  exports: [PostAuditService, PostArticleScheduleService],
 })
 export class PostAuditModule {}

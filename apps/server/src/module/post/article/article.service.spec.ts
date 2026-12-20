@@ -214,6 +214,14 @@ describe('PostArticleService.create（审核上线后的创建语义）', () => 
     expect('isDraft' in articleRepo.save.mock.calls[0][0]).toBe(false);
   });
 
+  it('scheduledPublishTime 第一期不消费：创建时剥离，不落文章行（定时发布走提交审核，定时时间随审核记录冻结）', async () => {
+    await service.create({ title: '文章', content: '正文', scheduledPublishTime: new Date(Date.now() + 12 * 3600 * 1000) } as any, member as any);
+
+    const saved = articleRepo.save.mock.calls[0][0];
+    expect('scheduledPublishTime' in saved).toBe(false);
+    expect(saved.publishStatus).toBe(PublishStatusEnum.DRAFT);
+  });
+
   it('持有 add 而无 publish 的角色（编辑）非草稿创建同样落草稿：门控在 publish 而非 add', async () => {
     await service.create({ title: '文章', content: '正文' } as any, editor as any);
 
@@ -415,6 +423,61 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
       msg: '文章审核中，不能修改内容，请先撤回审核',
     });
     expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  /** 定时发布中的文章行：已过审、从未发布过、等待到点 */
+  const scheduledRow = (overrides: Record<string, any> = {}) =>
+    articleRow({ publishStatus: PublishStatusEnum.PENDING, publishTime: null, scheduledPublishTime: new Date(Date.now() + 3600 * 1000), ...overrides });
+  /** 更新写入的状态条件：未删除 + 读取时定时中文章的「待发布 + 已通过」 */
+  const scheduledState = { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PENDING, auditStatus: AuditStatusEnum.APPROVED };
+
+  it('定时发布中的文章：作者改内容 403（到点发出去的必须是过审的那份），管理角色免审可直接改', async () => {
+    articleRepo.findOne.mockResolvedValue(scheduledRow());
+
+    await expect(service.update({ id: 10, title: '改标题' } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '定时发布中的文章不能修改内容，请先取消定时发布',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+
+    // 管理角色改内容直接生效：文章仍停在待发布，到点照常发布；未离开待发布，不写自动通过记录。
+    // 写入带读取时的状态条件：读后文章被并发取消定时 / 到点发布时 affected=0，不按过期的读取值落库
+    await service.update({ id: 10, title: '改标题' } as any, admin as any);
+    expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, scheduledState, { title: '改标题' });
+    expect(auditService.recordManagerApproval).not.toHaveBeenCalled();
+  });
+
+  it('定时发布中的文章：作者只改来源也 403（来源随审核快照生效，且尚未发布不受已发布元数据限制保护）', async () => {
+    articleRepo.findOne.mockResolvedValue(scheduledRow({ source: '0' }));
+
+    await expect(service.update({ id: 10, source: '1' } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '定时发布中的文章来源不可修改，请先取消定时发布',
+    });
+    expect(auditService.hasPendingAudit).toHaveBeenCalledWith([10]);
+    expect(articleRepo.update).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it('管理角色把定时中的文章直接发布：补发布时间并清空定时时间（非空当且仅当定时待发布），同事务写自动通过记录', async () => {
+    articleRepo.findOne.mockResolvedValue(scheduledRow());
+
+    await service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED } as any, admin as any);
+
+    expect(manager.update).toHaveBeenCalledWith(
+      PostArticleEntity,
+      scheduledState,
+      expect.objectContaining({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: expect.any(Date), scheduledPublishTime: null }),
+    );
+    expect(auditService.recordManagerApproval).toHaveBeenCalledWith(expect.anything(), expect.anything(), AuditRecordKindEnum.FIRST, 99);
+  });
+
+  it('通用更新不写定时时间：请求体携带 scheduledPublishTime 被剥离', async () => {
+    articleRepo.findOne.mockResolvedValue(articleRow());
+
+    await service.update({ id: 10, title: '文章', scheduledPublishTime: new Date(Date.now() + 3600 * 1000) } as any, admin as any);
+
+    expect(articleRepo.update.mock.calls[0][1]).not.toHaveProperty('scheduledPublishTime');
   });
 
   it('待审核期间经通用更新置为已发布：403 请先完成审核', async () => {
@@ -667,7 +730,8 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
   /**
    * 禁言放行只认「无损键」：内容四字段未变 + 专栏归属（文档允许作者不经审核随时调整）。
-   * 请求里夹带 author / source / sort / scheduledPublishTime 等元数据时不再豁免，照常过禁言校验（命中抛 604）
+   * 请求里夹带 author / source / sort 等元数据时不再豁免，照常过禁言校验（命中抛 604）；
+   * scheduledPublishTime 自文章定时发布上线后不经本端点落库（服务端剥离），带了等于没带，不算夹带
    */
   describe('禁言放行分支只认无损键', () => {
     const mute = () => allowWrites.assertAllowed.mockRejectedValue(Object.assign(new Error('禁言期'), { code: 604 }));
@@ -683,16 +747,27 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
       expect(articleRepo.update).toHaveBeenCalledTimes(3);
     });
 
-    it('内容未变但夹带 author / source / sort / scheduledPublishTime：不豁免，禁言期被拦下且不落库', async () => {
+    it('内容未变但夹带 author / source / sort：不豁免，禁言期被拦下且不落库', async () => {
       mute();
       articleRepo.findOne.mockResolvedValue(articleRow());
 
-      for (const extra of [{ author: '新署名' }, { source: '1' }, { sort: 3 }, { scheduledPublishTime: '2026-12-01 00:00:00' }]) {
+      for (const extra of [{ author: '新署名' }, { source: '1' }, { sort: 3 }]) {
         await expect(service.update({ id: 10, title: '文章', ...extra } as any, member as any)).rejects.toMatchObject({ code: 604 });
       }
 
-      expect(allowWrites.assertAllowed).toHaveBeenCalledTimes(4);
+      expect(allowWrites.assertAllowed).toHaveBeenCalledTimes(3);
       expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('scheduledPublishTime 已被服务端剥离：带了等于没带，不算夹带元数据（禁言期的原样请求照常放行），也不写进文章行', async () => {
+      mute();
+      articleRepo.findOne.mockResolvedValue(articleRow());
+
+      await service.update({ id: 10, title: '文章', scheduledPublishTime: '2026-12-01 00:00:00' } as any, member as any);
+
+      expect(allowWrites.assertAllowed).not.toHaveBeenCalled();
+      expect(articleRepo.update).toHaveBeenCalledTimes(1);
+      expect(articleRepo.update.mock.calls[0][1]).toEqual({ title: '文章' });
     });
 
     it('本人下架的请求里夹带元数据：同样不豁免', async () => {
@@ -869,6 +944,18 @@ describe('PostArticleService.remove（审核锁定、归属与发布状态）', 
     expect(articleRepo.update).not.toHaveBeenCalled();
   });
 
+  it('定时发布中的文章不能删除（与「仅草稿可删」同口径）：403，先取消定时', async () => {
+    articleRepo.find.mockResolvedValue([
+      { id: 10, userId: 7, publishStatus: '1', auditStatus: '2', scheduledPublishTime: new Date(Date.now() + 3600 * 1000) },
+    ]);
+
+    await expect(service.remove([10], member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '所选文章中有定时发布中的文章，请先取消定时发布',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
   it('编辑不能删除他人文章：删除仍仅超管放行', async () => {
     articleRepo.find.mockResolvedValue([{ id: 10, userId: 99, publishStatus: '0' }]);
 
@@ -1026,6 +1113,57 @@ describe('PostArticleService.findFollowAll（关注 feed）', () => {
 
     expect(chain.orderBy).toHaveBeenCalledWith('article.publishTime', 'DESC');
     expect(chain.addOrderBy).toHaveBeenCalledWith('article.id', 'DESC');
+  });
+});
+
+/**
+ * 管理端文章列表按「发布时间」搜索：展示列合并了实际发布时间与定时排期，因此查询也必须两端都命中；
+ * 未填写完整区间时不添加条件，游客列表不接收该管理端筛选项
+ */
+describe('PostArticleService.findAll（发布时间范围筛选）', () => {
+  const chain = {
+    select: jest.fn(),
+    where: jest.fn(),
+    andWhere: jest.fn(),
+    orderBy: jest.fn(),
+    addOrderBy: jest.fn(),
+    skip: jest.fn(),
+    take: jest.fn(),
+    getManyAndCount: jest.fn(),
+  };
+  const articleRepo = { createQueryBuilder: jest.fn() };
+  const userRepo = { find: jest.fn() };
+  const rangeSql = '(article.publishTime BETWEEN :beginTime AND :endTime OR article.scheduledPublishTime BETWEEN :beginTime AND :endTime)';
+  let service: PostArticleService;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.createQueryBuilder.mockReturnValue(chain);
+    for (const step of ['select', 'where', 'andWhere', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+      chain[step].mockReturnValue(chain);
+    }
+    chain.getManyAndCount.mockResolvedValue([[], 0]);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
+  });
+
+  it('实际发布时间或定时发布时间任一落入闭区间即命中', async () => {
+    const params = { beginTime: '2026-12-21 00:00:00', endTime: '2026-12-22 23:59:59' };
+
+    await service.findAll({ pageNum: 1, pageSize: 10, params } as any);
+
+    expect(chain.andWhere).toHaveBeenCalledWith(rangeSql, { beginTime: params.beginTime, endTime: params.endTime });
+  });
+
+  it('缺少任一区间边界时不添加发布时间条件', async () => {
+    await service.findAll({ pageNum: 1, pageSize: 10, params: { beginTime: '2026-12-21 00:00:00' } } as any);
+
+    expect(chain.andWhere).not.toHaveBeenCalledWith(expect.stringContaining('scheduledPublishTime'), expect.anything());
+  });
+
+  it('游客列表不应用管理端发布时间筛选', async () => {
+    await service.findGuestAll({ pageNum: 1, pageSize: 10, params: { beginTime: '2026-12-21 00:00:00', endTime: '2026-12-22 23:59:59' } } as any);
+
+    expect(chain.andWhere).not.toHaveBeenCalledWith(expect.stringContaining('scheduledPublishTime'), expect.anything());
   });
 });
 

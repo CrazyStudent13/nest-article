@@ -1,7 +1,14 @@
 // 创作者文章管理：文章列表（登录接口，按 userId 过滤）、上下架、删除、审核提交/撤回/最近记录，另含指定用户的公开（guest）列表。
 // publishStatus/auditStatus 只能经专门端点流转、计数由服务端维护（服务端 DTO 已剥离这些可写字段），
 // 上下架走 PUT 补丁式更新（title/subjectId 为 DTO 必填）；会员的发布与内容修改一律走审核提交端点
-import type { Article, ArticleAuditLatest, PageResult, SubmitArticleAuditPayload } from '@nest-article/shared'
+import type {
+  Article,
+  ArticleAuditLatest,
+  ArticleScheduleActionPayload,
+  PageResult,
+  RescheduleArticlePayload,
+  SubmitArticleAuditPayload
+} from '@nest-article/shared'
 
 export const useArticleManage = () => {
   // 我的文章列表（创作者中心数据源）：走 /my/list（服务端强制只查当前登录人，不挂权限串）——
@@ -73,10 +80,22 @@ export const useArticleManage = () => {
     await apiFetch('/api/post/article/subject', { method: 'PUT', body: payload })
   }
 
-  // 删除（软删除）：普通用户仅可删除草稿（已发布/已下架只能下架，服务端 403 拒绝）；审核中的文章需先撤回
+  // 删除（软删除）：普通用户仅可删除草稿（已发布/已下架只能下架，服务端 403 拒绝）；审核中 / 定时发布中的文章需先撤回 / 取消定时
   const deleteArticle = async (id: number | string) => {
     await apiFetch(`/api/post/article/${id}`, { method: 'DELETE' })
   }
+
+  // ---------- 定时发布（内容已过审、等待到点）：只能操作本人处于「待发布（定时）」的文章 ----------
+  // 三个作者动作都是 PUT + JSON body，统一走同一条薄封装
+  const scheduleAction = async (path: string, payload: RescheduleArticlePayload | ArticleScheduleActionPayload) => {
+    await apiFetch(path, { method: 'PUT', body: payload })
+  }
+  // 修改定时时间：可选窗口与提交时相同（8 小时后至 7 天内），服务端同样校验
+  const rescheduleArticle = (payload: RescheduleArticlePayload) => scheduleAction('/api/post/article/schedule', payload)
+  // 立即发布：内容已过审无需再审；禁言期服务端 604 拦截
+  const publishArticleNow = (payload: ArticleScheduleActionPayload) => scheduleAction('/api/post/article/schedule/publish-now', payload)
+  // 取消定时：文章回草稿、审核状态回到未提交（与撤回审核同一回退口径），要发需重新提交审核；禁言期也可取消
+  const cancelArticleSchedule = (payload: ArticleScheduleActionPayload) => scheduleAction('/api/post/article/schedule/cancel', payload)
 
   return {
     fetchArticles,
@@ -86,7 +105,10 @@ export const useArticleManage = () => {
     fetchLatestAudit,
     updateArticle,
     updateArticleSubjectBatch,
-    deleteArticle
+    deleteArticle,
+    rescheduleArticle,
+    publishArticleNow,
+    cancelArticleSchedule
   }
 }
 

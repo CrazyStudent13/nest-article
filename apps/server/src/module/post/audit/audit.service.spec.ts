@@ -14,7 +14,7 @@ import { PostAuditService } from './audit.service';
 import { PostArticleAuditEntity } from './entities/audit.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
-import { computeContentHash } from './audit.util';
+import { computeContentHash, formatScheduleTime } from './audit.util';
 import { AUTO_OFFLINE_REPORTERS } from '../report/report.service';
 
 /**
@@ -334,6 +334,68 @@ describe('PostAuditService', () => {
 
       expect((manager.save.mock.calls[0][1] as Record<string, any>).source).toBe(ArticleSourceEnum.REPRINT);
     });
+
+    it('定时发布：时间随审核记录冻结，文章行仍是待发布 + 审核中且不写定时时间', async () => {
+      const scheduledAt = new Date(Date.now() + 12 * 3600 * 1000);
+      articleLookup(articleRow());
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10, scheduledPublishTime: scheduledAt.toISOString() }) as any, author() as any);
+
+      expect((manager.save.mock.calls[0][1] as Record<string, any>).scheduledPublishTime).toEqual(scheduledAt);
+      // 定时时间只随记录走：文章行的 scheduled_publish_time 非空即表示「待发布（定时）」，送审期间必须为空
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({ publishStatus: PublishStatusEnum.PENDING, auditStatus: AuditStatusEnum.AUDITING, scheduledPublishTime: null }),
+      );
+    });
+
+    it('定时发布时间不在可选窗口内（8 小时内 / 7 天外）：400 拒绝，不进入频控与事务', async () => {
+      const tooSoon = new Date(Date.now() + 7 * 3600 * 1000).toISOString();
+      const tooFar = new Date(Date.now() + 8 * 24 * 3600 * 1000).toISOString();
+
+      await expect(service.submit(submitDto({ scheduledPublishTime: tooSoon }) as any, author() as any)).rejects.toMatchObject({
+        code: 400,
+        msg: '定时发布时间须在 8 小时后至 7 天内',
+      });
+      await expect(service.submit(submitDto({ scheduledPublishTime: tooFar }) as any, author() as any)).rejects.toMatchObject({ code: 400 });
+
+      expect(redisClient.eval).not.toHaveBeenCalled();
+      expect(redisService.incr).not.toHaveBeenCalled();
+      expect(auditRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('定时发布仅限首发：已发布文章的修改稿、已下架文章带定时时间均 400 拒绝，不建记录', async () => {
+      const scheduledAt = new Date(Date.now() + 12 * 3600 * 1000).toISOString();
+      const publishedBefore = { publishTime: new Date('2026-11-01T10:00:00.000+08:00') };
+
+      articleLookup(articleRow({ ...publishedBefore, publishStatus: PublishStatusEnum.PUBLISHED }));
+      await expect(service.submit(submitDto({ articleId: 10, scheduledPublishTime: scheduledAt }) as any, author() as any)).rejects.toMatchObject({
+        code: 400,
+        msg: '仅首发文章支持定时发布',
+      });
+
+      articleLookup(articleRow({ ...publishedBefore, publishStatus: PublishStatusEnum.OFFLINE }));
+      await expect(service.submit(submitDto({ articleId: 10, scheduledPublishTime: scheduledAt }) as any, author() as any)).rejects.toMatchObject({
+        code: 400,
+        msg: '仅首发文章支持定时发布',
+      });
+
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('定时发布中的文章不能重新提交：403，先取消定时', async () => {
+      articleLookup(
+        articleRow({ publishStatus: PublishStatusEnum.PENDING, auditStatus: AuditStatusEnum.APPROVED, scheduledPublishTime: new Date(Date.now() + 3600 * 1000) }),
+      );
+
+      await expect(service.submit(submitDto({ articleId: 10 }) as any, author() as any)).rejects.toMatchObject({
+        code: 403,
+        msg: '定时发布中的文章不能重新提交，请先取消定时发布',
+      });
+      expect(manager.save).not.toHaveBeenCalled();
+    });
   });
 
   describe('withdraw', () => {
@@ -505,6 +567,57 @@ describe('PostAuditService', () => {
       expect((manager.insert.mock.calls[0][1] as Record<string, any>).noticeTitle).toContain('修改已通过审核');
     });
 
+    it('通过定时发布（尚未到点）：快照覆盖文章行但转「待发布（定时）」、不落发布时间，通知写明定时时间', async () => {
+      const scheduledAt = new Date(Date.now() + 12 * 3600 * 1000);
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ scheduledPublishTime: scheduledAt }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[2]).toMatchObject({
+        content: '新正文',
+        publishStatus: PublishStatusEnum.PENDING,
+        scheduledPublishTime: scheduledAt,
+        auditStatus: AuditStatusEnum.APPROVED,
+        auditRemark: null,
+      });
+      expect(articleUpdate?.[2]).not.toHaveProperty('publishTime');
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(notice.noticeTitle).toContain('将定时发布');
+      expect(notice.noticeContent).toContain(formatScheduleTime(scheduledAt));
+      expect(notice.noticeContent).toContain('/article/detail?id=10');
+    });
+
+    it('通过定时发布（已过点，审核晚了）：通过即发布，通知说明原定时间已过', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ scheduledPublishTime: new Date(Date.now() - 3600 * 1000) }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PENDING }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[2]).toMatchObject({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: expect.any(Date) });
+      expect(articleUpdate?.[2]).not.toHaveProperty('scheduledPublishTime');
+      const notice = manager.insert.mock.calls[0][1] as Record<string, any>;
+      expect(notice.noticeTitle).toContain('已通过审核');
+      expect(notice.noticeContent).toContain('原定的定时发布时间已过');
+    });
+
+    it('通过定时发布但文章已下架：保持已下架、不转定时（已下架的文章不支持定时发布）', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ scheduledPublishTime: new Date(Date.now() + 12 * 3600 * 1000) }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.OFFLINE, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      // 保持下架：发布状态显式写回已下架，不记定时时间（到点发布只认「待发布 + 已通过」）
+      expect(articleUpdate?.[2]).toMatchObject({ publishStatus: PublishStatusEnum.OFFLINE });
+      expect(articleUpdate?.[2]).not.toHaveProperty('scheduledPublishTime');
+    });
+
     it('通过已下架的文章（审核期间被作者自行下架的修改稿）：发布状态显式写回已下架，通知提示需重新上架', async () => {
       const publishTime = new Date('2026-11-01T10:00:00.000+08:00');
       manager.findOne
@@ -562,6 +675,20 @@ describe('PostAuditService', () => {
       const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
       expect(articleUpdate?.[2]).toMatchObject({ content: '新正文', publishStatus: PublishStatusEnum.OFFLINE });
       expect((manager.insert.mock.calls[0][1] as Record<string, any>).noticeContent).toContain('请联系管理员申诉');
+    });
+
+    it('带定时的提交通过时命中举报下架：保持已下架、不转定时（防御：已下架文章本就不能定时，不因定时分支重新上线）', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ scheduledPublishTime: new Date(Date.now() + 12 * 3600 * 1000) }))
+        .mockResolvedValueOnce(resubmittedRow());
+      manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 10 }]);
+
+      await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[2]).toMatchObject({ publishStatus: PublishStatusEnum.OFFLINE });
+      expect(articleUpdate?.[2]).not.toHaveProperty('scheduledPublishTime');
+      expect((manager.insert.mock.calls[0][1] as Record<string, any>).noticeTitle).toContain('因举报下架保持下架');
     });
 
     it('作者自愿下架后重新提交：没有举报，通过后照常上线（发布时间沿用首次发布的）', async () => {
@@ -1266,6 +1393,19 @@ describe('PostAuditService', () => {
       const res = await service.findList({ pageNum: 1, pageSize: 10 } as any);
 
       expect((res.data.list as Array<Record<string, any>>)[0]).toMatchObject({ reviewerName: '审核乙', articlePublishStatus: null });
+    });
+
+    it('定时提交的队列行带冻结的定时时间（列清单是显式写的，漏了这一列行上就恒为 null）', async () => {
+      const scheduled = new Date('2026-12-21T09:00:00.000+08:00');
+      chain.getRawAndEntities.mockResolvedValue({
+        raw: [{ article_publish_status: '1', article_del_flag: '0' }],
+        entities: [recordRow({ scheduledPublishTime: scheduled })],
+      });
+
+      const res = await service.findList({ pageNum: 1, pageSize: 10 } as any);
+
+      expect(chain.select.mock.calls[0][0]).toContain('audit.scheduledPublishTime');
+      expect((res.data.list as Array<Record<string, any>>)[0].scheduledPublishTime).toBe(scheduled);
     });
   });
 

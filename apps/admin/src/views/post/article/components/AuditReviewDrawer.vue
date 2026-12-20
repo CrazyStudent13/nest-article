@@ -14,6 +14,8 @@
         <template v-if="record">
           <dict-tag type="post_audit_record_status" :value="record.status" />
           <el-tag disable-transitions effect="plain" size="small">{{ kindLabel(record.kind) }}</el-tag>
+          <!-- 定时发布：待审核时直接展示预定的自动发布时间与通过后的实际效果 -->
+          <ScheduledPublishBadge v-if="scheduledPublishText" :label="scheduledBadgeLabel" :value="record.scheduledPublishTime" />
           <!-- 文章因举报下架：作者重提后通过也只更新内容、保持下架（record.takenDownByReport 为 true 才显示） -->
           <el-tag v-if="takenDownByReport" disable-transitions effect="plain" size="small" type="warning">因举报下架</el-tag>
           <span class="review-header__id">记录 #{{ record.id }}</span>
@@ -203,6 +205,7 @@ import ArticleAuditFlow from '../audit/ArticleAuditFlow.vue';
 import AuditConfirmDialog from './AuditConfirmDialog.vue';
 import AuditOpinionPanel from './AuditOpinionPanel.vue';
 import AuditRecordCard from './AuditRecordCard.vue';
+import ScheduledPublishBadge from './ScheduledPublishBadge.vue';
 
 // 审核记录「类型」的文案：字典优先，字典缺失时回落到共享枚举文案（状态标签直接走 <dict-tag>）
 const { kindLabel } = useAuditDict();
@@ -572,8 +575,23 @@ const isOffline = computed(() => record.value?.articlePublishStatus === PublishS
 // 文章是否因举报下架：服务端在审核记录上回填布尔字段 takenDownByReport（文章被举报下架、作者重提后为 true），为 true 时通过只更新内容、保持下架。
 // 防御式读取——共享类型里还没有这个字段、旧服务端也不返回：只有严格等于 true 才算，缺失 / 其它值一律按 false，现有行为不变
 const takenDownByReport = computed(() => record.value?.takenDownByReport === true);
+// 定时发布：审核记录冻结的定时时间（仅首发文章可带）决定通过后的去向——尚未到点转「待发布（定时）」，已过点则立即发布。
+const scheduledPublishAt = computed(() => {
+  const time = record.value?.scheduledPublishTime ? new Date(record.value.scheduledPublishTime).getTime() : Number.NaN;
+  return Number.isFinite(time) ? time : null;
+});
+const scheduledPublishText = computed(() => (scheduledPublishAt.value === null ? '' : formatDateTime(scheduledPublishAt.value, 'YYYY-MM-DD HH:mm')));
+const scheduledBadgeLabel = computed(() => (record.value?.status === AuditRecordStatusEnum.REJECTED || record.value?.status === AuditRecordStatusEnum.WITHDRAWN ? '原定定时' : '定时发布'));
+// 本次通过相对定时时间的位置：只算一次当前时刻，避免临界毫秒下「尚未到点」与「已过点」同时为假。
+// 仅首发文章、未保持下架且带定时时间才参与；upcoming → 通过后进入待发布定时，missed → 通过即发布
+const scheduledApprovePhase = computed<'none' | 'upcoming' | 'missed'>(() => {
+  if (!isPending.value || isRevision.value || takenDownByReport.value || isOffline.value || scheduledPublishAt.value === null) return 'none';
+  return scheduledPublishAt.value > Date.now() ? 'upcoming' : 'missed';
+});
+const scheduledAfterApprove = computed(() => scheduledApprovePhase.value === 'upcoming');
+const scheduledMissed = computed(() => scheduledApprovePhase.value === 'missed');
 // 通过按钮文案：因举报下架时不再写「通过并发布」（抽屉底部按钮、AI 意见面板的提示与「全部忽略」的结果提示共用）
-const approveButtonText = computed(() => (takenDownByReport.value ? '通过（保持下架）' : '通过并发布'));
+const approveButtonText = computed(() => (takenDownByReport.value ? '通过（保持下架）' : scheduledAfterApprove.value ? '通过（定时发布）' : '通过并发布'));
 const targetName = computed(() => (isRevision.value ? '这份修改稿' : '这篇首次提交的文章'));
 
 // 通过按钮的禁用原因：逐条批注全处理 + 没有「要求修改」+ 含图时已勾选人工看过
@@ -593,6 +611,8 @@ const remarkPlaceholder = computed(() => (acceptedCount.value > 0 ? `已确认 $
 const approveEffect = computed(() => {
   if (takenDownByReport.value) return '通过后仅更新内容，文章保持下架。';
   if (isOffline.value) return '文章当前已下架，通过后只更新内容，不会重新上架。';
+  if (scheduledAfterApprove.value) return `通过后文章进入「待发布」，将于 ${scheduledPublishText.value} 自动公开；定时时间前不会对外展示。`;
+  if (scheduledMissed.value) return `原定定时发布时间 ${scheduledPublishText.value} 已过，通过后将立即发布。`;
   return isRevision.value ? '通过后线上内容将替换为这份修改稿。' : '通过后文章将对外发布。';
 });
 
@@ -625,6 +645,8 @@ const handleReject = () => {
 const submitReview = (action) =>
   runSubmitReview(async () => {
     const approve = action === AuditReviewActionEnum.APPROVE;
+    // 按点击确定时的状态判断：成功后提示与通过效果保持一致（定时时间恰在请求期间到点时以服务端实际结果为准）
+    const willSchedule = approve && scheduledAfterApprove.value;
     try {
       const payload = {
         auditId: record.value.id,
@@ -641,7 +663,7 @@ const submitReview = (action) =>
         }));
       }
       await reviewArticleAudit(payload);
-      ElMessage.success(approve ? (takenDownByReport.value || isOffline.value ? '审核通过，文章保持已下架' : '审核通过并发布') : '已驳回');
+      ElMessage.success(approve ? (takenDownByReport.value || isOffline.value ? '审核通过，文章保持已下架' : willSchedule ? '审核通过，文章将按定时时间发布' : '审核通过并发布') : '已驳回');
       emit('success');
       // 重拉当前记录：转为只读的结论展示
       await loadDetail(true);

@@ -2,7 +2,9 @@
      选专栏（无已发布专栏整行隐藏）/简介/提交。
      状态与动作来自页面侧 usePublish() 的同一 reactive store 实例（publish prop），显隐 v-model；
      标题与按钮文案由 store 按角色给出：会员为「提交审核/提交修改」并注明通过后才会公开，
-     管理角色编辑模式（editId）下为「编辑文章/保存修改」 -->
+     管理角色编辑模式（editId）下为「编辑文章/保存修改」。
+     发布方式由编辑页顶栏的「提交审核 / 提交修改」拆分按钮选择：切到定时发布后，弹窗展开定时时间，
+     确认按钮文案随之变为「定时发布」（可选范围与校验见 useArticleSchedule） -->
 <template>
   <Teleport to="body">
     <div
@@ -20,6 +22,17 @@
 
         <!-- 会员审核说明：提交后不立即公开，修改已发布文章时通过前对外仍是原内容 -->
         <p v-if="publish.auditNotice" class="audit-note">{{ publish.auditNotice }}</p>
+
+        <!-- 定时发布（仅会员的首发文章可选）：切到定时后出现，时间的可选范围与服务端同一窗口（8 小时后至 7 天内） -->
+        <template v-if="publish.useSchedule">
+          <div class="modal-row">
+            <span class="row-label">定时时间</span>
+            <span class="row-field">
+              <CommonScheduleDateTimePicker v-model="publish.publishForm.scheduledPublishTime" />
+            </span>
+          </div>
+          <p class="upload-hint">可选 {{ SCHEDULE_WINDOW_LABEL }}；审核晚于定时时间通过则立即发布</p>
+        </template>
 
         <label class="modal-row">
           <span class="row-label">封面</span>
@@ -96,7 +109,7 @@
             :disabled="publish.publishing || publish.subjectsLoading || publish.coverUploading"
             @click="publish.confirmPublish"
           >
-            {{ publish.publishing ? publish.confirmBusyLabel : publish.confirmLabel }}
+            {{ submitLabel }}
           </button>
         </div>
       </div>
@@ -106,6 +119,7 @@
 
 <script setup lang="ts">
 import type { PublishStore } from '~/composables/content/usePublish'
+import { SCHEDULE_WINDOW_LABEL } from '~/composables/content/useArticleSchedule'
 
 const props = defineProps<{
   // 页面侧 usePublish() 返回的 reactive store（状态+动作同源，页面与弹窗共用同一实例，随页面挂载销毁）
@@ -120,6 +134,14 @@ const subjectSelectOptions = computed(() =>
 
 // 显隐双向绑定：页面 openPublish 校验通过后置 true，遮罩点击/×/取消/发布成功后关闭
 const open = defineModel<boolean>()
+
+// 提交中显示进度文案；空闲时直接沿用 usePublish 按会员/管理角色与发布方式算好的按钮文案
+const submitLabel = computed(() => {
+  if (props.publish.publishing) {
+    return props.publish.confirmBusyLabel
+  }
+  return props.publish.confirmLabel
+})
 
 // 封面选择框元素（上传动作 publish.handleCoverChange 从事件对象取文件并重置 value）
 const coverInput = ref<HTMLInputElement | null>(null)
@@ -206,13 +228,15 @@ watch(open, (visible) => {
       gap: 12px;
       margin-bottom: 14px;
 
+      // 四字标签（定时时间）13px 约需 52px，列宽留到 56px 且不换行（此前 48px 会把四字标签折成两行）
       .row-label {
         flex-shrink: 0;
-        width: 48px;
+        width: 56px;
         padding-top: 8px;
         font-size: 13px;
         color: var(--color-text-2);
         text-align: right;
+        white-space: nowrap;
       }
 
       .row-field {
@@ -257,9 +281,9 @@ watch(open, (visible) => {
       color: var(--color-primary);
     }
 
-    // 封面上传限制的前置提示：与输入区左缘对齐
+    // 封面上传限制的前置提示：与输入区左缘对齐（标签列宽 56px + 间距 12px）
     .upload-hint {
-      margin: -6px 0 14px 60px;
+      margin: -6px 0 14px 68px;
       font-size: 12px;
       color: var(--color-text-3);
     }
@@ -368,7 +392,7 @@ watch(open, (visible) => {
     }
 
     .form-tip {
-      margin: 0 0 4px 60px;
+      margin: 0 0 4px 68px;
       font-size: 12px;
 
       &.tip-error {
