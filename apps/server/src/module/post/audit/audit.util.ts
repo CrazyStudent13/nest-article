@@ -198,6 +198,9 @@ export function revertArticleState(article: { publishTime?: Date | null }, outco
 /** 通知标题里的文章标题摘要长度：标题列实体上限 50，含「」与结论词需留余量（同反馈回复口径） */
 export const NOTICE_TITLE_SUMMARY_LENGTH = 20;
 
+/** 审核结果通知类型（sys_notice.notice_type=5 审核结果，字典 sys_notice_type）；定时发布的到点通知同走此类型 */
+export const AUDIT_NOTICE_TYPE = '5';
+
 /** 通知标题里的文章标题摘要：清理换行/控制符后按 Unicode 码点截断加省略号（防劈断 emoji 代理对） */
 export function summarizeNoticeTitle(title: string) {
   const normalized = (title || '')

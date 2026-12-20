@@ -27,6 +27,7 @@ import { PostArticleAuditEntity } from './entities/audit.entity';
 import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
 import { ListArticleAuditDto, ReviewArticleAuditDto, SubmitArticleAuditDto } from './dto/index';
 import {
+  AUDIT_NOTICE_TYPE,
   SCHEDULE_WINDOW_MESSAGE,
   computeContentHash,
   countContentImages,
@@ -67,9 +68,6 @@ return count
 /** 提交并发锁：同人同一时刻只处理一笔提交（防双击重复建文章），秒级过期兜底 */
 const AUDIT_SUBMIT_LOCK_KEY_PREFIX = 'audit:submit:lock:';
 const AUDIT_SUBMIT_LOCK_SECONDS = 5;
-
-/** 审核结果通知类型（sys_notice.notice_type=5 审核结果，字典 sys_notice_type）；定时发布的到点通知同走此类型 */
-export const AUDIT_NOTICE_TYPE = '5';
 
 /** 管理角色直接发布/修改时自动通过记录的备注 */
 const MANAGER_APPROVAL_REMARK = '管理角色直接发布';
