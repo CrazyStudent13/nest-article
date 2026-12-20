@@ -4,13 +4,7 @@
      点「确定」后弹窗不自行收起：只 emit confirm，由父级的提交锁同步上锁并回传 submitting，
      确定按钮在请求期间保持 loading、取消不可点，请求结束（成功 / 失败）后由父级收起。 -->
 <template>
-  <el-dialog
-    v-model="visible"
-    append-to-body
-    :close-on-click-modal="false"
-    :title="isApprove ? `确认通过${targetName}？` : `确认驳回${targetName}？`"
-    width="min(500px, calc(100vw - 32px))"
-  >
+  <AppDialog v-model="visible" :title="isApprove ? `确认通过${targetName}？` : `确认驳回${targetName}？`" width="min(500px, calc(100vw - 32px))">
     <div class="audit-confirm__body">
       <div class="audit-confirm__article">《{{ title }}》</div>
 
@@ -54,7 +48,7 @@
         <el-button :disabled="submitting" @click="visible = false">取 消</el-button>
       </div>
     </template>
-  </el-dialog>
+  </AppDialog>
 </template>
 
 <script setup>

@@ -97,7 +97,7 @@
       </el-row>
 
       <!-- 添加或修改用户配置对话框 -->
-      <el-dialog v-model="user.open" append-to-body :title="user.title" width="600px">
+      <AppDialog v-model="user.open" :title="user.title" width="600px">
         <el-form ref="userRef" v-no-enter label-width="80px" :model="user.form" :rules="rules">
           <el-row>
             <el-col :span="12">
@@ -166,14 +166,14 @@
         </el-form>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="user.submitForm">确 定</el-button>
             <el-button @click="user.cancel">取 消</el-button>
+            <el-button type="primary" @click="user.submitForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 用户导入对话框 -->
-      <el-dialog v-model="upload.open" append-to-body :title="upload.title" width="400px">
+      <AppDialog v-model="upload.open" :title="upload.title" width="400px">
         <el-upload ref="uploadRef" accept=".xlsx, .xls" :auto-upload="false" :disabled="upload.isUploading" drag :headers="upload.headers" :limit="1" :on-change="handleFileChange">
           <el-icon class="el-icon--upload"><upload-filled /></el-icon>
           <div class="el-upload__text">
@@ -193,11 +193,11 @@
         </el-upload>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="submitFileForm">确 定</el-button>
             <el-button @click="upload.open = false">取 消</el-button>
+            <el-button type="primary" @click="submitFileForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 分配角色抽屉 -->
       <el-drawer v-model="authRoleOpen" direction="rtl" size="800px" title="分配角色">
@@ -210,14 +210,14 @@
         </el-form>
         <template #footer>
           <div style="display: flex; justify-content: flex-end; gap: 10px">
-            <el-button type="primary" @click="submitAuthRoleForm">确 定</el-button>
             <el-button @click="cancelAuthRole">取 消</el-button>
+            <el-button type="primary" @click="submitAuthRoleForm">确 定</el-button>
           </div>
         </template>
       </el-drawer>
 
       <!-- 导入结果对话框 -->
-      <el-dialog v-model="importResultVisible" append-to-body :title="'导入结果'" width="600px" :close-on-click-modal="false">
+      <AppDialog v-model="importResultVisible" :title="'导入结果'" width="600px">
         <div class="import-result">
           <!-- 统计信息 -->
           <el-descriptions :column="3" size="default" title="统计信息">
@@ -264,7 +264,7 @@
             <el-button type="primary" @click="importResultVisible = false">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
     </div>
     <GrantRestrictionDialog v-model="restrictionOpen" :preset-user="restrictionTarget" @success="user.getList()" />
   </div>

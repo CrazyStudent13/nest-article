@@ -54,7 +54,7 @@
       </template>
     </el-table>
 
-    <el-dialog v-model="dialogVisible" :close-on-click-modal="false" :title="editingId ? '编辑配置' : '新建配置'" width="640px">
+    <AppDialog v-model="dialogVisible" :title="editingId ? '编辑配置' : '新建配置'" width="640px">
       <el-form ref="formRef" class="ai-access__form" :model="form" :rules="rules" label-position="top" @submit.prevent>
         <el-form-item label="配置名称" prop="name">
           <el-input v-model="form.name" maxlength="30" placeholder="如 DeepSeek 正式" />
@@ -119,7 +119,7 @@
           <el-button :loading="saving" type="primary" @click="handleSave">保存</el-button>
         </div>
       </template>
-    </el-dialog>
+    </AppDialog>
   </div>
 </template>
 

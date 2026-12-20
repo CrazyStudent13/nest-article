@@ -2,7 +2,7 @@
      左侧用户卡（头像、昵称、账号）+ 右侧处罚标签与时长，原因单独一块，底部一行生效提示，
      避免把对象、类型、时长、原因、影响说明全部揉成一句话。 -->
 <template>
-  <el-dialog v-model="visible" append-to-body :close-on-click-modal="false" title="确认用户处罚" width="min(460px, calc(100vw - 32px))">
+  <AppDialog v-model="visible" title="确认用户处罚" width="min(460px, calc(100vw - 32px))">
     <div class="grant-confirm__body">
       <div class="grant-confirm__target">
         <span class="grant-confirm__avatar">
@@ -32,12 +32,12 @@
           <span>确认后立即生效并通知用户</span>
         </span>
         <div class="grant-confirm__actions">
-          <el-button :loading="submitting" type="danger" @click="confirm">确认处罚</el-button>
           <el-button :disabled="submitting" @click="visible = false">返回修改</el-button>
+          <el-button :loading="submitting" type="danger" @click="confirm">确认处罚</el-button>
         </div>
       </div>
     </template>
-  </el-dialog>
+  </AppDialog>
 </template>
 
 <script setup lang="ts">

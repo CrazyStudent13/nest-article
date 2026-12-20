@@ -8,6 +8,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AppDialog: typeof import('./src/components/AppDialog/index.vue')['default']
     AuditFlow: typeof import('./src/components/audit-flow/AuditFlow.vue')['default']
     Breadcrumb: typeof import('./src/components/Breadcrumb/index.vue')['default']
     CaptchaCode: typeof import('./src/components/CaptchaCode/index.vue')['default']

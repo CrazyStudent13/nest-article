@@ -110,7 +110,7 @@
     <version-detail-dialog v-model="viewOpen" :activating="activating" :can-edit="canEdit" :loading="viewLoading" :rule="viewRule" @activate="handleActivate" />
 
     <!-- 保存确认：生成新版本并立即生效，版本说明在这里填（可选） -->
-    <el-dialog v-model="saveOpen" append-to-body :close-on-click-modal="false" title="保存规则" width="520px">
+    <AppDialog v-model="saveOpen" title="保存规则" width="520px">
       <p class="save-dialog__hint">保存会生成新版本 v{{ nextVersion }} 并立即生效，之后的 AI 分析按新规则执行。</p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="版本说明（可选）">
@@ -121,7 +121,7 @@
         <el-button :disabled="saving" @click="saveOpen = false">取消</el-button>
         <el-button :loading="saving" type="primary" @click="confirmSave">保存并生效</el-button>
       </template>
-    </el-dialog>
+    </AppDialog>
   </div>
 </template>
 

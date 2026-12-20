@@ -2,7 +2,7 @@
      目标用户已确定，标题栏内直接展示用户信息胶囊；提交前弹出结构化确认（对象、类型、时长、原因与生效提示），
      同档顺延/升档/禁言生效中拒绝重复禁评均由服务端统一裁定。 -->
 <template>
-  <el-dialog v-model="visible" append-to-body :close-on-click-modal="false" width="min(720px, calc(100vw - 48px))">
+  <AppDialog v-model="visible" width="min(720px, calc(100vw - 48px))">
     <template #header="{ titleId, titleClass }">
       <div class="grant-header">
         <span :id="titleId" :class="titleClass">用户处罚</span>
@@ -65,11 +65,11 @@
 
     <template #footer>
       <div class="grant-footer">
-        <el-button :loading="submitting" type="danger" @click="submit">确认处罚</el-button>
         <el-button @click="visible = false">取 消</el-button>
+        <el-button :loading="submitting" type="danger" @click="submit">确认处罚</el-button>
       </div>
     </template>
-  </el-dialog>
+  </AppDialog>
 
   <GrantConfirmDialog
     v-model="confirmOpen"

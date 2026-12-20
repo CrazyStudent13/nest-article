@@ -51,7 +51,7 @@
       </el-table>
 
       <!-- 添加或修改菜单对话框 -->
-      <el-dialog v-model="menu.open" append-to-body :title="menu.title" width="680px">
+      <AppDialog v-model="menu.open" :title="menu.title" width="680px">
         <el-form ref="menuRef" v-no-enter label-width="100px" :model="menu.form" :rules="rules">
           <el-row>
             <el-col :span="24">
@@ -215,11 +215,11 @@
         </el-form>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="menu.submitForm">确 定</el-button>
             <el-button @click="menu.cancel">取 消</el-button>
+            <el-button type="primary" @click="menu.submitForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
     </div>
   </div>
 </template>

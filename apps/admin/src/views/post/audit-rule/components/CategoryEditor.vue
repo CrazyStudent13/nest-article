@@ -46,7 +46,7 @@
     <div v-if="modelValue.length" class="category-table__footer">共 {{ modelValue.length }} 个分类</div>
 
     <!-- 分类编辑弹窗：标识 / 名称 / 级别 / 判定说明 -->
-    <el-dialog v-model="dialogOpen" :title="editingIndex < 0 ? '新增风险分类' : '编辑风险分类'" append-to-body width="520px">
+    <AppDialog v-model="dialogOpen" :title="editingIndex < 0 ? '新增风险分类' : '编辑风险分类'" width="520px">
       <el-form ref="dialogFormRef" v-no-enter :model="dialogForm" :rules="dialogRules" label-width="84px" @submit.prevent>
         <el-form-item label="分类标识" prop="key">
           <el-input v-model.trim="dialogForm.key" :maxlength="32" class="category-table__mono-input" placeholder="小写字母开头，只能含小写字母、数字、下划线（最长 32 位）" />
@@ -77,7 +77,7 @@
         <el-button @click="dialogOpen = false">取消</el-button>
         <el-button type="primary" @click="submitDialog">确定</el-button>
       </template>
-    </el-dialog>
+    </AppDialog>
   </el-card>
 </template>
 
