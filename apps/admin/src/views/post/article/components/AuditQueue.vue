@@ -73,6 +73,13 @@
       <el-table-column label="提交时间" width="170">
         <template #default="{ row }">{{ formatDateTime(row.createTime) || '—' }}</template>
       </el-table-column>
+      <!-- 定时提交的审核记录：审核人通过前必须能直接看到预定的自动发布时间 -->
+      <el-table-column label="定时发布" width="205">
+        <template #default="{ row }">
+          <ScheduledPublishBadge v-if="row.scheduledPublishTime" :value="row.scheduledPublishTime" label="定时发布" />
+          <span v-else class="audit-scheduled-empty">—</span>
+        </template>
+      </el-table-column>
       <!-- 状态：已办结的记录悬浮看审核人 / 时间 / 理由 -->
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
@@ -118,6 +125,7 @@ import { useAuditDict } from '@/composables/post/useAuditDict';
 import { checkPermi } from '@/utils/permission';
 
 import AuditReviewDrawer from './AuditReviewDrawer.vue';
+import ScheduledPublishBadge from './ScheduledPublishBadge.vue';
 
 // 状态 / 类型 / AI 分析三组筛选的文案：字典优先，字典缺失时回落到共享枚举文案
 const { statusOptions, kindOptions, aiStatusOptions } = useAuditDict();
@@ -193,5 +201,9 @@ defineExpose({ openAudit });
   &__tag {
     margin: 0;
   }
+}
+
+.audit-scheduled-empty {
+  color: var(--el-text-color-placeholder);
 }
 </style>

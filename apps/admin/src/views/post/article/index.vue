@@ -124,6 +124,13 @@
             <dict-tag type="post_article_audit_status" :value="scope.row.auditStatus" />
           </template>
         </el-table-column>
+        <!-- 定时发布是审核通过后的待执行任务：放在靠前的独立列，窄屏不横滚也能直接看到具体时间 -->
+        <el-table-column align="left" label="定时发布时间" width="190">
+          <template #default="scope">
+            <ScheduledPublishBadge v-if="scope.row.scheduledPublishTime" :value="scope.row.scheduledPublishTime" />
+            <span v-else class="scheduled-time-empty">—</span>
+          </template>
+        </el-table-column>
         <el-table-column align="left" label="点赞" prop="likeNum" width="80" />
         <el-table-column align="left" label="阅读" prop="readNum" width="80" />
         <el-table-column align="left" label="评论" prop="commentNum" width="80" />
@@ -180,6 +187,7 @@ import { checkPermi } from '@/utils/permission';
 
 import ArticleForm from './components/ArticleForm';
 import AuditQueue from './components/AuditQueue.vue';
+import ScheduledPublishBadge from './components/ScheduledPublishBadge.vue';
 
 const router = useRouter();
 
@@ -514,6 +522,10 @@ const handleArticleSuccess = () => {
   .is-loading {
     font-size: 18px;
   }
+}
+
+.scheduled-time-empty {
+  color: var(--el-text-color-placeholder);
 }
 
 // 加载图标动画
