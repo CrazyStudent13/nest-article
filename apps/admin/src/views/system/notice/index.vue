@@ -91,8 +91,8 @@
         </div>
         <template #footer>
           <div class="drawer-footer">
-            <el-button :loading="notice.formLoading" type="primary" @click="notice.submitForm">确 定</el-button>
             <el-button @click="notice.cancel">取 消</el-button>
+            <el-button :loading="notice.formLoading" type="primary" @click="notice.submitForm">确 定</el-button>
           </div>
         </template>
       </el-drawer>

@@ -68,7 +68,7 @@
     </div>
 
     <!-- 添加或修改参数配置对话框 -->
-    <el-dialog v-model="config.open" append-to-body :title="config.title" width="600px">
+    <AppDialog v-model="config.open" :title="config.title" width="600px">
       <el-form ref="configFormRef" v-no-enter v-loading="config.formLoading" label-width="120px" :model="config.form" :rules="rules">
         <el-form-item label="参数名称" prop="configName">
           <el-input v-model.trim="config.form.configName" placeholder="请输入参数名称" />
@@ -100,11 +100,11 @@
       </el-form>
       <template #footer>
         <div class="dialog-footer">
-          <el-button :loading="config.formLoading" type="primary" @click="config.submitForm">确 定</el-button>
           <el-button @click="config.cancel">取 消</el-button>
+          <el-button :loading="config.formLoading" type="primary" @click="config.submitForm">确 定</el-button>
         </div>
       </template>
-    </el-dialog>
+    </AppDialog>
   </div>
 </template>
 

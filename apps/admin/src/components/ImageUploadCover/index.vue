@@ -55,9 +55,9 @@
     <input ref="fileInputRef" accept="image/*" style="display: none" type="file" @change="handleFileChange" />
 
     <!-- 预览对话框 -->
-    <el-dialog v-model="previewVisible" append-to-body title="封面预览" width="900px">
+    <AppDialog v-model="previewVisible" title="封面预览" width="900px">
       <img :src="imageUrl" class="preview-full" alt="预览" />
-    </el-dialog>
+    </AppDialog>
 
     <!-- 裁切对话框（共享 @nest-article/ui，与 client 同款 UI）：编码在对话框内完成，这里只接结果上传 -->
     <ImageCropDialog

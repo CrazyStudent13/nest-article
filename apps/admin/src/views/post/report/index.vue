@@ -85,7 +85,7 @@
     </div>
 
     <!-- 处理弹窗：结论必选；成立时可选处置动作（选项按目标类型给出，服务端再校验匹配）；驳回不携带动作 -->
-    <el-dialog v-model="handleOpen" append-to-body title="处理举报" width="640px">
+    <AppDialog v-model="handleOpen" title="处理举报" width="640px">
       <el-form label-width="90px">
         <el-form-item label="举报目标">
           <dict-tag type="post_report_target" :value="handleRow?.targetType" />
@@ -150,7 +150,7 @@
         <el-button @click="handleOpen = false">取消</el-button>
         <el-button :loading="handleSubmitting" type="primary" @click="submitHandle">确定</el-button>
       </template>
-    </el-dialog>
+    </AppDialog>
   </div>
 </template>
 <script setup name="ReportManagement">

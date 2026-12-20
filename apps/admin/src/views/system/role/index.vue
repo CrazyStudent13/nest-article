@@ -68,7 +68,7 @@
       <pagination v-show="role.total > 0" v-model:limit="role.queryParams.pageSize" v-model:page="role.queryParams.pageNum" :total="role.total" @pagination="role.getList" />
 
       <!-- 添加或修改角色配置对话框 -->
-      <el-dialog v-model="role.open" append-to-body :title="role.title" width="500px">
+      <AppDialog v-model="role.open" :title="role.title" width="500px">
         <el-form ref="roleRef" v-no-enter label-width="100px" :model="role.form" :rules="rules">
           <el-form-item label="角色名称" prop="roleName">
             <el-input v-model.trim="role.form.roleName" placeholder="请输入角色名称" />
@@ -104,11 +104,11 @@
         </el-form>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="role.submitForm">确 定</el-button>
             <el-button @click="role.cancel">取 消</el-button>
+            <el-button type="primary" @click="role.submitForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 分配用户抽屉 -->
       <el-drawer v-model="openAuthUser" append-to-body class="drawer-full-width" direction="rtl" title="分配用户">

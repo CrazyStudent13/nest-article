@@ -73,7 +73,7 @@
       <pagination v-show="operlog.total > 0" v-model:limit="operlog.queryParams.pageSize" v-model:page="operlog.queryParams.pageNum" :total="operlog.total" @pagination="operlog.getList" />
 
       <!-- 操作日志详细 -->
-      <el-dialog v-model="open" append-to-body title="操作日志详细" width="700px">
+      <AppDialog v-model="open" title="操作日志详细" width="700px">
         <el-form label-width="100px" :model="form">
           <el-row>
             <el-col :span="12">
@@ -118,7 +118,7 @@
             <el-button @click="open = false">关 闭</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
     </div>
   </div>
 </template>

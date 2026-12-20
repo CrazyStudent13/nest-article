@@ -38,8 +38,8 @@
 
     <el-form label-width="100px">
       <div style="text-align: center; margin-left: -120px; margin-top: 30px">
-        <el-button type="primary" @click="authRole.submitForm()">提交</el-button>
         <el-button @click="authRole.close()">返回</el-button>
+        <el-button type="primary" @click="authRole.submitForm()">提交</el-button>
       </div>
     </el-form>
   </div>

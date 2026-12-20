@@ -31,24 +31,23 @@
             <el-col :span="1.5">
               <el-button v-hasPermi="['system:user:export']" :icon="Download" plain type="warning" @click="user.handleExport">导出</el-button>
             </el-col>
-            <right-toolbar :columns="columns" :show-refresh="false" :show-search="false" />
           </el-row>
 
           <el-table v-loading="user.loading" :data="user.list" :row-class-name="userRowClassName" @selection-change="user.handleSelectionChange">
             <el-table-column align="center" type="selection" width="50" />
-            <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
-            <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
+            <el-table-column key="userId" align="center" label="用户编号" prop="userId" />
+            <el-table-column key="userName" align="center" label="用户账号">
               <template #default="scope">
                 <!-- 通用用户悬浮资料卡（可复用于其它涉及用户的地方） -->
                 <UserHoverCard :user="scope.row" />
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[2].visible" key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
-            <el-table-column v-if="columns[3].visible" key="articleCount" align="center" label="文章数" prop="articleCount" width="76" />
-            <el-table-column v-if="columns[4].visible" key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
-            <el-table-column v-if="columns[5].visible" key="likeNum" align="center" label="获赞" prop="likeNum" width="76" />
-            <el-table-column v-if="columns[6].visible" key="readNum" align="center" label="阅读" prop="readNum" width="84" />
-            <el-table-column v-if="columns[7].visible" key="status" align="center" label="状态">
+            <el-table-column key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
+            <el-table-column key="articleCount" align="center" label="文章数" prop="articleCount" width="76" />
+            <el-table-column key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
+            <el-table-column key="likeNum" align="center" label="获赞" prop="likeNum" width="76" />
+            <el-table-column key="readNum" align="center" label="阅读" prop="readNum" width="84" />
+            <el-table-column key="status" align="center" label="状态">
               <template #default="scope">
                 <!-- 状态文案/配色走字典 sys_normal_disable（正常/停用），点击仍切换启停 -->
                 <span class="user-status-cell">
@@ -64,7 +63,7 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[8].visible" align="center" label="创建时间" prop="createTime" width="160">
+            <el-table-column align="center" label="创建时间" prop="createTime" width="160">
               <template #default="scope">
                 <span>{{ scope.row.createTime ? dayjs(scope.row.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
               </template>
@@ -98,7 +97,7 @@
       </el-row>
 
       <!-- 添加或修改用户配置对话框 -->
-      <el-dialog v-model="user.open" append-to-body :title="user.title" width="600px">
+      <AppDialog v-model="user.open" :title="user.title" width="600px">
         <el-form ref="userRef" v-no-enter label-width="80px" :model="user.form" :rules="rules">
           <el-row>
             <el-col :span="12">
@@ -167,14 +166,14 @@
         </el-form>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="user.submitForm">确 定</el-button>
             <el-button @click="user.cancel">取 消</el-button>
+            <el-button type="primary" @click="user.submitForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 用户导入对话框 -->
-      <el-dialog v-model="upload.open" append-to-body :title="upload.title" width="400px">
+      <AppDialog v-model="upload.open" :title="upload.title" width="400px">
         <el-upload ref="uploadRef" accept=".xlsx, .xls" :auto-upload="false" :disabled="upload.isUploading" drag :headers="upload.headers" :limit="1" :on-change="handleFileChange">
           <el-icon class="el-icon--upload"><upload-filled /></el-icon>
           <div class="el-upload__text">
@@ -194,11 +193,11 @@
         </el-upload>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="submitFileForm">确 定</el-button>
             <el-button @click="upload.open = false">取 消</el-button>
+            <el-button type="primary" @click="submitFileForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 分配角色抽屉 -->
       <el-drawer v-model="authRoleOpen" direction="rtl" size="800px" title="分配角色">
@@ -211,14 +210,14 @@
         </el-form>
         <template #footer>
           <div style="display: flex; justify-content: flex-end; gap: 10px">
-            <el-button type="primary" @click="submitAuthRoleForm">确 定</el-button>
             <el-button @click="cancelAuthRole">取 消</el-button>
+            <el-button type="primary" @click="submitAuthRoleForm">确 定</el-button>
           </div>
         </template>
       </el-drawer>
 
       <!-- 导入结果对话框 -->
-      <el-dialog v-model="importResultVisible" append-to-body :title="'导入结果'" width="600px" :close-on-click-modal="false">
+      <AppDialog v-model="importResultVisible" :title="'导入结果'" width="600px">
         <div class="import-result">
           <!-- 统计信息 -->
           <el-descriptions :column="3" size="default" title="统计信息">
@@ -265,7 +264,7 @@
             <el-button type="primary" @click="importResultVisible = false">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
     </div>
     <GrantRestrictionDialog v-model="restrictionOpen" :preset-user="restrictionTarget" @success="user.getList()" />
   </div>
@@ -365,19 +364,6 @@ const user = useCrud({
 const dateRange = ref([]);
 const initPassword = ref(undefined);
 const roleOptions = ref([]);
-
-// 列显隐信息
-const columns = reactive([
-  { key: 0, label: `用户编号`, visible: true },
-  { key: 1, label: `用户账号`, visible: true },
-  { key: 2, label: `用户昵称`, visible: true },
-  { key: 3, label: `文章数`, visible: true },
-  { key: 4, label: `粉丝量`, visible: true },
-  { key: 5, label: `获赞`, visible: true },
-  { key: 6, label: `阅读`, visible: true },
-  { key: 7, label: `状态`, visible: true },
-  { key: 8, label: `创建时间`, visible: true }
-]);
 
 // 用户导入参数
 const upload = reactive({

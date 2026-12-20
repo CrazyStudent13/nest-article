@@ -8,8 +8,6 @@ import 'virtual:svg-icons-register';
 
 // 分页组件
 import Pagination from '@/components/Pagination/index.vue';
-// 自定义表格工具组件
-import RightToolbar from '@/components/RightToolbar/index.vue';
 import SvgIcon from '@/components/SvgIcon/index.vue';
 
 import './permission'; // permission control
@@ -22,7 +20,6 @@ const app: VueApp = createApp(App);
 
 // 全局组件挂载
 app.component('Pagination', Pagination);
-app.component('RightToolbar', RightToolbar);
 app.component('DictTag', DictTag);
 
 app.use(router);
