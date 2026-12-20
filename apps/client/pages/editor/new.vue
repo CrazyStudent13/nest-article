@@ -65,7 +65,7 @@
     <!-- 审核状态横幅（会员编辑已有文章）：审核中锁定内容编辑并给撤回入口；上次未通过时展示原因 -->
     <div v-if="auditLocked" class="restore-banner audit-banner">
       <span class="audit-text">审核中，暂不可编辑</span>
-      <button class="restore-btn primary" type="button" :disabled="withdrawingAudit" @click="withdrawAudit">
+      <button class="restore-btn primary" type="button" :disabled="withdrawBusy" @click="withdrawAudit">
         {{ withdrawingAudit ? '撤回中…' : '撤回审核' }}
       </button>
     </div>
@@ -146,6 +146,7 @@ import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
 import type { ArticlePreviewAnnotation } from '@nest-article/editor'
 import '@nest-article/editor/style.css'
 import '@nest-article/markdown/style.css'
+import { useSubmitLock } from '@nest-article/ui'
 
 // 写文章是独立全屏流程：ssr 关闭（依赖 token），使用 editor 布局（无站头站脚）
 // 登录守卫走 auth middleware：未登录原地弹登录框不跳页（authNoToken: 'stay'，掘金式），恢复失败回首页
@@ -399,7 +400,12 @@ const openPublish = () => {
 
 // ---------- 审核状态载入与撤回：会员编辑已有文章时决定能否编辑、是否载入未通过的修改稿 ----------
 const { fetchLatestAudit, withdrawArticleAudit } = useArticleManage()
-const withdrawingAudit = ref(false)
+// 撤回审核的提交锁：点击的同一时刻同步上锁（确认框打开期间重复点击被锁忽略，此时按钮不显示 loading），
+// 用户确认后到撤回请求与其后的文章重载全部结束才解锁，期间按钮「撤回中…」并禁用
+const { busy: withdrawBusy, run: runWithdraw } = useSubmitLock()
+// 确认框打开期间：锁已上，但不把锁当成 loading 展示
+const withdrawConfirming = ref(false)
+const withdrawingAudit = computed(() => withdrawBusy.value && !withdrawConfirming.value)
 
 // 我的最近一次审核记录：从未提交为 null；接口失败按无记录处理（提交时服务端仍会校验并给出明确错误）
 const loadLatestAudit = async () => {
@@ -429,12 +435,16 @@ const applyRevisionDraft = (latest: ArticleAuditLatest) => {
   publish.publishForm.desc = latest.desc || ''
 }
 
+// 撤回入口：锁在点击的同一时刻上，撤回过程见 doWithdrawAudit
+const withdrawAudit = () => runWithdraw(doWithdrawAudit)
+
 // 撤回待审核的提交：首次发布回草稿（曾发布过回已下架），修改稿线上旧版不动；撤回后重新载入文章与审核状态
-const withdrawAudit = async () => {
+const doWithdrawAudit = async () => {
   const latest = latestAudit.value
-  if (!latest || withdrawingAudit.value) {
+  if (!latest) {
     return
   }
+  withdrawConfirming.value = true
   const ok = await confirmAction({
     title: '撤回审核',
     message:
@@ -444,18 +454,16 @@ const withdrawAudit = async () => {
     confirmText: '撤回',
     danger: true
   })
+  withdrawConfirming.value = false
   if (!ok) {
     return
   }
-  withdrawingAudit.value = true
   try {
     await withdrawArticleAudit(latest.id)
     showToast('已撤回审核，可以继续编辑', 'success')
     await loadArticle(editId.value)
   } catch (error: any) {
     showToast(error?.message || '撤回失败，请稍后重试', 'error')
-  } finally {
-    withdrawingAudit.value = false
   }
 }
 
