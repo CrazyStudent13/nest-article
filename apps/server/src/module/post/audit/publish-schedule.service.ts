@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, IsNull, LessThanOrEqual, Repository } from 'typeorm';
+import { EntityManager, IsNull, LessThanOrEqual, MoreThan, Repository } from 'typeorm';
 import { AuditStatusEnum, PublishStatusEnum, UserRestrictionTypeEnum } from '@nest-article/shared';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
@@ -114,34 +114,45 @@ export class PostArticleScheduleService {
    * @returns 本轮实际发布的篇数
    */
   async publishDue(now: Date = new Date()): Promise<number> {
-    const due = await this.articleRepo.find({
-      where: {
-        delFlag: '0',
-        publishStatus: PublishStatusEnum.PENDING,
-        auditStatus: AuditStatusEnum.APPROVED,
-        scheduledPublishTime: LessThanOrEqual(now),
-      },
-      select: ['id', 'userId', 'title', 'scheduledPublishTime'],
-      order: { scheduledPublishTime: 'ASC' },
-      take: PUBLISH_BATCH_SIZE,
-    });
-
     let published = 0;
-    for (const article of due) {
-      try {
-        // 到点时作者处于禁言期：不发布、留在待发布，禁言结束后的下一轮自动补发（禁评不影响发文）
-        const restriction = await this.restrictionService.getActiveRestriction(article.userId, now);
-        if (restriction?.type === UserRestrictionTypeEnum.MUTE) {
-          continue;
+    let lastId = 0;
+    // 用自增 id 游标消费完本轮所有到点行：禁言暂缓 / 单篇失败的行留在库里，但不能占住队首饿死后面的文章
+    for (;;) {
+      const due = await this.articleRepo.find({
+        where: {
+          id: MoreThan(lastId),
+          delFlag: '0',
+          publishStatus: PublishStatusEnum.PENDING,
+          auditStatus: AuditStatusEnum.APPROVED,
+          scheduledPublishTime: LessThanOrEqual(now),
+        },
+        select: ['id', 'userId', 'title', 'scheduledPublishTime'],
+        order: { id: 'ASC' },
+        take: PUBLISH_BATCH_SIZE,
+      });
+      if (!due.length) break;
+      lastId = due[due.length - 1].id;
+      // 本批作者一次批查当前生效处罚（原为逐篇查询）：只有禁言拦截，禁评不影响发文
+      const activeRestrictions = await this.restrictionService.getActiveMap(
+        [...new Set(due.map((article) => article.userId))],
+        now,
+      );
+      for (const article of due) {
+        try {
+          // 到点时作者处于禁言期：不发布、留在待发布，禁言结束后的下一轮自动补发
+          if (activeRestrictions.get(article.userId)?.type === UserRestrictionTypeEnum.MUTE) {
+            continue;
+          }
+          const done = await this.articleRepo.manager.transaction((manager) => this.publishScheduled(manager, article, now, true));
+          if (done) {
+            published += 1;
+          }
+        } catch (error) {
+          // 单篇失败不影响同批其余文章：状态未变，下一轮仍会命中重试
+          this.logger.error(`定时发布文章 ${article.id} 失败：${(error as Error)?.message}`, (error as Error)?.stack);
         }
-        const done = await this.articleRepo.manager.transaction((manager) => this.publishScheduled(manager, article, now, true));
-        if (done) {
-          published += 1;
-        }
-      } catch (error) {
-        // 单篇失败不影响同批其余文章：状态未变，下一轮仍会命中重试
-        this.logger.error(`定时发布文章 ${article.id} 失败：${(error as Error)?.message}`, (error as Error)?.stack);
       }
+      if (due.length < PUBLISH_BATCH_SIZE) break;
     }
     return published;
   }

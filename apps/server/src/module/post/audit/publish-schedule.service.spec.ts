@@ -15,7 +15,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
  */
 describe('PostArticleScheduleService', () => {
   const articleRepo = { find: jest.fn(), manager: { transaction: jest.fn() } };
-  const restrictionService = { assertAllowed: jest.fn(), getActiveRestriction: jest.fn() };
+  const restrictionService = { assertAllowed: jest.fn(), getActiveMap: jest.fn() };
   let manager: { findOne: jest.Mock; update: jest.Mock; insert: jest.Mock };
   let service: PostArticleScheduleService;
 
@@ -40,7 +40,7 @@ describe('PostArticleScheduleService', () => {
     manager = { findOne: jest.fn(), update: jest.fn().mockResolvedValue({ affected: 1 }), insert: jest.fn().mockResolvedValue({}) };
     articleRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     restrictionService.assertAllowed.mockResolvedValue(undefined);
-    restrictionService.getActiveRestriction.mockResolvedValue(null);
+    restrictionService.getActiveMap.mockResolvedValue(new Map());
     service = new PostArticleScheduleService(articleRepo as any, restrictionService as any);
   });
 
@@ -55,7 +55,7 @@ describe('PostArticleScheduleService', () => {
       const query = articleRepo.find.mock.calls[0][0];
       expect(query.where).toMatchObject({ delFlag: '0', publishStatus: PublishStatusEnum.PENDING, auditStatus: AuditStatusEnum.APPROVED });
       expect(query.where.scheduledPublishTime).toEqual(LessThanOrEqual(now));
-      expect(query.order).toEqual({ scheduledPublishTime: 'ASC' });
+      expect(query.order).toEqual({ id: 'ASC' });
       // 条件带上读到的定时时间与全部前置状态：读后被并发改时间 / 取消 / 删除 / 发布时 affected=0，不会发错
       expect(manager.update).toHaveBeenCalledWith(
         PostArticleEntity,
@@ -84,12 +84,40 @@ describe('PostArticleScheduleService', () => {
         scheduledRow({ id: 11, userId: 8, scheduledPublishTime: new Date(Date.now() - 2000) }),
         scheduledRow({ id: 12, userId: 9, scheduledPublishTime: new Date(Date.now() - 1000) }),
       ]);
-      restrictionService.getActiveRestriction.mockImplementation(async (userId: number) =>
-        userId === 7 ? { type: UserRestrictionTypeEnum.MUTE } : userId === 8 ? { type: UserRestrictionTypeEnum.COMMENT } : null,
+      restrictionService.getActiveMap.mockResolvedValue(
+        new Map([
+          [7, { type: UserRestrictionTypeEnum.MUTE }],
+          [8, { type: UserRestrictionTypeEnum.COMMENT }],
+        ]),
       );
 
       expect(await service.publishDue()).toBe(2);
       expect(manager.update.mock.calls.map((call) => call[1].id)).toEqual([11, 12]);
+      expect(restrictionService.getActiveMap).toHaveBeenCalledTimes(1);
+      expect(restrictionService.getActiveMap.mock.calls[0][0]).toEqual([7, 8, 9]);
+    });
+
+    it('整批被禁言暂缓时仍继续消费后续批次，不让队首积压饿死后面的到期文章', async () => {
+      const now = new Date();
+      const overdue = new Date(now.getTime() - 60 * 1000);
+      const mutedBatch = Array.from({ length: 100 }, (_, index) => scheduledRow({ id: index + 1, userId: 7, scheduledPublishTime: overdue }));
+      const later = scheduledRow({ id: 101, userId: 8, scheduledPublishTime: overdue });
+      articleRepo.find.mockResolvedValueOnce(mutedBatch).mockResolvedValueOnce([later]);
+      restrictionService.getActiveMap.mockImplementation(async (userIds: number[]) =>
+        userIds.includes(7) ? new Map([[7, { type: UserRestrictionTypeEnum.MUTE }]]) : new Map(),
+      );
+
+      expect(await service.publishDue(now)).toBe(1);
+
+      expect(articleRepo.find).toHaveBeenCalledTimes(2);
+      expect(articleRepo.find.mock.calls[0][0].where.id.value).toBe(0);
+      expect(articleRepo.find.mock.calls[1][0].where.id.value).toBe(100);
+      expect(manager.update).toHaveBeenCalledTimes(1);
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        expect.objectContaining({ id: 101 }),
+        expect.objectContaining({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: now, scheduledPublishTime: null }),
+      );
     });
 
     it('单篇发布异常不影响同批其余文章（状态未变，下一轮仍会命中）', async () => {
