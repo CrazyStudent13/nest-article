@@ -410,6 +410,16 @@ describe('PostAuditService', () => {
       expect(manager.update).not.toHaveBeenCalled();
     });
 
+    it('通过时正文只有引用式图片但未声明已看图：同样 400（引用式也须人工看图）', async () => {
+      manager.findOne.mockResolvedValueOnce(auditRow({ content: '正文\n\n![配图][shot]\n\n[shot]: /profile/upload/a.png' })).mockResolvedValueOnce(articleRow());
+
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99)).rejects.toMatchObject({
+        code: 400,
+        msg: expect.stringContaining('1 张图片'),
+      });
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
     it('通过时正文含图片且已声明已看图：正常通过', async () => {
       manager.findOne
         .mockResolvedValueOnce(auditRow({ content: '<img src="/profile/upload/a.png" />' }))
