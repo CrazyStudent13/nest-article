@@ -115,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import { useSubmitLock } from '@nest-article/ui'
 import { toCoverUrl } from '~/utils/cover'
 
 const emit = defineEmits<{
@@ -139,7 +140,8 @@ const resolveUrl = (url: string) => toCoverUrl(config.public.apiBase, url)
 
 const form = reactive({ type: '', content: '', attachments: [] as string[] })
 const tip = ref('')
-const submitting = ref(false)
+// 提交锁：点击「提交反馈」的同一时刻同步上锁，提交结束才解锁；进行中重复点击被锁忽略
+const { busy: submitting, run: runSubmit } = useSubmitLock()
 const uploadingCount = ref(0)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
@@ -216,7 +218,11 @@ const {
   }
 })
 
-const confirmSubmit = async () => {
+// 提交入口：锁在点击的同一时刻上（按钮「提交中…」+ 禁用），校验与请求都在锁内；校验不通过时
+// 上锁与解锁落在同一个任务内，按钮不闪。提交过程见 doSubmit
+const confirmSubmit = () => runSubmit(doSubmit)
+
+const doSubmit = async () => {
   if (!form.type) {
     tip.value = '请选择反馈类型'
     return
@@ -230,7 +236,6 @@ const confirmSubmit = async () => {
     tip.value = '反馈内容不能超过 500 字'
     return
   }
-  submitting.value = true
   tip.value = ''
   try {
     await submitFeedback({ type: form.type, content, attachments: form.attachments })
@@ -239,8 +244,6 @@ const confirmSubmit = async () => {
   } catch (error: any) {
     // 频控/类型无效等业务错误在弹窗内提示，不打断填写现场
     tip.value = error?.message || '提交失败，请稍后再试'
-  } finally {
-    submitting.value = false
   }
 }
 </script>
