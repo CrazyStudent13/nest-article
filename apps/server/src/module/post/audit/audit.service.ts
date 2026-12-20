@@ -940,7 +940,8 @@ export class PostAuditService implements OnApplicationBootstrap {
 
   /**
    * 存量文章回填：已发布 / 已下架且没有任何通过记录的文章，各补一条「存量迁入、已通过」的记录
-   * 不补基线的话，这些文章第一次下架再上架就会被当成「未审内容」拦下；幂等，重复执行不会重复写
+   * 不补基线的话，这些文章第一次下架再上架就会被当成「未审内容」拦下；
+   * 幂等：写入前在事务内锁文章行并复核没有通过记录，多实例同时启动或重复执行都只写一条
    */
   private async backfillLegacyApproved() {
     let total = 0;
@@ -962,10 +963,28 @@ export class PostAuditService implements OnApplicationBootstrap {
       }
 
       const articleIds = rows.map((row) => Number(row.id));
-      const articles = await this.articleRepo.find({ where: { id: In(articleIds) } });
       const now = new Date();
-      await this.auditRepo.manager.transaction(async (manager) => {
-        for (const article of articles) {
+      // 幂等写入：候选查询（没有通过记录）与写入之间没有唯一约束兜底，多实例同时启动会各写一条。
+      // 事务内先按 id 升序锁住这批文章行，再复核「确实没有通过记录」才补——后到的实例会等先到的提交，
+      // 复核时已能看到对方写的通过记录而跳过；复核用锁定读（读最新已提交版本），不受本事务快照影响
+      const backfilled = await this.auditRepo.manager.transaction(async (manager) => {
+        const articles = await manager.find(PostArticleEntity, {
+          where: { id: In(articleIds), delFlag: '0', publishStatus: In([PublishStatusEnum.PUBLISHED, PublishStatusEnum.OFFLINE]) },
+          order: { id: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!articles.length) {
+          return [] as PostArticleEntity[];
+        }
+        const approved = await manager.find(PostArticleAuditEntity, {
+          where: { articleId: In(articles.map((article) => article.id)), status: AuditRecordStatusEnum.APPROVED },
+          select: ['articleId'],
+          lock: { mode: 'pessimistic_write' },
+        });
+        const approvedArticleIds = new Set(approved.map((item) => item.articleId));
+        // 候选查询后状态已变（被删除 / 流转）或已被别的实例补过的文章不再补
+        const targets = articles.filter((article) => !approvedArticleIds.has(article.id));
+        for (const article of targets) {
           const content = normalizeContent(article);
           await manager.insert(PostArticleAuditEntity, {
             articleId: article.id,
@@ -987,10 +1006,13 @@ export class PostAuditService implements OnApplicationBootstrap {
             finishTime: now,
           });
         }
-        await manager.update(PostArticleEntity, { id: In(articleIds) }, { auditStatus: AuditStatusEnum.APPROVED });
+        if (targets.length) {
+          await manager.update(PostArticleEntity, { id: In(targets.map((article) => article.id)) }, { auditStatus: AuditStatusEnum.APPROVED });
+        }
+        return targets;
       });
 
-      total += articles.length;
+      total += backfilled.length;
       if (rows.length < BACKFILL_BATCH_SIZE) {
         break;
       }

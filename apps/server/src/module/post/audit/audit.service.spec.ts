@@ -1019,13 +1019,34 @@ describe('PostAuditService', () => {
       articleRepo.createQueryBuilder.mockReturnValue(chain);
     });
 
+    /** 事务内锁定读用的锁模式 */
+    const lock = { mode: 'pessimistic_write' };
+    /** 事务内加锁读到的存量文章行（带 delFlag） */
+    const legacyArticle = (overrides: Record<string, any> = {}) => ({ ...articleRow({ publishStatus: PublishStatusEnum.PUBLISHED, ...overrides }), delFlag: '0' });
+
     it('给没有通过记录的已发布/已下架文章补一条存量迁入的已通过记录（不送 AI），重复执行不重复写', async () => {
       chain.getRawMany.mockResolvedValueOnce([{ id: 10 }]).mockResolvedValue([]);
-      articleRepo.find.mockResolvedValue([articleRow({ publishStatus: PublishStatusEnum.PUBLISHED })]);
+      manager.find.mockResolvedValueOnce([legacyArticle()]).mockResolvedValueOnce([]);
 
       await (service as any).backfillLegacyApproved();
       await (service as any).backfillLegacyApproved();
 
+      // 文章行与通过记录都在事务内读：先按 id 升序锁候选文章行，再锁定读这些文章的通过记录
+      expect(manager.find).toHaveBeenNthCalledWith(
+        1,
+        PostArticleEntity,
+        expect.objectContaining({
+          where: { id: In([10]), delFlag: '0', publishStatus: In([PublishStatusEnum.PUBLISHED, PublishStatusEnum.OFFLINE]) },
+          order: { id: 'ASC' },
+          lock,
+        }),
+      );
+      expect(manager.find).toHaveBeenNthCalledWith(
+        2,
+        PostArticleAuditEntity,
+        { where: { articleId: In([10]), status: AuditRecordStatusEnum.APPROVED }, select: ['articleId'], lock },
+      );
+      expect(articleRepo.find).not.toHaveBeenCalled();
       expect(manager.insert).toHaveBeenCalledTimes(1);
       expect(manager.insert.mock.calls[0][0]).toBe(PostArticleAuditEntity);
       const record = manager.insert.mock.calls[0][1] as Record<string, any>;
@@ -1040,8 +1061,42 @@ describe('PostAuditService', () => {
       });
       expect(record.contentHash).toBe(computeContentHash(articleRow()));
       expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: In([10]) }, { auditStatus: AuditStatusEnum.APPROVED });
-      // 第二次执行查不到待回填文章（已有通过记录），不再写记录
-      expect(articleRepo.find).toHaveBeenCalledTimes(1);
+      // 两次执行各查一次候选：第一次不足一批即结束，第二次查不到待回填文章（已有通过记录），不再写记录
+      expect(chain.getRawMany).toHaveBeenCalledTimes(2);
+    });
+
+    it('多实例同时启动：候选查询命中，但加锁复核时别的实例已补过通过记录 → 跳过，不重复写', async () => {
+      chain.getRawMany.mockResolvedValueOnce([{ id: 10 }]).mockResolvedValue([]);
+      manager.find.mockResolvedValueOnce([legacyArticle()]).mockResolvedValueOnce([{ articleId: 10 }]);
+
+      await (service as any).backfillLegacyApproved();
+
+      expect(manager.insert).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+
+    it('一批里只给仍缺通过记录的文章补记录并更新审核状态', async () => {
+      chain.getRawMany.mockResolvedValueOnce([{ id: 10 }, { id: 11 }]).mockResolvedValue([]);
+      manager.find
+        .mockResolvedValueOnce([legacyArticle(), legacyArticle({ id: 11, publishStatus: PublishStatusEnum.OFFLINE })])
+        .mockResolvedValueOnce([{ articleId: 11 }]);
+
+      await (service as any).backfillLegacyApproved();
+
+      expect(manager.insert).toHaveBeenCalledTimes(1);
+      expect((manager.insert.mock.calls[0][1] as Record<string, any>).articleId).toBe(10);
+      expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: In([10]) }, { auditStatus: AuditStatusEnum.APPROVED });
+    });
+
+    it('候选查询后文章被删除或流转出已发布 / 已下架：加锁读不到，不再补', async () => {
+      chain.getRawMany.mockResolvedValueOnce([{ id: 10 }]).mockResolvedValue([]);
+      manager.find.mockResolvedValueOnce([]);
+
+      await (service as any).backfillLegacyApproved();
+
+      expect(manager.find).toHaveBeenCalledTimes(1);
+      expect(manager.insert).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
     });
 
     it('启动回填失败只记日志，不阻断服务启动', async () => {
