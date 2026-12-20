@@ -88,15 +88,7 @@
                 </el-tooltip>
                 <!-- 解除请求进行中：本行按钮 loading、其余行禁用（确认框开着时不变，用户点「确认解除」才上锁） -->
                 <el-tooltip v-if="scope.row.activeRestriction" content="解除处罚" placement="top">
-                  <el-button
-                    v-hasPermi="['system:restriction:revoke']"
-                    :disabled="revokingRestriction"
-                    :icon="Unlock"
-                    :loading="revokingRestriction && revokingRestrictionId === scope.row.activeRestriction.id"
-                    link
-                    type="danger"
-                    @click="handleRevokeRestriction(scope.row)"
-                  />
+                  <el-button v-hasPermi="['system:restriction:revoke']" :disabled="revokingRestriction" :icon="Unlock" :loading="revokingRestriction && revokingRestrictionId === scope.row.activeRestriction.id" link type="danger" @click="handleRevokeRestriction(scope.row)" />
                 </el-tooltip>
               </template>
             </el-table-column>

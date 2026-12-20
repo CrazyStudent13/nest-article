@@ -176,7 +176,8 @@ const form = reactive({
 // 须是 http(s) 地址；模型必填、最长 64。此前三个字段都不校验，空值要发到服务端才被拒
 const validateBaseUrl = (rule, value, callback) => {
   // 与服务端 normalizeBaseUrl 同口径：先去首尾空格与末尾斜杠，再要求 http(s):// 开头且后面还有内容
-  const baseUrl = String(value || '').trim().replace(/\/+$/, '');
+  const input = String(value || '').trim();
+  const baseUrl = input.replace(/\/+$/, '');
   if (baseUrl && !/^https?:\/\/[^\s]+$/i.test(baseUrl)) {
     callback(new Error('接口地址必须是 http(s) 开头的合法地址'));
     return;
