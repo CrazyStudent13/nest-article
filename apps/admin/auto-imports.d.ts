@@ -85,10 +85,13 @@ declare global {
   const restrictionEndText: typeof import('./src/composables/system/useRestrictionAdmin').restrictionEndText
   const restrictionTip: typeof import('./src/composables/system/useRestrictionAdmin').restrictionTip
   const restrictionTypeLabel: typeof import('./src/composables/system/useRestrictionAdmin').restrictionTypeLabel
+  const revokingRestriction: typeof import('./src/composables/system/useRestrictionAdmin').revokingRestriction
+  const revokingRestrictionId: typeof import('./src/composables/system/useRestrictionAdmin').revokingRestrictionId
   const riskLabel: typeof import('./src/composables/post/auditOptions').riskLabel
   const riskTagType: typeof import('./src/composables/post/auditOptions').riskTagType
   const routeLoading: typeof import('./src/composables/common/useRouteLoading').routeLoading
   const runLogin: typeof import('./src/composables/auth/useLogin').runLogin
+  const runRevokeRestriction: typeof import('./src/composables/system/useRestrictionAdmin').runRevokeRestriction
   const setActivePinia: typeof import('pinia').setActivePinia
   const setMapStoreSuffix: typeof import('pinia').setMapStoreSuffix
   const setRouteLoading: typeof import('./src/composables/common/useRouteLoading').setRouteLoading
@@ -252,10 +255,13 @@ declare module 'vue' {
     readonly restrictionEndText: UnwrapRef<typeof import('./src/composables/system/useRestrictionAdmin')['restrictionEndText']>
     readonly restrictionTip: UnwrapRef<typeof import('./src/composables/system/useRestrictionAdmin')['restrictionTip']>
     readonly restrictionTypeLabel: UnwrapRef<typeof import('./src/composables/system/useRestrictionAdmin')['restrictionTypeLabel']>
+    readonly revokingRestriction: UnwrapRef<typeof import('./src/composables/system/useRestrictionAdmin')['revokingRestriction']>
+    readonly revokingRestrictionId: UnwrapRef<typeof import('./src/composables/system/useRestrictionAdmin')['revokingRestrictionId']>
     readonly riskLabel: UnwrapRef<typeof import('./src/composables/post/auditOptions')['riskLabel']>
     readonly riskTagType: UnwrapRef<typeof import('./src/composables/post/auditOptions')['riskTagType']>
     readonly routeLoading: UnwrapRef<typeof import('./src/composables/common/useRouteLoading')['routeLoading']>
     readonly runLogin: UnwrapRef<typeof import('./src/composables/auth/useLogin')['runLogin']>
+    readonly runRevokeRestriction: UnwrapRef<typeof import('./src/composables/system/useRestrictionAdmin')['runRevokeRestriction']>
     readonly setActivePinia: UnwrapRef<typeof import('pinia')['setActivePinia']>
     readonly setMapStoreSuffix: UnwrapRef<typeof import('pinia')['setMapStoreSuffix']>
     readonly setRouteLoading: UnwrapRef<typeof import('./src/composables/common/useRouteLoading')['setRouteLoading']>

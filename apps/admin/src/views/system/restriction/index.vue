@@ -82,10 +82,13 @@
         </el-table-column>
         <el-table-column align="center" fixed="right" label="操作" width="92">
           <template #default="{ row }">
+            <!-- 解除请求进行中：本行按钮 loading、其余行禁用（确认框开着时不变，用户点「确认解除」才上锁） -->
             <el-button
               v-if="row.status === 'active'"
               v-hasPermi="['system:restriction:revoke']"
+              :disabled="revokingRestriction"
               :icon="Unlock"
+              :loading="revokingRestriction && revokingRestrictionId === row.id"
               link
               type="warning"
               @click="handleRevoke(row)"
@@ -113,7 +116,7 @@ import { formatDateTime } from '@nest-article/utils';
 import { listRestrictions } from '@/api/system/restriction';
 import UserHoverCard from '@/components/UserHoverCard/index.vue';
 import { addDateRange } from '@/composables/common/useCommon';
-import { confirmRevokeRestriction, restrictionTypeLabel } from '@/composables/system/useRestrictionAdmin';
+import { confirmRevokeRestriction, restrictionTypeLabel, revokingRestriction, revokingRestrictionId } from '@/composables/system/useRestrictionAdmin';
 
 import type { UserRestrictionAdminItem } from '@nest-article/shared';
 
