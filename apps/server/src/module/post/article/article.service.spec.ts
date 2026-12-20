@@ -1105,6 +1105,57 @@ describe('PostArticleService.findFollowAll（关注 feed）', () => {
 });
 
 /**
+ * 管理端文章列表按「发布时间」搜索：展示列合并了实际发布时间与定时排期，因此查询也必须两端都命中；
+ * 未填写完整区间时不添加条件，游客列表不接收该管理端筛选项
+ */
+describe('PostArticleService.findAll（发布时间范围筛选）', () => {
+  const chain = {
+    select: jest.fn(),
+    where: jest.fn(),
+    andWhere: jest.fn(),
+    orderBy: jest.fn(),
+    addOrderBy: jest.fn(),
+    skip: jest.fn(),
+    take: jest.fn(),
+    getManyAndCount: jest.fn(),
+  };
+  const articleRepo = { createQueryBuilder: jest.fn() };
+  const userRepo = { find: jest.fn() };
+  const rangeSql = '(article.publishTime BETWEEN :beginTime AND :endTime OR article.scheduledPublishTime BETWEEN :beginTime AND :endTime)';
+  let service: PostArticleService;
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.createQueryBuilder.mockReturnValue(chain);
+    for (const step of ['select', 'where', 'andWhere', 'orderBy', 'addOrderBy', 'skip', 'take']) {
+      chain[step].mockReturnValue(chain);
+    }
+    chain.getManyAndCount.mockResolvedValue([[], 0]);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
+  });
+
+  it('实际发布时间或定时发布时间任一落入闭区间即命中', async () => {
+    const params = { beginTime: '2026-12-21 00:00:00', endTime: '2026-12-22 23:59:59' };
+
+    await service.findAll({ pageNum: 1, pageSize: 10, params } as any);
+
+    expect(chain.andWhere).toHaveBeenCalledWith(rangeSql, { beginTime: params.beginTime, endTime: params.endTime });
+  });
+
+  it('缺少任一区间边界时不添加发布时间条件', async () => {
+    await service.findAll({ pageNum: 1, pageSize: 10, params: { beginTime: '2026-12-21 00:00:00' } } as any);
+
+    expect(chain.andWhere).not.toHaveBeenCalledWith(expect.stringContaining('scheduledPublishTime'), expect.anything());
+  });
+
+  it('游客列表不应用管理端发布时间筛选', async () => {
+    await service.findGuestAll({ pageNum: 1, pageSize: 10, params: { beginTime: '2026-12-21 00:00:00', endTime: '2026-12-22 23:59:59' } } as any);
+
+    expect(chain.andWhere).not.toHaveBeenCalledWith(expect.stringContaining('scheduledPublishTime'), expect.anything());
+  });
+});
+
+/**
  * 列表排序的稳定次序：主排序键同值的行（同秒发布、阅读数并列）在 skip/take 下没有确定先后，
  * 翻页会漏行或重行——除关注 feed 外的列表（首页、个人空间、管理端）同样以 id 作次级排序兜底
  */

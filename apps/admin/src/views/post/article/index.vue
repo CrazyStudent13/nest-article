@@ -63,7 +63,7 @@
         <el-divider v-if="subject.state.selectNode.id && subject.state.selectNode.id !== 0" content-position="left">文章列表</el-divider>
 
         <!-- 搜索表单 -->
-        <FilterBar :loading="article.loading" :more-active="moreActiveCount" @reset="article.resetQuery" @search="article.handleQuery">
+        <FilterBar :loading="article.loading" :more-active="moreActiveCount" @reset="resetArticleQuery" @search="article.handleQuery">
           <el-form-item label="标题">
             <el-input v-model="article.queryParams.title" clearable placeholder="请输入文章标题" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
           </el-form-item>
@@ -74,6 +74,17 @@
             <el-select v-model="article.queryParams.publishStatus" clearable placeholder="请选择发布状态">
               <el-option v-for="dict in post_article_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
             </el-select>
+          </el-form-item>
+          <el-form-item label="发布时间">
+            <el-date-picker
+              v-model="publishTimeRange"
+              :default-time="defaultPublishTime"
+              end-placeholder="结束日期"
+              range-separator="-"
+              start-placeholder="开始日期"
+              type="daterange"
+              value-format="YYYY-MM-DD HH:mm:ss"
+            />
           </el-form-item>
           <template #more>
             <el-form-item label="审核">
@@ -179,6 +190,7 @@ import '@nest-article/editor/style.css';
 import '@nest-article/markdown/style.css';
 
 import { listArticle, delArticle, getArticle } from '@/api/post/article';
+import { addDateRange } from '@/composables/common/useCommon';
 import { useCrud } from '@/composables/common/useCrud';
 import request from '@/composables/common/useRequest';
 import { useSubject } from '@/composables/post/useSubject';
@@ -196,11 +208,15 @@ const { post_article_publish_status, post_article_audit_status } = useDict('post
 // 使用专栏管理 composable
 const subject = useSubject();
 
+// 发布时间搜索：按自然日闭区间（开始 00:00:00 ~ 结束 23:59:59）；展示列里的实际发布时间与定时排期时间任一命中即可
+const publishTimeRange = ref([]);
+const defaultPublishTime = [new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)];
+
 // 文章管理（编辑对话框复用 ArticleForm 子组件，绑定 open/title/form）
 const article = useCrud({
   api: {
     list: async (params) => {
-      const res = await listArticle(params);
+      const res = await listArticle(addDateRange(params, publishTimeRange.value));
       res.data.list = res.data.list || [];
       res.data.total = res.data.total || 0;
       // 格式化时间字段
@@ -223,6 +239,12 @@ const article = useCrud({
     deleteConfirm: (ids, row) => `是否确认删除文章${row?.title ? `"${row.title}"` : `选中的 ${Array.isArray(ids) ? ids.length : 1} 篇文章`}？`
   }
 });
+
+// 重置按钮：清空发布时间范围后再走通用查询重置
+const resetArticleQuery = () => {
+  publishTimeRange.value = [];
+  article.resetQuery();
+};
 
 // 折叠区生效条件数：审核状态
 const moreActiveCount = computed(() => (article.queryParams.auditStatus ? 1 : 0));

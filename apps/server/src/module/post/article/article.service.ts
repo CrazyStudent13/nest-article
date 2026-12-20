@@ -285,6 +285,15 @@ export class PostArticleService {
       if (query.auditStatus) {
         entity.andWhere('article.auditStatus = :auditStatus', { auditStatus: query.auditStatus });
       }
+
+      // 发布时间范围：统一按「发布时间列展示的那个时间」筛选——已发布文章命中实际 publishTime，
+      // 待发布（定时）文章命中 scheduledPublishTime；两列互斥，OR 两端任一落入闭区间即命中
+      if (query.params?.beginTime && query.params?.endTime) {
+        entity.andWhere('(article.publishTime BETWEEN :beginTime AND :endTime OR article.scheduledPublishTime BETWEEN :beginTime AND :endTime)', {
+          beginTime: query.params.beginTime,
+          endTime: query.params.endTime,
+        });
+      }
     }
 
     // 按文章来源筛选
