@@ -330,6 +330,23 @@ describe('AiAuditConfigService', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('入参地址 / 附加请求体不合法：返回具体的校验文案（不是「Business Exception」），不发请求', async () => {
+      rows = [dbRow({ enabled: '1' })];
+      await service.refresh();
+
+      await expect(service.test({ baseUrl: 'ftp://x', apiKey: 'sk-typed' })).resolves.toMatchObject({
+        ok: false,
+        latencyMs: 0,
+        message: '接口地址必须是 http(s) 开头的合法地址',
+      });
+      await expect(service.test({ baseUrl: 'ftp://x' })).resolves.toMatchObject({ ok: false, message: '接口地址必须是 http(s) 开头的合法地址' });
+      await expect(service.test({ baseUrl: 'https://api.deepseek.com', model: 'm', apiKey: 'sk-typed', extraBody: '[1,2]' })).resolves.toMatchObject({
+        ok: false,
+        message: '附加请求体必须是 JSON 对象（不能是数组或标量）',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('失败信息脱敏且带状态码，不回显密钥', async () => {
       await service.refresh();
       fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid key sk-env-secret' } }) } as unknown as Response);

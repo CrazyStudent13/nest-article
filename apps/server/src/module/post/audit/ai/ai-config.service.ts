@@ -62,6 +62,12 @@ const normalizeExtraBody = (value: unknown): string => {
   return JSON.stringify(parsed);
 };
 
+/** 取异常上给用户看的文案：BusinessException 的文案在 msg 上（它的 message 是固定串「Business Exception」），普通 Error 在 message 上 */
+const errorText = (error: unknown, fallback: string): string => {
+  const err = error as { msg?: string; message?: string } | null;
+  return err?.msg || err?.message || fallback;
+};
+
 @Injectable()
 export class AiAuditConfigService implements OnModuleInit {
   private readonly logger = new Logger(AiAuditConfigService.name);
@@ -294,7 +300,7 @@ export class AiAuditConfigService implements OnModuleInit {
     try {
       submittedBaseUrl = normalizeBaseUrl(submittedBaseUrl);
     } catch (error) {
-      return fail((error as BusinessException)?.message || '接口地址不合法');
+      return fail(errorText(error, '接口地址不合法'));
     }
 
     // 密钥来源决定地址：已保存的密钥绝不发往别处
@@ -341,7 +347,7 @@ export class AiAuditConfigService implements OnModuleInit {
         : normalizeExtraBody(sourceRow?.extraBody ?? effective.extraBody);
       extraBody = extraText ? JSON.parse(extraText) : {};
     } catch (error) {
-      return fail((error as BusinessException)?.message || '附加请求体不合法');
+      return fail(errorText(error, '附加请求体不合法'));
     }
     const timeoutMs = Math.min(
       clampNumber(sourceRow?.timeoutMs ?? effective.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 300000),
