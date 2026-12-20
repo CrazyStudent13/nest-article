@@ -42,8 +42,8 @@
       </el-table-column>
       <el-table-column v-if="canEdit" label="操作" width="170">
         <template #default="{ row }">
-          <el-button v-if="!row.enabled" :disabled="togglingId === row.id" link type="primary" @click="toggleEnabled(row, true)">启用</el-button>
-          <el-button v-else :disabled="togglingId === row.id" link type="warning" @click="toggleEnabled(row, false)">停用</el-button>
+          <el-button v-if="!row.enabled" :disabled="toggling" :loading="toggling && togglingRowId === row.id" link type="primary" @click="toggleEnabled(row, true)">启用</el-button>
+          <el-button v-else :disabled="toggling" :loading="toggling && togglingRowId === row.id" link type="warning" @click="toggleEnabled(row, false)">停用</el-button>
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="danger" @click="confirmRemove(row)">删除</el-button>
         </template>
@@ -124,6 +124,7 @@
 
 <script setup>
 import { ArrowRight } from '@element-plus/icons-vue';
+import { useSubmitLock } from '@nest-article/ui';
 import { formatDateTime } from '@nest-article/utils';
 import { ElMessage, ElMessageBox } from 'element-plus';
 
@@ -144,11 +145,15 @@ const emit = defineEmits(['saved']);
 
 const loading = ref(true);
 const items = ref([]);
-const togglingId = ref(null);
+// 行内启停的提交锁：busy 即启停请求进行中（点击即上锁，启停与其后的列表刷新结束才解锁）；
+// togglingRowId 是正在启停的那一行，按钮只在自己这一行显示 loading，请求期间其余行的启停按钮禁用
+const { busy: toggling, run: runToggle } = useSubmitLock();
+const togglingRowId = ref(null);
 
 const dialogVisible = ref(false);
-const saving = ref(false);
-const testing = ref(false);
+// 保存 / 测试连接各用一个提交锁：busy 直接绑到弹窗底部对应按钮的 loading（点击即上锁，任务结束解锁；进行中的重复点击由锁忽略）
+const { busy: saving, run: runSave } = useSubmitLock();
+const { busy: testing, run: runTest } = useSubmitLock();
 const testResult = ref(null);
 const advancedOpen = ref(false);
 const editingId = ref(null);
@@ -216,70 +221,70 @@ const openEdit = (row) => {
   dialogVisible.value = true;
 };
 
-const handleSave = async () => {
-  saving.value = true;
-  try {
-    const payload = {
-      name: form.name.trim(),
-      baseUrl: form.baseUrl.trim(),
-      model: form.model.trim(),
-      apiKey: form.apiKey.trim() || undefined,
-      clearApiKey: form.clearApiKey || undefined,
-      timeoutMs: form.timeoutMs,
-      maxInputChars: form.maxInputChars,
-      pollMs: form.pollMs,
-      extraBody: form.extraBody.trim() || undefined
-    };
-    const autoEnable = !editingId.value && items.value.length === 0;
-    if (editingId.value) {
-      // 不带 enabled：启停以列表行操作为准，编辑不改变启停状态
-      await updateAiAuditConfig(editingId.value, payload);
-    } else {
-      // 第一份配置建完即启用；已有配置时新建为备用，启停在列表里操作
-      await createAiAuditConfig({ ...payload, enabled: autoEnable });
+// 保存：入口同步上锁（runSave 在点击的同一时刻上锁，进行中的重复点击由锁忽略），保存请求与其后的列表刷新结束才解锁
+const handleSave = () =>
+  runSave(async () => {
+    try {
+      const payload = {
+        name: form.name.trim(),
+        baseUrl: form.baseUrl.trim(),
+        model: form.model.trim(),
+        apiKey: form.apiKey.trim() || undefined,
+        clearApiKey: form.clearApiKey || undefined,
+        timeoutMs: form.timeoutMs,
+        maxInputChars: form.maxInputChars,
+        pollMs: form.pollMs,
+        extraBody: form.extraBody.trim() || undefined
+      };
+      const autoEnable = !editingId.value && items.value.length === 0;
+      if (editingId.value) {
+        // 不带 enabled：启停以列表行操作为准，编辑不改变启停状态
+        await updateAiAuditConfig(editingId.value, payload);
+      } else {
+        // 第一份配置建完即启用；已有配置时新建为备用，启停在列表里操作
+        await createAiAuditConfig({ ...payload, enabled: autoEnable });
+      }
+      ElMessage.success(editingId.value ? '配置已保存' : autoEnable ? '配置已创建并启用' : '配置已创建');
+      dialogVisible.value = false;
+      await load();
+      emit('saved');
+    } catch {
+      // 业务失败（如启用但没填密钥）由请求层统一提示
     }
-    ElMessage.success(editingId.value ? '配置已保存' : autoEnable ? '配置已创建并启用' : '配置已创建');
-    dialogVisible.value = false;
-    await load();
-    emit('saved');
-  } catch {
-    // 业务失败（如启用但没填密钥）由请求层统一提示
-  } finally {
-    saving.value = false;
-  }
-};
+  });
 
-const handleTest = async () => {
-  testing.value = true;
-  try {
-    const res = await testAiAuditConfig({
-      id: editingId.value || undefined,
-      baseUrl: form.baseUrl.trim() || undefined,
-      model: form.model.trim() || undefined,
-      apiKey: form.apiKey.trim() || undefined,
-      extraBody: form.extraBody.trim()
-    });
-    testResult.value = res.data || { ok: false, latencyMs: 0, message: '测试未返回结果' };
-  } catch {
-    testResult.value = { ok: false, latencyMs: 0, message: '测试请求失败' };
-  } finally {
-    testing.value = false;
-  }
-};
+// 测试连接：入口同步上锁，请求结束（成功或失败都写入 testResult）才解锁
+const handleTest = () =>
+  runTest(async () => {
+    try {
+      const res = await testAiAuditConfig({
+        id: editingId.value || undefined,
+        baseUrl: form.baseUrl.trim() || undefined,
+        model: form.model.trim() || undefined,
+        apiKey: form.apiKey.trim() || undefined,
+        extraBody: form.extraBody.trim()
+      });
+      testResult.value = res.data || { ok: false, latencyMs: 0, message: '测试未返回结果' };
+    } catch {
+      testResult.value = { ok: false, latencyMs: 0, message: '测试请求失败' };
+    }
+  });
 
-const toggleEnabled = async (row, enabled) => {
-  togglingId.value = row.id;
-  try {
-    await setAiAuditConfigEnabled(row.id, enabled);
-    ElMessage.success(enabled ? '已启用该配置，其它配置已自动停用' : '已停用该配置');
-    await load();
-    emit('saved');
-  } catch {
-    /* 失败由请求层提示 */
-  } finally {
-    togglingId.value = null;
-  }
-};
+// 行内启用 / 停用：入口同步上锁；进行中再点任何一行都由锁忽略，不会改写正在 loading 的那一行
+const toggleEnabled = (row, enabled) =>
+  runToggle(async () => {
+    togglingRowId.value = row.id;
+    try {
+      await setAiAuditConfigEnabled(row.id, enabled);
+      ElMessage.success(enabled ? '已启用该配置，其它配置已自动停用' : '已停用该配置');
+      await load();
+      emit('saved');
+    } catch {
+      /* 失败由请求层提示 */
+    } finally {
+      togglingRowId.value = null;
+    }
+  });
 
 const confirmRemove = async (row) => {
   const activeHint = row.enabled ? '；它正在使用中，删除后 AI 辅助审核会变为未启用' : '';
