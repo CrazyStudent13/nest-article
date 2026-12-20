@@ -144,6 +144,8 @@ export interface ArticleAuditRecord {
   subjectId?: number | null;
   /** 文章来源（随快照生效；存量记录为 null），取值见 ArticleSourceEnum */
   source?: string | null;
+  /** 提交时选定的定时发布时间（随提交冻结；未选定定时为 null） */
+  scheduledPublishTime?: string | null;
   reviewUserId: number | null;
   reviewTime: string | null;
   /** 人工结论备注：驳回理由 */
@@ -192,6 +194,30 @@ export interface SubmitArticleAuditPayload {
   subjectId?: number;
   /** 文章来源，取值见 ArticleSourceEnum */
   source?: string;
+  /**
+   * 定时发布时间（ISO 8601 带时区）：省略表示审核通过后立即发布。
+   * 仅首发文章可传（新文章 / 从未发布过的草稿），且须落在 now + ARTICLE_SCHEDULE_MIN_LEAD_MS ~ now + ARTICLE_SCHEDULE_MAX_LEAD_MS 之间；
+   * 审核在定时时间之前通过则到点自动发布，晚于定时时间才通过则通过即发布
+   */
+  scheduledPublishTime?: string;
+}
+
+/**
+ * 修改定时发布时间（对应 server RescheduleArticleDto，PUT /post/article/schedule）
+ * 仅本人处于「待发布（定时）」的文章可用（publishStatus=1 且 auditStatus=2）；时间窗口与提交时相同
+ */
+export interface RescheduleArticlePayload {
+  id: number;
+  /** 新的定时发布时间（ISO 8601 带时区） */
+  scheduledPublishTime: string;
+}
+
+/**
+ * 定时发布动作（对应 server ArticleScheduleActionDto）：
+ * PUT /post/article/schedule/publish-now 立即发布（内容已过审）；PUT /post/article/schedule/cancel 取消定时（回草稿，需重新提交审核）
+ */
+export interface ArticleScheduleActionPayload {
+  id: number;
 }
 
 /**

@@ -2,7 +2,8 @@
      选专栏（无已发布专栏整行隐藏）/简介/提交。
      状态与动作来自页面侧 usePublish() 的同一 reactive store 实例（publish prop），显隐 v-model；
      标题与按钮文案由 store 按角色给出：会员为「提交审核/提交修改」并注明通过后才会公开，
-     管理角色编辑模式（editId）下为「编辑文章/保存修改」 -->
+     管理角色编辑模式（editId）下为「编辑文章/保存修改」。
+     会员的首发文章可选「发布方式」：审核通过后立即发布 / 定时发布（可选范围与校验见 useArticleSchedule） -->
 <template>
   <Teleport to="body">
     <div
@@ -20,6 +21,44 @@
 
         <!-- 会员审核说明：提交后不立即公开，修改已发布文章时通过前对外仍是原内容 -->
         <p v-if="publish.auditNotice" class="audit-note">{{ publish.auditNotice }}</p>
+
+        <!-- 发布方式（仅会员的首发文章可定时）：定时时间的可选范围与服务端同一窗口（8 小时后至 7 天内），
+             切到定时时由 initScheduleTime 给出默认时间 -->
+        <div v-if="publish.canSchedule" class="modal-row">
+          <span class="row-label">发布方式</span>
+          <span class="row-field mode-field">
+            <label class="mode-option">
+              <input v-model="publish.publishForm.publishMode" class="mode-radio" type="radio" name="publish-mode" value="immediate" />
+              审核通过后立即发布
+            </label>
+            <label class="mode-option">
+              <input
+                v-model="publish.publishForm.publishMode"
+                class="mode-radio"
+                type="radio"
+                name="publish-mode"
+                value="scheduled"
+                @change="publish.initScheduleTime"
+              />
+              定时发布
+            </label>
+          </span>
+        </div>
+        <template v-if="publish.useSchedule">
+          <label class="modal-row">
+            <span class="row-label">定时时间</span>
+            <span class="row-field">
+              <input
+                v-model="publish.publishForm.scheduledPublishTime"
+                class="form-input"
+                type="datetime-local"
+                :min="publish.scheduleMin()"
+                :max="publish.scheduleMax()"
+              />
+            </span>
+          </label>
+          <p class="upload-hint">可选范围：{{ SCHEDULE_WINDOW_LABEL }}；审核在定时时间之后才通过的话，通过即发布</p>
+        </template>
 
         <label class="modal-row">
           <span class="row-label">封面</span>
@@ -106,6 +145,7 @@
 
 <script setup lang="ts">
 import type { PublishStore } from '~/composables/content/usePublish'
+import { SCHEDULE_WINDOW_LABEL } from '~/composables/content/useArticleSchedule'
 
 const props = defineProps<{
   // 页面侧 usePublish() 返回的 reactive store（状态+动作同源，页面与弹窗共用同一实例，随页面挂载销毁）
@@ -241,6 +281,28 @@ watch(open, (visible) => {
 
           &:hover {
             background-color: var(--color-primary-light);
+          }
+        }
+      }
+
+      // 发布方式：单选组横排，换行时左缘对齐
+      .mode-field {
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        padding-top: 5px;
+
+        .mode-option {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 13px;
+          color: var(--color-text-1);
+          cursor: pointer;
+
+          .mode-radio {
+            margin: 0;
+            accent-color: var(--color-primary);
+            cursor: pointer;
           }
         }
       }

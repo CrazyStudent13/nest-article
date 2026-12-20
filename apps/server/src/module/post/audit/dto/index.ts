@@ -1,4 +1,4 @@
-import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
@@ -49,6 +49,40 @@ export class SubmitArticleAuditDto {
   @IsOptional()
   @IsEnum(ArticleSourceEnum)
   source?: string;
+
+  @ApiProperty({
+    required: false,
+    description: '定时发布时间（ISO 8601 带时区）：省略为审核通过后立即发布；仅首发文章可传（新文章 / 从未发布过的草稿），须在 8 小时后至 7 天内',
+  })
+  @IsOptional()
+  @IsDateString()
+  scheduledPublishTime?: string;
+}
+
+/**
+ * 修改定时发布时间 DTO（作者，过审后、到点前）
+ * 时间窗口与提交时相同；文章须为本人处于「待发布（定时）」的文章
+ */
+export class RescheduleArticleDto {
+  @ApiProperty({ required: true, description: '文章ID' })
+  @IsNumber()
+  @Min(1)
+  id: number;
+
+  @ApiProperty({ required: true, description: '新的定时发布时间（ISO 8601 带时区），须在 8 小时后至 7 天内' })
+  @IsDateString()
+  scheduledPublishTime: string;
+}
+
+/**
+ * 定时发布动作 DTO（立即发布 / 取消定时，作者）
+ * 文章须为本人处于「待发布（定时）」的文章
+ */
+export class ArticleScheduleActionDto {
+  @ApiProperty({ required: true, description: '文章ID' })
+  @IsNumber()
+  @Min(1)
+  id: number;
 }
 
 /**

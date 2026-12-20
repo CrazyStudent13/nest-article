@@ -3,6 +3,8 @@ import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { Request } from 'express';
 import { PostArticleService } from './article.service';
 import { CreatePostArticleDto, UpdatePostArticleDto, UpdateArticleSubjectDto, ListPostArticleDto } from './dto/index';
+import { ArticleScheduleActionDto, RescheduleArticleDto } from '../audit/dto/index';
+import { PostArticleScheduleService } from '../audit/publish-schedule.service';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
 import { GetClientIp } from 'src/common/utils/index';
 import { NotRequireAuth, User, UserDto } from 'src/module/system/user/user.decorator';
@@ -14,7 +16,10 @@ import { NotRequireAuth, User, UserDto } from 'src/module/system/user/user.decor
 @ApiTags('文章管理')
 @Controller('post/article')
 export class PostArticleController {
-  constructor(private readonly postArticleService: PostArticleService) {}
+  constructor(
+    private readonly postArticleService: PostArticleService,
+    private readonly scheduleService: PostArticleScheduleService,
+  ) {}
 
   /**
    * 创建文章
@@ -100,6 +105,40 @@ export class PostArticleController {
   @Put('/subject')
   updateSubjectBatch(@Body() dto: UpdateArticleSubjectDto, @User() user: UserDto) {
     return this.postArticleService.updateSubjectBatch(dto, user);
+  }
+
+  /**
+   * 修改定时发布时间（作者，内容已过审、尚未到点；可选窗口与提交时相同：8 小时后至 7 天内）
+   * 不挂权限串（同 /my/list 口径）：只能操作本人文章，服务层校验归属与状态
+   */
+  @ApiOperation({ summary: '文章-修改定时发布时间' })
+  @ApiBody({ type: RescheduleArticleDto, required: true })
+  @HttpCode(200)
+  @Put('/schedule')
+  reschedule(@Body() dto: RescheduleArticleDto, @User() user: UserDto) {
+    return this.scheduleService.reschedule(dto, user);
+  }
+
+  /**
+   * 立即发布定时中的文章（作者；内容已过审无需再审，禁言期拦截）
+   */
+  @ApiOperation({ summary: '文章-定时发布-立即发布' })
+  @ApiBody({ type: ArticleScheduleActionDto, required: true })
+  @HttpCode(200)
+  @Put('/schedule/publish-now')
+  publishNow(@Body() dto: ArticleScheduleActionDto, @User() user: UserDto) {
+    return this.scheduleService.publishNow(dto.id, user);
+  }
+
+  /**
+   * 取消定时发布（作者；文章回草稿，要发需重新提交审核）
+   */
+  @ApiOperation({ summary: '文章-定时发布-取消' })
+  @ApiBody({ type: ArticleScheduleActionDto, required: true })
+  @HttpCode(200)
+  @Put('/schedule/cancel')
+  cancelSchedule(@Body() dto: ArticleScheduleActionDto, @User() user: UserDto) {
+    return this.scheduleService.cancel(dto.id, user);
   }
 
   /**

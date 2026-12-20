@@ -214,6 +214,14 @@ describe('PostArticleService.create（审核上线后的创建语义）', () => 
     expect('isDraft' in articleRepo.save.mock.calls[0][0]).toBe(false);
   });
 
+  it('scheduledPublishTime 第一期不消费：创建时剥离，不落文章行（定时发布走提交审核，定时时间随审核记录冻结）', async () => {
+    await service.create({ title: '文章', content: '正文', scheduledPublishTime: new Date(Date.now() + 12 * 3600 * 1000) } as any, member as any);
+
+    const saved = articleRepo.save.mock.calls[0][0];
+    expect('scheduledPublishTime' in saved).toBe(false);
+    expect(saved.publishStatus).toBe(PublishStatusEnum.DRAFT);
+  });
+
   it('持有 add 而无 publish 的角色（编辑）非草稿创建同样落草稿：门控在 publish 而非 add', async () => {
     await service.create({ title: '文章', content: '正文' } as any, editor as any);
 
@@ -388,6 +396,46 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
       msg: '文章审核中，不能修改内容，请先撤回审核',
     });
     expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  /** 定时发布中的文章行：已过审、从未发布过、等待到点 */
+  const scheduledRow = () =>
+    articleRow({ publishStatus: PublishStatusEnum.PENDING, publishTime: null, scheduledPublishTime: new Date(Date.now() + 3600 * 1000) });
+
+  it('定时发布中的文章：作者改内容 403（到点发出去的必须是过审的那份），管理角色免审可直接改', async () => {
+    articleRepo.findOne.mockResolvedValue(scheduledRow());
+
+    await expect(service.update({ id: 10, title: '改标题' } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '定时发布中的文章不能修改内容，请先取消定时发布',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+
+    // 管理角色改内容直接生效：文章仍停在待发布，到点照常发布；未离开待发布，不写自动通过记录
+    await service.update({ id: 10, title: '改标题' } as any, admin as any);
+    expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: 10 }, { title: '改标题' });
+    expect(auditService.recordManagerApproval).not.toHaveBeenCalled();
+  });
+
+  it('管理角色把定时中的文章直接发布：补发布时间并清空定时时间（非空当且仅当定时待发布），同事务写自动通过记录', async () => {
+    articleRepo.findOne.mockResolvedValue(scheduledRow());
+
+    await service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED } as any, admin as any);
+
+    expect(manager.update).toHaveBeenCalledWith(
+      PostArticleEntity,
+      { id: 10 },
+      expect.objectContaining({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: expect.any(Date), scheduledPublishTime: null }),
+    );
+    expect(auditService.recordManagerApproval).toHaveBeenCalledWith(expect.anything(), expect.anything(), AuditRecordKindEnum.FIRST, 99);
+  });
+
+  it('通用更新不写定时时间：请求体携带 scheduledPublishTime 被剥离', async () => {
+    articleRepo.findOne.mockResolvedValue(articleRow());
+
+    await service.update({ id: 10, title: '文章', scheduledPublishTime: new Date(Date.now() + 3600 * 1000) } as any, admin as any);
+
+    expect(articleRepo.update.mock.calls[0][1]).not.toHaveProperty('scheduledPublishTime');
   });
 
   it('待审核期间经通用更新置为已发布：403 请先完成审核', async () => {
@@ -628,6 +676,18 @@ describe('PostArticleService.remove（审核锁定、归属与发布状态）', 
     await expect(service.remove([10], member as any)).rejects.toMatchObject({
       code: 403,
       msg: '所选文章中有审核中的文章，请先撤回审核',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('定时发布中的文章不能删除（与「仅草稿可删」同口径）：403，先取消定时', async () => {
+    articleRepo.find.mockResolvedValue([
+      { id: 10, userId: 7, publishStatus: '1', auditStatus: '2', scheduledPublishTime: new Date(Date.now() + 3600 * 1000) },
+    ]);
+
+    await expect(service.remove([10], member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '所选文章中有定时发布中的文章，请先取消定时发布',
     });
     expect(articleRepo.update).not.toHaveBeenCalled();
   });

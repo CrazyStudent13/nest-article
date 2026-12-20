@@ -26,7 +26,18 @@ import { PostSubjectEntity } from '../subject/entities/subject.entity';
 import { PostArticleAuditEntity } from './entities/audit.entity';
 import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
 import { ListArticleAuditDto, ReviewArticleAuditDto, SubmitArticleAuditDto } from './dto/index';
-import { computeContentHash, countContentImages, normalizeContent, parseJsonColumn } from './audit.util';
+import {
+  SCHEDULE_WINDOW_MESSAGE,
+  computeContentHash,
+  countContentImages,
+  formatScheduleTime,
+  isSchedulePending,
+  isScheduleTimeInWindow,
+  normalizeContent,
+  parseJsonColumn,
+  revertArticleState,
+  summarizeNoticeTitle,
+} from './audit.util';
 import { AiAuditConfigService } from './ai/ai-config.service';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
@@ -39,11 +50,8 @@ const AUDIT_SUBMIT_RATE_KEY_PREFIX = 'audit:submit:rate:';
 const AUDIT_SUBMIT_LOCK_KEY_PREFIX = 'audit:submit:lock:';
 const AUDIT_SUBMIT_LOCK_SECONDS = 5;
 
-/** 审核结果通知类型（sys_notice.notice_type=5 审核结果，字典 sys_notice_type） */
-const AUDIT_NOTICE_TYPE = '5';
-
-/** 通知标题里的文章标题摘要长度：标题列实体上限 50，含「」与结论词需留余量（同反馈回复口径） */
-const NOTICE_TITLE_SUMMARY_LENGTH = 20;
+/** 审核结果通知类型（sys_notice.notice_type=5 审核结果，字典 sys_notice_type）；定时发布的到点通知同走此类型 */
+export const AUDIT_NOTICE_TYPE = '5';
 
 /** 管理角色直接发布/修改时自动通过记录的备注 */
 const MANAGER_APPROVAL_REMARK = '管理角色直接发布';
@@ -74,6 +82,10 @@ export interface AuditAiRunner {
  *
  * 文章表上的 audit_status 等四列是「最新审核结论」的缓存，随记录在同一事务里更新，
  * 事实以本表为准；对外内容恒等于最近一条通过记录的快照
+ *
+ * 定时发布（先审后时）：作者提交首发文章时可带 scheduledPublishTime（随记录冻结，仅限 8 小时后至 7 天内）；
+ * 人工通过时尚未到点 → 文章转「待发布（定时）」由 PostArticleScheduleWorker 到点发布，
+ * 已过点（审核晚了）→ 通过即发布。过审后的改时间 / 立即发布 / 取消定时见 PostArticleScheduleService
  */
 @Injectable()
 export class PostAuditService implements OnApplicationBootstrap {
@@ -125,6 +137,8 @@ export class PostAuditService implements OnApplicationBootstrap {
    * - 新文章：直接建成「待发布 + 审核中」
    * - 草稿 / 已下架：内容写入文章行，状态置「待发布 + 审核中」
    * - 已发布：文章行不动（对外仍是旧版），只生成修改稿快照
+   * - 定时发布：首发文章可带 scheduledPublishTime（随记录冻结，8 小时后至 7 天内），
+   *   通过时未到点转「待发布（定时）」、已过点直接发布；已下架文章与修改稿不支持
    * 同一文章同时至多一条待审核记录：先锁文章行再查待审核，防并发提交产生两条
    * @param dto 提交内容
    * @param user 当前登录用户（作者）
@@ -139,6 +153,11 @@ export class PostAuditService implements OnApplicationBootstrap {
     }
     if (!snapshot.content) {
       throw new BusinessException(400, '请先填写文章内容');
+    }
+    // 定时发布时间先于限频自增校验：格式不合法在 DTO 层已拦，这里只看是否落在可选窗口内
+    const scheduledAt = dto.scheduledPublishTime ? new Date(dto.scheduledPublishTime) : null;
+    if (scheduledAt && !isScheduleTimeInWindow(scheduledAt)) {
+      throw new BusinessException(400, SCHEDULE_WINDOW_MESSAGE);
     }
 
     const submitted = await this.redisService.incr(`${AUDIT_SUBMIT_RATE_KEY_PREFIX}${userId}`, AUDIT_SUBMIT_RATE_WINDOW_MS);
@@ -176,6 +195,14 @@ export class PostAuditService implements OnApplicationBootstrap {
           : null;
         if (pending) {
           throw new BusinessException(500, '该文章已有审核中的提交，请先撤回');
+        }
+        // 定时发布中的文章：内容已过审并锁定，到点发出去的必须是过审的那份，要先取消定时才能重新提交
+        if (isSchedulePending(article)) {
+          throw new BusinessException(403, '定时发布中的文章不能重新提交，请先取消定时发布');
+        }
+        // 定时发布仅限首发：已发布文章的修改稿、已下架文章都不支持
+        if (scheduledAt && article && (article.publishTime || article.publishStatus === PublishStatusEnum.OFFLINE)) {
+          throw new BusinessException(400, '仅首发文章支持定时发布');
         }
 
         const isRevision = article?.publishStatus === PublishStatusEnum.PUBLISHED;
@@ -223,6 +250,8 @@ export class PostAuditService implements OnApplicationBootstrap {
               source,
               publishStatus: PublishStatusEnum.PENDING,
               auditStatus: AuditStatusEnum.AUDITING,
+              // 定时时间只随审核记录走：文章行的 scheduled_publish_time 仅在「待发布（定时）」状态非空
+              scheduledPublishTime: null,
             },
           );
         }
@@ -242,6 +271,7 @@ export class PostAuditService implements OnApplicationBootstrap {
             contentHash: computeContentHash(snapshot),
             subjectId,
             source,
+            scheduledPublishTime: scheduledAt,
             aiStatus: this.isAiEnabled() ? AuditAiStatusEnum.PENDING : AuditAiStatusEnum.DISABLED,
             aiTruncated: '0',
             aiAttempts: 0,
@@ -309,7 +339,7 @@ export class PostAuditService implements OnApplicationBootstrap {
           await manager.update(
             PostArticleEntity,
             { id: article.id },
-            this.revertArticleState(article, { status: AuditStatusEnum.NOT_SUBMITTED }),
+            revertArticleState(article, { status: AuditStatusEnum.NOT_SUBMITTED }),
           );
         }
       }
@@ -321,7 +351,8 @@ export class PostAuditService implements OnApplicationBootstrap {
 
   /**
    * 人工审核（通过 / 驳回）
-   * - 通过：快照（含专栏归属与来源）覆盖文章行；未下架的置为已发布并补首次发布时间，已下架的保持下架
+   * - 通过：快照（含专栏归属与来源）覆盖文章行；未下架的置为已发布并补首次发布时间，已下架的保持下架；
+   *   提交时选了定时且尚未到点的转「待发布（定时）」，已过点（审核晚了）的通过即发布
    * - 驳回：没有「要求修改」批注时理由必填；有「要求修改」批注时可直接以批注作为退回理由（总体理由可不再另写）；
    *   修改稿驳回不动线上内容，首次发布驳回回到提交前的非公开状态
    * - 逐条批注：记录有 AI 命中时每条必须标为 accept（要求修改）或 ignore（忽略）；有 accept 时整体只能驳回。
@@ -430,6 +461,10 @@ export class PostAuditService implements OnApplicationBootstrap {
       // 通过时不改变已下架状态：举报下架的文章不能借修改稿重新上线
       const staysOffline = article.publishStatus === PublishStatusEnum.OFFLINE;
 
+      // 定时发布：通过时尚未到点 → 转待发布（定时），由后台任务到点发布；已过点（审核晚了）→ 立即发布
+      const scheduledAt = record.scheduledPublishTime ? new Date(record.scheduledPublishTime) : null;
+      const toSchedule = !!scheduledAt && scheduledAt.getTime() > now.getTime() && !staysOffline;
+
       if (approve) {
         await manager.update(
           PostArticleEntity,
@@ -441,7 +476,11 @@ export class PostAuditService implements OnApplicationBootstrap {
             cover: record.cover,
             subjectId: record.subjectId ?? article.subjectId,
             source: record.source ?? article.source,
-            ...(staysOffline ? {} : { publishStatus: PublishStatusEnum.PUBLISHED, ...(article.publishTime ? {} : { publishTime: now }) }),
+            ...(staysOffline
+              ? {}
+              : toSchedule
+                ? { publishStatus: PublishStatusEnum.PENDING, scheduledPublishTime: scheduledAt }
+                : { publishStatus: PublishStatusEnum.PUBLISHED, ...(article.publishTime ? {} : { publishTime: now }) }),
             ...conclusion,
             auditStatus: AuditStatusEnum.APPROVED,
             auditRemark: null,
@@ -453,12 +492,12 @@ export class PostAuditService implements OnApplicationBootstrap {
         await manager.update(
           PostArticleEntity,
           { id: article.id },
-          this.revertArticleState(article, { ...conclusion, status: AuditStatusEnum.REJECTED, auditRemark: articleRemark }),
+          revertArticleState(article, { ...conclusion, status: AuditStatusEnum.REJECTED, auditRemark: articleRemark }),
         );
       }
 
       await manager.insert(SysNoticeEntity, {
-        ...this.buildResultNotice(record, article, approve, staysOffline, remark, acceptedCount),
+        ...this.buildResultNotice(record, article, approve, staysOffline, remark, acceptedCount, toSchedule ? scheduledAt : null),
         noticeType: AUDIT_NOTICE_TYPE,
         userId: record.userId,
         status: StatusEnum.NORMAL,
@@ -901,27 +940,9 @@ export class PostAuditService implements OnApplicationBootstrap {
   }
 
   /**
-   * 首次发布的提交被撤回 / 驳回后文章应回到的状态：
-   * 从未发布过（无发布时间）→ 草稿；曾经发布过 → 已下架
-   * - 驳回：审核结论缓存记为未通过，带审核人与驳回理由
-   * - 撤回：审核结论缓存清空（回到未提交）
-   */
-  private revertArticleState(
-    article: PostArticleEntity,
-    outcome: { status: AuditStatusEnum; auditUserId?: number | null; auditTime?: Date | null; auditRemark?: string | null },
-  ) {
-    return {
-      publishStatus: article.publishTime ? PublishStatusEnum.OFFLINE : PublishStatusEnum.DRAFT,
-      auditStatus: outcome.status,
-      auditUserId: outcome.auditUserId ?? null,
-      auditTime: outcome.auditTime ?? null,
-      auditRemark: outcome.auditRemark ?? null,
-    };
-  }
-
-  /**
    * 审核结果通知文案（Markdown 正文，通知详情页渲染）：
    * 标题带文章标题摘要（通知列表只显示标题，多篇时可区分），正文带理由或文章链接
+   * @param scheduledAt 非 null 表示文章转入「待发布（定时）」（通过时尚未到点的定时提交）
    */
   private buildResultNotice(
     record: PostArticleAuditEntity,
@@ -930,11 +951,18 @@ export class PostAuditService implements OnApplicationBootstrap {
     staysOffline: boolean,
     remark: string,
     annotationCount = 0,
+    scheduledAt: Date | null = null,
   ) {
-    const summary = this.summarize(record.title);
+    const summary = summarizeNoticeTitle(record.title);
     const articleLink = `[点击查看](/article/detail?id=${article.id})`;
     const title = `《${record.title}》`;
 
+    if (approve && scheduledAt) {
+      return {
+        noticeTitle: `你的文章《${summary}》已通过审核，将定时发布`,
+        noticeContent: `你的文章${title}已通过审核，将按你设定的时间（${formatScheduleTime(scheduledAt)}）自动发布：${articleLink}`,
+      };
+    }
     if (approve && staysOffline) {
       return {
         noticeTitle: `你的文章《${summary}》修改已通过审核`,
@@ -948,9 +976,11 @@ export class PostAuditService implements OnApplicationBootstrap {
       };
     }
     if (approve) {
+      // 选了定时但审核在定时时间之后才通过：通过即发布，文案里说明原定时间已过
+      const missedSchedule = record.scheduledPublishTime ? '原定的定时发布时间已过，审核通过后已立即发布。' : '';
       return {
         noticeTitle: `你的文章《${summary}》已通过审核`,
-        noticeContent: `你的文章${title}已通过审核并发布：${articleLink}`,
+        noticeContent: `你的文章${title}已通过审核并发布：${articleLink}${missedSchedule}`,
       };
     }
     const reasonBlock = remark ? `\n\n**原因：**\n\n${remark}` : '';
@@ -965,13 +995,6 @@ export class PostAuditService implements OnApplicationBootstrap {
       noticeTitle: `你的文章《${summary}》未通过审核`,
       noticeContent: `你的文章${title}未通过审核。${reasonBlock}${annotationHint}\n\n修改后可在创作者中心重新提交审核。`,
     };
-  }
-
-  /** 通知标题里的文章标题摘要：清理换行/控制符后按 Unicode 码点截断加省略号（防劈断 emoji 代理对） */
-  private summarize(title: string) {
-    const normalized = (title || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
-    const chars = Array.from(normalized);
-    return chars.length > NOTICE_TITLE_SUMMARY_LENGTH ? `${chars.slice(0, NOTICE_TITLE_SUMMARY_LENGTH).join('')}…` : normalized;
   }
 
   /**
@@ -994,6 +1017,7 @@ export class PostAuditService implements OnApplicationBootstrap {
       contentHash: record.contentHash,
       subjectId: record.subjectId ?? null,
       source: record.source ?? null,
+      scheduledPublishTime: record.scheduledPublishTime ?? null,
       reviewUserId: record.reviewUserId ?? null,
       reviewTime: record.reviewTime ?? null,
       reviewRemark: record.reviewRemark ?? null,

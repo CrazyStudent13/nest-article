@@ -2,7 +2,8 @@
      状态与操作按文章审核状态机展示（交接文档模块 5 的状态表）：
      待提交审核（预览/编辑/提交审核/删除）、未通过审核（预览/编辑/重新提交）、审核中（预览提交稿/撤回）、
      修改审核中（预览提交稿/撤回，线上仍是旧内容）、
-     已发布（标题新窗口打开文章详情，不再给预览按钮）、修改未通过（编辑/重新提交）、已下架（可重新上架）；
+     已发布（标题新窗口打开文章详情，不再给预览按钮）、修改未通过（编辑/重新提交）、已下架（可重新上架）、
+     待发布·定时（预览/修改时间/立即发布/取消定时：内容已过审并锁定，到点自动发布）；
      审核中锁定内容且不能删除；删除仅限草稿（含本地草稿），已发布/已下架只能下架 -->
 <template>
   <article class="article-row">
@@ -46,6 +47,16 @@
         @click="emit('submit')"
       >{{ actions.submitLabel }}</button>
       <button v-if="actions.withdraw" class="act-btn" type="button" @click="emit('withdraw')">撤回</button>
+      <button v-if="actions.reschedule" class="act-btn" type="button" @click="emit('reschedule')">修改时间</button>
+      <button
+        v-if="actions.publishNow"
+        class="act-btn primary"
+        type="button"
+        :disabled="muted"
+        :title="muted ? '禁言期间不能发布文章' : ''"
+        @click="emit('publishNow')"
+      >立即发布</button>
+      <button v-if="actions.cancelSchedule" class="act-btn" type="button" @click="emit('cancelSchedule')">取消定时</button>
       <button
         v-if="actions.toggle"
         class="act-btn"
@@ -62,6 +73,7 @@
 <script setup lang="ts">
 import { formatDateTime } from '@nest-article/utils'
 import type { Article } from '@nest-article/shared'
+import { isArticleScheduled } from '~/composables/content/useArticleSchedule'
 
 // 状态徽标文案（展示层职责，取值契约见 shared 的 PublishStatusEnum/AuditStatusEnum：
 // publishStatus：0 草稿 / 1 待发布 / 2 已发布 / 3 已下架；
@@ -78,7 +90,7 @@ const props = defineProps<{
   subjectName?: string
   /** 本地草稿（浏览器 localStorage 自动保存，未落库）：可编辑/删除，无发布状态流转与互动数据 */
   local?: boolean
-  /** 禁言重档生效中：禁止提交审核/重新上架；下架、撤回、删除等止损操作仍可点 */
+  /** 禁言重档生效中：禁止提交审核/重新上架/立即发布；下架、撤回、取消定时、删除等止损操作仍可点 */
   muted?: boolean
 }>()
 
@@ -89,11 +101,16 @@ const emit = defineEmits<{
   (e: 'withdraw'): void
   (e: 'toggle'): void
   (e: 'remove'): void
+  (e: 'reschedule'): void
+  (e: 'publishNow'): void
+  (e: 'cancelSchedule'): void
 }>()
 
 const status = computed(() => props.article.publishStatus || '0')
 // 待审核记录 id：列表接口 /my/list 回填，非空即该文章有审核中的提交（首次发布或修改）
 const isPending = computed(() => !props.local && !!props.article.pendingAuditId)
+// 定时发布中（待发布·定时）：内容已过审、等待到点；服务端此时锁定内容，到点由后台任务发布
+const isScheduled = computed(() => !props.local && isArticleScheduled(props.article))
 // 已发布（且没有审核中的修改稿）：文章已经公开可见，标题直接新窗口打开正式详情页，不再需要预览遮罩
 const canOpenPublishedDetail = computed(() => !props.local && status.value === '2' && !isPending.value)
 
@@ -101,6 +118,10 @@ const canOpenPublishedDetail = computed(() => !props.local && status.value === '
 const badge = computed(() => {
   if (props.local) {
     return { label: '本地草稿', cls: 'status-0' }
+  }
+  // 定时发布中：已过审、等待到点，与「审核中」同为进行中色调，靠文案区分
+  if (isScheduled.value) {
+    return { label: '待发布', cls: 'status-1' }
   }
   if (isPending.value) {
     // 已发布文章的修改稿审核中：线上仍是旧内容
@@ -123,10 +144,18 @@ const rejectReason = computed(() =>
   !props.local && props.article.auditStatus === '3' && !isPending.value ? (props.article.auditRemark || '').trim() : ''
 )
 
-// 状态补充说明：未通过展示原因；修改审核中提示线上仍是旧内容；未过审的已下架文章提示需重新提交
+// 状态补充说明：定时发布中给定时时间；未通过展示原因；修改审核中提示线上仍是旧内容；未过审的已下架文章提示需重新提交
 const hint = computed(() => {
   if (props.local) {
     return ''
+  }
+  if (isScheduled.value) {
+    const scheduledTime = new Date(props.article.scheduledPublishTime || '').getTime()
+    if (Number.isFinite(scheduledTime) && scheduledTime <= Date.now()) {
+      // 到点未发：多半是作者处于禁言期被暂缓（禁言结束后的下一轮自动补发）
+      return props.muted ? '定时时间已到，禁言期间暂缓发布，解除后自动发布' : '定时时间已到，即将自动发布'
+    }
+    return `将于 ${formatDateTime(props.article.scheduledPublishTime, 'YYYY-MM-DD HH:mm')} 自动发布`
   }
   if (rejectReason.value) {
     return `未通过原因：${rejectReason.value}`
@@ -154,15 +183,32 @@ const rowTitle = computed(() => {
 // - 已发布：不显示预览（标题新窗口打开正式文章）+ 编辑（内容修改走修改稿审核）+ 下架；
 //   修改稿未通过时额外给「重新提交」（进编辑器改完再提交）；不可删除
 // - 已下架且内容已过审：预览 + 可直接重新上架；不可删除（已发布/已下架只能下架，服务端同口径拦截）
+// - 定时发布中：预览 + 修改时间 / 立即发布 / 取消定时；内容已过审并锁定，不给编辑/提交/删除（服务端同口径拦截），
+//   立即发布在禁言期置灰，取消定时与改时间不受限
 // - 本地草稿未落库：无正文快照可预览，维持编辑/删除
 const actions = computed(() => {
   // 默认：非本地草稿、非已发布（草稿/审核中/未过审/已下架）都先给预览，下面按状态补其余动作
-  const base = { preview: true, edit: false, submit: false, submitLabel: '', withdraw: false, toggle: false, toggleLabel: '', remove: false }
+  const base = {
+    preview: true,
+    edit: false,
+    submit: false,
+    submitLabel: '',
+    withdraw: false,
+    toggle: false,
+    toggleLabel: '',
+    remove: false,
+    reschedule: false,
+    publishNow: false,
+    cancelSchedule: false
+  }
   if (props.local) {
     return { ...base, preview: false, edit: true, remove: true }
   }
   if (isPending.value) {
     return { ...base, withdraw: true }
+  }
+  if (isScheduled.value) {
+    return { ...base, reschedule: true, publishNow: true, cancelSchedule: true }
   }
   if (status.value === '0') {
     // 草稿：从未提交过为首次提交，被驳回为重新提交（保留原文逻辑，编辑入口始终给；未发布过可删除）

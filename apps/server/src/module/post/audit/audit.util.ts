@@ -1,8 +1,9 @@
 import { createHash } from 'crypto';
+import { ARTICLE_SCHEDULE_MAX_LEAD_MS, ARTICLE_SCHEDULE_MIN_LEAD_MS, AuditStatusEnum, PublishStatusEnum } from '@nest-article/shared';
 
 /**
- * 文章审核的纯函数工具：内容规范化、内容哈希、变更判定、JSON 列解析
- * 服务端各处（提交、人工审核、发布把关、存量回填）共用同一口径，保证文章行与快照算出的哈希一致
+ * 文章审核的纯函数工具：内容规范化、内容哈希、变更判定、JSON 列解析、定时发布判定
+ * 服务端各处（提交、人工审核、发布把关、存量回填、定时发布）共用同一口径，保证文章行与快照算出的哈希一致
  */
 
 /** 参与审核判定的内容字段：标题 / 简介 / 正文 / 封面（专栏归属、来源等元数据变更不算内容修改） */
@@ -87,4 +88,81 @@ export function countContentImages(markdown?: string | null): number {
   const markdownImages = source.match(/!\[[^\]]*\]\([^)]*\)/g)?.length ?? 0;
   const htmlImages = source.match(/<img\b/gi)?.length ?? 0;
   return markdownImages + htmlImages;
+}
+
+/** 定时发布时间不在可选窗口内时的提示（提交审核与过审后改时间共用） */
+export const SCHEDULE_WINDOW_MESSAGE = `定时发布时间须在 ${ARTICLE_SCHEDULE_MIN_LEAD_MS / 3600000} 小时后至 ${ARTICLE_SCHEDULE_MAX_LEAD_MS / 86400000} 天内`;
+
+/**
+ * 定时发布时间是否落在可选窗口内（now + 8 小时 ~ now + 7 天，含边界）
+ * @param time 待校验的定时时间
+ * @param now 基准时间（默认当前）
+ */
+export function isScheduleTimeInWindow(time: Date, now: Date = new Date()): boolean {
+  const lead = time.getTime() - now.getTime();
+  return lead >= ARTICLE_SCHEDULE_MIN_LEAD_MS && lead <= ARTICLE_SCHEDULE_MAX_LEAD_MS;
+}
+
+/**
+ * 文章是否处于「待发布（定时）」：内容已过审、等待到点
+ * （publish_status=1 待发布 + audit_status=2 审核通过 + 定时时间非空；定时时间非空当且仅当处于该状态）。
+ * 该状态下内容对作者锁定——到点发出去的必须是过审的那份
+ * @param article 文章行（或等价字段的局部对象）
+ */
+export function isSchedulePending(article: { publishStatus?: string | null; auditStatus?: string | null; scheduledPublishTime?: Date | string | null } | null | undefined): boolean {
+  return !!article?.scheduledPublishTime && article.publishStatus === PublishStatusEnum.PENDING && article.auditStatus === AuditStatusEnum.APPROVED;
+}
+
+/** 站点时区偏移（+08:00，与 TypeORM 连接的 timezone 一致） */
+const SITE_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/**
+ * 定时发布时间的展示文案（YYYY-MM-DD HH:mm，站点时区）
+ * 不用 dayjs：插件在 common/utils 里按模块加载顺序扩展，直接引 dayjs 可能拿不到时区能力；
+ * 站点时区固定无夏令时，按偏移读 UTC 字段即可
+ * @param time 定时时间
+ */
+export function formatScheduleTime(time: Date | string): string {
+  const shifted = new Date(new Date(time).getTime() + SITE_OFFSET_MS);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())} ${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}`;
+}
+
+/** 审核结论缓存（文章表 audit_* 四列的回写值） */
+export interface AuditOutcome {
+  status: AuditStatusEnum;
+  auditUserId?: number | null;
+  auditTime?: Date | null;
+  auditRemark?: string | null;
+}
+
+/**
+ * 首次发布的提交被撤回 / 驳回 / 取消定时后文章应回到的状态：
+ * 从未发布过（无发布时间）→ 草稿；曾经发布过 → 已下架
+ * - 驳回：审核结论缓存记为未通过，带审核人与驳回理由
+ * - 撤回 / 取消定时：审核结论缓存清空（回到未提交）
+ * @param article 文章行
+ * @param outcome 审核结论缓存
+ */
+export function revertArticleState(article: { publishTime?: Date | null }, outcome: AuditOutcome) {
+  return {
+    publishStatus: article.publishTime ? PublishStatusEnum.OFFLINE : PublishStatusEnum.DRAFT,
+    auditStatus: outcome.status,
+    auditUserId: outcome.auditUserId ?? null,
+    auditTime: outcome.auditTime ?? null,
+    auditRemark: outcome.auditRemark ?? null,
+  };
+}
+
+/** 通知标题里的文章标题摘要长度：标题列实体上限 50，含「」与结论词需留余量（同反馈回复口径） */
+export const NOTICE_TITLE_SUMMARY_LENGTH = 20;
+
+/** 通知标题里的文章标题摘要：清理换行/控制符后按 Unicode 码点截断加省略号（防劈断 emoji 代理对） */
+export function summarizeNoticeTitle(title: string) {
+  const normalized = (title || '')
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const chars = Array.from(normalized);
+  return chars.length > NOTICE_TITLE_SUMMARY_LENGTH ? `${chars.slice(0, NOTICE_TITLE_SUMMARY_LENGTH).join('')}…` : normalized;
 }

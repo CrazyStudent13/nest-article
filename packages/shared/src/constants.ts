@@ -52,3 +52,12 @@ export const ALL_PERMISSION = '*:*:*';
 
 /** 超级管理员角色 key：拥有它即视为拥有任意角色 */
 export const SUPER_ADMIN_ROLE = 'admin';
+
+/**
+ * 文章定时发布可选时间窗口（相对「现在」的提前量，毫秒，含边界）
+ * 提交审核与过审后改时间共用同一窗口，不做区分：下限给审核留出时间，上限避免定得太远；
+ * 想在窗口下限之内发布只能走「立即发布」（内容须已过审）
+ * 契约来源：server PostAuditService.submit / PostArticleScheduleService.reschedule 校验，client usePublish 选择器范围
+ */
+export const ARTICLE_SCHEDULE_MIN_LEAD_MS = 8 * 60 * 60 * 1000;
+export const ARTICLE_SCHEDULE_MAX_LEAD_MS = 7 * 24 * 60 * 60 * 1000;

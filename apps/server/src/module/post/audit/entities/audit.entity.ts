@@ -69,6 +69,15 @@ export class PostArticleAuditEntity {
   @Column({ type: 'char', name: 'source', length: 1, nullable: true, comment: '文章来源（随快照生效，通过时写入文章行；存量记录为空）' })
   public source: string;
 
+  @ApiProperty({ type: Date, description: '定时发布时间（提交时选定并随记录冻结；通过时尚未到点则文章转待发布）', required: false })
+  @Column({
+    type: 'datetime',
+    name: 'scheduled_publish_time',
+    nullable: true,
+    comment: '定时发布时间（提交时选定并冻结；通过时尚未到点则文章转待发布，已过点则通过即发布）',
+  })
+  public scheduledPublishTime: Date;
+
   @ApiProperty({ type: Number, description: '审核人ID', required: false })
   @Column({ type: 'int', name: 'review_user_id', nullable: true, comment: '审核人ID' })
   public reviewUserId: number;
