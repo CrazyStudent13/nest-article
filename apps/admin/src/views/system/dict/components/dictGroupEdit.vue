@@ -1,6 +1,6 @@
 <template>
   <!-- 添加或修改数据字典项配置 -->
-  <el-dialog v-model="dialogTableVisible" append-to-body :title="form.title" width="600px">
+  <AppDialog v-model="dialogTableVisible" :title="form.title" width="600px">
     <el-form ref="formRef" v-no-enter label-width="100px" :model="form.model" :rules="form.rules">
       <el-form-item label="字典名称" prop="dictName">
         <el-input v-model="form.model.dictName" placeholder="请输入字典名称" />
@@ -31,18 +31,18 @@
     </el-form>
     <template #footer>
       <div class="dialog-footer">
-        <el-button :loading="form.loading" type="primary" @click="form.submit">确 定</el-button>
         <el-button type="warning" @click="form.reset">重置</el-button>
         <el-button @click="form.cancel">取 消</el-button>
+        <el-button :loading="form.loading" type="primary" @click="form.submit">确 定</el-button>
       </div>
     </template>
-  </el-dialog>
+  </AppDialog>
 </template>
 
 <script setup lang="ts">
 import { addType, updateType } from '@/api/system/dict/type';
-import { useDict } from '@/composables/useDict';
-import { resetForm } from '@/composables/useForm';
+import { useDict } from '@/composables/common/useDict';
+import { resetForm } from '@/composables/common/useForm';
 
 import { DICT_MODULES } from '../modules';
 

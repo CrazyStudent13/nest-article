@@ -4,23 +4,19 @@
       <el-row :gutter="20">
         <!--用户数据-->
         <el-col :span="24" :xs="24">
-          <el-form v-show="user.showSearch" ref="queryRef" v-no-enter :inline="true" label-width="68px" :model="user.queryParams">
-            <el-form-item label="用户账号" prop="userName">
-              <el-input v-model.trim="user.queryParams.userName" clearable placeholder="请输入用户账号" style="width: 240px" @keyup.enter="user.handleQuery" />
+          <FilterBar :loading="user.loading" @reset="resetQuery" @search="user.handleQuery">
+            <el-form-item label="用户账号">
+              <el-input v-model.trim="user.queryParams.userName" clearable placeholder="请输入用户账号" @keyup.enter="user.handleQuery" />
             </el-form-item>
-            <el-form-item label="状态" prop="status">
-              <el-select v-model="user.queryParams.status" clearable placeholder="用户状态" style="width: 240px">
+            <el-form-item label="状态">
+              <el-select v-model="user.queryParams.status" clearable placeholder="用户状态">
                 <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
               </el-select>
             </el-form-item>
-            <el-form-item label="创建时间" style="width: 308px">
+            <el-form-item label="创建时间">
               <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
             </el-form-item>
-            <el-form-item>
-              <el-button :icon="Search" type="primary" @click="user.handleQuery">搜索</el-button>
-              <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
-          </el-form>
+          </FilterBar>
 
           <el-row class="mb8" :gutter="10">
             <el-col :span="1.5">
@@ -35,37 +31,44 @@
             <el-col :span="1.5">
               <el-button v-hasPermi="['system:user:export']" :icon="Download" plain type="warning" @click="user.handleExport">导出</el-button>
             </el-col>
-            <right-toolbar v-model:show-search="user.showSearch" :columns="columns" @query-table="user.getList" />
           </el-row>
 
-          <el-table v-loading="user.loading" :data="user.list" @selection-change="user.handleSelectionChange">
+          <el-table v-loading="user.loading" :data="user.list" :row-class-name="userRowClassName" @selection-change="user.handleSelectionChange">
             <el-table-column align="center" type="selection" width="50" />
-            <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
-            <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
+            <el-table-column key="userId" align="center" label="用户编号" prop="userId" />
+            <el-table-column key="userName" align="center" label="用户账号">
               <template #default="scope">
-                <!-- 签名不进列表列，悬浮账号查看（无签名时退回纯文本，不弹空提示） -->
-                <el-tooltip v-if="scope.row.signature" :content="scope.row.signature" placement="top">
-                  <span class="signature-tip">{{ scope.row.userName }}</span>
-                </el-tooltip>
-                <span v-else class="user-name">{{ scope.row.userName }}</span>
+                <!-- 通用用户悬浮资料卡（可复用于其它涉及用户的地方） -->
+                <UserHoverCard :user="scope.row" />
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[2].visible" key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
-            <el-table-column v-if="columns[3].visible" key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
-            <el-table-column v-if="columns[4].visible" key="status" align="center" label="状态">
+            <el-table-column key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
+            <el-table-column key="articleCount" align="center" label="文章数" prop="articleCount" width="76" />
+            <el-table-column key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
+            <el-table-column key="likeNum" align="center" label="获赞" prop="likeNum" width="76" />
+            <el-table-column key="readNum" align="center" label="阅读" prop="readNum" width="84" />
+            <el-table-column key="status" align="center" label="状态">
               <template #default="scope">
                 <!-- 状态文案/配色走字典 sys_normal_disable（正常/停用），点击仍切换启停 -->
-                <span style="cursor: pointer" @click="handleStatusClick(scope.row)">
-                  <dict-tag type="sys_normal_disable" :value="scope.row.status" />
+                <span class="user-status-cell">
+                  <span style="cursor: pointer" @click="handleStatusClick(scope.row)">
+                    <dict-tag type="sys_normal_disable" :value="scope.row.status" />
+                  </span>
+                  <!-- 当前生效的发言处罚（列表接口实时判定并批查回填）：与账号停用相互独立 -->
+                  <el-tooltip v-if="scope.row.activeRestriction" :content="restrictionTip(scope.row.activeRestriction)" placement="top">
+                    <el-tag :type="scope.row.activeRestriction.type === 'mute' ? 'danger' : 'warning'" disable-transitions effect="light" size="small">
+                      {{ restrictionLabel(scope.row.activeRestriction.type) }}中
+                    </el-tag>
+                  </el-tooltip>
                 </span>
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[5].visible" align="center" label="创建时间" prop="createTime" width="160">
+            <el-table-column align="center" label="创建时间" prop="createTime" width="160">
               <template #default="scope">
                 <span>{{ scope.row.createTime ? dayjs(scope.row.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
               </template>
             </el-table-column>
-            <el-table-column align="center" class-name="small-padding" label="操作" width="150">
+            <el-table-column align="center" class-name="small-padding" label="操作" width="205">
               <template #default="scope">
                 <el-tooltip v-if="scope.row.userId !== 1" content="修改" placement="top">
                   <el-button v-hasPermi="['system:user:edit']" :icon="Edit" link type="primary" @click="handleUpdate(scope.row)" />
@@ -79,6 +82,13 @@
                 <el-tooltip v-if="scope.row.userId !== 1" content="分配角色" placement="top">
                   <el-button v-hasPermi="['system:user:edit']" :icon="CircleCheck" link type="primary" @click="handleAuthRole(scope.row)" />
                 </el-tooltip>
+                <el-tooltip v-if="scope.row.restrictable" content="禁评 / 禁言处罚" placement="top">
+                  <el-button v-hasPermi="['system:restriction:add']" :icon="Mute" link type="warning" @click="openRestriction(scope.row)" />
+                </el-tooltip>
+                <!-- 解除请求进行中：本行按钮 loading、其余行禁用（确认框开着时不变，用户点「确认解除」才上锁） -->
+                <el-tooltip v-if="scope.row.activeRestriction" content="解除处罚" placement="top">
+                  <el-button v-hasPermi="['system:restriction:revoke']" :disabled="revokingRestriction" :icon="Unlock" :loading="revokingRestriction && revokingRestrictionId === scope.row.activeRestriction.id" link type="danger" @click="handleRevokeRestriction(scope.row)" />
+                </el-tooltip>
               </template>
             </el-table-column>
           </el-table>
@@ -87,7 +97,7 @@
       </el-row>
 
       <!-- 添加或修改用户配置对话框 -->
-      <el-dialog v-model="user.open" append-to-body :title="user.title" width="600px">
+      <AppDialog v-model="user.open" :title="user.title" width="600px">
         <el-form ref="userRef" v-no-enter label-width="80px" :model="user.form" :rules="rules">
           <el-row>
             <el-col :span="12">
@@ -156,14 +166,14 @@
         </el-form>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="user.submitForm">确 定</el-button>
             <el-button @click="user.cancel">取 消</el-button>
+            <el-button type="primary" @click="user.submitForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 用户导入对话框 -->
-      <el-dialog v-model="upload.open" append-to-body :title="upload.title" width="400px">
+      <AppDialog v-model="upload.open" :title="upload.title" width="400px">
         <el-upload ref="uploadRef" accept=".xlsx, .xls" :auto-upload="false" :disabled="upload.isUploading" drag :headers="upload.headers" :limit="1" :on-change="handleFileChange">
           <el-icon class="el-icon--upload"><upload-filled /></el-icon>
           <div class="el-upload__text">
@@ -183,11 +193,11 @@
         </el-upload>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="submitFileForm">确 定</el-button>
             <el-button @click="upload.open = false">取 消</el-button>
+            <el-button type="primary" @click="submitFileForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 分配角色抽屉 -->
       <el-drawer v-model="authRoleOpen" direction="rtl" size="800px" title="分配角色">
@@ -200,14 +210,14 @@
         </el-form>
         <template #footer>
           <div style="display: flex; justify-content: flex-end; gap: 10px">
-            <el-button type="primary" @click="submitAuthRoleForm">确 定</el-button>
             <el-button @click="cancelAuthRole">取 消</el-button>
+            <el-button type="primary" @click="submitAuthRoleForm">确 定</el-button>
           </div>
         </template>
       </el-drawer>
 
       <!-- 导入结果对话框 -->
-      <el-dialog v-model="importResultVisible" append-to-body :title="'导入结果'" width="600px" :close-on-click-modal="false">
+      <AppDialog v-model="importResultVisible" :title="'导入结果'" width="600px">
         <div class="import-result">
           <!-- 统计信息 -->
           <el-descriptions :column="3" size="default" title="统计信息">
@@ -254,8 +264,9 @@
             <el-button type="primary" @click="importResultVisible = false">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
     </div>
+    <GrantRestrictionDialog v-model="restrictionOpen" :preset-user="restrictionTarget" @success="user.getList()" />
   </div>
 </template>
 
@@ -268,23 +279,42 @@
  * 4，用户再添加新用户的时候，需要做账号检测，已有账号不能再次添加
  */
 
-import { CircleCheck, Delete, Download, Edit, Key, Plus, Refresh, Search, Upload, UploadFilled } from '@element-plus/icons-vue';
+import { CircleCheck, Delete, Download, Edit, Key, Mute, Plus, Unlock, Upload, UploadFilled } from '@element-plus/icons-vue';
 
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, getAuthRole, updateAuthRole, importData, addUser, updateUser } from '@/api/system/user';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
-import { download } from '@/composables/useRequest';
+import UserHoverCard from '@/components/UserHoverCard/index.vue';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
+import { download } from '@/composables/common/useRequest';
+import { confirmRevokeRestriction, restrictionTip, restrictionTypeLabel as restrictionLabel, revokingRestriction, revokingRestrictionId } from '@/composables/system/useRestrictionAdmin';
 // ==================== 导入区域 ====================
 import { getToken } from '@/utils/auth';
+import GrantRestrictionDialog from '@/views/system/restriction/components/GrantRestrictionDialog.vue';
 
 // ==================== 实例和字典 ====================
 const { sys_normal_disable, sys_user_sex } = useDict('sys_normal_disable', 'sys_user_sex');
 
+// 发言处罚（禁评/禁言）徽标与新增弹窗：与账号停用分开，徽标展示原因与到期时间
+const restrictionOpen = ref(false);
+const restrictionTarget = ref(null);
+const openRestriction = (row) => {
+  restrictionTarget.value = { userId: row.userId, userName: row.userName, nickName: row.nickName, avatar: row.avatar };
+  restrictionOpen.value = true;
+};
+// 用户管理列表内直接解除生效中的处罚（权限 system:restriction:revoke），解除后刷新列表与徽标
+const handleRevokeRestriction = async (row) => {
+  const restriction = row.activeRestriction;
+  if (!restriction) return;
+  const result = await confirmRevokeRestriction(restriction, row.nickName || row.userName);
+  if (result !== null) user.getList();
+};
+// 生效中的处罚：整行浅红底提示，账号名单独标红加粗
+const userRowClassName = ({ row }) => (row.activeRestriction ? 'is-restricted-user' : '');
+
 // ==================== 表单引用 ====================
 const userRef = ref(null);
 const uploadRef = ref(null);
-const queryRef = ref(null);
 
 // 表单校验规则
 const rules = {
@@ -327,7 +357,6 @@ const user = useCrud({
     roleIds: []
   },
   exportUrl: 'system/user/export',
-  queryRef,
   formRef: userRef
 });
 
@@ -335,16 +364,6 @@ const user = useCrud({
 const dateRange = ref([]);
 const initPassword = ref(undefined);
 const roleOptions = ref([]);
-
-// 列显隐信息
-const columns = reactive([
-  { key: 0, label: `用户编号`, visible: true },
-  { key: 1, label: `用户账号`, visible: true },
-  { key: 2, label: `用户昵称`, visible: true },
-  { key: 3, label: `粉丝量`, visible: true },
-  { key: 4, label: `状态`, visible: true },
-  { key: 5, label: `创建时间`, visible: true }
-]);
 
 // 用户导入参数
 const upload = reactive({
@@ -734,19 +753,22 @@ user.getList();
 </script>
 
 <style lang="scss" scoped>
-.user-name,
-.signature-tip {
-  display: inline-block;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
+// 生效中的发言处罚行：整行标红提示，账号名已在上方单独强调
+:deep(.el-table__body tr.el-table__row.is-restricted-user > td.el-table__cell) {
+  background-color: var(--el-color-danger-light-9);
+  color: var(--el-color-danger-dark-2);
 }
 
-.signature-tip {
-  cursor: help;
-  border-bottom: 1px dashed var(--el-border-color);
+:deep(.el-table__body tr.el-table__row.is-restricted-user:hover > td.el-table__cell) {
+  background-color: var(--el-color-danger-light-8);
+}
+
+.user-status-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 6px;
 }
 
 .import-result {

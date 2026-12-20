@@ -90,6 +90,19 @@ h6 {
   margin-top: 6vh !important;
 }
 
+// 弹窗关闭按钮与标题垂直居中：EP 默认 48px 按钮贴角，图标中心离顶 22px，比标题字面中心（28px）高 6px；
+// 收成 40px 并内缩 8px、图标在按钮内弹性居中后，图标中心与标题中心同在 28px。
+// 带自定义外壳的弹窗（.grant-dialog 等）另有更高优先级的按钮规则，按钮位置不受影响
+.el-dialog .el-dialog__headerbtn {
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+}
+
 .el-table {
   .el-table__header-wrapper th {
     word-break: break-word;

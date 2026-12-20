@@ -2,34 +2,33 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="report.showSearch" :inline="true" :model="report.queryParams" @submit.prevent>
+      <FilterBar :loading="report.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="report.handleQuery">
         <el-form-item label="目标类型">
-          <el-select v-model="report.queryParams.targetType" clearable placeholder="全部" style="width: 120px" @change="report.handleQuery">
+          <el-select v-model="report.queryParams.targetType" clearable placeholder="全部">
             <el-option v-for="dict in post_report_target" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="举报理由">
-          <el-select v-model="report.queryParams.reasonType" clearable placeholder="全部" style="width: 120px" @change="report.handleQuery">
+          <el-select v-model="report.queryParams.reasonType" clearable placeholder="全部">
             <el-option v-for="dict in post_report_reason" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
         <el-form-item label="处理状态">
-          <el-select v-model="report.queryParams.status" clearable placeholder="全部" style="width: 120px" @change="report.handleQuery">
+          <el-select v-model="report.queryParams.status" clearable placeholder="全部">
             <el-option v-for="dict in post_report_status" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="举报人"><el-input v-model="report.queryParams.reporterName" clearable placeholder="请输入举报人昵称" @keyup.enter="report.handleQuery" /></el-form-item>
-        <el-form-item label="举报时间">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" style="width: 240px" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" @change="report.handleQuery" />
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="report.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="举报人">
+            <el-input v-model="report.queryParams.reporterName" clearable placeholder="请输入举报人昵称" @keyup.enter="report.handleQuery" />
+          </el-form-item>
+          <el-form-item label="举报时间">
+            <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
+          </el-form-item>
+        </template>
+      </FilterBar>
       <el-row class="mb8">
         <el-button v-hasPermi="['post:report:remove']" :disabled="report.multiple" :icon="Delete" plain type="danger" @click="report.handleDelete">删除</el-button>
-        <right-toolbar v-model:show-search="report.showSearch" @query-table="report.getList" />
       </el-row>
       <el-table v-loading="report.loading" :data="report.list" @selection-change="report.handleSelectionChange">
         <el-table-column type="selection" width="55" />
@@ -86,7 +85,7 @@
     </div>
 
     <!-- 处理弹窗：结论必选；成立时可选处置动作（选项按目标类型给出，服务端再校验匹配）；驳回不携带动作 -->
-    <el-dialog v-model="handleOpen" append-to-body title="处理举报" width="560px">
+    <AppDialog v-model="handleOpen" title="处理举报" width="640px">
       <el-form label-width="90px">
         <el-form-item label="举报目标">
           <dict-tag type="post_report_target" :value="handleRow?.targetType" />
@@ -106,11 +105,43 @@
           <el-select v-model="handleForm.handleAction" clearable placeholder="不执行处置动作" style="width: 200px">
             <el-option v-if="handleRow?.targetType === 'post'" label="下架文章" value="unpublish" />
             <el-option v-if="handleRow?.targetType === 'user'" label="停用用户" value="disableUser" />
+            <el-option v-if="handleRow?.targetType === 'user'" label="禁评用户（仅禁止评论和回复）" value="commentBan" />
+            <el-option v-if="handleRow?.targetType === 'user'" label="禁言用户（同时禁止评论和发帖）" value="muteUser" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="handleForm.status === '1' && handleForm.handleAction === 'disableUser'" label="停用原因">
           <el-input v-model="handleForm.stopReason" maxlength="255" placeholder="展示在被停用用户的登录提示中" />
         </el-form-item>
+        <template v-if="isRestrictionAction">
+          <el-form-item label="处罚时长" required>
+            <el-select v-model="handleForm.restrictionDuration" placeholder="请选择处罚时长" style="width: 220px">
+              <el-option v-for="item in restrictionDurationOptions" :key="item.value" :label="item.label" :value="item.value" />
+            </el-select>
+            <el-date-picker
+              v-if="handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM"
+              v-model="handleForm.restrictionEndTime"
+              :default-time="customDefaultTime"
+              :disabled-date="disablePastDate"
+              placeholder="选择截止时间"
+              style="width: 210px; margin-left: 10px"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+            />
+          </el-form-item>
+          <el-form-item label="处罚原因" required>
+            <el-input
+              v-model="handleForm.restrictionReason"
+              maxlength="255"
+              :rows="3"
+              show-word-limit
+              placeholder="会原文展示给被处罚用户并写入站内通知，请写清具体违规事实"
+              type="textarea"
+            />
+            <div class="handle-restriction-tip">
+              禁评仅禁止评论/回复；禁言还会禁止新建、编辑、发布文章或专栏及提交审核，仍允许撤回审核、下架或删除自己的内容。点赞、关注、收藏、反馈、举报不受影响。
+            </div>
+          </el-form-item>
+        </template>
         <el-form-item label="处理备注">
           <el-input v-model="handleForm.handleRemark" :rows="3" maxlength="255" type="textarea" placeholder="处理说明（可选，会展示给处理审计）" />
         </el-form-item>
@@ -119,17 +150,19 @@
         <el-button @click="handleOpen = false">取消</el-button>
         <el-button :loading="handleSubmitting" type="primary" @click="submitHandle">确定</el-button>
       </template>
-    </el-dialog>
+    </AppDialog>
   </div>
 </template>
 <script setup name="ReportManagement">
-import { Delete, Edit, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Edit } from '@element-plus/icons-vue';
+import { USER_RESTRICTION_DURATION_LABELS, UserRestrictionDurationEnum } from '@nest-article/shared';
+import { useSubmitLock } from '@nest-article/ui';
 
 import { delReport, handleReport, listReport } from '@/api/post/report';
 import { markTodoRead } from '@/api/post/workbench';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const dateRange = ref([]);
 
@@ -163,25 +196,69 @@ onActivated(() => {
   }
 });
 
+// 折叠区生效条件数：举报人 + 举报时间
+const moreActiveCount = computed(() => {
+  let count = 0;
+  if (report.queryParams.reporterName?.trim()) count++;
+  if (Array.isArray(dateRange.value) && dateRange.value.length === 2) count++;
+  return count;
+});
+
 // 处置动作展示文案与标签配色（与后端 ReportHandleActionEnum 对齐；驳回/无动作显示「仅记录结论」）
 const actionLabel = (action) => {
   if (action === 'unpublish') return '已下架文章';
   if (action === 'disableUser') return '已停用用户';
+  if (action === 'commentBan') return '已禁评用户';
+  if (action === 'muteUser') return '已禁言用户';
   return '仅记录结论';
 };
 
 const actionTagType = (action) => {
   if (action === 'unpublish') return 'danger';
   if (action === 'disableUser') return 'warning';
+  if (action === 'commentBan') return 'warning';
+  if (action === 'muteUser') return 'danger';
   return 'info';
 };
 
 // ---------- 处理弹窗：结论默认成立、动作默认空（不执行处置）；提交后重拉列表 ----------
 const DEFAULT_STOP_REASON = '举报核实成立，内容违规';
+const restrictionDurationOptions = Object.values(UserRestrictionDurationEnum).map((value) => ({
+  value,
+  label: USER_RESTRICTION_DURATION_LABELS[value] || value
+}));
 const handleOpen = ref(false);
-const handleSubmitting = ref(false);
+// 自定义截止时间与用户处罚弹窗（GrantRestrictionDialog）同口径：默认落在当天 23:59:59（选日期后不会变成零点截止），过去的日期不可选；
+// 今天当天仍可选，提交时再校验必须晚于当前时间
+const customDefaultTime = new Date(2000, 0, 1, 23, 59, 59);
+const disablePastDate = (date) => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return date.getTime() < today.getTime();
+};
+// 处理举报提交锁：busy 即弹窗「确定」按钮的 loading（点击的同一时刻同步上锁，禁评 / 禁言联动的校验与处理请求都在锁内，请求结束才解锁；
+// 进行中的重复点击由锁忽略）。由原手写 handleSubmitting 标志位统一迁移到提交锁
+const { busy: handleSubmitting, run: runSubmitHandle } = useSubmitLock();
 const handleRow = ref(null);
-const handleForm = reactive({ status: '1', handleAction: '', handleRemark: '', stopReason: DEFAULT_STOP_REASON });
+const handleForm = reactive({
+  status: '1',
+  handleAction: '',
+  handleRemark: '',
+  stopReason: DEFAULT_STOP_REASON,
+  restrictionDuration: UserRestrictionDurationEnum.SEVEN_DAYS,
+  restrictionEndTime: '',
+  restrictionReason: ''
+});
+const isRestrictionAction = computed(
+  () => handleForm.status === '1' && ['commentBan', 'muteUser'].includes(handleForm.handleAction)
+);
+
+// 处罚原因默认由举报事实拼出（举报理由字典 + 补充说明），管理员仍可改写；不允许空原因或只泛称“违规”
+const buildRestrictionReason = (row) => {
+  const label = (post_report_reason.value || []).find((item) => item.value === row.reasonType)?.label || row.reasonType || '违规行为';
+  const detail = (row.reasonContent || '').trim();
+  return `举报核实成立：${label}${detail ? `（${detail}）` : ''}，违反社区规范`.slice(0, 255);
+};
 
 // 打开即视为已读：乐观置位（不重拉列表），标记失败静默——与工作区共用 30 号逐条已读（POST /post/workbench/read）
 const openHandle = (row) => {
@@ -190,6 +267,9 @@ const openHandle = (row) => {
   handleForm.handleAction = '';
   handleForm.handleRemark = '';
   handleForm.stopReason = DEFAULT_STOP_REASON;
+  handleForm.restrictionDuration = UserRestrictionDurationEnum.SEVEN_DAYS;
+  handleForm.restrictionEndTime = '';
+  handleForm.restrictionReason = buildRestrictionReason(row);
   if (!row.isRead) {
     row.isRead = true;
     markTodoRead({ source: 'report', id: row.id }).catch(() => {});
@@ -197,28 +277,55 @@ const openHandle = (row) => {
   handleOpen.value = true;
 };
 
-const submitHandle = async () => {
-  if (!handleRow.value) return;
-  // 结论为成立但目标动作未选择时视为「仅记录结论」，不拦截；备注超长由 maxlength + 服务端双重兜底
-  const isDisableUser = handleForm.status === '1' && handleForm.handleAction === 'disableUser';
-  handleSubmitting.value = true;
-  try {
-    await handleReport(handleRow.value.id, {
-      status: handleForm.status,
-      handleAction: handleForm.status === '1' && handleForm.handleAction ? handleForm.handleAction : undefined,
-      handleRemark: handleForm.handleRemark || undefined,
-      // 停用原因展示在被停用用户的登录拦截提示中（空则服务端用默认文案）
-      stopReason: isDisableUser ? handleForm.stopReason.trim() || DEFAULT_STOP_REASON : undefined
-    });
-    ElMessage.success('处理完成');
-    handleOpen.value = false;
-    report.getList();
-  } catch {
-    /* 业务失败（如已被并发处理）由请求层统一弹出，保持弹窗现场 */
-  } finally {
-    handleSubmitting.value = false;
-  }
-};
+// 入口同步上锁：校验 → 处理请求都在锁内，请求结束才解锁
+const submitHandle = () =>
+  runSubmitHandle(async () => {
+    if (!handleRow.value) return;
+    // 结论为成立但目标动作未选择时视为「仅记录结论」，不拦截；备注超长由 maxlength + 服务端双重兜底
+    const isDisableUser = handleForm.status === '1' && handleForm.handleAction === 'disableUser';
+    const isRestriction = isRestrictionAction.value;
+    if (isRestriction) {
+      if (!handleForm.restrictionDuration) {
+        ElMessage.warning('请选择处罚时长');
+        return;
+      }
+      if (handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM) {
+        if (!handleForm.restrictionEndTime) {
+          ElMessage.warning('请选择自定义截止时间');
+          return;
+        }
+        if (new Date(handleForm.restrictionEndTime.replace(' ', 'T')).getTime() <= Date.now()) {
+          ElMessage.warning('自定义截止时间必须晚于当前时间');
+          return;
+        }
+      }
+      if (!handleForm.restrictionReason.trim()) {
+        ElMessage.warning('请填写对用户展示的处罚原因，通知中会明确写明');
+        return;
+      }
+    }
+    try {
+      await handleReport(handleRow.value.id, {
+        status: handleForm.status,
+        handleAction: handleForm.status === '1' && handleForm.handleAction ? handleForm.handleAction : undefined,
+        handleRemark: handleForm.handleRemark || undefined,
+        // 停用原因展示在被停用用户的登录拦截提示中（空则服务端用默认文案）
+        stopReason: isDisableUser ? handleForm.stopReason.trim() || DEFAULT_STOP_REASON : undefined,
+        // 禁评 / 禁言联动：时长与对用户展示的原因必填，服务端同事务写处罚记录与处罚通知
+        restrictionDuration: isRestriction ? handleForm.restrictionDuration : undefined,
+        restrictionEndTime:
+          isRestriction && handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM
+            ? new Date(handleForm.restrictionEndTime.replace(' ', 'T')).toISOString()
+            : undefined,
+        restrictionReason: isRestriction ? handleForm.restrictionReason.trim() : undefined
+      });
+      ElMessage.success('处理完成');
+      handleOpen.value = false;
+      report.getList();
+    } catch {
+      /* 业务失败（如已被并发处理）由请求层统一弹出，保持弹窗现场 */
+    }
+  });
 
 // 重置按钮操作：额外清空日期范围
 const resetQuery = () => {
@@ -251,5 +358,13 @@ report.getList();
 
 .handle-pending {
   color: var(--el-text-color-placeholder);
+}
+
+.handle-restriction-tip {
+  width: 100%;
+  margin-top: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 </style>

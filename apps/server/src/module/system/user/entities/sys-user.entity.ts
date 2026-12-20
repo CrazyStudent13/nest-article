@@ -36,6 +36,10 @@ export class UserEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'signature', length: 50, default: '', comment: '个性签名' })
   public signature: string;
 
+  // 个人空间隐私设置（JSON 文本：collect/follow/fans/like 是否公开，缺省全公开）
+  @Column({ type: 'varchar', name: 'space_privacy', length: 255, nullable: true, default: null, comment: '个人空间隐私设置（JSON，缺省全公开）' })
+  public spacePrivacy: string | null;
+
   @Exclude({ toPlainOnly: true }) // 输出屏蔽密码
   @Column({ type: 'varchar', length: 200, nullable: false, default: '', comment: '用户登录密码' })
   public password: string;

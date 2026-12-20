@@ -12,3 +12,5 @@ export * from './types/collection';
 export * from './types/follow';
 export * from './types/report';
 export * from './types/feedback';
+export * from './types/restriction';
+export * from './types/space-privacy';

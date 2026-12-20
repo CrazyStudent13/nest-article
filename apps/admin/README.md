@@ -21,8 +21,8 @@ pnpm --filter admin dev:clean
 ## 权限与鉴权
 
 - 页面/按钮级：`v-hasPermi` / `v-hasRole` 自定义指令（18+ 处消费），权限串与 `apps/server/db/init.sql` 菜单种子逐字符一致
-- 程序化判断/动态路由过滤：`useAuth()` 组合式函数（`src/composables/useAuth.ts`），由 `vite/plugins/auto-import.ts` 自动导入
-- 请求层：`src/composables/useRequest.ts` 单例 axios（token 注入、防重提、信封错误归一）；列表页统一走 `useCrud` 范式
+- 程序化判断/动态路由过滤：`useAuth()` 组合式函数（`src/composables/auth/useAuth.ts`），由 `vite/plugins/auto-import.ts` 自动导入
+- 请求层：`src/composables/common/useRequest.ts` 单例 axios（token 注入、防重提、信封错误归一）；列表页统一走 `useCrud` 范式
 
 ## 自动导入
 
@@ -30,6 +30,10 @@ Element Plus API/组件与 `src/composables/*` 均已配置自动导入，无需
 
 - [Element Plus 自动导入](../../docs/admin/element-plus-auto-import.md)
 - [useAuth 权限验证](../../docs/admin/useauth.md)
+
+## 弹窗
+
+统一使用 `AppDialog`（`src/components/AppDialog`，自动注册），不要直接写 `<el-dialog>`。它只包一层 `el-dialog`、不带任何样式，固定默认挂到 body、禁用点遮罩关闭；其余属性、事件、插槽按 `el-dialog` 的写法原样透传。
 
 ## 项目文档站
 

@@ -131,7 +131,8 @@ export class PostAuditRuleController {
   }
 
   /**
-   * 测试 AI 接入连接：优先用入参字段，带 id 时用该行已保存的密钥，都没有用当前使用中配置
+   * 测试 AI 接入连接：密钥与接口地址同源——入参给了 apiKey 才用入参的地址；带 id 时用该行已保存的密钥，
+   * 只发往该行保存的地址（地址改了要重填密钥）；都没带时用当前使用中配置及其地址
    */
   @ApiOperation({ summary: 'AI 接入配置-测试连接' })
   @ApiBody({ type: TestAiAuditConfigDto, required: false })

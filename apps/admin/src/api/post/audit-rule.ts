@@ -1,4 +1,4 @@
-﻿import { requestEnvelope } from '@/composables/useRequest';
+import { requestEnvelope } from '@/composables/common/useRequest';
 
 // 契约类型来自 @nest-article/shared（规则接口的路径与响应形状按方案第二节约定，与 server 侧同源）
 import type {
@@ -60,13 +60,14 @@ export function activateAuditRule(id: number | string) {
   });
 }
 
-// 试跑：用表单里（尚未保存的）规则分析一篇文章，不落库
-export function previewAuditRule(data: PreviewAuditRulePayload) {
+// 试跑：用表单里（尚未保存的）规则分析一篇文章，不落库；options.signal 供调用方中止在途请求（中止后请求层静默失败、不弹提示）
+export function previewAuditRule(data: PreviewAuditRulePayload, options: { signal?: AbortSignal } = {}) {
   return requestEnvelope<AuditAiVerdict>({
     url: '/post/article/audit-rule/preview',
     method: 'post',
     data: data,
-    timeout: PREVIEW_TIMEOUT_MS
+    timeout: PREVIEW_TIMEOUT_MS,
+    signal: options.signal
   });
 }
 

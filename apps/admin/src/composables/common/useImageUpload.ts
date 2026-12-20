@@ -4,7 +4,7 @@
 import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
 import { compressImage } from '@nest-article/utils';
 
-import request from '@/composables/useRequest';
+import request from '@/composables/common/useRequest';
 
 export interface UploadCommonImageOptions {
   /** 上传归档子目录（common/upload 的 path 参数，如 article） */

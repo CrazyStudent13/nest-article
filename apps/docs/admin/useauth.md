@@ -204,7 +204,7 @@ const { hasPermi } = useAuth()
 
 ```js
 // 如果需要保持全局属性方式，可以这样注册
-import auth from '@/composables/useAuth'
+import auth from '@/composables/auth/useAuth'
 app.config.globalProperties.$auth = auth
 ```
 
@@ -219,6 +219,6 @@ app.config.globalProperties.$auth = auth
 
 ## 相关文件
 
-- [useAuth.ts](../src/composables/useAuth.ts) - 主要实现文件
+- [useAuth.ts](../src/composables/auth/useAuth.ts) - 主要实现文件
 - [auto-import.js](../vite/plugins/auto-import.js) - 自动导入配置
 - [user.js](../src/store/modules/user.js) - 用户状态管理

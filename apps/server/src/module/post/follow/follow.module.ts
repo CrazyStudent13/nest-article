@@ -4,6 +4,7 @@ import { PostFollowService } from './follow.service';
 import { PostFollowController } from './follow.controller';
 import { PostFollowEntity } from './entities/follow.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
+import { SpacePrivacyModule } from 'src/module/system/user/space-privacy.module';
 
 /**
  * 关注模块
@@ -11,7 +12,7 @@ import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
  * forFeature 仓储不随 @Global 传递（同点赞模块的注册口径）
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([PostFollowEntity, UserEntity])],
+  imports: [TypeOrmModule.forFeature([PostFollowEntity, UserEntity]), SpacePrivacyModule],
   controllers: [PostFollowController],
   providers: [PostFollowService],
   exports: [PostFollowService],

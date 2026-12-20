@@ -7,6 +7,7 @@ import { applyLike, paginate } from 'src/common/query';
 import { PostFollowEntity } from './entities/follow.entity';
 import { FollowListTypeEnum, ListFollowDto, ListGuestFollowDto, ListMyFollowDto, ListMyRelationDto, MutualFilterEnum } from './dto/index';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
+import { SpacePrivacyService } from 'src/module/system/user/space-privacy.service';
 
 /**
  * 访问者对某用户的关注状态（列表条目按钮三态）
@@ -28,6 +29,7 @@ export class PostFollowService {
     private readonly followRepo: Repository<PostFollowEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
 
   /**
@@ -98,6 +100,8 @@ export class PostFollowService {
    */
   async findGuestList(query: ListGuestFollowDto, viewerId?: number) {
     const isFollowing = query.type === FollowListTypeEnum.FOLLOWING;
+    // 空间主人的隐私设置：关注列表与粉丝列表分别受 follow / fans 开关控制，仅本人可穿透
+    await this.spacePrivacyService.assertVisible(query.userId, isFollowing ? 'follow' : 'fans', viewerId);
     const entity = this.followRepo.createQueryBuilder('follow');
     entity
       .leftJoin(

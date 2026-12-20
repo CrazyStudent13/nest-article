@@ -1,4 +1,4 @@
-import request, { requestEnvelope } from '@/composables/useRequest';
+import request, { requestEnvelope } from '@/composables/common/useRequest';
 
 import type { ApiResponse } from '@nest-article/shared';
 

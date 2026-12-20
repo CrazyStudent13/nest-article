@@ -5,7 +5,7 @@ import { UserExcelService } from './user-excel.service';
 import { Response } from 'express';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
 import { RequireRole } from 'src/common/decorators/require-role.decorator';
-import { CreateUserDto, UpdateUserDto, ListUserDto, ChangeStatusDto, ResetPwdDto, UpdateProfileDto, UpdatePwdDto } from './dto/index';
+import { CreateUserDto, UpdateUserDto, ListUserDto, ChangeStatusDto, ResetPwdDto, UpdateProfileDto, UpdatePwdDto, UpdateSpacePrivacyDto } from './dto/index';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
@@ -36,13 +36,42 @@ export class UserController {
   }
 
   @ApiOperation({
-    summary: '用户-公开资料（guest，仅昵称与头像）',
+    summary: '个人中心 - 读取空间隐私设置',
   })
-  // 他人空间资料卡公开可看：与文章列表携带的 userInfo 同口径，仅公开昵称与头像
+  @RequirePermission(PERM_PROFILE_VIEW)
+  @Get('/profile/privacy')
+  getSpacePrivacy(@User() user: UserDto) {
+    return this.userService.getSpacePrivacy(user.user.userId);
+  }
+
+  @ApiOperation({
+    summary: '个人中心 - 更新空间隐私设置',
+  })
+  @RequirePermission(PERM_PROFILE_EDIT)
+  @Operlog({ businessType: BusinessType.UPDATE })
+  @Put('/profile/privacy')
+  updateSpacePrivacy(@User() user: UserDto, @Body() dto: UpdateSpacePrivacyDto) {
+    return this.userService.updateSpacePrivacy(user.user.userId, dto);
+  }
+
+  @ApiOperation({
+    summary: '用户-公开资料（guest，昵称/头像/签名/账号状态）',
+  })
+  // 他人空间资料卡公开可看：与文章列表携带的 userInfo 同口径，仅公开昵称、头像、个性签名与账号状态
   @NotRequireAuth()
   @Get('/guest/profile')
   findGuestProfile(@Query('id') id: string) {
     return this.userService.findGuestProfile(+id);
+  }
+
+  @ApiOperation({
+    summary: '用户-空间隐私设置（guest，公开的模块可见性）',
+  })
+  // 访客空间渲染前读取：只返回收藏集/关注/粉丝/点赞的可见性开关，不含任何模块数据
+  @NotRequireAuth()
+  @Get('/guest/privacy')
+  findGuestSpacePrivacy(@Query('id') id: string) {
+    return this.userService.findGuestSpacePrivacy(+id);
   }
 
   @ApiOperation({

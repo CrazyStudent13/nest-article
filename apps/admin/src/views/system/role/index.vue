@@ -1,26 +1,24 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="role.showSearch" ref="queryRef" v-no-enter :inline="true" label-width="68px" :model="role.queryParams">
-        <el-form-item label="角色名称" prop="roleName">
-          <el-input v-model.trim="role.queryParams.roleName" clearable placeholder="请输入角色名称" style="width: 240px" @keyup.enter="role.handleQuery" />
+      <FilterBar :loading="role.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="role.handleQuery">
+        <el-form-item label="角色名称">
+          <el-input v-model.trim="role.queryParams.roleName" clearable placeholder="请输入角色名称" @keyup.enter="role.handleQuery" />
         </el-form-item>
-        <el-form-item label="权限字符" prop="roleKey">
-          <el-input v-model.trim="role.queryParams.roleKey" clearable placeholder="请输入权限字符" style="width: 240px" @keyup.enter="role.handleQuery" />
+        <el-form-item label="权限字符">
+          <el-input v-model.trim="role.queryParams.roleKey" clearable placeholder="请输入权限字符" @keyup.enter="role.handleQuery" />
         </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-select v-model="role.queryParams.status" clearable placeholder="角色状态" style="width: 240px">
+        <el-form-item label="状态">
+          <el-select v-model="role.queryParams.status" clearable placeholder="角色状态">
             <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="创建时间" style="width: 308px">
-          <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="role.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="创建时间">
+            <el-date-picker v-model="dateRange" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD" />
+          </el-form-item>
+        </template>
+      </FilterBar>
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
           <el-button v-hasPermi="['system:role:add']" :icon="Plus" plain type="primary" @click="handleAdd">新增</el-button>
@@ -31,7 +29,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['system:role:export']" :icon="Download" plain type="warning" @click="role.handleExport">导出</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="role.showSearch" @query-table="role.getList" />
       </el-row>
 
       <!-- 表格数据 -->
@@ -71,7 +68,7 @@
       <pagination v-show="role.total > 0" v-model:limit="role.queryParams.pageSize" v-model:page="role.queryParams.pageNum" :total="role.total" @pagination="role.getList" />
 
       <!-- 添加或修改角色配置对话框 -->
-      <el-dialog v-model="role.open" append-to-body :title="role.title" width="500px">
+      <AppDialog v-model="role.open" :title="role.title" width="500px">
         <el-form ref="roleRef" v-no-enter label-width="100px" :model="role.form" :rules="rules">
           <el-form-item label="角色名称" prop="roleName">
             <el-input v-model.trim="role.form.roleName" placeholder="请输入角色名称" />
@@ -107,11 +104,11 @@
         </el-form>
         <template #footer>
           <div class="dialog-footer">
-            <el-button type="primary" @click="role.submitForm">确 定</el-button>
             <el-button @click="role.cancel">取 消</el-button>
+            <el-button type="primary" @click="role.submitForm">确 定</el-button>
           </div>
         </template>
-      </el-dialog>
+      </AppDialog>
 
       <!-- 分配用户抽屉 -->
       <el-drawer v-model="openAuthUser" append-to-body class="drawer-full-width" direction="rtl" title="分配用户">
@@ -122,13 +119,13 @@
 </template>
 
 <script setup name="Role">
-import { CircleCheck, Delete, Download, Edit, Plus, QuestionFilled, Refresh, Search, User } from '@element-plus/icons-vue';
+import { Delete, Download, Edit, Plus, QuestionFilled, User } from '@element-plus/icons-vue';
 
 import { roleMenuTreeselect, treeselect as menuTreeselect } from '@/api/system/menu';
 import { addRole, changeRoleStatus, delRole, getRole, listRole, updateRole } from '@/api/system/role';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 // ==================== 导入区域 ====================
 import AuthUser from './authUser.vue';
@@ -140,10 +137,10 @@ const { sys_normal_disable } = useDict('sys_normal_disable');
 const roleRef = ref(null);
 const menuRef = ref(null);
 const authUserRef = ref(null);
-const queryRef = ref(null);
 
 // ==================== 页面特有状态 ====================
 const dateRange = ref([]);
+const moreActiveCount = computed(() => (Array.isArray(dateRange.value) && dateRange.value.length === 2 ? 1 : 0));
 const menuOptions = ref([]);
 const menuExpand = ref(false);
 const menuNodeAll = ref(false);
@@ -269,7 +266,6 @@ const role = useCrud({
     menuCheckStrictly: true,
     remark: undefined
   },
-  queryRef,
   formRef: roleRef
 });
 

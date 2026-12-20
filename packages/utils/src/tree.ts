@@ -1,7 +1,7 @@
 /**
  * 通用树构建工具
  *
- * 来源：apps/admin/src/composables/useCommon.ts 的 handleTree（admin 保留同名包装）。
+ * 来源：apps/admin/src/composables/common/useCommon.ts 的 handleTree（admin 保留同名包装）。
  * 注意：server 的 ListToTree 是「输出新 {id,label,children} 节点」的映射语义，
  * 与本函数「原对象挂 children」的语义不同，故 server 侧保留原实现不迁移。
  */

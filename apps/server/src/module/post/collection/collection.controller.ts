@@ -62,8 +62,8 @@ export class PostCollectionController {
   @ApiOperation({ summary: '收藏集-指定用户订阅的收藏集列表' })
   @NotRequireAuth()
   @Get('/guest/subscribed')
-  findGuestSubscribed(@Query() query: ListGuestSubDto) {
-    return this.collectionService.findGuestSubscribed(query);
+  findGuestSubscribed(@Query() query: ListGuestSubDto, @User() user: UserDto) {
+    return this.collectionService.findGuestSubscribed(query, user);
   }
 
   /**

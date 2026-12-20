@@ -1,6 +1,6 @@
 import { In } from 'typeorm';
 import { PublishStatusEnum } from '@nest-article/shared';
-import { PostReportService, AUTO_OFFLINE_REPORTERS } from './report.service';
+import { PostReportService, AUTO_OFFLINE_REPORTERS, REPORT_TAKEDOWN_MESSAGES, findArticleReportTakedowns, isArticleTakenDownByReport } from './report.service';
 import { PostReportEntity } from './entities/report.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostWorkbenchReadEntity } from '../workbench/entities/workbench-read.entity';
@@ -38,6 +38,7 @@ describe('PostReportService', () => {
   const userService = { disableUserSessions: jest.fn() };
   const readRepo = { find: jest.fn().mockResolvedValue([]) };
   const redisService = { incr: jest.fn() };
+  const restrictionService = { grantInTransaction: jest.fn().mockResolvedValue({ id: 1 }) };
 
   let manager: ReturnType<typeof makeManager>;
   let service: PostReportService;
@@ -71,6 +72,7 @@ describe('PostReportService', () => {
       dictService as any,
       userService as any,
       redisService as any,
+      restrictionService as any,
     );
   });
 
@@ -425,6 +427,122 @@ describe('PostReportService', () => {
         expect.objectContaining({ stopReason: '举报核实成立，内容违规' }),
       );
     });
+
+    it('用户举报成立 + 禁评：同一事务调用处罚服务（来源 report + 举报单id），原因与时长原样传入，反馈通知写清处置', async () => {
+      manager.findOne
+        .mockResolvedValueOnce({ ...pendingReport, targetType: 'user', targetId: 9 })
+        .mockResolvedValueOnce({ userId: 9, nickName: '违规用户' });
+
+      await service.handle(
+        1,
+        {
+          status: '1',
+          handleAction: 'commentBan',
+          restrictionDuration: '7d',
+          restrictionReason: '在评论区多次人身攻击他人',
+          handleRemark: '核实截图属实',
+        } as any,
+        99,
+      );
+
+      expect(restrictionService.grantInTransaction).toHaveBeenCalledWith(
+        manager,
+        {
+          userId: 9,
+          type: 'comment',
+          duration: '7d',
+          endTime: undefined,
+          reason: '在评论区多次人身攻击他人',
+        },
+        99,
+        { source: 'report', sourceId: 1 },
+      );
+      const reportUpdate = manager.update.mock.calls.find((call) => call[0] === PostReportEntity);
+      expect(reportUpdate?.[2]).toMatchObject({ status: '1', handleAction: 'commentBan', handlerId: 99 });
+      const reporterNotice = manager.insert.mock.calls[0][1];
+      expect(reporterNotice.userId).toBe(7);
+      expect(reporterNotice.noticeContent).toContain('该用户已被禁评');
+      expect(userService.disableUserSessions).not.toHaveBeenCalled();
+    });
+
+    it('用户举报成立 + 禁言：传 mute 类型与自定义截止时间；给举报人的反馈写“已被禁言”', async () => {
+      manager.findOne
+        .mockResolvedValueOnce({ ...pendingReport, targetType: 'user', targetId: 9 })
+        .mockResolvedValueOnce({ userId: 9, nickName: '违规用户' });
+      const customEnd = '2027-01-01T00:00:00.000Z';
+
+      await service.handle(
+        1,
+        {
+          status: '1',
+          handleAction: 'muteUser',
+          restrictionDuration: 'custom',
+          restrictionEndTime: customEnd,
+          restrictionReason: '多次发布违规广告，屡劝不改',
+        } as any,
+        99,
+      );
+
+      expect(restrictionService.grantInTransaction).toHaveBeenCalledWith(
+        manager,
+        {
+          userId: 9,
+          type: 'mute',
+          duration: 'custom',
+          endTime: customEnd,
+          reason: '多次发布违规广告，屡劝不改',
+        },
+        99,
+        { source: 'report', sourceId: 1 },
+      );
+      expect(manager.insert.mock.calls[0][1].noticeContent).toContain('该用户已被禁言');
+    });
+
+    it('禁评/禁言缺少对用户展示的原因或时长：拒绝处理，结论与处罚都不落库（通知必须写明原因）', async () => {
+      manager.findOne
+        .mockResolvedValueOnce({ ...pendingReport, targetType: 'user', targetId: 9 })
+        .mockResolvedValueOnce({ userId: 9, nickName: '违规用户' });
+      await expect(service.handle(1, { status: '1', handleAction: 'commentBan', restrictionDuration: '7d', restrictionReason: '  ' } as any, 99)).rejects.toMatchObject({
+        code: 400,
+        msg: '请填写对用户展示的处罚原因，通知中会明确写明',
+      });
+      expect(restrictionService.grantInTransaction).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+
+      manager.findOne.mockReset();
+      manager.findOne
+        .mockResolvedValueOnce({ ...pendingReport, targetType: 'user', targetId: 9 })
+        .mockResolvedValueOnce({ userId: 9, nickName: '违规用户' });
+      await expect(
+        service.handle(1, { status: '1', handleAction: 'muteUser', restrictionReason: '多次发布违规广告' } as any, 99),
+      ).rejects.toMatchObject({ code: 400, msg: '请选择处罚时长' });
+      expect(restrictionService.grantInTransaction).not.toHaveBeenCalled();
+    });
+
+    it('禁评/禁言不能用于文章举报：拒绝且不处罚', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(pendingReport)
+        .mockResolvedValueOnce({ id: 10, title: '争议文章', userId: 2, delFlag: '0', publishStatus: PublishStatusEnum.PUBLISHED });
+      await expect(
+        service.handle(1, { status: '1', handleAction: 'muteUser', restrictionDuration: '7d', restrictionReason: '违规' } as any, 99),
+      ).rejects.toMatchObject({ code: 400, msg: '禁评/禁言动作仅适用于用户举报' });
+      expect(restrictionService.grantInTransaction).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalledWith(PostReportEntity, expect.anything(), expect.anything());
+    });
+
+    it('驳回时即使带了处罚字段也强制不执行处罚', async () => {
+      manager.findOne
+        .mockResolvedValueOnce({ ...pendingReport, targetType: 'user', targetId: 9 })
+        .mockResolvedValueOnce({ userId: 9, nickName: '违规用户' });
+      await service.handle(
+        1,
+        { status: '2', handleAction: 'muteUser', restrictionDuration: '7d', restrictionReason: '不应生效' } as any,
+        99,
+      );
+      expect(restrictionService.grantInTransaction).not.toHaveBeenCalled();
+      const reportUpdate = manager.update.mock.calls.find((call) => call[0] === PostReportEntity);
+      expect(reportUpdate?.[2]).toMatchObject({ status: '2', handleAction: null });
+    });
   });
 
   describe('removeByIds', () => {
@@ -443,6 +561,69 @@ describe('PostReportService', () => {
       await service.removeByIds([999]);
 
       expect(manager.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * 举报下架判定（文章更新与人工审核共用的唯一口径）：
+   * 成立且处置为下架的举报 → upheld；不同用户待处理举报达自动下架阈值 → threshold；两者都命中按 upheld 记
+   */
+  describe('findArticleReportTakedowns / isArticleTakenDownByReport', () => {
+    const runner = { query: jest.fn().mockResolvedValue([]) };
+
+    beforeEach(() => {
+      runner.query.mockReset().mockResolvedValue([]);
+    });
+
+    it('空列表：直接返回空 Map，不查库', async () => {
+      const reasons = await findArticleReportTakedowns(runner, []);
+
+      expect(reasons.size).toBe(0);
+      expect(runner.query).not.toHaveBeenCalled();
+    });
+
+    it('按文章 id 去重后各查一次：先查达到阈值的待处理举报，再查成立下架的举报', async () => {
+      await findArticleReportTakedowns(runner, [10, 10, 11]);
+
+      expect(runner.query).toHaveBeenNthCalledWith(
+        1,
+        'SELECT target_id AS id FROM post_report WHERE target_type = ? AND target_id IN (?) AND status = ? GROUP BY target_id HAVING COUNT(DISTINCT reporter_id) >= ?',
+        ['post', [10, 11], '0', AUTO_OFFLINE_REPORTERS],
+      );
+      expect(runner.query).toHaveBeenNthCalledWith(
+        2,
+        'SELECT DISTINCT target_id AS id FROM post_report WHERE target_type = ? AND target_id IN (?) AND status = ? AND handle_action = ?',
+        ['post', [10, 11], '1', 'unpublish'],
+      );
+    });
+
+    it('两种原因分别标记，同时命中按 upheld 记；driver 返回字符串 id 时也归一为数字', async () => {
+      runner.query.mockResolvedValueOnce([{ id: 11 }, { id: '10' }]).mockResolvedValueOnce([{ id: 10 }, { id: 12 }]);
+
+      const reasons = await findArticleReportTakedowns(runner, [10, 11, 12]);
+
+      expect([...reasons]).toEqual([
+        [11, 'threshold'],
+        [10, 'upheld'],
+        [12, 'upheld'],
+      ]);
+      expect(REPORT_TAKEDOWN_MESSAGES[reasons.get(10)]).toContain('申诉');
+      expect(REPORT_TAKEDOWN_MESSAGES[reasons.get(11)]).toContain('待复核');
+    });
+
+    it('没有命中的举报：文章不在返回里（不受限）', async () => {
+      const reasons = await findArticleReportTakedowns(runner, [10]);
+
+      expect(reasons.has(10)).toBe(false);
+    });
+
+    it('单篇判定：阈值原因同样算因举报下架，非正值 id 不查库直接 false', async () => {
+      runner.query.mockResolvedValueOnce([{ id: 10 }]).mockResolvedValueOnce([]);
+      await expect(isArticleTakenDownByReport(runner, 10)).resolves.toBe(true);
+
+      runner.query.mockClear();
+      await expect(isArticleTakenDownByReport(runner, 0)).resolves.toBe(false);
+      expect(runner.query).not.toHaveBeenCalled();
     });
   });
 });

@@ -198,6 +198,28 @@ export class UpdateProfileDto {
   signature?: string;
 }
 
+export class UpdateSpacePrivacyDto {
+  @ApiProperty({ required: false, description: '收藏集是否所有人可见（false=仅自己可见）' })
+  @IsOptional()
+  @IsBoolean()
+  collect?: boolean;
+
+  @ApiProperty({ required: false, description: '关注列表是否所有人可见' })
+  @IsOptional()
+  @IsBoolean()
+  follow?: boolean;
+
+  @ApiProperty({ required: false, description: '粉丝列表是否所有人可见' })
+  @IsOptional()
+  @IsBoolean()
+  fans?: boolean;
+
+  @ApiProperty({ required: false, description: '点赞列表是否所有人可见' })
+  @IsOptional()
+  @IsBoolean()
+  like?: boolean;
+}
+
 export class UpdatePwdDto {
   // 旧密码不做复杂度校验（老账号的弱密码要能通过校验去换新密码），长度交给服务端比对
   @ApiProperty({ required: true })

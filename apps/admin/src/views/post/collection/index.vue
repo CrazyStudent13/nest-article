@@ -4,20 +4,19 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="collection.showSearch" :inline="true" :model="collection.queryParams" @submit.prevent>
-        <el-form-item label="收藏集名称"><el-input v-model="collection.queryParams.name" clearable placeholder="请输入收藏集名称" @keyup.enter="collection.handleQuery" /></el-form-item>
-        <el-form-item label="创建者"><el-input v-model="collection.queryParams.nickName" clearable placeholder="请输入创建者昵称" @keyup.enter="collection.handleQuery" /></el-form-item>
+      <FilterBar :loading="collection.loading" @reset="resetQuery" @search="collection.handleQuery">
+        <el-form-item label="收藏集名称">
+          <el-input v-model="collection.queryParams.name" clearable placeholder="请输入收藏集名称" @keyup.enter="collection.handleQuery" />
+        </el-form-item>
+        <el-form-item label="创建者">
+          <el-input v-model="collection.queryParams.nickName" clearable placeholder="请输入创建者昵称" @keyup.enter="collection.handleQuery" />
+        </el-form-item>
         <el-form-item label="创建时间">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" style="width: 240px" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" @change="collection.handleQuery" />
+          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="collection.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+      </FilterBar>
       <el-row class="mb8">
         <el-button v-hasPermi="['post:collection:remove']" :disabled="collection.multiple" :icon="Delete" plain type="danger" @click="collection.handleDelete">删除</el-button>
-        <right-toolbar v-model:show-search="collection.showSearch" @query-table="collection.getList" />
       </el-row>
       <el-table v-loading="collection.loading" :data="collection.list" @selection-change="collection.handleSelectionChange">
         <el-table-column type="selection" width="55" />
@@ -74,13 +73,13 @@
 </template>
 <script setup name="CollectionManagement">
 import dayjs from 'dayjs';
-import { Delete, Document, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Document } from '@element-plus/icons-vue';
 
 import { ElMessage } from 'element-plus';
 
 import { delCollection, listCollection, listCollectionArticles } from '@/api/post/collection';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
 
 const dateRange = ref([]);
 

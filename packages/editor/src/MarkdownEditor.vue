@@ -1,20 +1,22 @@
 <!-- 共享 Markdown 编辑器：textarea + 工具栏 + Ctrl+B/I 快捷键 + 字数/行数统计 + 左写右预览 + 粘贴/按钮图片上传。
      上传经 uploadImage 回调注入（裁剪/上传/地址补全是宿主业务，包不绑死任何 app 的体系）；
      预览渲染走 @nest-article/markdown 的 createMarkdownRenderer，与前台文章页同源；
-     工具栏/快捷键/字数统计逻辑自 client useMarkdownEditor 逐行迁入（集合不变）。 -->
+     工具栏/快捷键/字数统计逻辑自 client useMarkdownEditor 逐行迁入（集合不变）。
+     只读态（readonly，审核锁定等场景）：textarea 只读、隐藏工具栏、快捷键/粘贴/拖入全部短路；
+     不传该 prop 时行为与旧版完全一致（两端既有用法向后兼容）。 -->
 <template>
   <div
     ref="rootRef"
     class="na-md-editor"
-    :class="{ 'na-md-editor-dragging': dragging }"
+    :class="{ 'na-md-editor-dragging': dragging, 'na-md-editor-readonly': readonly }"
     :style="{ height }"
     @dragenter="handleDragEnter"
     @dragover="handleDragOver"
     @dragleave="handleDragLeave"
     @drop="handleDrop"
   >
-    <!-- 工具栏 -->
-    <div class="na-md-editor-toolbar">
+    <!-- 工具栏（只读态隐藏：插入类操作对只读内容无意义，逐个按钮禁用反而留一排灰按钮） -->
+    <div v-if="!readonly" class="na-md-editor-toolbar">
       <button class="na-md-editor-tool-btn na-md-editor-tool-text" type="button" title="标题" @click="cycleHeading">H</button>
       <button class="na-md-editor-tool-btn na-md-editor-tool-text" type="button" title="加粗 (Ctrl+B)" @click="wrapInline('**', '**', '加粗文本')"><b>B</b></button>
       <button class="na-md-editor-tool-btn na-md-editor-tool-text" type="button" title="斜体 (Ctrl+I)" @click="wrapInline('*', '*', '斜体文本')"><i>I</i></button>
@@ -78,7 +80,8 @@
         v-model="content"
         class="na-md-editor-input"
         :placeholder="placeholder"
-        @keydown="handleShortcut"
+        :readonly="readonly"
+        @keydown="handleTextareaKeydown"
         @paste="handlePaste"
         @scroll="handleScrollSync"
       />
@@ -155,12 +158,15 @@ const props = withDefaults(
     height?: string;
     /** 是否左写右预览（预览渲染与前台文章页同源） */
     preview?: boolean;
+    /** 只读态：textarea 只读、隐藏工具栏、快捷键/粘贴/拖入短路（审核锁定等场景，宿主不传时行为不变） */
+    readonly?: boolean;
   }>(),
   {
     uploadImage: undefined,
     placeholder: '请输入内容（支持 Markdown 语法）',
     height: '100%',
-    preview: true
+    preview: true,
+    readonly: false
   }
 );
 
@@ -324,6 +330,14 @@ onBeforeUnmount(() => {
   clipboard = null;
 });
 
+// 快捷键入口（只读态短路）：不拦默认行为，Tab 仍可移动焦点，textarea 本身 readonly 挡住键入
+const handleTextareaKeydown = (event: KeyboardEvent) => {
+  if (props.readonly) {
+    return;
+  }
+  handleShortcut(event);
+};
+
 // ---------- 图片上传（工具栏按钮 + 粘贴）：经 uploadImage 回调交宿主处理 ----------
 const imgInput = ref<HTMLInputElement | null>(null);
 const uploading = ref(false);
@@ -339,8 +353,11 @@ const handleImgChange = (event: Event) => {
   }
 };
 
-// 粘贴截图直接进入上传流程
+// 粘贴截图直接进入上传流程（只读态短路：不拦默认行为，readonly textarea 粘贴本就无效）
 const handlePaste = (event: ClipboardEvent) => {
+  if (props.readonly) {
+    return;
+  }
   const file = Array.from(event.clipboardData?.files || []).find((f) => /^image\//.test(f.type));
   if (file) {
     event.preventDefault();
@@ -393,8 +410,10 @@ let dragDepth = 0;
 
 const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types || []).includes('Files');
 
+// 只读态拖拽短路：不 preventDefault 即非合法投放目标，浏览器会拒绝投放（光标显示禁行），
+// 松手既不导入也不会触发浏览器打开文件（只有未拦截的 drop 才会导航，而非 drop 被拒）
 const handleDragEnter = (event: DragEvent) => {
-  if (!hasFiles(event)) {
+  if (!hasFiles(event) || props.readonly) {
     return;
   }
   event.preventDefault();
@@ -403,7 +422,7 @@ const handleDragEnter = (event: DragEvent) => {
 };
 
 const handleDragOver = (event: DragEvent) => {
-  if (!hasFiles(event)) {
+  if (!hasFiles(event) || props.readonly) {
     return;
   }
   // 只拦截文件拖拽以允许 drop；textarea 内选区拖动（非文件）不受影响
@@ -472,6 +491,9 @@ const importMarkdownFile = (file: File) => {
 };
 
 const handleDrop = (event: DragEvent) => {
+  if (props.readonly) {
+    return;
+  }
   dragDepth = 0;
   dragging.value = false;
   const files = Array.from(event.dataTransfer?.files || []);
@@ -516,6 +538,13 @@ const handleScrollSync = () => {
   &.na-md-editor-dragging {
     outline: 2px dashed var(--color-primary, #4f6bff);
     outline-offset: -2px;
+  }
+
+  // 只读态：编辑区即纯展示，指针退化为默认（工具栏已隐藏）
+  &.na-md-editor-readonly {
+    .na-md-editor-input {
+      cursor: default;
+    }
   }
 
   // ---------- 工具栏 ----------

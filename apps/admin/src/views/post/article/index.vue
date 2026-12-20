@@ -63,28 +63,37 @@
         <el-divider v-if="subject.state.selectNode.id && subject.state.selectNode.id !== 0" content-position="left">文章列表</el-divider>
 
         <!-- 搜索表单 -->
-        <el-form ref="queryArticleRef" v-no-enter :inline="true" :model="article.queryParams">
-        <el-form-item label="标题" prop="title">
-          <el-input v-model="article.queryParams.title" clearable placeholder="请输入文章标题" style="width: 200px" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
-        </el-form-item>
-        <el-form-item label="作者" prop="author">
-          <el-input v-model="article.queryParams.author" clearable placeholder="请输入作者" style="width: 150px" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
-        </el-form-item>
-        <el-form-item label="发布" prop="publishStatus">
-          <el-select v-model="article.queryParams.publishStatus" clearable placeholder="请选择发布状态" style="width: 150px">
-            <el-option v-for="dict in post_article_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="审核" prop="auditStatus">
-          <el-select v-model="article.queryParams.auditStatus" clearable placeholder="请选择审核状态" style="width: 150px">
-            <el-option v-for="dict in post_article_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="article.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="article.resetQuery">重置</el-button>
-        </el-form-item>
-        </el-form>
+        <FilterBar :loading="article.loading" :more-active="moreActiveCount" @reset="resetArticleQuery" @search="article.handleQuery">
+          <el-form-item label="标题">
+            <el-input v-model="article.queryParams.title" clearable placeholder="请输入文章标题" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
+          </el-form-item>
+          <el-form-item label="作者">
+            <el-input v-model="article.queryParams.author" clearable placeholder="请输入作者" @keyup.enter="article.handleQuery" @blur="handleQueryBlur" />
+          </el-form-item>
+          <el-form-item label="发布">
+            <el-select v-model="article.queryParams.publishStatus" clearable placeholder="请选择发布状态">
+              <el-option v-for="dict in post_article_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <template #more>
+            <el-form-item label="审核">
+              <el-select v-model="article.queryParams.auditStatus" clearable placeholder="请选择审核状态">
+                <el-option v-for="dict in post_article_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="发布时间">
+              <el-date-picker
+                v-model="publishTimeRange"
+                :default-time="defaultPublishTime"
+                end-placeholder="结束日期"
+                range-separator="-"
+                start-placeholder="开始日期"
+                type="daterange"
+                value-format="YYYY-MM-DD HH:mm:ss"
+              />
+            </el-form-item>
+          </template>
+        </FilterBar>
 
         <!-- 操作按钮 -->
         <el-row class="mb8" :gutter="10">
@@ -94,7 +103,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['post:article:remove']" :disabled="article.multiple" :icon="Delete" plain type="danger" @click="article.handleDelete">删除</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="article.showSearch" @query-table="article.getList" />
         </el-row>
 
         <!-- 数据表格 -->
@@ -130,7 +138,14 @@
         <el-table-column align="left" label="点赞" prop="likeNum" width="80" />
         <el-table-column align="left" label="阅读" prop="readNum" width="80" />
         <el-table-column align="left" label="评论" prop="commentNum" width="80" />
-        <el-table-column align="left" label="发布时间" prop="publishTime" width="170" />
+        <!-- 发布时间列统一承载两种时间：定时待发布用橙色「定时」标签 + 排期时间区分，其余显示实际发布时间或 — -->
+        <el-table-column align="left" label="发布时间" prop="publishTime" width="210">
+          <template #default="scope">
+            <ScheduledPublishBadge v-if="scope.row.scheduledPublishTime" :value="scope.row.scheduledPublishTime" />
+            <span v-else-if="scope.row.publishTime">{{ scope.row.publishTime }}</span>
+            <span v-else class="scheduled-time-empty">—</span>
+          </template>
+        </el-table-column>
         <el-table-column align="left" label="创建时间" prop="createTime" width="170" />
         <el-table-column align="center" class-name="small-padding" fixed="right" label="操作" width="220">
           <template #default="scope">
@@ -168,20 +183,23 @@
 </template>
 
 <script setup name="Article">
-import { Delete, Edit, Loading, Plus, Refresh, Search, View } from '@element-plus/icons-vue';
+import { Delete, Edit, Loading, Plus, View } from '@element-plus/icons-vue';
 import { ArticlePreview } from '@nest-article/editor';
+import { formatDateTime } from '@nest-article/utils';
 import '@nest-article/editor/style.css';
 import '@nest-article/markdown/style.css';
 
 import { listArticle, delArticle, getArticle } from '@/api/post/article';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import request from '@/composables/common/useRequest';
 import { useSubject } from '@/composables/post/useSubject';
-import { useCrud } from '@/composables/useCrud';
-import request from '@/composables/useRequest';
 import { getImageUrl } from '@/utils/image';
 import { checkPermi } from '@/utils/permission';
 
 import ArticleForm from './components/ArticleForm';
 import AuditQueue from './components/AuditQueue.vue';
+import ScheduledPublishBadge from './components/ScheduledPublishBadge.vue';
 
 const router = useRouter();
 
@@ -190,13 +208,15 @@ const { post_article_publish_status, post_article_audit_status } = useDict('post
 // 使用专栏管理 composable
 const subject = useSubject();
 
-const queryArticleRef = ref(null);
+// 发布时间搜索：按自然日闭区间（开始 00:00:00 ~ 结束 23:59:59）；展示列里的实际发布时间与定时排期时间任一命中即可
+const publishTimeRange = ref([]);
+const defaultPublishTime = [new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)];
 
 // 文章管理（编辑对话框复用 ArticleForm 子组件，绑定 open/title/form）
 const article = useCrud({
   api: {
     list: async (params) => {
-      const res = await listArticle(params);
+      const res = await listArticle(addDateRange(params, publishTimeRange.value));
       res.data.list = res.data.list || [];
       res.data.total = res.data.total || 0;
       // 格式化时间字段
@@ -217,9 +237,17 @@ const article = useCrud({
   texts: {
     // 单行删除带文章标题，批量删除带选中篇数
     deleteConfirm: (ids, row) => `是否确认删除文章${row?.title ? `"${row.title}"` : `选中的 ${Array.isArray(ids) ? ids.length : 1} 篇文章`}？`
-  },
-  queryRef: queryArticleRef
+  }
 });
+
+// 重置按钮：清空发布时间范围后再走通用查询重置
+const resetArticleQuery = () => {
+  publishTimeRange.value = [];
+  article.resetQuery();
+};
+
+// 折叠区生效条件数：审核状态、发布时间范围；收起后仍通过按钮徽标提示有隐藏条件生效
+const moreActiveCount = computed(() => (article.queryParams.auditStatus ? 1 : 0) + (Array.isArray(publishTimeRange.value) && publishTimeRange.value.length === 2 ? 1 : 0));
 
 // ---------- 「文章列表 / 审核队列」tab ----------
 // 审核队列只对持 post:article:audit 的角色可见（队列与人工审核接口同权限串）
@@ -288,13 +316,15 @@ const previewStats = ref(null);
 const previewCoverUrl = computed(() => getImageUrl(previewArticle.value.cover || ''));
 const previewAuthorName = computed(() => previewArticle.value.userInfo?.nickName || previewArticle.value.author || '佚名');
 const previewAuthorAvatar = computed(() => getImageUrl(previewArticle.value.userInfo?.avatar || ''));
-const previewPublishTime = computed(() => (previewArticle.value.publishTime ? String(previewArticle.value.publishTime).slice(0, 16) : ''));
+// 接口返回的发布时间是 ISO 串：统一按本地时区格式化（与 client 预览/详情页同口径）
+const previewPublishTime = computed(() => formatDateTime(previewArticle.value.publishTime, 'YYYY-MM-DD HH:mm'));
 // 审核抽屉的全屏预览由抽屉按记录上的专栏解析好名称传进来：那个专栏不一定在左侧已加载的分页里
 const previewSubjectTitlePreset = ref('');
 const previewSubjectTitle = computed(() => {
   if (previewSubjectTitlePreset.value) return previewSubjectTitlePreset.value;
-  const subjectId = previewArticle.value.subjectId;
-  return subject.state.list.find((item) => String(item.id) === String(subjectId))?.title || '';
+  const subjectId = Number(previewArticle.value.subjectId) || 0;
+  if (!subjectId) return '未归类';
+  return subject.state.list.find((item) => String(item.id) === String(subjectId))?.title || `专栏 #${subjectId}`;
 });
 
 // 与前台作者卡同口径：guest 文章列表按 userId 过滤，total 即文章数，readNum/likeNum 求和
@@ -514,6 +544,10 @@ const handleArticleSuccess = () => {
   .is-loading {
     font-size: 18px;
   }
+}
+
+.scheduled-time-empty {
+  color: var(--el-text-color-placeholder);
 }
 
 // 加载图标动画

@@ -1,8 +1,12 @@
-import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
 import { ArticleSourceEnum, AuditRecordKindEnum, AuditRecordStatusEnum, AuditReviewActionEnum, AuditReviewAnnotationDecisionEnum, AuditRiskLevelEnum, AuditAiStatusEnum } from '@nest-article/shared';
+
+/** 定时时间必须带时区（Z 或 ±HH:mm）；不带时区的本地时间会被 new Date 按服务器时区解释，和用户选择相差数小时 */
+const SCHEDULE_TIMEZONE_SUFFIX = /(Z|[+-]\d{2}:\d{2})$/;
+const SCHEDULE_TIMEZONE_MESSAGE = '定时发布时间必须携带时区（Z 或 ±HH:mm）';
 
 /**
  * 提交审核 DTO（作者）
@@ -49,6 +53,42 @@ export class SubmitArticleAuditDto {
   @IsOptional()
   @IsEnum(ArticleSourceEnum)
   source?: string;
+
+  @ApiProperty({
+    required: false,
+    description: '定时发布时间（ISO 8601 带时区）：省略为审核通过后立即发布；仅首发文章可传（新文章 / 从未发布过的草稿），须在 8 小时后至 7 天内',
+  })
+  @IsOptional()
+  @IsDateString()
+  @Matches(SCHEDULE_TIMEZONE_SUFFIX, { message: SCHEDULE_TIMEZONE_MESSAGE })
+  scheduledPublishTime?: string;
+}
+
+/**
+ * 修改定时发布时间 DTO（作者，过审后、到点前）
+ * 时间窗口与提交时相同；文章须为本人处于「待发布（定时）」的文章
+ */
+export class RescheduleArticleDto {
+  @ApiProperty({ required: true, description: '文章ID' })
+  @IsNumber()
+  @Min(1)
+  id: number;
+
+  @ApiProperty({ required: true, description: '新的定时发布时间（ISO 8601 带时区），须在 8 小时后至 7 天内' })
+  @IsDateString()
+  @Matches(SCHEDULE_TIMEZONE_SUFFIX, { message: SCHEDULE_TIMEZONE_MESSAGE })
+  scheduledPublishTime: string;
+}
+
+/**
+ * 定时发布动作 DTO（立即发布 / 取消定时，作者）
+ * 文章须为本人处于「待发布（定时）」的文章
+ */
+export class ArticleScheduleActionDto {
+  @ApiProperty({ required: true, description: '文章ID' })
+  @IsNumber()
+  @Min(1)
+  id: number;
 }
 
 /**
@@ -292,16 +332,18 @@ export class SetAiAuditEnabledDto {
 }
 
 /**
- * 测试 AI 接入连接 DTO：优先用入参字段；带 id 时用该行已保存的密钥；都没有用当前使用中配置
+ * 测试 AI 接入连接 DTO：密钥与接口地址同源——入参给了 apiKey 才用入参的地址；
+ * 只带 id 时用该行已保存的密钥，且只能发往该行保存的地址（地址改了要重填密钥）；
+ * 都没带时回落当前使用中配置，地址也只用该配置的
  */
 export class TestAiAuditConfigDto {
-  @ApiProperty({ required: false, description: '配置ID（带上用它已保存的密钥）' })
+  @ApiProperty({ required: false, description: '配置ID（带上用它已保存的密钥与地址）' })
   @IsOptional()
   @IsNumber()
   @Min(1)
   id?: number;
 
-  @ApiProperty({ required: false, description: '接口地址（留空用配置里的）' })
+  @ApiProperty({ required: false, description: '接口地址（只有同时传了 apiKey 才允许与已保存的不同）' })
   @IsOptional()
   @IsString()
   @Length(0, 255)
@@ -313,7 +355,7 @@ export class TestAiAuditConfigDto {
   @Length(0, 64)
   model?: string;
 
-  @ApiProperty({ required: false, description: 'API Key（留空用已保存的密钥）' })
+  @ApiProperty({ required: false, description: 'API Key（留空用已保存的密钥，只发往该配置保存的地址）' })
   @IsOptional()
   @IsString()
   @Length(0, 200)

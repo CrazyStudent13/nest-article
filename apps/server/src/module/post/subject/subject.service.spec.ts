@@ -72,7 +72,13 @@ describe('PostSubjectService', () => {
     manager = makeManager();
     subjectManager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     (subjectRepo as any).manager = subjectManager;
-    service = new PostSubjectService(subjectRepo as any, subjectSubRepo as any, articleRepo as any);
+    service = new PostSubjectService(
+      subjectRepo as any,
+      subjectSubRepo as any,
+      articleRepo as any,
+      { assertAllowed: jest.fn().mockResolvedValue(undefined) } as any,
+      { assertVisible: jest.fn().mockResolvedValue(undefined) } as any,
+    );
   });
 
   describe('findMyAll', () => {

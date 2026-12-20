@@ -1,4 +1,4 @@
-import request from '@/composables/useRequest';
+import request from '@/composables/common/useRequest';
 
 // 查询字典类型列表
 export function listType(query) {

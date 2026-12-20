@@ -2,23 +2,19 @@
   <!-- 通知公告 -->
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="notice.showSearch" ref="queryRef" v-no-enter :inline="true" :model="notice.queryParams">
-        <el-form-item label="公告标题" prop="noticeTitle">
+      <FilterBar :loading="notice.loading" @reset="notice.resetQuery" @search="notice.handleQuery">
+        <el-form-item label="公告标题">
           <el-input v-model.trim="notice.queryParams.noticeTitle" clearable placeholder="请输入公告标题" @keyup.enter="notice.handleQuery" />
         </el-form-item>
-        <el-form-item label="操作人员" prop="createBy">
+        <el-form-item label="操作人员">
           <el-input v-model.trim="notice.queryParams.createBy" clearable placeholder="请输入操作人员" @keyup.enter="notice.handleQuery" />
         </el-form-item>
-        <el-form-item label="类型" prop="noticeType">
-          <el-select v-model="notice.queryParams.noticeType" clearable placeholder="公告类型" style="width: 100px">
+        <el-form-item label="类型">
+          <el-select v-model="notice.queryParams.noticeType" clearable placeholder="公告类型">
             <el-option v-for="dict in sys_notice_type" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" :loading="notice.loading" type="primary" @click="notice.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" :loading="notice.loading" @click="notice.resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+      </FilterBar>
 
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
@@ -27,7 +23,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['system:notice:remove']" :disabled="notice.multiple" :icon="Delete" plain type="danger" @click="notice.handleDelete">删除</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="notice.showSearch" @query-table="notice.getList" />
       </el-row>
 
       <el-table v-loading="notice.loading" :data="notice.list" @selection-change="notice.handleSelectionChange">
@@ -96,8 +91,8 @@
         </div>
         <template #footer>
           <div class="drawer-footer">
-            <el-button :loading="notice.formLoading" type="primary" @click="notice.submitForm">确 定</el-button>
             <el-button @click="notice.cancel">取 消</el-button>
+            <el-button :loading="notice.formLoading" type="primary" @click="notice.submitForm">确 定</el-button>
           </div>
         </template>
       </el-drawer>
@@ -106,7 +101,7 @@
 </template>
 
 <script setup name="Notice">
-import { Delete, Edit, Plus, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete, Edit, Plus } from '@element-plus/icons-vue';
 import { MarkdownEditor } from '@nest-article/editor';
 
 import { listNotice, getNotice, delNotice, addNotice, updateNotice } from '@/api/system/notice';
@@ -114,13 +109,12 @@ import '@nest-article/editor/style.css';
 // 预览区 markdown-body 样式与前台文章页同源（组件包不重复打包渲染样式，由宿主引入）
 import '@nest-article/markdown/style.css';
 
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const { sys_notice_status, sys_notice_type } = useDict('sys_notice_status', 'sys_notice_type');
 
 // 表单 ref
-const queryRef = ref();
 const noticeFormRef = ref();
 
 // 表单校验规则
@@ -135,9 +129,8 @@ const notice = useCrud({
   api: { list: listNotice, get: getNotice, add: addNotice, update: updateNotice, del: delNotice },
   idKey: 'noticeId',
   name: '公告',
-  query: { noticeTitle: '', createBy: null, status: null },
+  query: { noticeTitle: '', createBy: '', noticeType: '' },
   form: { noticeType: '1', status: '0' }, // 默认选中第一个类型（通知公告），默认启用状态
-  queryRef,
   formRef: noticeFormRef
 });
 

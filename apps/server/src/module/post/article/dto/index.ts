@@ -66,7 +66,12 @@ export class CreatePostArticleDto {
   @IsBoolean()
   isDraft?: boolean;
 
-  @ApiProperty({ required: false, description: '定时发布时间' })
+  /**
+   * 定时发布时间：第一期不消费（保留字段兼容管理端编辑器既有表单）。定时发布走提交审核
+   * （SubmitArticleAuditDto.scheduledPublishTime，随审核记录冻结）；create / update 在服务端剥离此字段，
+   * 管理端直发定时的打通见第二期
+   */
+  @ApiProperty({ required: false, description: '定时发布时间（当前不生效：定时发布请走提交审核的 scheduledPublishTime）' })
   @IsOptional()
   scheduledPublishTime?: Date;
 

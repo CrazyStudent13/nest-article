@@ -10,8 +10,14 @@
       <span class="comment-count">{{ commentNum }}</span>
     </h3>
 
+    <!-- 发言处罚提示：禁评与禁言都不能发表评论/回复；展示具体原因与解除时间，点赞等轻互动不受影响 -->
+    <div v-if="isLoggedIn && isCommentRestricted" class="comment-restriction" role="status">
+      <div class="comment-restriction__title">你当前处于{{ restrictionTypeLabel }}期，暂不能发表评论或回复</div>
+      <p>处罚原因：{{ activeRestriction?.reason }}</p>
+      <p>解除时间：{{ restrictionEndText }}</p>
+    </div>
     <!-- 编辑区:登录态显示头像+输入框;回复模式显示横幅,提交携带 parentId -->
-    <div v-if="isLoggedIn" class="comment-editor">
+    <div v-else-if="isLoggedIn" class="comment-editor">
       <span class="editor-avatar">
         <img v-if="myAvatarUrl" :src="myAvatarUrl" :alt="myNickName" />
         <span v-else class="avatar-fallback">{{ myNickName.slice(0, 1) }}</span>
@@ -65,7 +71,7 @@
                 @change="onCommentLikeChange(thread.root, $event)"
                 @pending="onCommentLikePending(thread.root.id, $event)"
               />
-              <button class="meta-btn" type="button" @click="startReply(thread.root)">
+              <button v-if="!isCommentRestricted" class="meta-btn" type="button" @click="startReply(thread.root)">
                 <AppIcon name="comment" :size="14" />
                 回复
               </button>
@@ -115,7 +121,7 @@
                   @change="onCommentLikeChange(reply, $event)"
                   @pending="onCommentLikePending(reply.id, $event)"
                 />
-                <button class="meta-btn" type="button" @click="startReply(reply)">
+                <button v-if="!isCommentRestricted" class="meta-btn" type="button" @click="startReply(reply)">
                   <AppIcon name="comment" :size="14" />
                   回复
                 </button>
@@ -152,6 +158,7 @@
 
 <script setup lang="ts">
 import { formatRelativeTime } from '@nest-article/utils'
+import { useSubmitLock } from '@nest-article/ui'
 import type { CommentItem } from '@nest-article/shared'
 
 const props = withDefaults(
@@ -174,6 +181,7 @@ const emit = defineEmits<{
 
 const config = useRuntimeConfig()
 const { isLoggedIn, user } = useUser()
+const { activeRestriction, isCommentRestricted, restrictionTypeLabel, restrictionEndText } = useRestriction()
 const { openLogin } = useAuthModal()
 const { fetchComments, addComment, deleteComment } = useComment()
 
@@ -191,13 +199,17 @@ const myAvatarUrl = computed(() => toCoverUrl(config.public.apiBase, user.value?
 
 // ---------- 回复模式:非空时编辑器处于回复状态,提交携带 parentId ----------
 const commentDraft = ref('')
-const commentBusy = ref(false)
+// 发布评论的提交锁：点击「发布」的同一时刻同步上锁，评论请求结束才解锁；进行中重复点击被锁忽略
+const { busy: commentBusy, run: runSubmit } = useSubmitLock()
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const replyTo = ref<CommentItem | null>(null)
 
 const startReply = (item: CommentItem) => {
   if (!isLoggedIn.value) {
     openLogin()
+    return
+  }
+  if (isCommentRestricted.value) {
     return
   }
   replyTo.value = item
@@ -448,16 +460,18 @@ const toggleThread = (thread: CommentThread) => {
 }
 
 // ---------- 发表:带 parentId 即回复;计数回抛父组件同步文章冗余字段 ----------
-const submitComment = async () => {
+// 发布入口：锁在点击的同一时刻上（按钮「发布中…」+ 禁用），内容校验与请求都在锁内；发布过程见 doSubmitComment
+const submitComment = () => runSubmit(doSubmitComment)
+
+const doSubmitComment = async () => {
   const content = commentDraft.value.trim()
-  if (!content || commentBusy.value) {
+  if (!content) {
     return
   }
   const articleId = props.articleId
   if (!articleId) {
     return
   }
-  commentBusy.value = true
   try {
     const created = await addComment(articleId, content, replyTo.value?.id ?? undefined)
     // 请求期间已切到别的文章:评论虽已发出,但不能写进当前文章的列表与计数
@@ -482,8 +496,6 @@ const submitComment = async () => {
     }
   } catch (error: any) {
     showToast(error?.message || '评论发布失败，请稍后再试', 'error')
-  } finally {
-    commentBusy.value = false
   }
 }
 
@@ -657,6 +669,30 @@ const removeComment = async (item: CommentItem) => {
           color: var(--color-text-3);
         }
       }
+    }
+  }
+
+  // 禁评/禁言提示：展示处罚类型、原因与解除时间（原因来自管理员填写，服务端 604 兜底仍会拦提交）
+  .comment-restriction {
+    margin-bottom: 12px;
+    padding: 14px 16px;
+    border: 1px solid rgba(230, 132, 41, 0.28);
+    border-radius: var(--radius-sm);
+    background-color: rgba(230, 132, 41, 0.08);
+    color: var(--color-text-2);
+
+    &__title {
+      margin-bottom: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--color-text-1);
+    }
+
+    p {
+      margin: 2px 0;
+      font-size: 13px;
+      line-height: 22px;
+      overflow-wrap: anywhere;
     }
   }
 

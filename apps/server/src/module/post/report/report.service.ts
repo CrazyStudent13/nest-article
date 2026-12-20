@@ -4,7 +4,7 @@ import { In, Not, Repository } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { PublishStatusEnum, ReportStatusEnum } from '@nest-article/shared';
+import { PublishStatusEnum, ReportStatusEnum, UserRestrictionTypeEnum } from '@nest-article/shared';
 import { PostReportEntity } from './entities/report.entity';
 import { CreateReportDto, HandleReportDto, ListReportDto, ReportHandleActionEnum, ReportTargetTypeEnum } from './dto/index';
 import { PostArticleEntity } from '../article/entities/article.entity';
@@ -16,6 +16,7 @@ import { UserService } from 'src/module/system/user/user.service';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { StatusEnum } from 'src/common/enum/index';
 import { SYS_USER_TYPE } from 'src/common/constant/index';
+import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 /** 单用户 24h 内跨目标举报上限（防刷；同目标重复由唯一索引挡住，这里管的是「换目标刷举报」） */
 const MAX_REPORTS_PER_DAY = 10;
@@ -25,9 +26,71 @@ const REPORT_RATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 /**
  * 文章自动下架阈值：同一文章的**不同用户**待处理举报达到该人数时，提交举报事务内自动下架。
  * 自动下架是保护性措施（先下架防扩散）——举报记录保持待处理由管理员复核，可恢复上架；
- * 阈值以内的人工举报不触发，作者自恢复被挡的口径见 article.service.update（同阈值拦截）
+ * 阈值以内的人工举报不触发，作者自恢复被挡的口径见下方 findArticleReportTakedowns
  */
 export const AUTO_OFFLINE_REPORTERS = 100;
+
+/** 文章「因举报下架」的原因：管理员核实成立后下架 / 待处理举报人数达到自动下架阈值 */
+export type ReportTakedownReason = 'upheld' | 'threshold';
+
+/** 作者自行重新上架被举报下架拦下时按原因给的提示（审核结果通知另有文案，见 audit.service.buildResultNotice） */
+export const REPORT_TAKEDOWN_MESSAGES: Record<ReportTakedownReason, string> = {
+  upheld: '该文章因举报已下架，如需恢复发布请联系管理员申诉',
+  threshold: '该文章被大量用户举报待复核，如需恢复发布请联系管理员',
+};
+
+/** 举报下架判定只需执行 SQL：事务管理器与仓储都满足，可在调用方事务内执行 */
+export interface ReportQueryRunner {
+  query(sql: string, params?: any[]): Promise<any>;
+}
+
+/**
+ * 举报下架判定（唯一口径，文章更新与人工审核共用——改这里两处同时生效）：
+ * 满足任一条件即视为「因举报下架」，文章不能借自行重新上架 / 审核通过回到已发布，恢复须走管理员复核（申诉）
+ * - upheld：存在结论成立且处置动作为下架的举报（管理员核实后下架，长期有效）
+ * - threshold：不同用户的待处理举报达到 AUTO_OFFLINE_REPORTERS（被自动下架、尚未复核；复核后不再计入）
+ * 两种同时命中按 upheld 记（已被核实下架，不随待处理举报被处理而解除）
+ * @param runner 事务管理器或仓储
+ * @param articleIds 文章 id 列表（可含重复与非法值，内部去重过滤）
+ * @returns 文章 id → 下架原因；不在返回里的文章不受限
+ */
+export async function findArticleReportTakedowns(runner: ReportQueryRunner, articleIds: number[]): Promise<Map<number, ReportTakedownReason>> {
+  const reasons = new Map<number, ReportTakedownReason>();
+  const ids = [...new Set((articleIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+  if (!ids.length) {
+    return reasons;
+  }
+
+  // 两条查询都走 idx_target_status (target_type, target_id, status)；先查待处理人数，成立下架的后写以覆盖原因
+  const thresholdRows: Array<{ id: number | string }> = await runner.query(
+    'SELECT target_id AS id FROM post_report WHERE target_type = ? AND target_id IN (?) AND status = ? GROUP BY target_id HAVING COUNT(DISTINCT reporter_id) >= ?',
+    [ReportTargetTypeEnum.POST, ids, ReportStatusEnum.PENDING, AUTO_OFFLINE_REPORTERS],
+  );
+  for (const row of thresholdRows || []) {
+    if (row?.id !== undefined && row?.id !== null) {
+      reasons.set(Number(row.id), 'threshold');
+    }
+  }
+  const upheldRows: Array<{ id: number | string }> = await runner.query(
+    'SELECT DISTINCT target_id AS id FROM post_report WHERE target_type = ? AND target_id IN (?) AND status = ? AND handle_action = ?',
+    [ReportTargetTypeEnum.POST, ids, ReportStatusEnum.UPHELD, ReportHandleActionEnum.UNPUBLISH],
+  );
+  for (const row of upheldRows || []) {
+    if (row?.id !== undefined && row?.id !== null) {
+      reasons.set(Number(row.id), 'upheld');
+    }
+  }
+  return reasons;
+}
+
+/**
+ * 单篇文章是否因举报下架（findArticleReportTakedowns 的单篇便捷写法）
+ * @param runner 事务管理器或仓储
+ * @param articleId 文章 id
+ */
+export async function isArticleTakenDownByReport(runner: ReportQueryRunner, articleId: number): Promise<boolean> {
+  return (await findArticleReportTakedowns(runner, [articleId])).has(Number(articleId));
+}
 
 /**
  * 举报服务
@@ -53,6 +116,7 @@ export class PostReportService {
     private readonly dictService: DictService,
     private readonly userService: UserService,
     private readonly redisService: RedisService,
+    private readonly restrictionService: UserRestrictionService,
   ) {}
 
   /**
@@ -226,6 +290,16 @@ export class PostReportService {
   async handle(id: number, dto: HandleReportDto, handlerUserId: number) {
     // 驳回强制无动作；成立时按勾选执行
     const action: string | null = dto.status === ReportStatusEnum.UPHELD ? dto.handleAction || null : null;
+    const actionText =
+      action === ReportHandleActionEnum.UNPUBLISH
+        ? '，内容已下架'
+        : action === ReportHandleActionEnum.DISABLE_USER
+          ? '，该用户已被停用'
+          : action === ReportHandleActionEnum.COMMENT_BAN
+            ? '，该用户已被禁评'
+            : action === ReportHandleActionEnum.MUTE_USER
+              ? '，该用户已被禁言'
+              : '';
     // 停用动作的事务后置步骤：提交后改写目标用户会话快照为停用态并删键（身份验证按快照 status 校验，
     // 两步任一成功停用即生效，不依赖删键全部成功）
     let disableTargetId: number | null = null;
@@ -271,6 +345,32 @@ export class PostReportService {
           { publishStatus: PublishStatusEnum.OFFLINE },
         );
         unpublishApplied = !!offline.affected;
+      } else if (action === ReportHandleActionEnum.COMMENT_BAN || action === ReportHandleActionEnum.MUTE_USER) {
+        // 禁评 / 禁言：仅用户目标；处罚记录 + 给被处罚用户的处罚通知由 UserRestrictionService 在同一事务内落库，
+        // 与举报结论、给举报人的反馈通知原子提交（任一步失败整体回滚）。
+        if (report.targetType !== ReportTargetTypeEnum.USER) {
+          throw new BusinessException(400, '禁评/禁言动作仅适用于用户举报');
+        }
+        if (!dto.restrictionDuration) {
+          throw new BusinessException(400, '请选择处罚时长');
+        }
+        const restrictionReason = dto.restrictionReason?.trim();
+        if (!restrictionReason) {
+          // 用户明确要求：处罚通知必须写清“因为什么原因”，不允许只有结论没有原因
+          throw new BusinessException(400, '请填写对用户展示的处罚原因，通知中会明确写明');
+        }
+        await this.restrictionService.grantInTransaction(
+          manager,
+          {
+            userId: report.targetId,
+            type: action === ReportHandleActionEnum.COMMENT_BAN ? UserRestrictionTypeEnum.COMMENT : UserRestrictionTypeEnum.MUTE,
+            duration: dto.restrictionDuration,
+            endTime: dto.restrictionEndTime,
+            reason: restrictionReason,
+          },
+          handlerUserId,
+          { source: 'report', sourceId: id },
+        );
       } else if (action === ReportHandleActionEnum.DISABLE_USER) {
         if (report.targetType !== ReportTargetTypeEnum.USER) {
           throw new BusinessException(500, '停用动作仅适用于用户举报');
@@ -315,8 +415,6 @@ export class PostReportService {
 
       // 定向通知：处理结果必发举报人；下架处置再发被下架文章作者（Markdown 正文，通知详情页渲染）
       // 驳回不向举报人明说「未成立」（B 站口径），改为承诺持续关注，避免打击后续举报意愿
-      const actionText =
-        action === ReportHandleActionEnum.UNPUBLISH ? '，内容已下架' : action === ReportHandleActionEnum.DISABLE_USER ? '，该用户已被停用' : '';
       await manager.insert(SysNoticeEntity, {
         noticeTitle: '你举报的内容已处理',
         noticeType: '3',

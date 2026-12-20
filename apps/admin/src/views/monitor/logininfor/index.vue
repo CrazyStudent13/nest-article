@@ -1,26 +1,24 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form v-show="logininfor.showSearch" ref="queryRef" v-no-enter :inline="true" label-width="68px" :model="logininfor.queryParams">
-        <el-form-item label="登录地址" prop="ipaddr">
-          <el-input v-model="logininfor.queryParams.ipaddr" clearable placeholder="请输入登录地址" style="width: 240px" @keyup.enter="logininfor.handleQuery" />
+      <FilterBar :loading="logininfor.loading" :more-active="moreActiveCount" @reset="resetQuery" @search="logininfor.handleQuery">
+        <el-form-item label="登录地址">
+          <el-input v-model="logininfor.queryParams.ipaddr" clearable placeholder="请输入登录地址" @keyup.enter="logininfor.handleQuery" />
         </el-form-item>
-        <el-form-item label="用户账号" prop="userName">
-          <el-input v-model="logininfor.queryParams.userName" clearable placeholder="请输入用户账号" style="width: 240px" @keyup.enter="logininfor.handleQuery" />
+        <el-form-item label="用户账号">
+          <el-input v-model="logininfor.queryParams.userName" clearable placeholder="请输入用户账号" @keyup.enter="logininfor.handleQuery" />
         </el-form-item>
-        <el-form-item label="状态" prop="status">
-          <el-select v-model="logininfor.queryParams.status" clearable placeholder="登录状态" style="width: 140px">
+        <el-form-item label="状态">
+          <el-select v-model="logininfor.queryParams.status" clearable placeholder="登录状态">
             <el-option v-for="dict in sys_common_status" :key="dict.value" :label="dict.label" :value="dict.value" />
           </el-select>
         </el-form-item>
-        <el-form-item label="登录时间" style="width: 308px">
-          <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
-        </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="logininfor.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+        <template #more>
+          <el-form-item label="登录时间">
+            <el-date-picker v-model="dateRange" :default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]" end-placeholder="结束日期" range-separator="-" start-placeholder="开始日期" type="daterange" value-format="YYYY-MM-DD HH:mm:ss" />
+          </el-form-item>
+        </template>
+      </FilterBar>
 
       <el-row class="mb8" :gutter="10">
         <el-col :span="1.5">
@@ -35,7 +33,6 @@
         <el-col :span="1.5">
           <el-button v-hasPermi="['monitor:logininfor:export']" :icon="Download" plain type="warning" @click="logininfor.handleExport">导出</el-button>
         </el-col>
-        <right-toolbar v-model:show-search="logininfor.showSearch" @query-table="logininfor.getList" />
       </el-row>
 
       <el-table ref="logininforRef" v-loading="logininfor.loading" :data="logininfor.list" :default-sort="defaultSort" @selection-change="handleSelectionChange" @sort-change="handleSortChange">
@@ -65,17 +62,16 @@
 </template>
 
 <script setup name="Logininfor">
-import { Delete, Download, Refresh, Search, Unlock } from '@element-plus/icons-vue';
+import { Delete, Download, Unlock } from '@element-plus/icons-vue';
 
 import { list, delLogininfor, cleanLogininfor, unlockLogininfor } from '@/api/monitor/logininfor';
-import { addDateRange } from '@/composables/useCommon';
-import { useCrud } from '@/composables/useCrud';
-import { useDict } from '@/composables/useDict';
+import { addDateRange } from '@/composables/common/useCommon';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
 
 const { sys_common_status } = useDict('sys_common_status');
 
 const logininforRef = ref(null);
-const queryRef = ref(null);
 const dateRange = ref([]);
 const defaultSort = ref({ prop: 'loginTime', order: 'descending' });
 const selectName = ref([]);
@@ -90,9 +86,11 @@ const logininfor = useCrud({
   idKey: 'infoId',
   name: '访问记录',
   query: { ipaddr: undefined, userName: undefined, status: undefined, orderByColumn: undefined, isAsc: undefined },
-  exportUrl: 'monitor/logininfor/export',
-  queryRef
+  exportUrl: 'monitor/logininfor/export'
 });
+
+// 折叠区生效条件数：登录时间
+const moreActiveCount = computed(() => (Array.isArray(dateRange.value) && dateRange.value.length === 2 ? 1 : 0));
 
 // 重置按钮操作：额外清空日期范围并恢复默认排序
 const baseResetQuery = logininfor.resetQuery;

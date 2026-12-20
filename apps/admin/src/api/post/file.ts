@@ -1,4 +1,4 @@
-import { requestEnvelope } from '@/composables/useRequest';
+import { requestEnvelope } from '@/composables/common/useRequest';
 
 import type { PageResult } from '@nest-article/shared';
 

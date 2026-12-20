@@ -8,11 +8,12 @@ export class SysNoticeEntity extends BaseEntity {
   @PrimaryGeneratedColumn({ type: 'int', name: 'notice_id', comment: '公告ID' })
   public noticeId: number;
 
-  @Column({ type: 'varchar', name: 'notice_title', length: 50, default: '', comment: '公告标题' })
+  // 文章审核 / 定时发布的通知标题需容纳最长 64 字文章名与结论前后缀（系统通知列表自然换行展示全称）
+  @Column({ type: 'varchar', name: 'notice_title', length: 128, default: '', comment: '公告标题' })
   public noticeTitle: string;
 
-  //公告类型（1通知 2公告 3举报反馈 4反馈回复 5审核结果，字典 sys_notice_type）
-  @Column({ type: 'char', name: 'notice_type', length: 1, comment: '公告类型（1通知 2公告 3举报反馈 4反馈回复 5审核结果）' })
+  //公告类型（1通知 2公告 3举报反馈 4反馈回复 5审核结果 6账号处罚，字典 sys_notice_type）
+  @Column({ type: 'char', name: 'notice_type', length: 1, comment: '公告类型（1通知 2公告 3举报反馈 4反馈回复 5审核结果 6账号处罚）' })
   public noticeType: string;
 
   @Column({ type: 'longtext', name: 'notice_content', default: null, comment: '公告内容' })

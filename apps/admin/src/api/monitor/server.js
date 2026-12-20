@@ -1,4 +1,4 @@
-import request from '@/composables/useRequest';
+import request from '@/composables/common/useRequest';
 
 // 获取服务信息
 export function getServer() {

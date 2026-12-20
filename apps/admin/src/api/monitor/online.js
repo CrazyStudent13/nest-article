@@ -1,4 +1,4 @@
-import request from '@/composables/useRequest';
+import request from '@/composables/common/useRequest';
 
 // 查询在线用户列表
 export function list(query) {

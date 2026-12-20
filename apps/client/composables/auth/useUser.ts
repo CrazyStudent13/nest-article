@@ -1,5 +1,6 @@
 // 用户登录态：token 存 cookie，用户信息存全局 state（刷新页面后靠 getInfo 恢复）
 import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared'
+import type { ActiveUserRestriction } from '@nest-article/shared'
 
 export interface AuthUser {
   userId: number
@@ -12,6 +13,8 @@ export interface AuthUser {
   signature?: string
   /** 角色 key 列表（登录时快照，如 admin / editor / member）：内容管理角色判定用，口径同服务端 isContentManager */
   roles?: string[]
+  /** 当前生效的禁评/禁言（/getInfo 实时查询返回；null 表示无处罚。到期后本地按 endTime 自动忽略） */
+  restriction?: ActiveUserRestriction | null
 }
 
 export interface CaptchaInfo {
@@ -79,6 +82,7 @@ export const useUser = () => {
       // roles 是登录时快照的角色 key 列表（顶层字段，不随 user 下发），会员/管理角色的发布链路据此区分
       const raw: any = (res as any).user
       const roleList: any[] = Array.isArray((res as any).roles) ? (res as any).roles : []
+      const restriction: ActiveUserRestriction | null = (res as any).restriction ?? null
       user.value = raw
         ? {
             userId: raw.userId,
@@ -89,7 +93,8 @@ export const useUser = () => {
             sex: raw.sex,
             createTime: raw.createTime,
             signature: raw.signature,
-            roles: roleList.map((item) => (typeof item === 'string' ? item : item?.roleKey)).filter(Boolean)
+            roles: roleList.map((item) => (typeof item === 'string' ? item : item?.roleKey)).filter(Boolean),
+            restriction
           }
         : null
     } catch (error) {
@@ -118,6 +123,13 @@ export const useUser = () => {
     clearToken()
     user.value = null
     useNotify().resetUnread()
+  }
+
+  // 发言处罚状态同步：604 错误信封带最新 restriction，或客户端刷新时直接更新，无需重新登录
+  const setActiveRestriction = (restriction: ActiveUserRestriction | null) => {
+    if (user.value) {
+      user.value = { ...user.value, restriction: restriction ?? null }
+    }
   }
 
   // 验证码：登录场景按账号失败次数动态判断（3 次后返回 captchaEnabled: true）；
@@ -185,12 +197,12 @@ export const useUser = () => {
     await apiFetch('/api/resetPassword', { method: 'POST', body: payload })
   }
 
-  // 他人空间公开资料（guest 免登录，昵称/头像/账号状态，与文章列表携带的 userInfo 同口径）；
+  // 他人空间公开资料（guest 免登录，昵称/头像/个性签名/账号状态，与文章列表携带的 userInfo 同口径）；
   // status='1' 表示账号已停用，供空间页展示对外可见的停用标识；用户不存在/已删除返回 null，调用方降级占位展示
   const fetchGuestProfile = async (
     userId: number
-  ): Promise<{ userId: number; nickName: string; avatar?: string | null; status?: string } | null> => {
-    const res = await apiFetch<{ userId: number; nickName: string; avatar?: string | null; status?: string }>(
+  ): Promise<{ userId: number; nickName: string; avatar?: string | null; signature?: string | null; status?: string } | null> => {
+    const res = await apiFetch<{ userId: number; nickName: string; avatar?: string | null; signature?: string | null; status?: string }>(
       '/api/system/user/guest/profile',
       { query: { id: userId } }
     )
@@ -207,6 +219,7 @@ export const useUser = () => {
     fetchUserInfo,
     ensureUserRestored,
     clearLocalAuth,
+    setActiveRestriction,
     fetchCaptcha,
     logout,
     updateProfile,

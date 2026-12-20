@@ -22,7 +22,7 @@
             <span class="version-item__note" :class="{ 'is-empty': !row.note }" :title="row.note || '—'">{{ row.note || '—' }}</span>
             <span class="version-item__actions">
               <el-button v-if="canQueryRule || row.id === current?.id" link type="primary" @click="emit('view', row)">查看</el-button>
-              <el-button v-if="row.isActive !== '1' && canEdit" :loading="activating === row.id" link type="primary" @click="emit('activate', row)">恢复生效</el-button>
+              <el-button v-if="row.isActive !== '1' && canEdit" :disabled="!!activating" :loading="activating === row.id" link type="primary" @click="emit('activate', row)">恢复生效</el-button>
             </span>
           </div>
           <div class="version-item__meta">{{ row.categories?.length ?? 0 }} 个分类 · {{ row.createBy || '—' }} · {{ formatDateTime(row.createTime) || '—' }}</div>
@@ -44,7 +44,7 @@ defineProps({
   canQueryRule: { type: Boolean, default: false },
   // 有 post:auditRule:edit 才能恢复生效
   canEdit: { type: Boolean, default: false },
-  // 正在恢复生效的版本 id
+  // 正在恢复生效的版本 id（恢复请求进行中：该行按钮 loading，其余行禁用）
   activating: { type: Number, default: null }
 });
 

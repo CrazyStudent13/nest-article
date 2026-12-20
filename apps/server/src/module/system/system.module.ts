@@ -6,6 +6,7 @@ import { MenuModule } from './menu/menu.module';
 import { NoticeModule } from './notice/notice.module';
 import { RoleModule } from './role/role.module';
 import { UserModule } from './user/user.module';
+import { UserRestrictionModule } from './restriction/user-restriction.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { UserModule } from './user/user.module';
     NoticeModule,
     RoleModule,
     UserModule,
+    UserRestrictionModule,
   ],
 })
 export class SystemModule {}

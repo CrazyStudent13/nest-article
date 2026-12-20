@@ -1,18 +1,14 @@
 <template>
   <div class="app-container">
     <div class="main-card">
-      <el-form ref="queryRef" v-no-enter :inline="true" :model="online.queryParams">
-        <el-form-item label="登录地址" prop="ipaddr">
-          <el-input v-model="online.queryParams.ipaddr" clearable placeholder="请输入登录地址" style="width: 200px" @keyup.enter="online.handleQuery" />
+      <FilterBar :loading="online.loading" @reset="online.resetQuery" @search="online.handleQuery">
+        <el-form-item label="登录地址">
+          <el-input v-model="online.queryParams.ipaddr" clearable placeholder="请输入登录地址" @keyup.enter="online.handleQuery" />
         </el-form-item>
-        <el-form-item label="用户账号" prop="userName">
-          <el-input v-model="online.queryParams.userName" clearable placeholder="请输入用户账号" style="width: 200px" @keyup.enter="online.handleQuery" />
+        <el-form-item label="用户账号">
+          <el-input v-model="online.queryParams.userName" clearable placeholder="请输入用户账号" @keyup.enter="online.handleQuery" />
         </el-form-item>
-        <el-form-item>
-          <el-button :icon="Search" type="primary" @click="online.handleQuery">搜索</el-button>
-          <el-button :icon="Refresh" @click="online.resetQuery">重置</el-button>
-        </el-form-item>
-      </el-form>
+      </FilterBar>
       <el-table v-loading="online.loading" :data="online.list" style="width: 100%">
         <el-table-column align="center" label="序号" type="index" width="50">
           <template #default="scope">
@@ -43,20 +39,17 @@
 </template>
 
 <script setup name="Online">
-import { Delete, Refresh, Search } from '@element-plus/icons-vue';
+import { Delete } from '@element-plus/icons-vue';
 
 import { forceLogout, list as initData } from '@/api/monitor/online';
-import { useCrud } from '@/composables/useCrud';
-
-const queryRef = ref(null);
+import { useCrud } from '@/composables/common/useCrud';
 
 // 在线用户列表（仅查询与强退）
 const online = useCrud({
   api: { list: initData },
   idKey: 'tokenId',
   name: '会话',
-  query: { ipaddr: undefined, userName: undefined },
-  queryRef
+  query: { ipaddr: undefined, userName: undefined }
 });
 
 /** 强退按钮操作 */

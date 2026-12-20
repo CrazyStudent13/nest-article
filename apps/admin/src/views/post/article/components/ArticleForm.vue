@@ -69,8 +69,8 @@
     </el-form>
     <template #footer>
       <div class="dialog-footer">
-        <el-button type="primary" @click="handleSubmit">确 定</el-button>
         <el-button @click="handleCancel">取 消</el-button>
+        <el-button type="primary" @click="handleSubmit">确 定</el-button>
       </div>
     </template>
   </el-drawer>
@@ -83,7 +83,7 @@ import { useRouter } from 'vue-router';
 
 import { addArticle, updateArticle } from '@/api/post/article';
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
-import { useDict } from '@/composables/useDict';
+import { useDict } from '@/composables/common/useDict';
 
 const router = useRouter();
 

@@ -1,7 +1,7 @@
 import { UPLOAD_TIMEOUT_MS } from '@nest-article/shared';
 
-import { parseStrEmpty } from '@/composables/useCommon';
-import request from '@/composables/useRequest';
+import { parseStrEmpty } from '@/composables/common/useCommon';
+import request from '@/composables/common/useRequest';
 
 // 查询用户列表
 export function listUser(query) {

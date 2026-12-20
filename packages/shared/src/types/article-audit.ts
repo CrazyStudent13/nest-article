@@ -144,6 +144,8 @@ export interface ArticleAuditRecord {
   subjectId?: number | null;
   /** 文章来源（随快照生效；存量记录为 null），取值见 ArticleSourceEnum */
   source?: string | null;
+  /** 提交时选定的定时发布时间（随提交冻结；未选定定时为 null） */
+  scheduledPublishTime?: string | null;
   reviewUserId: number | null;
   reviewTime: string | null;
   /** 人工结论备注：驳回理由 */
@@ -177,6 +179,13 @@ export interface ArticleAuditRecord {
   articlePublishStatus?: string | null;
   /** 正文里的图片数量（仅详情返回；图片不在审核范围内，提醒审核人留意） */
   imageCount?: number;
+  /**
+   * 文章当前是否因举报下架（服务端回填，仅审核队列行与详情 record 携带）：
+   * 成立且处置为下架的举报、或不同用户待处理举报达到自动下架阈值；这类文章通过审核也只更新内容、保持下架，
+   * 恢复发布须由作者申诉、管理员复核。只对当前未在线的文章判定，在线 / 已删文章恒为 false。
+   * 字段缺失按 false 处理（旧版服务端不返回）
+   */
+  takenDownByReport?: boolean;
 }
 
 /**
@@ -192,6 +201,30 @@ export interface SubmitArticleAuditPayload {
   subjectId?: number;
   /** 文章来源，取值见 ArticleSourceEnum */
   source?: string;
+  /**
+   * 定时发布时间（ISO 8601 带时区）：省略表示审核通过后立即发布。
+   * 仅首发文章可传（新文章 / 从未发布过的草稿），且须落在 now + ARTICLE_SCHEDULE_MIN_LEAD_MS ~ now + ARTICLE_SCHEDULE_MAX_LEAD_MS 之间；
+   * 审核在定时时间之前通过则到点自动发布，晚于定时时间才通过则通过即发布
+   */
+  scheduledPublishTime?: string;
+}
+
+/**
+ * 修改定时发布时间（对应 server RescheduleArticleDto，PUT /post/article/schedule）
+ * 仅本人处于「待发布（定时）」的文章可用（publishStatus=1 且 auditStatus=2）；时间窗口与提交时相同
+ */
+export interface RescheduleArticlePayload {
+  id: number;
+  /** 新的定时发布时间（ISO 8601 带时区） */
+  scheduledPublishTime: string;
+}
+
+/**
+ * 定时发布动作（对应 server ArticleScheduleActionDto）：
+ * PUT /post/article/schedule/publish-now 立即发布（内容已过审）；PUT /post/article/schedule/cancel 取消定时（回草稿，需重新提交审核）
+ */
+export interface ArticleScheduleActionPayload {
+  id: number;
 }
 
 /**
@@ -273,6 +306,8 @@ export interface ArticleAuditLatest {
   desc: string | null;
   content: string;
   cover: string | null;
+  /** 提交时的专栏归属（快照；存量记录为空），客户端预览审核中提交稿时按它展示专栏名 */
+  subjectId?: number | null;
   /** 驳回理由（未通过时有值） */
   reviewRemark: string | null;
   reviewTime: string | null;
@@ -360,7 +395,7 @@ export interface SaveAuditAiConfigPayload {
   pollMs?: number;
 }
 
-/** 测试 AI 接入连接（POST /ai/test）：优先用入参字段；带 id 时用该行已保存的密钥；都没有用当前使用中配置 */
+/** 测试 AI 接入连接（POST /ai/test）：密钥与接口地址同源——入参带 apiKey 时用入参密钥、发往入参地址（地址留空才取所选来源保存的地址）；只带 id 时只用该行已保存的密钥、只发往它保存的地址（入参地址与保存的不一致会被拒绝）；都没有时回落当前使用中配置 */
 export interface TestAuditAiConfigPayload {
   id?: number;
   baseUrl?: string;

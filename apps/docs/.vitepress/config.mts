@@ -47,6 +47,7 @@ export default defineConfig({
             { text: '计数口径约定', link: '/client/counters' },
             { text: '关注模块约定', link: '/client/follow' },
             { text: '举报模块约定', link: '/client/report' },
+            { text: '用户禁评 / 禁言约定', link: '/client/user-restriction' },
             { text: '反馈模块约定', link: '/client/feedback' },
             { text: '评论点赞约定', link: '/client/comment-like' },
             { text: '密码重置约定', link: '/client/password-reset' },
@@ -65,6 +66,34 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
+            {
+              text: 'v1.21.x · 2026-12-21',
+              link: '/releases#v1-21-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.21.1 · 2026-12-21', link: '/releases#v1-21-1' },
+              ],
+            },
+            {
+              text: 'v1.20.x · 2026-12-19',
+              link: '/releases#v1-20-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.20.1 · 2026-12-20', link: '/releases#v1-20-1' },
+                { text: 'v1.20.2 · 2026-12-20', link: '/releases#v1-20-2' },
+              ],
+            },
+            {
+              text: 'v1.19.x · 2026-12-16',
+              link: '/releases#v1-19-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.19.1 · 2026-12-17', link: '/releases#v1-19-1' },
+                { text: 'v1.19.2 · 2026-12-18', link: '/releases#v1-19-2' },
+                { text: 'v1.19.3 · 2026-12-18', link: '/releases#v1-19-3' },
+                { text: 'v1.19.4 · 2026-12-18', link: '/releases#v1-19-4' },
+              ],
+            },
             {
               text: 'v1.18.x · 2026-12-16',
               link: '/releases#v1-18-0',

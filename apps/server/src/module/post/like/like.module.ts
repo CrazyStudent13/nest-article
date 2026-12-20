@@ -4,6 +4,7 @@ import { PostLikeService } from './like.service';
 import { PostLikeController } from './like.controller';
 import { PostLikeEntity } from './entities/like.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
+import { SpacePrivacyModule } from 'src/module/system/user/space-privacy.module';
 
 /**
  * 点赞模块
@@ -11,7 +12,7 @@ import { PostArticleEntity } from '../article/entities/article.entity';
  * PostLikeService 的事务与计数都依赖文章仓储
  */
 @Module({
-  imports: [TypeOrmModule.forFeature([PostLikeEntity, PostArticleEntity])],
+  imports: [TypeOrmModule.forFeature([PostLikeEntity, PostArticleEntity]), SpacePrivacyModule],
   controllers: [PostLikeController],
   providers: [PostLikeService],
   exports: [PostLikeService],

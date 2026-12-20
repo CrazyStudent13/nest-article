@@ -9,6 +9,7 @@ import { PostLikeEntity } from './entities/like.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { ListLikeDto, ListMyLikeDto } from './dto/index';
+import { SpacePrivacyService } from 'src/module/system/user/space-privacy.service';
 
 /** 把条件片段拼成 WHERE 子句；没有条件时返回空串 */
 const whereSql = (conditions: string[]) => (conditions.length ? `WHERE ${conditions.join(' AND ')}` : '');
@@ -70,6 +71,7 @@ export class PostLikeService {
     private readonly likeRepo: Repository<PostLikeEntity>,
     @InjectRepository(PostArticleEntity)
     private readonly articleRepo: Repository<PostArticleEntity>,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
 
   /**
@@ -146,7 +148,9 @@ export class PostLikeService {
    * 指定用户的点赞文章列表（个人空间点赞栏，本人/访客共用 guest/list）
    * 排序按点赞时间；行形状对齐 shared 的 LikedArticleItem（文章公开字段 + likeTime）
    */
-  async findUserList(userId: number, query: ListMyLikeDto) {
+  async findUserList(userId: number, query: ListMyLikeDto, viewerId?: number) {
+    // 空间主人的隐私设置：点赞列表受 like 开关控制，仅本人可穿透
+    await this.spacePrivacyService.assertVisible(userId, 'like', viewerId);
     const entity = this.likeRepo.createQueryBuilder('like');
     entity
       .leftJoin(PostArticleEntity, 'article', 'article.id = like.articleId')

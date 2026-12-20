@@ -2,11 +2,12 @@
 <template>
   <div class="creator-column">
     <div class="feed-panel">
+      <div v-if="isMuted" class="creator-restriction-banner" role="status">{{ muteNotice }}</div>
       <div class="feed-header">
         <span class="feed-title">专栏</span>
         <div class="header-tools">
           <CommonSearchBox v-model="keyword" size="lg" placeholder="请输入标题关键字" />
-          <button class="new-btn" type="button" @click="openCreate">新建专栏</button>
+          <button class="new-btn" type="button" :disabled="isMuted" :title="isMuted ? '禁言期间不能新建专栏' : ''" @click="openCreate">新建专栏</button>
         </div>
       </div>
 
@@ -15,6 +16,7 @@
           v-for="row in rows"
           :key="row.id"
           :column-info="row"
+          :edit-disabled="isMuted"
           @view="goView(row)"
           @manage="openManage(row)"
           @edit="openEdit(row)"
@@ -52,6 +54,8 @@ definePageMeta({
 // 行数据契约见 @nest-article/shared 的 Subject（articleCount 为该专栏下文章数）
 
 const { user, isLoggedIn } = useUser()
+// 禁言期间：新建/编辑专栏按钮置灰并展示原因与到期时间；删除专栏、管理文章归属仍允许
+const { isMuted, muteNotice } = useRestriction()
 const { fetchSubjects, deleteSubject } = useSubject()
 
 const PAGE_SIZE = 20
@@ -144,11 +148,19 @@ const editOpen = ref(false)
 const editingColumn = ref<Subject | null>(null)
 
 const openCreate = () => {
+  if (isMuted.value) {
+    showToast(muteNotice.value, 'error')
+    return
+  }
   editingColumn.value = null
   editOpen.value = true
 }
 
 const openEdit = (row: Subject) => {
+  if (isMuted.value) {
+    showToast(muteNotice.value, 'error')
+    return
+  }
   editingColumn.value = row
   editOpen.value = true
 }
@@ -231,8 +243,24 @@ const removeRow = async (row: Subject) => {
   cursor: pointer;
   transition: background-color 0.2s ease;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background-color: var(--color-primary-hover);
   }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.creator-restriction-banner {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border: 1px solid rgba(230, 132, 41, 0.28);
+  border-radius: var(--radius-sm);
+  background-color: rgba(230, 132, 41, 0.08);
+  color: var(--color-text-2);
+  font-size: 13px;
+  line-height: 1.7;
 }
 </style>

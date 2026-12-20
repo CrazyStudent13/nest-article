@@ -12,7 +12,7 @@ import { EMAIL_RE, normalizeEmail } from '@nest-article/utils';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { applyLike, paginate } from 'src/common/query';
-import { CreateUserDto, UpdateUserDto, ListUserDto, ChangeStatusDto, ResetPwdDto, UpdateProfileDto, UpdatePwdDto } from './dto/index';
+import { CreateUserDto, UpdateUserDto, ListUserDto, ChangeStatusDto, ResetPwdDto, UpdateProfileDto, UpdatePwdDto, UpdateSpacePrivacyDto } from './dto/index';
 
 import { UserEntity } from './entities/sys-user.entity';
 import { SysUserWithRoleEntity } from './entities/user-width-role.entity';
@@ -23,6 +23,9 @@ import { SysRoleEntity } from '../role/entities/role.entity';
 import { SysMenuEntity } from '../menu/entities/menu.entity';
 import { UserType } from './dto/user';
 import { Cacheable, CacheEvict } from 'src/common/decorators/redis.decorator';
+import { UserRestrictionService } from '../restriction/user-restriction.service';
+import { PostArticleEntity } from 'src/module/post/article/entities/article.entity';
+import { SpacePrivacyService } from './space-privacy.service';
 
 @Injectable()
 export class UserService {
@@ -38,6 +41,10 @@ export class UserService {
     private readonly dataSource: DataSource,
     private readonly uploadService: UploadService,
     private readonly followService: PostFollowService,
+    private readonly restrictionService: UserRestrictionService,
+    @InjectRepository(PostArticleEntity)
+    private readonly articleRepo: Repository<PostArticleEntity>,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
   /**
    * 后台创建用户
@@ -129,14 +136,59 @@ export class UserService {
 
     const safeList = list.map(({ password: _password, ...user }) => user);
 
-    // 粉丝量列：整页一次 GROUP BY 批查（走 idx_following_id 索引），不逐行 COUNT
-    const fanNumMap = await this.followService.countFans(safeList.map((user) => user.userId));
-    const withFanNum = safeList.map((user) => ({ ...user, fanNum: fanNumMap.get(user.userId) ?? 0 }));
+    const userIds = safeList.map((user) => user.userId);
+    // 行内关键数据/生效处罚：同页一次批查，不逐行 COUNT
+    const [fanNumMap, restrictionMap, restrictableIds, articleStatsMap] = await Promise.all([
+      // 粉丝量列：整页一次 GROUP BY 批查（走 idx_following_id 索引）
+      this.followService.countFans(userIds),
+      // 当前生效的禁评/禁言摘要：状态列展示徽标与处罚入口
+      this.restrictionService.getActiveMap(userIds),
+      this.restrictionService.getRestrictableUserIds(userIds),
+      // 行内关键数据：文章数 / 累计获赞 / 累计阅读
+      this.countArticleStats(userIds),
+    ]);
+    const withFanNum = safeList.map((user) => ({
+      ...user,
+      fanNum: fanNumMap.get(user.userId) ?? 0,
+      articleCount: articleStatsMap.get(user.userId)?.articleCount ?? 0,
+      likeNum: articleStatsMap.get(user.userId)?.likeNum ?? 0,
+      readNum: articleStatsMap.get(user.userId)?.readNum ?? 0,
+      activeRestriction: restrictionMap.get(user.userId) ?? null,
+      restrictable: restrictableIds.has(user.userId),
+    }));
 
     return ResultData.ok({
       list: withFanNum,
       total,
     });
+  }
+
+  /**
+   * 用户列表行内数据：按作者一次性 GROUP BY 统计未删除文章数、累计获赞与累计阅读
+   */
+  private async countArticleStats(userIds: number[]) {
+    const map = new Map<number, { articleCount: number; likeNum: number; readNum: number }>();
+    if (!userIds.length) {
+      return map;
+    }
+    const rows = await this.articleRepo
+      .createQueryBuilder('article')
+      .select('article.userId', 'userId')
+      .addSelect('COUNT(*)', 'articleCount')
+      .addSelect('COALESCE(SUM(article.likeNum), 0)', 'likeNum')
+      .addSelect('COALESCE(SUM(article.readNum), 0)', 'readNum')
+      .where('article.userId IN (:...userIds)', { userIds })
+      .andWhere('article.delFlag = :delFlag', { delFlag: '0' })
+      .groupBy('article.userId')
+      .getRawMany();
+    for (const row of rows) {
+      map.set(Number(row.userId), {
+        articleCount: Number(row.articleCount) || 0,
+        likeNum: Number(row.likeNum) || 0,
+        readNum: Number(row.readNum) || 0,
+      });
+    }
+    return map;
   }
 
   /**
@@ -156,7 +208,7 @@ export class UserService {
   }
 
   /**
-   * 用户公开资料（guest 公开）：昵称、头像与账号状态，与文章列表携带的 userInfo 同口径；
+   * 用户公开资料（guest 公开）：昵称、头像、个性签名与账号状态，与文章列表携带的 userInfo 同口径；
    * 供他人空间资料卡使用——零文章用户的空间此前只能从文章行捎带资料，取不到时显示占位名。
    * status 仅供前台展示「该用户已被停用」标识（举报处置的对外可见性），不暴露其他账号字段；
    * 用户不存在/已删除时返回 null，前端降级占位展示
@@ -167,9 +219,28 @@ export class UserService {
     }
     const data = await this.userRepo.findOne({
       where: { userId, delFlag: '0' },
-      select: ['userId', 'nickName', 'avatar', 'status'],
+      select: ['userId', 'nickName', 'avatar', 'signature', 'status'],
     });
-    return ResultData.ok(data ? { userId: data.userId, nickName: data.nickName, avatar: data.avatar || null, status: data.status } : null);
+    return ResultData.ok(
+      data
+        ? { userId: data.userId, nickName: data.nickName, avatar: data.avatar || null, signature: data.signature || null, status: data.status }
+        : null,
+    );
+  }
+
+  /** 个人中心 - 读取本人的空间隐私设置 */
+  async getSpacePrivacy(userId: number) {
+    return ResultData.ok(await this.spacePrivacyService.getSettings(userId));
+  }
+
+  /** 个人中心 - 更新本人的空间隐私设置（补丁式） */
+  async updateSpacePrivacy(userId: number, dto: UpdateSpacePrivacyDto) {
+    return ResultData.ok(await this.spacePrivacyService.updateSettings(userId, dto));
+  }
+
+  /** guest - 指定用户空间隐私设置（仅模块可见性开关，供他人空间与访客视角过滤 tab） */
+  async findGuestSpacePrivacy(userId: number) {
+    return ResultData.ok(await this.spacePrivacyService.getSettings(userId));
   }
 
   @Cacheable(CacheEnum.SYS_USER_KEY, '{userId}')

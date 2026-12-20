@@ -1,6 +1,6 @@
 <template>
   <!-- 添加或修改数据字典内容配置 -->
-  <el-dialog v-model="dialogTableVisible" append-to-body :title="form.title" width="680px">
+  <AppDialog v-model="dialogTableVisible" :title="form.title" width="680px">
     <el-form ref="formRef" v-no-enter label-width="110px" :model="form.model" :rules="form.rules">
       <el-form-item label="字典类型">
         <el-input v-model="form.model.dictType" :disabled="true" class="dict-type-input" />
@@ -43,19 +43,19 @@
     </el-form>
     <template #footer>
       <div class="dialog-footer">
-        <el-button :loading="form.loading" type="primary" @click="form.submit">确 定</el-button>
         <el-button @click="form.cancel">取 消</el-button>
+        <el-button :loading="form.loading" type="primary" @click="form.submit">确 定</el-button>
       </div>
     </template>
-  </el-dialog>
+  </AppDialog>
 </template>
 
 <script setup name="Data">
 import { QuestionFilled } from '@element-plus/icons-vue';
 
 import { addData, updateData } from '@/api/system/dict/data';
-import { useDict } from '@/composables/useDict';
-import { resetForm } from '@/composables/useForm';
+import { useDict } from '@/composables/common/useDict';
+import { resetForm } from '@/composables/common/useForm';
 
 const { sys_normal_disable } = useDict('sys_normal_disable');
 
@@ -168,14 +168,6 @@ defineExpose({
       color: #409eff;
     }
   }
-}
-
-:deep(.el-form-item__label) {
-  font-weight: 500;
-}
-
-:deep(.el-dialog__body) {
-  padding: 20px 24px;
 }
 
 :deep(.el-input-number) {

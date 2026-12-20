@@ -1,10 +1,16 @@
 <!-- 反馈弹窗：类型下拉走字典 post_feedback_type 懒加载（弹窗 v-if 挂载即登录态，满足 useDict 登录守卫——
      非公开字典登录用户可读，游客不可提交故无需公开）；内容 textarea maxlength 500 与服务端 DTO 同限；
-     截图附件走 /common/upload（登录即可，≤3 张，支持点击选图与 textarea 粘贴截图——Win+Shift+S 后 Ctrl+V 直达）；
-     提交成功 toast + emit('done') 由挂点（FeedbackWidget）关弹窗；频控等业务错误在弹窗内提示不打断填写现场 -->
+     截图附件走 /common/upload（登录即可，≤3 张，支持点击选图、拖拽图片到附件区与 textarea 粘贴截图）；
+     附件区固定三列宫格，每张图占一格不横向溢排；提交成功 toast + emit('done') 由挂点（FeedbackWidget）关弹窗；
+     频控等业务错误在弹窗内提示不打断填写现场 -->
 <template>
   <Teleport to="body">
-    <div class="feedback-overlay" @click.self="emit('close')">
+    <div
+      class="feedback-overlay"
+      @click.self="emit('close')"
+      @dragover="handleOverlayDragOver"
+      @drop="handleOverlayDrop"
+    >
       <div class="feedback-modal">
         <div class="modal-head">
           <h2>意见反馈</h2>
@@ -40,15 +46,57 @@
         </div>
 
         <div class="feedback-row">
-          <span class="row-label">截图附件 <span class="row-hint">（可选，至多 3 张；支持在内容框直接粘贴截图）</span></span>
-          <div class="attach-grid">
-            <div v-for="(url, index) in form.attachments" :key="url" class="attach-thumb">
-              <img :src="resolveUrl(url)" alt="反馈截图" />
-              <button class="attach-remove" type="button" title="移除" @click="removeAttachment(index)">×</button>
-            </div>
-            <button v-if="form.attachments.length < MAX_ATTACHMENTS" class="attach-add" type="button" :disabled="uploadingCount > 0" @click="pickFiles">
-              {{ uploadingCount > 0 ? `上传中 ${uploadingCount}` : '+' }}
+          <span class="row-label">
+            截图附件
+            <span class="row-hint">（可选，至多 3 张；支持拖拽或粘贴截图）</span>
+          </span>
+          <div
+            class="attach-zone"
+            :class="{ dragging: attachDragging, full: form.attachments.length >= MAX_ATTACHMENTS }"
+            @dragenter="handleAttachDragEnter"
+            @dragover="handleAttachDragOver"
+            @dragleave="handleAttachDragLeave"
+            @drop="handleAttachDrop"
+          >
+            <!-- 空态：整块可选图/可拖入的放大区域 -->
+            <button
+              v-if="!form.attachments.length"
+              class="attach-empty"
+              type="button"
+              :disabled="uploadingCount > 0"
+              @click="pickFiles"
+            >
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="m21 15-5-5L5 21" />
+              </svg>
+              <span class="attach-empty-title">{{ uploadingCount > 0 ? `上传中 ${uploadingCount}` : '点击选择或拖拽图片到此处' }}</span>
+              <span class="attach-empty-hint">支持 JPG、PNG；也可在内容框直接粘贴截图</span>
             </button>
+
+            <!-- 已选图：固定三列宫格，每个附件/添加入口各占一格，不会横向持续排布 -->
+            <div v-else class="attach-grid">
+              <div v-for="(url, index) in form.attachments" :key="url" class="attach-thumb">
+                <img :src="resolveUrl(url)" alt="反馈截图" />
+                <button class="attach-remove" type="button" title="移除" @click="removeAttachment(index)">×</button>
+              </div>
+              <button
+                v-if="form.attachments.length < MAX_ATTACHMENTS"
+                class="attach-add"
+                type="button"
+                :disabled="uploadingCount > 0"
+                @click="pickFiles"
+              >
+                <template v-if="uploadingCount > 0">上传中 {{ uploadingCount }}</template>
+                <template v-else>
+                  <span class="attach-add-plus">+</span>
+                  <span>添加截图</span>
+                </template>
+              </button>
+            </div>
+
+            <div v-if="attachDragging" class="attach-drop-mask">松开上传截图</div>
           </div>
           <input ref="fileInputRef" class="attach-input" type="file" accept="image/*" multiple @change="onFilesChange" />
         </div>
@@ -67,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import { useSubmitLock } from '@nest-article/ui'
 import { toCoverUrl } from '~/utils/cover'
 
 const emit = defineEmits<{
@@ -91,7 +140,8 @@ const resolveUrl = (url: string) => toCoverUrl(config.public.apiBase, url)
 
 const form = reactive({ type: '', content: '', attachments: [] as string[] })
 const tip = ref('')
-const submitting = ref(false)
+// 提交锁：点击「提交反馈」的同一时刻同步上锁，提交结束才解锁；进行中重复点击被锁忽略
+const { busy: submitting, run: runSubmit } = useSubmitLock()
 const uploadingCount = ref(0)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
@@ -103,7 +153,14 @@ const onFilesChange = async (event: Event) => {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files || [])
   input.value = ''
-  await uploadFiles(files)
+  // 点击选择不经 useFileDrop 的图片过滤（拖拽/粘贴路径已各自过滤），这里补同一套类型校验；
+  // 混选时忽略非图片、上传图片，口径与拖拽路径一致
+  const images = files.filter((file) => file.type.startsWith('image/'))
+  if (files.length && !images.length) {
+    tip.value = '请选择图片文件'
+    return
+  }
+  await uploadFiles(images)
 }
 
 // 粘贴截图：内容框 paste 事件里截获剪贴板图片文件，走同一上传通道（文本粘贴不受影响）。
@@ -147,7 +204,32 @@ const removeAttachment = (index: number) => {
   form.attachments.splice(index, 1)
 }
 
-const confirmSubmit = async () => {
+// 截图附件拖拽上传：拖拽事件由 useFileDrop 统一处理，仅接收图片文件
+const {
+  dragging: attachDragging,
+  handleDragEnter: handleAttachDragEnter,
+  handleDragOver: handleAttachDragOver,
+  handleDragLeave: handleAttachDragLeave,
+  handleDrop: handleAttachDrop,
+  handleOverlayDragOver,
+  handleOverlayDrop
+} = useFileDrop({
+  disabled: () => uploadingCount.value > 0,
+  onFiles: (files) => {
+    const images = files.filter((file) => file.type.startsWith('image/'))
+    if (!images.length) {
+      tip.value = '请选择图片文件'
+      return
+    }
+    void uploadFiles(images)
+  }
+})
+
+// 提交入口：锁在点击的同一时刻上（按钮「提交中…」+ 禁用），校验与请求都在锁内；校验不通过时
+// 上锁与解锁落在同一个任务内，按钮不闪。提交过程见 doSubmit
+const confirmSubmit = () => runSubmit(doSubmit)
+
+const doSubmit = async () => {
   if (!form.type) {
     tip.value = '请选择反馈类型'
     return
@@ -161,7 +243,6 @@ const confirmSubmit = async () => {
     tip.value = '反馈内容不能超过 500 字'
     return
   }
-  submitting.value = true
   tip.value = ''
   try {
     await submitFeedback({ type: form.type, content, attachments: form.attachments })
@@ -170,8 +251,6 @@ const confirmSubmit = async () => {
   } catch (error: any) {
     // 频控/类型无效等业务错误在弹窗内提示，不打断填写现场
     tip.value = error?.message || '提交失败，请稍后再试'
-  } finally {
-    submitting.value = false
   }
 }
 </script>
@@ -293,75 +372,155 @@ const confirmSubmit = async () => {
   }
 }
 
-// 截图附件：缩略图方块 + 虚线「+」添加位（满 3 张隐藏）
-.attach-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+// 截图附件拖拽区：整行宽的虚线容器，空态整块可点击或拖入；有图后切固定三列宫格（至多 3 张，每张占一格）
+.attach-zone {
+  position: relative;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-bg);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease;
 
-  .attach-thumb {
-    position: relative;
-    width: 76px;
-    height: 76px;
-    border-radius: var(--radius-sm);
-    overflow: hidden;
-    border: 1px solid var(--color-border-light);
+  &:hover:not(.full) {
+    border-color: var(--color-primary);
+  }
 
-    img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
+  &.dragging {
+    border-color: var(--color-primary);
+    border-style: solid;
+  }
+
+  .attach-empty {
+    width: 100%;
+    min-height: 148px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 0;
+    background-color: transparent;
+    color: var(--color-text-3);
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      color: var(--color-primary);
     }
 
-    .attach-remove {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 18px;
-      height: 18px;
+    &:disabled {
+      cursor: wait;
+      opacity: 0.7;
+    }
+
+    .attach-empty-title {
+      font-size: 13px;
+      color: var(--color-text-2);
+    }
+
+    .attach-empty-hint {
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--color-text-3);
+      text-align: center;
+    }
+  }
+
+  .attach-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding: 10px;
+
+    .attach-thumb {
+      position: relative;
+      aspect-ratio: 4 / 3;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      border: 1px solid var(--color-border-light);
+      background-color: var(--color-surface);
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .attach-remove {
+        position: absolute;
+        top: 3px;
+        right: 3px;
+        width: 20px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 50%;
+        background-color: rgba(0, 0, 0, 0.55);
+        font-size: 13px;
+        line-height: 1;
+        color: #fff;
+        cursor: pointer;
+
+        &:hover {
+          background-color: rgba(0, 0, 0, 0.75);
+        }
+      }
+    }
+
+    .attach-add {
+      aspect-ratio: 4 / 3;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      border: 0;
-      border-radius: 50%;
-      background-color: rgba(0, 0, 0, 0.55);
-      font-size: 13px;
-      line-height: 1;
-      color: #fff;
+      gap: 4px;
+      border: 1px dashed var(--color-border);
+      border-radius: var(--radius-sm);
+      background-color: var(--color-surface);
+      font-size: 12px;
+      color: var(--color-text-3);
       cursor: pointer;
+      transition:
+        color 0.2s ease,
+        border-color 0.2s ease,
+        background-color 0.2s ease;
 
-      &:hover {
-        background-color: rgba(0, 0, 0, 0.75);
+      .attach-add-plus {
+        font-size: 22px;
+        line-height: 1;
+      }
+
+      &:hover:not(:disabled) {
+        color: var(--color-primary);
+        border-color: var(--color-primary);
+        background-color: var(--color-primary-light);
+      }
+
+      &:disabled {
+        cursor: wait;
+        opacity: 0.7;
       }
     }
   }
 
-  .attach-add {
-    width: 76px;
-    height: 76px;
+  // 拖入图片时的提示层：覆盖整个附件区，提示松手即上传
+  .attach-drop-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px dashed var(--color-border);
     border-radius: var(--radius-sm);
-    background-color: var(--color-bg);
-    font-size: 22px;
-    color: var(--color-text-3);
-    cursor: pointer;
-    transition:
-      color 0.2s ease,
-      border-color 0.2s ease;
-
-    &:hover:not(:disabled) {
-      color: var(--color-primary);
-      border-color: var(--color-primary);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      opacity: 0.7;
-    }
+    background-color: var(--color-primary-light);
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--color-primary);
+    pointer-events: none;
   }
 }
 

@@ -9,6 +9,8 @@ import { PostSubjectSubEntity } from './entities/subject-sub.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostSubjectDto, UpdatePostSubjectDto, ListPostSubjectDto, PublishStatusEnum } from './dto/index';
 import { UserDto } from 'src/module/system/user/user.decorator';
+import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
+import { SpacePrivacyService } from 'src/module/system/user/space-privacy.service';
 
 @Injectable()
 export class PostSubjectService {
@@ -19,12 +21,16 @@ export class PostSubjectService {
     private readonly postSubjectSubRepository: Repository<PostSubjectSubEntity>,
     @InjectRepository(PostArticleEntity)
     private readonly postArticleRepository: Repository<PostArticleEntity>,
+    private readonly restrictionService: UserRestrictionService,
+    private readonly spacePrivacyService: SpacePrivacyService,
   ) {}
 
   async create(createDto: CreatePostSubjectDto, user: UserDto) {
     // 从当前登录用户信息中获取 userId 与作者昵称（不信任请求体的 author，防冒用他人昵称）
     const userId = user.userId ?? user.user?.userId;
     const author = user.user?.nickName || user.user?.userName || user.username || '';
+    // 禁言期间不得新建专栏（禁评不影响）
+    await this.restrictionService.assertAllowed(userId, 'publish');
 
     const { auditStatus, scheduledPublishTime, ...rest } = createDto;
     const payload: Partial<PostSubjectEntity> = {
@@ -336,6 +342,8 @@ export class PostSubjectService {
     if (!userId) {
       throw new BusinessException(400, '缺少用户ID');
     }
+    // 空间「收藏集」模块的描述包含「订阅的专栏与收藏集」：collect 隐藏时订阅专栏列表一并对非本人拒绝
+    await this.spacePrivacyService.assertVisible(userId, 'collect', user?.userId);
 
     const entity = this.postSubjectSubRepository.createQueryBuilder('sub');
     entity
@@ -406,6 +414,8 @@ export class PostSubjectService {
     if (!assertContentOwnership(user, subject)) {
       throw new BusinessException(403, '无权修改此专栏');
     }
+    // 禁言期间不得更新专栏；删除仍走 remove 不拦（允许止损清理）
+    await this.restrictionService.assertAllowed(user.userId ?? user.user?.userId, 'publish');
 
     const { auditStatus, author, scheduledPublishTime, ...rest } = rawUpdateData;
     const updateData: Partial<PostSubjectEntity> = {

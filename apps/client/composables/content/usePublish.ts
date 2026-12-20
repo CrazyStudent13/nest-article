@@ -8,7 +8,59 @@
 // 页面只做 openPublish 触发与编辑模式预填；生命周期仍随页面挂载（刻意不用 useState，避免跨导航残留发布态）。
 import dayjs from 'dayjs'
 import type { Ref } from 'vue'
+import { stripMarkdownFrontMatter } from '@nest-article/markdown'
 import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
+import { useSubmitLock } from '@nest-article/ui'
+import { defaultScheduleInput, scheduleInputToIso, validateScheduleInput } from './useArticleSchedule'
+
+const AUTO_DESC_MAX = 100
+
+/** 发布方式：审核通过后立即发布 / 定时发布（仅会员的首发文章可选） */
+type PublishMode = 'immediate' | 'scheduled'
+
+// 按字素簇截断（Intl.Segmenter 可用时）：emoji 组合序列、合成字符等多码点单元不再被劈断；
+// 环境不支持时回落按 Unicode 码点截断（与原口径一致）
+const truncateByGrapheme = (text: string, max: number): string => {
+  if (!text) {
+    return ''
+  }
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    let result = ''
+    let count = 0
+    for (const segment of segmenter.segment(text)) {
+      if (count >= max) {
+        break
+      }
+      result += segment.segment
+      count += 1
+    }
+    return result
+  }
+  return Array.from(text).slice(0, max).join('')
+}
+
+/**
+ * 由正文生成默认简介（纯文本前 100 字）：
+ * - 先剥 YAML front matter 与围栏代码块，再剥 HTML 注释（如 Hexo 的 `<!-- more -->` 摘要标记）；
+ *   畸形的未闭合注释字面（如 `<!-- more` 缺右闭合）闭合式规则剥不掉，会残留在简介里，单独再剥一层
+ *   （只清 `<!` 开头的单行字面，正文里成对的书名号/小于号不受影响）；
+ * - 图片、链接、标题/强调/表格等 Markdown 记号按纯文本口径弱化；
+ * - 截断按字素簇走（truncateByGrapheme），emoji 等多码点序列不劈断。
+ */
+export const extractAutoDesc = (content: string): string => {
+  const plain = stripMarkdownFrontMatter(content || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    // 畸形注释残片：`<!-- more`（缺 `-->`）、`<! more` 等以 `<!` 开头的未闭合标记，连同同行剩余内容剥成空格
+    .replace(/<!-?[^>\n]*>?/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[#>*`~\-|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return truncateByGrapheme(plain, AUTO_DESC_MAX)
+}
 
 interface PublishOptions {
   title: Ref<string>
@@ -16,6 +68,8 @@ interface PublishOptions {
   editId: Ref<string>
   // 编辑模式载入的文章发布状态（新建模式为 ''）：区分「修改已发布文章」与首次提交的审核说明
   editStatus: Ref<string>
+  // 编辑模式载入的文章发布时间（新建或从未发布为空）：只有从未发布过的文章才允许定时发布
+  editPublishTime: Ref<string>
   // 审核中锁定内容编辑（页面顶部有撤回入口）：提交前再兜底拦一次，防弹窗残留状态绕过
   auditLocked: Ref<boolean>
   // 打开弹窗前的标题/内容校验走页面顶部红条（3s 自动消失）
@@ -27,7 +81,7 @@ interface PublishOptions {
 }
 
 export const usePublish = (options: PublishOptions) => {
-  const { title, content, editId, editStatus, auditLocked, setTopTip, clearCurrentDraft, onPublished } = options
+  const { title, content, editId, editStatus, editPublishTime, auditLocked, setTopTip, clearCurrentDraft, onPublished } = options
   const config = useRuntimeConfig()
   const { uploadImage } = useUpload()
   const { submitArticleAudit } = useArticleManage()
@@ -39,13 +93,29 @@ export const usePublish = (options: PublishOptions) => {
   const isRevision = computed(() => !!editId.value && editStatus.value === '2')
 
   const open = ref(false)
-  const publishing = ref(false)
+  // 提交锁：点击确认的同一时刻同步上锁（专栏校验等都在锁内），请求及其后的跳转结束才解锁；
+  // 进行中重复点击被锁忽略。publishing 即确认按钮的禁用与「…中…」状态
+  const { busy: publishing, run: runPublish } = useSubmitLock()
   const publishTip = ref('')
   const subjects = ref<Subject[]>([])
   const subjectsLoading = ref(false)
   const subjectsError = ref(false)
-  const publishForm = reactive({ subjectId: '', cover: '', desc: '', source: '0' })
+  const publishForm = reactive({
+    subjectId: '',
+    cover: '',
+    desc: '',
+    source: '0',
+    publishMode: 'immediate' as PublishMode,
+    // 站内日期时间选择器的值（YYYY-MM-DDTHH:mm，本机时区）；提交时转成带时区的 ISO 串
+    scheduledPublishTime: ''
+  })
   const coverUploading = ref(false)
+
+  // 可选定时的条件：会员走审核的首发文章（新文章，或从未发布过的草稿/被驳回稿）。修改稿与已下架文章不支持定时
+  // （已下架文章有发布时间）；管理角色免审直发，第一期不接定时（管理端直发定时的打通见第二期）
+  const canSchedule = computed(() => isMember.value && !isRevision.value && !(!!editId.value && !!editPublishTime.value))
+  // 本次提交是否定时发布
+  const useSchedule = computed(() => canSchedule.value && publishForm.publishMode === 'scheduled')
 
   const coverPreview = computed(() => toCoverUrl(config.public.apiBase, publishForm.cover))
 
@@ -60,6 +130,9 @@ export const usePublish = (options: PublishOptions) => {
     if (!isMember.value) {
       return editId.value ? '保存修改' : '确认发布'
     }
+    if (useSchedule.value) {
+      return '定时发布'
+    }
     return editId.value ? '提交修改' : '提交审核'
   })
   const confirmBusyLabel = computed(() => {
@@ -68,25 +141,19 @@ export const usePublish = (options: PublishOptions) => {
     }
     return editId.value ? '保存中…' : '发布中…'
   })
-  // 会员弹窗内的审核说明：修改已发布文章要注明通过前对外仍是原内容
+  // 会员弹窗内的审核说明：修改已发布文章要注明通过前对外仍是原内容；定时发布要讲清「早于定时时间过审 → 到点发，晚于 → 立即发」
   const auditNotice = computed(() => {
     if (!isMember.value) {
       return ''
     }
+    if (useSchedule.value) {
+      return '提交后需审核通过；审核在定时时间之前通过则到点自动发布，晚于定时时间才通过则立即发布'
+    }
     return isRevision.value ? '提交后需审核通过才会生效，通过前对外仍展示原内容' : '提交后需审核通过才会公开'
   })
 
-  // 简介：取正文纯文本前 100 字作为默认摘要
-  const autoDesc = () => {
-    const plain = content.value
-      .replace(/```[\s\S]*?```/g, ' ')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/[#>*`~\-|]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-    return plain.slice(0, 100)
-  }
+  // 简介：取正文纯文本前 100 字作为默认摘要（注释/代码块等不进摘要，见 extractAutoDesc）
+  const autoDesc = () => extractAutoDesc(content.value)
 
   const fetchSubjects = async () => {
     subjectsLoading.value = true
@@ -144,7 +211,16 @@ export const usePublish = (options: PublishOptions) => {
     publishForm.subjectId = ''
     publishForm.desc = ''
     publishForm.cover = ''
+    publishForm.publishMode = 'immediate'
+    publishForm.scheduledPublishTime = ''
     publishTip.value = ''
+  }
+
+  // 切到「定时发布」时给出默认时间（明天 09:00，恒在可选窗口内），避免空值直接提交
+  const initScheduleTime = () => {
+    if (!publishForm.scheduledPublishTime) {
+      publishForm.scheduledPublishTime = defaultScheduleInput()
+    }
   }
 
   // 悬浮移除封面（原为弹窗模板内联赋值 publishForm.cover = ''）
@@ -152,11 +228,9 @@ export const usePublish = (options: PublishOptions) => {
     publishForm.cover = ''
   }
 
-  const handleCoverChange = async (event: Event) => {
-    const inputEl = event.target as HTMLInputElement
-    const file = inputEl.files?.[0]
-    inputEl.value = ''
-    if (!file) {
+  // 封面文件处理（点击选择与拖拽上传共用）：校验类型/大小 → 16:9 裁剪 → 上传
+  const handleCoverFile = async (file: File) => {
+    if (coverUploading.value) {
       return
     }
     if (!/^image\//.test(file.type)) {
@@ -186,7 +260,21 @@ export const usePublish = (options: PublishOptions) => {
     }
   }
 
-  const confirmPublish = async () => {
+  const handleCoverChange = async (event: Event) => {
+    const inputEl = event.target as HTMLInputElement
+    const file = inputEl.files?.[0]
+    inputEl.value = ''
+    if (!file) {
+      return
+    }
+    await handleCoverFile(file)
+  }
+
+  // 提交入口：锁在点击的同一时刻上（确认按钮「…中…」+ 禁用），直到校验、请求及其后的跳转全部结束才解锁；
+  // 校验不通过时上锁与解锁落在同一个任务内，按钮不闪。提交过程见 doPublish
+  const confirmPublish = () => runPublish(doPublish)
+
+  const doPublish = async () => {
     // 专栏列表仍在加载时禁止提交，防止绕过必填专栏校验以未归类落库
     if (subjectsLoading.value) {
       return
@@ -201,7 +289,16 @@ export const usePublish = (options: PublishOptions) => {
       publishTip.value = '审核中，暂不可编辑，请先撤回审核'
       return
     }
-    publishing.value = true
+    // 定时发布：时间须在可选窗口内（8 小时后至 7 天内，与服务端同一常量）；转成带时区的 ISO 串，服务端按绝对时刻校验
+    let scheduledAt = ''
+    if (useSchedule.value) {
+      const scheduleError = validateScheduleInput(publishForm.scheduledPublishTime)
+      if (scheduleError) {
+        publishTip.value = scheduleError
+        return
+      }
+      scheduledAt = scheduleInputToIso(publishForm.scheduledPublishTime)
+    }
     publishTip.value = ''
     // publishStatus 不再发送：服务端 DTO 已剥离该字段（BUG-6），发布状态由服务端 create() 写死、
     // 更新分支同样忽略该字段，发送等于死字段（上下架走 creator 文章管理，不在此处）
@@ -224,11 +321,15 @@ export const usePublish = (options: PublishOptions) => {
         if (editId.value) {
           body.articleId = Number(editId.value)
         }
+        // 定时发布：随提交冻结进审核记录，审核通过时尚未到点则文章转「待发布（定时）」
+        if (scheduledAt) {
+          body.scheduledPublishTime = scheduledAt
+        }
         await submitArticleAudit(body)
         clearCurrentDraft()
         onPublished?.()
         open.value = false
-        showToast('已提交审核，通过后才会公开', 'success')
+        showToast(scheduledAt ? '已提交审核，通过后将在设定时间发布' : '已提交审核，通过后才会公开', 'success')
         return navigateTo('/creator/article')
       }
       // 管理角色：免审直发，保留原创建/更新逻辑；PUT 幂等携带 id，publishTime 不传则保留原发布时间
@@ -250,8 +351,6 @@ export const usePublish = (options: PublishOptions) => {
       return navigateTo({ path: '/article/detail', query: { id: String(newId) } })
     } catch (error: any) {
       publishTip.value = error?.message || (isMember.value ? '提交失败，请稍后重试' : '保存失败，请稍后重试')
-    } finally {
-      publishing.value = false
     }
   }
 
@@ -267,14 +366,18 @@ export const usePublish = (options: PublishOptions) => {
     coverPreview,
     isMember,
     isRevision,
+    canSchedule,
+    useSchedule,
     publishTitle,
     confirmLabel,
     confirmBusyLabel,
     auditNotice,
+    initScheduleTime,
     fetchSubjects,
     openPublish,
     resetPublishForm,
     removeCover,
+    handleCoverFile,
     handleCoverChange,
     confirmPublish
   })
