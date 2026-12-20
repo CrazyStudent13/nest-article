@@ -38,7 +38,13 @@ export const writeDrafts = (items: DraftItem[]) => {
   localStorage.setItem(ARTICLE_DRAFT_KEY, JSON.stringify(items))
 }
 
-export const useDraftBox = (options: { title: Ref<string>; content: Ref<string>; editId: Ref<string> }) => {
+export const useDraftBox = (options: {
+  title: Ref<string>
+  content: Ref<string>
+  editId: Ref<string>
+  /** 返回 true 时跳过草稿保存（如审核中锁定内容编辑）：自动保存、Ctrl+S 手动保存与 beforeunload 补存一并短路 */
+  skipSave?: () => boolean
+}) => {
   const { title, content, editId } = options
   const { user } = useUser()
 
@@ -78,6 +84,10 @@ export const useDraftBox = (options: { title: Ref<string>; content: Ref<string>;
   }
 
   const saveCurrentDraft = () => {
+    // 锁定保存（审核中暂不可编辑）：自动保存、Ctrl+S 与 beforeunload 补存都走这里，一并短路
+    if (options.skipSave?.()) {
+      return
+    }
     if (!title.value.trim() && !content.value.trim()) {
       return
     }
@@ -165,6 +175,10 @@ export const useDraftBox = (options: { title: Ref<string>; content: Ref<string>;
   })
 
   watch([title, content], () => {
+    // 锁定保存时不安排防抖任务（pendingSave 也不置位，避免影响 hasUnsavedChanges 的新建模式分支）
+    if (options.skipSave?.()) {
+      return
+    }
     if (saveTimer) {
       clearTimeout(saveTimer)
     }

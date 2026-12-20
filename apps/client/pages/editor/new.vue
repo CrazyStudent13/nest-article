@@ -31,6 +31,7 @@
         class="title-input"
         type="text"
         placeholder="输入文章标题..."
+        :readonly="auditLocked"
         @input="onTitleInput"
         @compositionstart="onTitleCompositionStart"
         @compositionend="onTitleCompositionEnd"
@@ -92,6 +93,7 @@
     <div class="editor-surface">
       <MarkdownEditor
         v-model="content"
+        :readonly="auditLocked"
         :upload-image="handleUploadImage"
         placeholder="输入文章内容，支持 Markdown 语法，可直接粘贴/拖入 .md 文件或图片…"
         @markdown-import="handleMarkdownImport"
@@ -273,7 +275,8 @@ const handleMarkdownImport = ({ title: importedTitle, fileName }: { title: strin
 }
 
 // ---------- 草稿箱（localStorage 自动保存） ----------
-const draft = useDraftBox({ title, content, editId })
+// 审核中锁定内容编辑：跳过本地草稿自动保存（标题与正文输入已只读，防载入/切态时序缝隙里的等值/半程快照）
+const draft = useDraftBox({ title, content, editId, skipSave: () => auditLocked.value })
 
 // 草稿箱载入另一份草稿：发布设置（专栏/简介/封面）跟着回到初始态，不沿用上一篇的
 const onLoadDraft = (item: DraftItem) => {
