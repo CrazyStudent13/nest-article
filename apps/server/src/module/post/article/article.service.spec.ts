@@ -247,7 +247,16 @@ describe('PostArticleService subjectId 归属校验', () => {
     articleRepo.create.mockImplementation((data) => ({ ...data }));
     articleRepo.save.mockImplementation(async (entity) => ({ ...entity, id: 101 }));
     articleRepo.update.mockResolvedValue({ affected: 1 });
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any, allowWrites as any);
+    // 归属变更会顺带查一次「是否有待审核记录」（审核期间归属锁定），默认没有
+    service = new PostArticleService(
+      articleRepo as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      subjectRepo as any,
+      { hasPendingAudit: jest.fn().mockResolvedValue(false) } as any,
+      allowWrites as any,
+    );
   });
 
   it('create：未传或 subjectId=0 直接放行不查专栏表', async () => {
@@ -345,6 +354,7 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
   const articleRepo = { findOne: jest.fn(), update: jest.fn(), manager: { transaction: jest.fn() } };
   // 举报下架判定经 reportRepo.manager.query 执行：第一条查达到阈值的待处理举报、第二条查成立下架的举报；默认都没有
   const reportRepo = { manager: { query: jest.fn() } };
+  const subjectRepo = { findOne: jest.fn() };
   const auditService = {
     hasPendingAudit: jest.fn(),
     isContentApproved: jest.fn(),
@@ -378,7 +388,9 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     auditService.isContentApproved.mockResolvedValue(true);
     auditService.recordManagerApproval.mockResolvedValue(true);
     reportRepo.manager.query.mockResolvedValue([]);
-    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, {} as any, auditService as any, allowWrites as any);
+    // 非空 subjectId 会校验专栏存在与归属：默认当作作者自己的专栏
+    subjectRepo.findOne.mockResolvedValue({ id: 3, userId: 7 });
+    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, subjectRepo as any, auditService as any, allowWrites as any);
   });
 
   it('待审核期间改内容：403 内容锁定，不落库', async () => {
@@ -591,6 +603,52 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
     await expect(service.update({ id: 10, title: '越权' } as any, member as any)).rejects.toMatchObject({ code: 403, msg: '无权修改此文章' });
     expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * 审核期间专栏归属 / 来源的锁定（单篇 PUT，与批量设置专栏端点同口径）：
+   * 审核记录冻结了提交时的归属与来源，通过时会覆盖回文章行——审核中调整等于白调，存在待审核记录且有变化时 403
+   */
+  describe('审核期间锁定专栏归属与来源', () => {
+    const LOCKED_MSG = '文章审核中，审核结束后再调整专栏归属或来源';
+
+    it('待审核期间调整专栏归属：403，不落库（作者与管理角色同口径）', async () => {
+      // 移出专栏（subjectId=0）不查专栏表；归属确有变化（3 → 0）才会进入审核期间锁定
+      articleRepo.findOne.mockResolvedValue(articleRow({ subjectId: 3 }));
+      auditService.hasPendingAudit.mockResolvedValue(true);
+
+      await expect(service.update({ id: 10, title: '文章', subjectId: 0 } as any, member as any)).rejects.toMatchObject({ code: 403, msg: LOCKED_MSG });
+      await expect(service.update({ id: 10, title: '文章', subjectId: 0 } as any, admin as any)).rejects.toMatchObject({ code: 403, msg: LOCKED_MSG });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+      expect(articleRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('待审核期间调整来源：同样 403（来源也随快照冻结）', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ source: '0' }));
+      auditService.hasPendingAudit.mockResolvedValue(true);
+
+      await expect(service.update({ id: 10, title: '文章', source: '1' } as any, admin as any)).rejects.toMatchObject({ code: 403, msg: LOCKED_MSG });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('审核中重发与现值一致的归属 / 来源：不算调整，照常放行', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ subjectId: 3, source: '0' }));
+
+      await service.update({ id: 10, title: '文章', subjectId: 3, source: '0' } as any, member as any);
+
+      // 归属与来源都没变、内容也没变：连待审核记录都不用查
+      expect(auditService.hasPendingAudit).not.toHaveBeenCalled();
+      expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 3, source: '0' }));
+    });
+
+    it('没有待审核记录时调整归属 / 来源：照常放行', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ subjectId: 3, source: '0', publishStatus: PublishStatusEnum.DRAFT, publishTime: null }));
+
+      await service.update({ id: 10, title: '文章', subjectId: 0, source: '1' } as any, member as any);
+
+      expect(auditService.hasPendingAudit).toHaveBeenCalledTimes(1);
+      expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 0, source: '1' }));
+    });
   });
 
   /**

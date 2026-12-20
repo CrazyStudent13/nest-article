@@ -522,7 +522,7 @@ export class PostArticleService {
   /**
    * 更新文章（管理端抽屉 / 创作者中心上下架共用本端点）
    * 内容字段（标题/简介/正文/封面）受审核约束，专栏归属与上下架不受：
-   * - 审核中的文章锁定内容（待审核记录存在时拒绝改内容，先撤回）
+   * - 审核中的文章锁定内容（待审核记录存在时拒绝改内容，先撤回）与专栏归属、来源（提交时已随快照冻结，通过时会覆盖回文章行）
    * - 作者改已发布文章的内容走提交审核（修改稿通过前对外仍是旧版）；草稿 / 已下架文章可自由改
    * - publishStatus：管理角色（持 post:article:publish）可任意流转，直接发布与直接改内容都同事务
    *   补一条「管理直发、自动通过」的审核记录；作者仅能对自己的文章做已发布↔已下架自管理，
@@ -605,10 +605,19 @@ export class PostArticleService {
         throw new BusinessException(403, '文章发布后作者署名等信息不支持自行修改，如需调整请联系管理员');
       }
     }
-    const pendingAudit = contentChanged || publishStatus === PublishStatusEnum.PUBLISHED ? await this.auditService.hasPendingAudit([id]) : false;
+    // 审核记录冻结了提交时的专栏归属与来源，通过时会覆盖回文章行：审核期间调整等于白调，
+    // 与批量设置专栏端点同口径直接拦下（重发与现值一致的不算调整）
+    const attributionChanged =
+      (safeUpdateData.subjectId !== undefined && safeUpdateData.subjectId !== (article.subjectId ?? 0)) ||
+      (safeUpdateData.source !== undefined && safeUpdateData.source !== article.source);
+    const pendingAudit =
+      contentChanged || attributionChanged || publishStatus === PublishStatusEnum.PUBLISHED ? await this.auditService.hasPendingAudit([id]) : false;
 
     if (pendingAudit && contentChanged) {
       throw new BusinessException(403, '文章审核中，不能修改内容，请先撤回审核');
+    }
+    if (pendingAudit && attributionChanged) {
+      throw new BusinessException(403, '文章审核中，审核结束后再调整专栏归属或来源');
     }
     if (pendingAudit && publishStatus === PublishStatusEnum.PUBLISHED && publishStatus !== article.publishStatus) {
       // 审核中的文章不能经通用更新直接发布，否则审核记录与文章状态脱节
