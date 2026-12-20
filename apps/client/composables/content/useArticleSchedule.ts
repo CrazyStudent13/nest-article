@@ -2,7 +2,7 @@
 // 可选窗口与服务端同一来源（@nest-article/shared 的 ARTICLE_SCHEDULE_MIN_LEAD_MS / MAX_LEAD_MS：8 小时后至 7 天内），
 // 提交审核与过审后改时间共用同一窗口；服务端同样校验，这里只为把选择器范围与提示做在前面
 import dayjs from 'dayjs'
-import { ARTICLE_SCHEDULE_MAX_LEAD_MS, ARTICLE_SCHEDULE_MIN_LEAD_MS, PublishStatusEnum } from '@nest-article/shared'
+import { ARTICLE_SCHEDULE_MAX_LEAD_MS, ARTICLE_SCHEDULE_MIN_LEAD_MS, ARTICLE_SCHEDULE_WINDOW_LABEL, PublishStatusEnum } from '@nest-article/shared'
 import type { Article } from '@nest-article/shared'
 
 const MINUTE = 60 * 1000
@@ -15,7 +15,7 @@ const toInput = (time: number) => dayjs(time).format('YYYY-MM-DDTHH:mm')
 export const isArticleScheduled = (article?: Pick<Article, 'publishStatus' | 'scheduledPublishTime'> | null) => article?.publishStatus === PublishStatusEnum.PENDING && !!article.scheduledPublishTime
 
 /** 可选窗口文案（选择器提示与校验失败提示共用） */
-export const SCHEDULE_WINDOW_LABEL = `${ARTICLE_SCHEDULE_MIN_LEAD_MS / 3600000} 小时后至 ${ARTICLE_SCHEDULE_MAX_LEAD_MS / 86400000} 天内`
+export const SCHEDULE_WINDOW_LABEL = ARTICLE_SCHEDULE_WINDOW_LABEL
 
 /** 日期时间选择器的下限：now + 8 小时，向上取整到分钟（贴着下限选的时间到达服务端时已不足 8 小时会被拒） */
 export const scheduleMinInput = () => toInput(Math.ceil((Date.now() + ARTICLE_SCHEDULE_MIN_LEAD_MS) / MINUTE) * MINUTE)

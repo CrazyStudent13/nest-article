@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { ARTICLE_SCHEDULE_MAX_LEAD_MS, ARTICLE_SCHEDULE_MIN_LEAD_MS, AuditStatusEnum, PublishStatusEnum } from '@nest-article/shared';
+import { ARTICLE_SCHEDULE_MAX_LEAD_MS, ARTICLE_SCHEDULE_MIN_LEAD_MS, ARTICLE_SCHEDULE_WINDOW_LABEL, AuditStatusEnum, PublishStatusEnum } from '@nest-article/shared';
 
 /**
  * 文章审核的纯函数工具：内容规范化、内容哈希、变更判定、JSON 列解析、定时发布判定
@@ -132,7 +132,7 @@ function countReferenceImages(source: string): number {
 }
 
 /** 定时发布时间不在可选窗口内时的提示（提交审核与过审后改时间共用） */
-export const SCHEDULE_WINDOW_MESSAGE = `定时发布时间须在 ${ARTICLE_SCHEDULE_MIN_LEAD_MS / 3600000} 小时后至 ${ARTICLE_SCHEDULE_MAX_LEAD_MS / 86400000} 天内`;
+export const SCHEDULE_WINDOW_MESSAGE = `定时发布时间须在 ${ARTICLE_SCHEDULE_WINDOW_LABEL}`;
 
 /**
  * 定时发布时间是否落在可选窗口内（now + 8 小时 ~ now + 7 天，含边界）
