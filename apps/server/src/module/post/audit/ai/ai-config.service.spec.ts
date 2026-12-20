@@ -7,7 +7,7 @@ import { encryptSecret } from './ai-config.crypto';
  * - 每行一套 接口地址 / 模型 / 密钥 / 高级参数，同一时间只有一行「使用中」，运行时取这一行
  * - 管理端视图只回显掩码，明文密钥永远不出服务端
  * - 新建 / 编辑 / 启停 / 删除都会刷新运行时缓存，热生效
- * - test() 用 mock fetch 覆盖指定行密钥、入参覆盖、失败脱敏
+ * - test() 用 mock fetch 验证「密钥与地址同源」：已保存的密钥只发往它自己那一行（或使用中配置）的地址
  * 仓储与配置服务全部 mock（内存行数组模拟表），不发真实请求
  */
 describe('AiAuditConfigService', () => {
@@ -200,30 +200,145 @@ describe('AiAuditConfigService', () => {
     await expect(service.remove(active.id)).rejects.toMatchObject({ code: 400 });
   });
 
-  it('测试连接：带 id 时用该行已保存的密钥；入参字段覆盖行内值', async () => {
-    const row = dbRow();
-    rows = [row];
-    fetchMock.mockResolvedValueOnce(okResponse());
+  describe('测试连接：密钥与接口地址同源，已保存的密钥只发往它自己的地址', () => {
+    const ROW_URL = 'https://api.deepseek.com/chat/completions';
+    const IN_USE_URL = 'https://in-use.example.com/chat/completions';
+    const IN_USE_KEY = 'sk-in-use-secret-1111';
+    /** 另起一行「使用中」配置：地址与密钥都和默认行不同，能分辨出密钥被发去了哪里 */
+    const withInUseRow = async () => {
+      rows = [...rows, dbRow({ name: '使用中', enabled: '1', baseUrl: 'https://in-use.example.com', apiKeyCipher: encryptSecret(IN_USE_KEY, secretKey), apiKeyLast4: '1111' })];
+      await service.refresh();
+    };
+    /** 第 index 次请求发往的地址、带上的密钥与请求体 */
+    const sentTo = (index = 0) => {
+      const [url, init] = fetchMock.mock.calls[index] as [string, RequestInit];
+      return { url, auth: (init.headers as Record<string, string>).Authorization, body: JSON.parse(String(init.body)) as Record<string, unknown> };
+    };
 
-    const result = await service.test({ id: row.id, baseUrl: 'https://api.other.com', model: 'other-model' });
+    it('入参给了密钥：用入参的密钥发往入参的地址，不碰任何已保存的密钥', async () => {
+      const row = dbRow();
+      rows = [row];
+      await withInUseRow();
+      fetchMock.mockResolvedValueOnce(okResponse());
 
-    expect(result.ok).toBe(true);
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(url).toBe('https://api.other.com/chat/completions');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer sk-db-secret-abcd');
-    expect(JSON.parse(String(init.body)).model).toBe('other-model');
-  });
+      const result = await service.test({ baseUrl: 'https://api.other.com', model: 'other-model', apiKey: ' sk-typed-secret-wxyz ' });
 
-  it('测试连接：失败信息脱敏且带状态码；未配置密钥时直接提示不发请求', async () => {
-    await service.refresh();
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid key sk-env-secret' } }) } as unknown as Response);
+      expect(result).toMatchObject({ ok: true, latencyMs: expect.any(Number) });
+      expect(sentTo()).toMatchObject({ url: 'https://api.other.com/chat/completions', auth: 'Bearer sk-typed-secret-wxyz', body: { model: 'other-model' } });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
 
-    const failed = await service.test({ baseUrl: 'https://api.deepseek.com', model: 'm', apiKey: 'sk-env-secret' });
-    expect(failed.ok).toBe(false);
-    expect(failed.message).toContain('HTTP 401');
-    expect(failed.message).not.toContain('sk-env-secret');
+    it('入参只带 id：用该行已保存的密钥，发往该行保存的地址（不是使用中配置的）；模型可用入参覆盖', async () => {
+      const row = dbRow();
+      rows = [row];
+      await withInUseRow();
+      fetchMock.mockResolvedValueOnce(okResponse());
 
-    const noKey = await service.test({ baseUrl: 'https://api.deepseek.com', model: 'm' });
-    expect(noKey).toMatchObject({ ok: false, message: expect.stringContaining('API Key') });
+      const result = await service.test({ id: row.id, model: 'other-model', extraBody: '' });
+
+      expect(result.ok).toBe(true);
+      expect(sentTo()).toMatchObject({ url: ROW_URL, auth: 'Bearer sk-db-secret-abcd', body: { model: 'other-model' } });
+    });
+
+    it('入参地址与该行保存的地址写法不同但等价（末尾斜杠、首尾空白）：仍按同一地址放行', async () => {
+      const row = dbRow();
+      rows = [row];
+      fetchMock.mockResolvedValueOnce(okResponse());
+
+      const result = await service.test({ id: row.id, baseUrl: ' https://api.deepseek.com/// ' });
+
+      expect(result.ok).toBe(true);
+      expect(sentTo()).toMatchObject({ url: ROW_URL, auth: 'Bearer sk-db-secret-abcd' });
+    });
+
+    it('带 id 但入参改了地址：拒绝，不发请求——已保存的密钥不能发往别的地址，提示重新填写密钥', async () => {
+      const row = dbRow();
+      rows = [row];
+
+      const result = await service.test({ id: row.id, baseUrl: 'https://api.other.com', model: 'other-model' });
+
+      expect(result).toMatchObject({ ok: false, latencyMs: 0, message: '接口地址与该配置已保存的不一致，已保存的 API Key 只发往它原来的地址，请重新填写 API Key 后再测试' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('带 id 改了地址并重新填写了密钥：用新填的密钥发往新地址', async () => {
+      const row = dbRow();
+      rows = [row];
+      await withInUseRow();
+      fetchMock.mockResolvedValueOnce(okResponse());
+
+      const result = await service.test({ id: row.id, baseUrl: 'https://api.other.com', model: 'other-model', apiKey: 'sk-typed-secret-wxyz' });
+
+      expect(result.ok).toBe(true);
+      expect(sentTo()).toMatchObject({ url: 'https://api.other.com/chat/completions', auth: 'Bearer sk-typed-secret-wxyz' });
+    });
+
+    it('带 id 但该行密文解不开：直接报错，不换成使用中配置的密钥发出去', async () => {
+      const broken = dbRow({ apiKeyCipher: encryptSecret('sk-broken-secret', 'rotated-secret') });
+      rows = [broken];
+      await withInUseRow();
+
+      const result = await service.test({ id: broken.id });
+
+      expect(result).toMatchObject({ ok: false, latencyMs: 0, message: expect.stringContaining('无法解密') });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('带 id 但该行没有密钥 / 行不存在：直接报错，不回落到使用中配置的密钥', async () => {
+      const blank = dbRow({ name: '空密钥', apiKeyCipher: '', apiKeyLast4: '' });
+      rows = [blank];
+      await withInUseRow();
+
+      await expect(service.test({ id: blank.id })).resolves.toMatchObject({ ok: false, message: expect.stringContaining('API Key') });
+      await expect(service.test({ id: 999 })).resolves.toMatchObject({ ok: false, message: '配置不存在或已被删除' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('不带 id 也没给密钥：回落使用中配置时地址也用使用中配置的；入参换了地址则拒绝，密钥不出服务端', async () => {
+      rows = [dbRow()];
+      await withInUseRow();
+      fetchMock.mockResolvedValueOnce(okResponse());
+
+      const same = await service.test({ model: 'other-model' });
+      expect(same.ok).toBe(true);
+      expect(sentTo()).toMatchObject({ url: IN_USE_URL, auth: `Bearer ${IN_USE_KEY}`, body: { model: 'other-model' } });
+
+      const hijack = await service.test({ baseUrl: 'https://evil.example.com', model: 'm' });
+      expect(hijack).toMatchObject({ ok: false, latencyMs: 0, message: '接口地址与当前使用中配置不一致，已保存的 API Key 只发往该配置的地址，请重新填写 API Key 后再测试' });
+      // 全程只有第一次测试发过请求，且发往的是使用中配置自己的地址
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls.every(([url]) => url === IN_USE_URL)).toBe(true);
+    });
+
+    it('使用中配置的密钥解不开：直接报错，不拿别的行的密钥顶上', async () => {
+      rows = [dbRow({ name: '使用中', enabled: '1', apiKeyCipher: encryptSecret('sk-in-use-secret', 'rotated-secret') })];
+      await service.refresh();
+
+      const result = await service.test({});
+
+      expect(result).toMatchObject({ ok: false, latencyMs: 0, message: expect.stringContaining('使用中配置的 API Key 不可用') });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('没有使用中的配置且没给密钥：提示填写 API Key，不发请求', async () => {
+      rows = [dbRow()];
+      await service.refresh();
+
+      const result = await service.test({ baseUrl: 'https://api.deepseek.com', model: 'm' });
+
+      expect(result).toMatchObject({ ok: false, latencyMs: 0, message: '当前没有使用中的配置，请填写 API Key 后再测试' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('失败信息脱敏且带状态码，不回显密钥', async () => {
+      await service.refresh();
+      fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ error: { message: 'invalid key sk-env-secret' } }) } as unknown as Response);
+
+      const failed = await service.test({ baseUrl: 'https://api.deepseek.com', model: 'm', apiKey: 'sk-env-secret' });
+
+      expect(failed.ok).toBe(false);
+      expect(failed.message).toContain('HTTP 401');
+      expect(failed.message).not.toContain('sk-env-secret');
+    });
   });
 });

@@ -270,33 +270,69 @@ export class AiAuditConfigService implements OnModuleInit {
     };
   }
 
-  /** 测试连接：字段优先级 入参 > 指定行（id）> 当前使用中配置；只发一次最小请求，错误信息脱敏 */
+  /**
+   * 测试连接：密钥与接口地址必须同源——已保存的密钥只发往它自己那一行（或使用中配置）保存的地址；只发一次最小请求，错误信息脱敏
+   * - 入参带了 apiKey：用入参的密钥，只发往入参的地址（地址留空时取所选来源保存的地址，发出去的是本次填写的密钥）
+   * - 入参只带 id：用该行已保存的密钥，只能发往该行保存的地址；入参地址与该行不一致时要求重新填写密钥
+   * - 都没带：回落当前使用中的配置，地址同样只用该配置的
+   * - 行不存在、没有密钥或密文解不开时直接报错，不换成别的密钥发出去
+   * 模型 / 附加请求体 / 超时：入参优先，没传的取指定行，再回落使用中配置
+   */
   async test(input: TestAuditAiConfigPayload = {}): Promise<TestAuditAiConfigResult> {
+    const fail = (message: string): TestAuditAiConfigResult => ({ ok: false, latencyMs: 0, message });
     const inputId = Number(input.id) > 0 ? Number(input.id) : null;
-    const sourceRow = inputId ? await this.configRepo.findOne({ where: { id: inputId } }) : null;
+    let sourceRow: PostAiAuditConfigEntity | null = null;
+    if (inputId) {
+      sourceRow = await this.configRepo.findOne({ where: { id: inputId } });
+      if (!sourceRow) {
+        return fail('配置不存在或已被删除');
+      }
+    }
     const effective = this.getSync();
+    const submittedKey = String(input.apiKey ?? '').trim();
+    let submittedBaseUrl = String(input.baseUrl ?? '').trim();
+    try {
+      submittedBaseUrl = normalizeBaseUrl(submittedBaseUrl);
+    } catch (error) {
+      return fail((error as BusinessException)?.message || '接口地址不合法');
+    }
 
-    let apiKey = String(input.apiKey ?? '').trim();
-    if (!apiKey && sourceRow?.apiKeyCipher) {
+    // 密钥来源决定地址：已保存的密钥绝不发往别处
+    let apiKey = '';
+    let baseUrl = '';
+    if (submittedKey) {
+      apiKey = submittedKey;
+      baseUrl = submittedBaseUrl || normalizeBaseUrlSafe(sourceRow?.baseUrl ?? '') || effective.baseUrl;
+    } else if (sourceRow) {
+      if (!sourceRow.apiKeyCipher) {
+        return fail('该配置还没有保存 API Key，请填写后再测试');
+      }
       try {
         apiKey = decryptSecret(sourceRow.apiKeyCipher, this.encryptionSecret());
       } catch {
-        apiKey = '';
+        return fail('该配置已保存的 API Key 无法解密（服务端密钥可能轮换过），请重新填写 API Key 后再测试');
       }
+      baseUrl = normalizeBaseUrlSafe(sourceRow.baseUrl);
+      if (submittedBaseUrl && submittedBaseUrl !== baseUrl) {
+        return fail('接口地址与该配置已保存的不一致，已保存的 API Key 只发往它原来的地址，请重新填写 API Key 后再测试');
+      }
+    } else if (effective.source === 'none') {
+      return fail('当前没有使用中的配置，请填写 API Key 后再测试');
+    } else if (!effective.apiKey) {
+      return fail('使用中配置的 API Key 不可用（未填写或无法解密），请重新填写 API Key 后再测试');
+    } else {
+      baseUrl = effective.baseUrl;
+      if (submittedBaseUrl && submittedBaseUrl !== baseUrl) {
+        return fail('接口地址与当前使用中配置不一致，已保存的 API Key 只发往该配置的地址，请重新填写 API Key 后再测试');
+      }
+      apiKey = effective.apiKey;
     }
-    apiKey = apiKey || effective.apiKey;
     if (!apiKey) {
-      return { ok: false, latencyMs: 0, message: '未配置 API Key，无法测试' };
-    }
-    let baseUrl = '';
-    try {
-      baseUrl = normalizeBaseUrl(String(input.baseUrl ?? '').trim() || sourceRow?.baseUrl || effective.baseUrl);
-    } catch (error) {
-      return { ok: false, latencyMs: 0, message: (error as BusinessException)?.message || '接口地址不合法' };
+      return fail('未配置 API Key，无法测试');
     }
     const model = String(input.model ?? '').trim() || sourceRow?.model || effective.model;
     if (!baseUrl || !model) {
-      return { ok: false, latencyMs: 0, message: '接口地址与模型都要填写后才能测试' };
+      return fail('接口地址与模型都要填写后才能测试');
     }
     let extraBody: Record<string, unknown> = {};
     try {
@@ -305,7 +341,7 @@ export class AiAuditConfigService implements OnModuleInit {
         : normalizeExtraBody(sourceRow?.extraBody ?? effective.extraBody);
       extraBody = extraText ? JSON.parse(extraText) : {};
     } catch (error) {
-      return { ok: false, latencyMs: 0, message: (error as BusinessException)?.message || '附加请求体不合法' };
+      return fail((error as BusinessException)?.message || '附加请求体不合法');
     }
     const timeoutMs = Math.min(
       clampNumber(sourceRow?.timeoutMs ?? effective.timeoutMs, DEFAULT_TIMEOUT_MS, 1000, 300000),
