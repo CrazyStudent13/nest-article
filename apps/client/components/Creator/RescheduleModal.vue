@@ -30,7 +30,7 @@
 <script setup lang="ts">
 import type { Article } from '@nest-article/shared'
 import { useSubmitLock } from '@nest-article/ui'
-import { SCHEDULE_WINDOW_LABEL, toScheduleInput, validateScheduleInput } from '~/composables/content/useArticleSchedule'
+import { SCHEDULE_WINDOW_LABEL, scheduleInputToIso, toScheduleInput, validateScheduleInput } from '~/composables/content/useArticleSchedule'
 
 const props = defineProps<{
   // 待修改的文章（标题展示 + 取当前定时时间回填）；弹窗关闭时可为 null
@@ -75,7 +75,7 @@ const doSubmit = async () => {
   tip.value = ''
   try {
     // 转成带时区的 ISO 串：服务端按绝对时刻校验窗口，不受浏览器与服务端时区差异影响
-    await rescheduleArticle({ id: props.article.id, scheduledPublishTime: new Date(value.value).toISOString() })
+    await rescheduleArticle({ id: props.article.id, scheduledPublishTime: scheduleInputToIso(value.value) })
     showToast('已修改定时发布时间', 'success')
     open.value = false
     emit('done')

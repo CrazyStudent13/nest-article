@@ -80,40 +80,36 @@ export const useArticleManage = () => {
     await apiFetch('/api/post/article/subject', { method: 'PUT', body: payload })
   }
 
-// 删除（软删除）：普通用户仅可删除草稿（已发布/已下架只能下架，服务端 403 拒绝）；审核中 / 定时发布中的文章需先撤回 / 取消定时
-const deleteArticle = async (id: number | string) => {
-  await apiFetch(`/api/post/article/${id}`, { method: 'DELETE' })
-}
+  // 删除（软删除）：普通用户仅可删除草稿（已发布/已下架只能下架，服务端 403 拒绝）；审核中 / 定时发布中的文章需先撤回 / 取消定时
+  const deleteArticle = async (id: number | string) => {
+    await apiFetch(`/api/post/article/${id}`, { method: 'DELETE' })
+  }
 
-// ---------- 定时发布（内容已过审、等待到点）：只能操作本人处于「待发布（定时）」的文章 ----------
-// 修改定时时间：可选窗口与提交时相同（8 小时后至 7 天内），服务端同样校验
-const rescheduleArticle = async (payload: RescheduleArticlePayload) => {
-  await apiFetch('/api/post/article/schedule', { method: 'PUT', body: payload })
-}
+  // ---------- 定时发布（内容已过审、等待到点）：只能操作本人处于「待发布（定时）」的文章 ----------
+  // 三个作者动作都是 PUT + JSON body，统一走同一条薄封装
+  const scheduleAction = async (path: string, payload: RescheduleArticlePayload | ArticleScheduleActionPayload) => {
+    await apiFetch(path, { method: 'PUT', body: payload })
+  }
+  // 修改定时时间：可选窗口与提交时相同（8 小时后至 7 天内），服务端同样校验
+  const rescheduleArticle = (payload: RescheduleArticlePayload) => scheduleAction('/api/post/article/schedule', payload)
+  // 立即发布：内容已过审无需再审；禁言期服务端 604 拦截
+  const publishArticleNow = (payload: ArticleScheduleActionPayload) => scheduleAction('/api/post/article/schedule/publish-now', payload)
+  // 取消定时：文章回草稿、审核状态回到未提交（与撤回审核同一回退口径），要发需重新提交审核；禁言期也可取消
+  const cancelArticleSchedule = (payload: ArticleScheduleActionPayload) => scheduleAction('/api/post/article/schedule/cancel', payload)
 
-// 立即发布：内容已过审无需再审；禁言期服务端 604 拦截
-const publishArticleNow = async (payload: ArticleScheduleActionPayload) => {
-  await apiFetch('/api/post/article/schedule/publish-now', { method: 'PUT', body: payload })
-}
-
-// 取消定时：文章回草稿、审核状态回到未提交（与撤回审核同一回退口径），要发需重新提交审核；禁言期也可取消
-const cancelArticleSchedule = async (payload: ArticleScheduleActionPayload) => {
-  await apiFetch('/api/post/article/schedule/cancel', { method: 'PUT', body: payload })
-}
-
-return {
-  fetchArticles,
-  fetchGuestArticles,
-  submitArticleAudit,
-  withdrawArticleAudit,
-  fetchLatestAudit,
-  updateArticle,
-  updateArticleSubjectBatch,
-  deleteArticle,
-  rescheduleArticle,
-  publishArticleNow,
-  cancelArticleSchedule
-}
+  return {
+    fetchArticles,
+    fetchGuestArticles,
+    submitArticleAudit,
+    withdrawArticleAudit,
+    fetchLatestAudit,
+    updateArticle,
+    updateArticleSubjectBatch,
+    deleteArticle,
+    rescheduleArticle,
+    publishArticleNow,
+    cancelArticleSchedule
+  }
 }
 
 // 内容管理角色判定：角色 key 含 admin 或 editor（与服务端 common/query 的 isContentManager 同口径）。

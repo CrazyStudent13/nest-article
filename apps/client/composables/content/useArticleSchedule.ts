@@ -41,3 +41,6 @@ export const defaultScheduleInput = () => dayjs().add(1, 'day').hour(9).minute(0
 
 /** 服务端回的定时时间（ISO 串）转日期时间选择器的值 */
 export const toScheduleInput = (value?: string | null) => (value ? dayjs(value).format('YYYY-MM-DDTHH:mm') : '')
+
+/** 选择器的本机时间值转提交给服务端的带时区 ISO 串（先经 validateScheduleInput 校验） */
+export const scheduleInputToIso = (value: string) => new Date(value).toISOString()

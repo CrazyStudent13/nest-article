@@ -554,10 +554,7 @@ const togglePublish = (row: Article) => {
 const rescheduleOpen = ref(false)
 const rescheduleTarget = ref<Article | null>(null)
 // 写操作后刷新当前 tab 与各 tab 数量（文章可能就此离开「待发布」）
-const onScheduleChanged = () => {
-  loadCounts()
-  return loadList()
-}
+const onScheduleChanged = () => Promise.all([loadCounts(), loadList()])
 
 // 修改时间：弹窗内选新时间（可选窗口与提交时相同），保存成功后刷新
 const rescheduleRow = (row: Article) => {
@@ -585,8 +582,7 @@ const publishNowRow = (row: Article) =>
       try {
         await publishArticleNow({ id: row.id! })
         showToast('已发布', 'success')
-        loadCounts()
-        await loadList()
+        await onScheduleChanged()
       } catch (error: any) {
         showToast(error?.message || '发布失败，请稍后重试', 'error')
       }
@@ -610,8 +606,7 @@ const cancelScheduleRow = (row: Article) =>
       try {
         await cancelArticleSchedule({ id: row.id! })
         showToast('已取消定时，文章回到草稿箱', 'success')
-        loadCounts()
-        await loadList()
+        await onScheduleChanged()
       } catch (error: any) {
         showToast(error?.message || '取消失败，请稍后重试', 'error')
       }

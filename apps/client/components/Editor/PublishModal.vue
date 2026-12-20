@@ -135,12 +135,12 @@ const subjectSelectOptions = computed(() =>
 // 显隐双向绑定：页面 openPublish 校验通过后置 true，遮罩点击/×/取消/发布成功后关闭
 const open = defineModel<boolean>()
 
-// 顶栏选定发布方式后，弹窗确认按钮按当前方式给出文案（定时发布时不再是提交审核，避免语义混淆）
+// 提交中显示进度文案；空闲时直接沿用 usePublish 按会员/管理角色与发布方式算好的按钮文案
 const submitLabel = computed(() => {
   if (props.publish.publishing) {
     return props.publish.confirmBusyLabel
   }
-  return props.publish.useSchedule ? '定时发布' : props.publish.confirmLabel
+  return props.publish.confirmLabel
 })
 
 // 封面选择框元素（上传动作 publish.handleCoverChange 从事件对象取文件并重置 value）

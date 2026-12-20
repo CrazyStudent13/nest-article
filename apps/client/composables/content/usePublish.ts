@@ -11,7 +11,7 @@ import type { Ref } from 'vue'
 import { stripMarkdownFrontMatter } from '@nest-article/markdown'
 import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
 import { useSubmitLock } from '@nest-article/ui'
-import { defaultScheduleInput, validateScheduleInput } from './useArticleSchedule'
+import { defaultScheduleInput, scheduleInputToIso, validateScheduleInput } from './useArticleSchedule'
 
 const AUTO_DESC_MAX = 100
 
@@ -129,6 +129,9 @@ export const usePublish = (options: PublishOptions) => {
   const confirmLabel = computed(() => {
     if (!isMember.value) {
       return editId.value ? '保存修改' : '确认发布'
+    }
+    if (useSchedule.value) {
+      return '定时发布'
     }
     return editId.value ? '提交修改' : '提交审核'
   })
@@ -294,7 +297,7 @@ export const usePublish = (options: PublishOptions) => {
         publishTip.value = scheduleError
         return
       }
-      scheduledAt = new Date(publishForm.scheduledPublishTime).toISOString()
+      scheduledAt = scheduleInputToIso(publishForm.scheduledPublishTime)
     }
     publishTip.value = ''
     // publishStatus 不再发送：服务端 DTO 已剥离该字段（BUG-6），发布状态由服务端 create() 写死、
