@@ -592,6 +592,54 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     await expect(service.update({ id: 10, title: '越权' } as any, member as any)).rejects.toMatchObject({ code: 403, msg: '无权修改此文章' });
     expect(articleRepo.update).not.toHaveBeenCalled();
   });
+
+  /**
+   * 禁言放行只认「无损键」：内容四字段未变 + 专栏归属（文档允许作者不经审核随时调整）。
+   * 请求里夹带 author / source / sort / scheduledPublishTime 等元数据时不再豁免，照常过禁言校验（命中抛 604）
+   */
+  describe('禁言放行分支只认无损键', () => {
+    const mute = () => allowWrites.assertAllowed.mockRejectedValue(Object.assign(new Error('禁言期'), { code: 604 }));
+
+    it('内容未变 / 只调专栏归属 / 本人下架：不查禁言', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow());
+
+      await service.update({ id: 10, title: '文章' } as any, member as any);
+      await service.update({ id: 10, title: '文章', subjectId: 0 } as any, member as any);
+      await service.update({ id: 10, publishStatus: PublishStatusEnum.OFFLINE } as any, member as any);
+
+      expect(allowWrites.assertAllowed).not.toHaveBeenCalled();
+      expect(articleRepo.update).toHaveBeenCalledTimes(3);
+    });
+
+    it('内容未变但夹带 author / source / sort / scheduledPublishTime：不豁免，禁言期被拦下且不落库', async () => {
+      mute();
+      articleRepo.findOne.mockResolvedValue(articleRow());
+
+      for (const extra of [{ author: '新署名' }, { source: '1' }, { sort: 3 }, { scheduledPublishTime: '2026-12-01 00:00:00' }]) {
+        await expect(service.update({ id: 10, title: '文章', ...extra } as any, member as any)).rejects.toMatchObject({ code: 604 });
+      }
+
+      expect(allowWrites.assertAllowed).toHaveBeenCalledTimes(4);
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('本人下架的请求里夹带元数据：同样不豁免', async () => {
+      mute();
+      articleRepo.findOne.mockResolvedValue(articleRow());
+
+      await expect(service.update({ id: 10, title: '文章', publishStatus: PublishStatusEnum.OFFLINE, author: '新署名' } as any, member as any)).rejects.toMatchObject({
+        code: 604,
+      });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('管理角色内容未变的请求夹带元数据：同样要过禁言校验', async () => {
+      mute();
+      articleRepo.findOne.mockResolvedValue(articleRow({ userId: 99 }));
+
+      await expect(service.update({ id: 10, title: '文章', author: '新署名' } as any, admin as any)).rejects.toMatchObject({ code: 604 });
+    });
+  });
 });
 
 /**

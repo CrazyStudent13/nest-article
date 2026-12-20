@@ -25,7 +25,7 @@ import { REPORT_TAKEDOWN_MESSAGES, findArticleReportTakedowns } from '../report/
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { PostAuditService } from '../audit/audit.service';
-import { isContentChanged } from '../audit/audit.util';
+import { AUDITABLE_KEYS, isContentChanged } from '../audit/audit.util';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 /**
@@ -34,6 +34,12 @@ import { UserRestrictionService } from 'src/module/system/restriction/user-restr
  */
 const READ_DEDUP_KEY_PREFIX = 'read:dedup:';
 const READ_DEDUP_EXPIRES_SECONDS = 24 * 60 * 60;
+
+/**
+ * 更新请求里的「无损键」：内容四字段（值未变时等于无操作）与专栏归属（文档允许作者不经审核直接调整）。
+ * 禁言放行只认这些键——author / source / sort / scheduledPublishTime 等元数据不在其列，出现就要过禁言校验
+ */
+const MUTE_PASSTHROUGH_KEYS: readonly string[] = [...AUDITABLE_KEYS, 'subjectId'];
 
 /**
  * 文章服务类
@@ -516,6 +522,7 @@ export class PostArticleService {
    * - publishStatus：管理角色（持 post:article:publish）可任意流转，直接发布与直接改内容都同事务
    *   补一条「管理直发、自动通过」的审核记录；作者仅能对自己的文章做已发布↔已下架自管理，
    *   重新上架要求当前内容已有通过结论，且因举报被下架的文章不能自行恢复（申诉走管理员）
+   * - 禁言放行只认未变的内容字段与专栏归属：请求里夹带 author / source 等元数据时照常过禁言校验
    * publishTime 服务端落值（首次发布时补当前时间），不接受请求体指定
    * @param updateDto 更新数据
    * @param user 当前登录用户信息
@@ -555,7 +562,11 @@ export class PostArticleService {
 
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
     const contentChanged = isContentChanged(article, safeUpdateData);
+    // 会落库的键里是否带了「无损键」以外的元数据（author / source / sort / scheduledPublishTime 等）
+    const carriesMetadata = Object.keys(safeUpdateData).some((key) => safeUpdateData[key] !== undefined && !MUTE_PASSTHROUGH_KEYS.includes(key));
     // 禁言期间仅放行“止损型”操作：不改变内容的无操作请求，或本人把已发布文章下架（上下架共用本端点，提交时只带标题/专栏/状态）。
+    // 放行只认无损键（内容四字段未变 + 专栏归属）：请求里夹带 author / source / sort 等元数据时不放行，照常过禁言校验，
+    // 否则禁言用户可以借「内容没变」的请求继续改线上文章的元数据。
     // 任何内容改动、重新上架、提交修改稿都会被 604 拦住；撤回审核 / 删除文章分别走 audit.withdraw 与 remove，不在此拦。
     const actorId = user.userId ?? user.user?.userId;
     const onlySelfUnpublish =
@@ -563,8 +574,9 @@ export class PostArticleService {
       article.userId === actorId &&
       publishStatus === PublishStatusEnum.OFFLINE &&
       article.publishStatus === PublishStatusEnum.PUBLISHED &&
-      !contentChanged;
-    const noActualChange = !contentChanged && (publishStatus === undefined || publishStatus === article.publishStatus);
+      !contentChanged &&
+      !carriesMetadata;
+    const noActualChange = !contentChanged && (publishStatus === undefined || publishStatus === article.publishStatus) && !carriesMetadata;
     if (!onlySelfUnpublish && !noActualChange) {
       await this.restrictionService.assertAllowed(actorId, 'publish');
     }
