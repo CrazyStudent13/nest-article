@@ -1,6 +1,7 @@
 <!-- 站内定时发布时间选择器：触发器展示易读日期与时间，浮层内用月历 + 时分下拉 + 常用时间完成选择。
      值仍沿用 YYYY-MM-DDTHH:mm（本机时区），与 useArticleSchedule 的范围校验、提交转换完全兼容；
-     可选窗口每次打开 / 确认都会刷新（8 小时后至 7 天内），越界日期与时分禁用，边界日期自动夹到合法时刻。
+     可选窗口每次打开 / 确认都会刷新（8 小时后至 7 天内）：窗口外日期保留但置灰禁用，不可用时分与常用项不列出，
+     边界日期切换时越界时分自动夹到合法时刻。
      草稿态：点「确定」才写回 v-model，点取消、Esc 或外部均放弃本次改动并恢复原值。 -->
 <template>
   <div ref="rootRef" class="schedule-picker" :class="{ open }">
@@ -151,7 +152,7 @@ const rootRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLButtonElement | null>(null)
 const panelRef = ref<HTMLElement | null>(null)
 const open = ref(false)
-// 浮层用 fixed 定位并随视口翻转：空间足够时贴在触发器下方右对齐，不足时翻到上方，仍不足则夹在视口内滚动
+// 浮层用 fixed 定位并随视口翻转：空间足够时贴在触发器下方并与左右边缘对齐，不足时翻到上方，仍不足则夹在视口内滚动
 const panelStyle = ref<Record<string, string>>({})
 const positionPanel = () => {
   const trigger = triggerRef.value
@@ -289,14 +290,14 @@ const pickDay = (day: (typeof calendarDays.value)[number]) => {
 }
 
 // 边界日期的非法时分不列出；其余日期任意时分均可选
-const isHourDisabled = (hour: number) => (draftDate.value === minDate.value && hour < minHour.value) || (draftDate.value === maxDate.value && hour > maxHour.value)
+const isHourUnavailable = (hour: number) => (draftDate.value === minDate.value && hour < minHour.value) || (draftDate.value === maxDate.value && hour > maxHour.value)
 
-const isMinuteDisabled = (minute: number) =>
+const isMinuteUnavailable = (minute: number) =>
   (draftDate.value === minDate.value && draftHour.value === minHour.value && minute < minMinute.value) ||
   (draftDate.value === maxDate.value && draftHour.value === maxHour.value && minute > maxMinute.value)
 
-const availableHours = computed(() => HOURS.filter((hour) => !isHourDisabled(hour)))
-const availableMinutes = computed(() => MINUTES.filter((minute) => !isMinuteDisabled(minute)))
+const availableHours = computed(() => HOURS.filter((hour) => !isHourUnavailable(hour)))
+const availableMinutes = computed(() => MINUTES.filter((minute) => !isMinuteUnavailable(minute)))
 
 const onHourChange = (event: Event) => {
   draftHour.value = Number((event.target as HTMLSelectElement).value)
@@ -309,20 +310,30 @@ const onMinuteChange = (event: Event) => {
 }
 
 const presetValue = (preset: (typeof PRESETS)[number]) => `${draftDate.value}T${pad2(preset.hour)}:${pad2(preset.minute)}`
-const isPresetDisabled = (preset: (typeof PRESETS)[number]) => {
+const isPresetUnavailable = (preset: (typeof PRESETS)[number]) => {
   const timestamp = timeOf(presetValue(preset))
   return timestamp < timeOf(minValue.value) || timestamp > timeOf(maxValue.value)
 }
-const isPresetActive = (preset: (typeof PRESETS)[number]) => !isPresetDisabled(preset) && draftHour.value === preset.hour && draftMinute.value === preset.minute
+const isPresetActive = (preset: (typeof PRESETS)[number]) => !isPresetUnavailable(preset) && draftHour.value === preset.hour && draftMinute.value === preset.minute
 // 常用时间只保留当前日期落在可选窗口内的项；边界日期可能一项都不剩，此时整行收起
-const availablePresets = computed(() => PRESETS.filter((preset) => !isPresetDisabled(preset)))
+const availablePresets = computed(() => PRESETS.filter((preset) => !isPresetUnavailable(preset)))
 const applyPreset = (preset: (typeof PRESETS)[number]) => {
-  if (isPresetDisabled(preset)) {
+  if (isPresetUnavailable(preset)) {
     return
   }
   draftHour.value = preset.hour
   draftMinute.value = preset.minute
 }
+
+// 常用时间整行的显隐会改变浮层高度：切换日期且浮层已展开时，等 DOM 更新后重新定位，避免较矮视口下重新长高时超出底部
+watch(
+  () => availablePresets.value.length,
+  () => {
+    if (open.value) {
+      nextTick(positionPanel)
+    }
+  }
+)
 
 const close = (restoreFocus = false) => {
   open.value = false
@@ -712,7 +723,7 @@ onBeforeUnmount(() => {
     background-color 0.15s ease,
     color 0.15s ease;
 
-  &:hover:not(:disabled) {
+  &:hover {
     border-color: var(--color-primary);
     background-color: var(--color-primary-light);
     color: var(--color-primary);
