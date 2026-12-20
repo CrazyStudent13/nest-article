@@ -1,7 +1,7 @@
 <!-- 写文章页（独立全屏流程）：编辑区为 @nest-article/editor 共享 MarkdownEditor（工具栏/快捷键/预览/粘贴上传在包内，与 admin 编辑体验同源）；上传经回调走"先裁剪再上传"，插入时机由组件在回调前捕获的选区决定；草稿箱 localStorage 自动保存（800ms 防抖、按 userId 隔离：新建写草稿箱草稿，编辑线上文章按 articleId 写本地快照并在载入时提示恢复）；发布弹窗：封面 16:9 裁剪/选专栏/简介自动取正文前 100 字；带 ?id= 为编辑模式，未登录原地弹登录框。
      审核（文章审核上线后）：会员的发布/修改走提交审核（按钮与弹窗文案为「提交审核/提交修改」），管理角色保持原直发逻辑；
      编辑模式载入时调 audit/my/latest：待审核锁定内容编辑（顶部给撤回入口），未通过/已撤回的修改稿载回编辑器并展示未通过原因。
-     定时发布：会员的首发文章可在发布弹窗选「定时发布」（8 小时后至 7 天内）；过审后未到点的文章载入编辑器时锁定内容（顶部给取消定时入口）。
+     定时发布：会员的首发文章在顶栏的「提交审核 / 提交修改」拆分按钮选择「定时发布」（8 小时后至 7 天内），弹窗内展开定时时间并确认；过审后未到点的文章载入编辑器时锁定内容（顶部给取消定时入口）。
      职责拆分：工具栏操作/字数统计/预览 → @nest-article/editor；草稿箱 → useDraftBox + EditorDraftPanel；发布弹窗 → usePublish + EditorPublishModal；发布前预览遮罩 → 共享 ArticlePreview（作者卡/目录内置，统计由本页按 userId 拉取）；本页保留主流程编排（初始化/编辑模式加载与快照恢复/审核状态/图片上传回调）。 -->
 <template>
   <div class="editor-page">
@@ -57,7 +57,45 @@
       >
         预览
       </button>
-      <button class="publish-btn" type="button" :disabled="isMuted" :title="isMuted ? '禁言期间不能发布或提交审核' : ''" @click="openPublish">{{ publishTopLabel }}</button>
+      <!-- 可定时的会员首发文章：顶栏确认入口为拆分按钮，主按钮按当前方式打开弹窗，箭头菜单直接选立即 / 定时 -->
+      <div v-if="publish.canSchedule" ref="publishSplitRef" class="publish-split" :class="{ open: publishModeMenuOpen }">
+        <button
+          class="publish-btn publish-main"
+          type="button"
+          :disabled="isMuted"
+          :title="isMuted ? '禁言期间不能发布或提交审核' : ''"
+          @click="openPublish()"
+        >
+          {{ publishTopLabel }}
+        </button>
+        <button
+          class="publish-btn publish-toggle"
+          type="button"
+          :disabled="isMuted"
+          :title="isMuted ? '禁言期间不能发布或提交审核' : ''"
+          aria-haspopup="listbox"
+          aria-label="选择发布方式"
+          :aria-expanded="publishModeMenuOpen"
+          @click="publishModeMenuOpen = !publishModeMenuOpen"
+        >
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+        <ul v-show="publishModeMenuOpen" class="publish-menu" role="listbox" aria-label="发布方式">
+          <li>
+            <button class="publish-option" :class="{ active: !publish.useSchedule }" type="button" role="option" :aria-selected="!publish.useSchedule" @click="openPublish('immediate')">
+              审核通过后立即发布
+            </button>
+          </li>
+          <li>
+            <button class="publish-option" :class="{ active: publish.useSchedule }" type="button" role="option" :aria-selected="publish.useSchedule" @click="openPublish('scheduled')">
+              定时发布…
+            </button>
+          </li>
+        </ul>
+      </div>
+      <button v-else class="publish-btn" type="button" :disabled="isMuted" :title="isMuted ? '禁言期间不能发布或提交审核' : ''" @click="openPublish()">{{ publishTopLabel }}</button>
     </header>
     <div v-if="isMuted" class="restore-banner audit-banner is-muted" role="status">
       <span class="audit-text">{{ muteNotice }}</span>
@@ -397,16 +435,32 @@ const publish = usePublish({
   }
 })
 
-// 顶栏主按钮：会员是「提交审核/提交修改」，管理角色保持「发布/保存」
+// 顶栏主按钮：会员是「提交审核/提交修改」，切到定时后为「定时发布」；管理角色保持「发布/保存」
 const publishTopLabel = computed(() => {
   if (!isContentManager.value) {
+    if (publish.useSchedule) {
+      return '定时发布'
+    }
     return editId.value ? '提交修改' : '提交审核'
   }
   return editId.value ? '保存' : '发布'
 })
 
+type PublishChoice = 'immediate' | 'scheduled'
+// 顶栏发布方式菜单（只有可定时的会员首发文章才渲染拆分箭头）：主按钮直接打开发布弹窗，菜单项选定方式后也直接打开
+const publishModeMenuOpen = ref(false)
+const publishSplitRef = ref<HTMLElement | null>(null)
+
+const onPublishOutsideClick = (event: MouseEvent) => {
+  if (publishModeMenuOpen.value && publishSplitRef.value && !publishSplitRef.value.contains(event.target as Node)) {
+    publishModeMenuOpen.value = false
+  }
+}
+
 // 内容锁定（定时发布中 / 审核中）：按钮仍可点，给出明确提示（取消定时 / 撤回入口在顶部横幅）
-const openPublish = () => {
+// mode 仅在箭头菜单选择时传入：立即发布直接保持默认；定时发布补上默认时间（明天 09:00），避免空值提交
+const openPublish = (mode?: PublishChoice) => {
+  publishModeMenuOpen.value = false
   if (isMuted.value) {
     setTopTip(muteNotice.value)
     return
@@ -418,6 +472,12 @@ const openPublish = () => {
   if (auditLocked.value) {
     setTopTip('审核中，暂不可编辑，请先撤回审核')
     return
+  }
+  if (mode) {
+    publish.publishForm.publishMode = mode
+    if (mode === 'scheduled') {
+      publish.initScheduleTime()
+    }
   }
   publish.openPublish()
 }
@@ -635,10 +695,15 @@ onMounted(() => {
   }
   // 页面级快捷键：Ctrl/Cmd+S 手动存草稿（仅新建模式生效）；预览 ESC 关闭在遮罩组件内
   document.addEventListener('keydown', handlePageKeydown)
+  document.addEventListener('click', onPublishOutsideClick)
   window.addEventListener('beforeunload', onBeforeUnload)
 })
 
 const handlePageKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape' && publishModeMenuOpen.value) {
+    publishModeMenuOpen.value = false
+    return
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault()
     draft.saveCurrentDraft()
@@ -647,6 +712,7 @@ const handlePageKeydown = (event: KeyboardEvent) => {
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', handlePageKeydown)
+  document.removeEventListener('click', onPublishOutsideClick)
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
@@ -816,6 +882,80 @@ const loadArticle = async (id: string) => {
     &:disabled {
       opacity: 0.5;
       cursor: not-allowed;
+    }
+  }
+
+  // 发布方式拆分按钮（仅可定时的会员首发文章）：主按钮 + 箭头共用一个主色块，菜单朝下展开
+  .publish-split {
+    flex-shrink: 0;
+    position: relative;
+    display: inline-flex;
+
+    .publish-main {
+      border-top-right-radius: 0;
+      border-bottom-right-radius: 0;
+    }
+
+    .publish-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 8px;
+      border-left: 1px solid rgba(255, 255, 255, 0.35);
+      border-top-left-radius: 0;
+      border-bottom-left-radius: 0;
+
+      svg {
+        display: block;
+        transition: transform 0.2s ease;
+      }
+    }
+
+    &.open .publish-toggle svg {
+      transform: rotate(180deg);
+    }
+
+    .publish-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      z-index: 100;
+      min-width: 100%;
+      margin: 0;
+      padding: 4px;
+      list-style: none;
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border-light);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-2);
+    }
+
+    .publish-option {
+      display: block;
+      width: 100%;
+      padding: 6px 10px;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background-color: transparent;
+      font-size: 13px;
+      color: var(--color-text-2);
+      text-align: left;
+      white-space: nowrap;
+      cursor: pointer;
+      transition:
+        background-color 0.15s ease,
+        color 0.15s ease;
+
+      &:hover {
+        background-color: var(--color-bg);
+        color: var(--color-text-1);
+      }
+
+      &.active {
+        background-color: var(--color-primary-light);
+        color: var(--color-primary);
+        font-weight: 500;
+      }
     }
   }
 
