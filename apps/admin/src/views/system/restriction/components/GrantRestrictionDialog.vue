@@ -109,6 +109,7 @@ import {
   UserRestrictionDurationEnum,
   UserRestrictionTypeEnum
 } from '@nest-article/shared';
+import { useSubmitLock } from '@nest-article/ui';
 import { formatDateTime } from '@nest-article/utils';
 
 import { grantRestriction } from '@/api/system/restriction';
@@ -140,7 +141,9 @@ const visible = computed({
 });
 
 const formRef = ref();
-const submitting = ref(false);
+// 确认处罚提交锁：用户在确认弹窗里点「确认处罚」的同一时刻同步上锁（表单校验、打开确认弹窗不上锁）；
+// submitting 即确认弹窗「确认处罚」与表单弹窗「确认处罚」的 loading，处罚请求结束才解锁，进行中的重复点击由锁忽略
+const { busy: submitting, run: runGrant } = useSubmitLock();
 const confirmOpen = ref(false);
 const form = reactive<{
   type: string;
@@ -247,31 +250,30 @@ const submit = async () => {
   confirmOpen.value = true;
 };
 
-const confirmGrant = async () => {
-  if (!targetUserId.value) return;
-  const typeLabel = restrictionTypeLabel(form.type);
-  submitting.value = true;
-  try {
-    await grantRestriction({
-      userId: targetUserId.value,
-      type: form.type,
-      duration: form.duration,
-      ...(form.duration === UserRestrictionDurationEnum.CUSTOM
-        ? { endTime: parseEndTime(form.endTime).toISOString() }
-        : {}),
-      reason: form.reason.trim()
-    });
-    ElMessage.success(`已对该用户执行${typeLabel}，站内处罚通知已发送`);
-    confirmOpen.value = false;
-    visible.value = false;
-    emit('success');
-  } catch {
-    /* 请求层已弹出服务端提示；关闭确认层回到表单保留填写现场，便于调整后重试 */
-    confirmOpen.value = false;
-  } finally {
-    submitting.value = false;
-  }
-};
+// 确认弹窗点「确认处罚」后提交：入口同步上锁（runGrant 在点击的同一时刻上锁，不落在请求之后）
+const confirmGrant = () =>
+  runGrant(async () => {
+    if (!targetUserId.value) return;
+    const typeLabel = restrictionTypeLabel(form.type);
+    try {
+      await grantRestriction({
+        userId: targetUserId.value,
+        type: form.type,
+        duration: form.duration,
+        ...(form.duration === UserRestrictionDurationEnum.CUSTOM
+          ? { endTime: parseEndTime(form.endTime).toISOString() }
+          : {}),
+        reason: form.reason.trim()
+      });
+      ElMessage.success(`已对该用户执行${typeLabel}，站内处罚通知已发送`);
+      confirmOpen.value = false;
+      visible.value = false;
+      emit('success');
+    } catch {
+      /* 请求层已弹出服务端提示；关闭确认层回到表单保留填写现场，便于调整后重试 */
+      confirmOpen.value = false;
+    }
+  });
 </script>
 
 <style lang="scss">
