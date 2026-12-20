@@ -80,11 +80,52 @@ export function parseJsonColumn<T>(value: unknown, fallback: T): T {
 
 /**
  * 统计正文里的图片数量：Markdown 图片语法与 <img> 标签都算
+ * - 行内式 ![alt](url)
+ * - 引用式 ![alt][ref] 与折叠引用式 ![alt][]（及快捷式 ![alt]）：须有对应的定义行 [ref]: url 才渲染成图片，
+ *   只计能解析到定义的（没有定义的按普通文字渲染，不是图片）
  * 图片不在 AI 审核范围内，数量随审核详情返回，提醒审核人留意
  */
 export function countContentImages(markdown?: string | null): number {
   const source = markdown || '';
-  const markdownImages = source.match(/!\[[^\]]*\]\([^)]*\)/g)?.length ?? 0;
+  const inlineImages = source.match(/!\[[^\]]*\]\([^)]*\)/g)?.length ?? 0;
+  const referenceImages = countReferenceImages(source);
   const htmlImages = source.match(/<img\b/gi)?.length ?? 0;
-  return markdownImages + htmlImages;
+  return inlineImages + referenceImages + htmlImages;
+}
+
+/** 引用式链接的定义行：[label]: url，行首最多 3 个空格缩进（CommonMark 口径） */
+const REFERENCE_DEFINITION_PATTERN = /^ {0,3}\[([^\]]+)\]:\s*\S/;
+/** 引用式图片的使用处：![alt][ref] / ![alt][] / ![alt]；紧跟 ( 的是行内式，交给行内式的匹配，这里排除 */
+const REFERENCE_IMAGE_PATTERN = /!\[([^\]]*)\](?!\()(?:\s*\[([^\]]*)\])?/g;
+
+/** 引用标签归一：去首尾空白、连续空白压成一个、不区分大小写（CommonMark 链接标签口径） */
+const normalizeReferenceLabel = (label: string): string => label.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * 统计引用式图片数量：引用须能解析到定义行才算图片；同一引用用几次算几张（渲染出几张）
+ * @param source 正文（Markdown）
+ */
+function countReferenceImages(source: string): number {
+  const definedLabels = new Set<string>();
+  for (const line of source.split(/\r?\n/)) {
+    const definition = REFERENCE_DEFINITION_PATTERN.exec(line);
+    if (definition) {
+      definedLabels.add(normalizeReferenceLabel(definition[1]));
+    }
+  }
+  if (!definedLabels.size) {
+    return 0;
+  }
+
+  let count = 0;
+  let usage: RegExpExecArray | null;
+  REFERENCE_IMAGE_PATTERN.lastIndex = 0;
+  while ((usage = REFERENCE_IMAGE_PATTERN.exec(source))) {
+    // 折叠引用式 / 快捷式的标签就是 alt 本身
+    const label = normalizeReferenceLabel(usage[2] || usage[1]);
+    if (definedLabels.has(label)) {
+      count += 1;
+    }
+  }
+  return count;
 }

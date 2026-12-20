@@ -177,6 +177,13 @@ export interface ArticleAuditRecord {
   articlePublishStatus?: string | null;
   /** 正文里的图片数量（仅详情返回；图片不在审核范围内，提醒审核人留意） */
   imageCount?: number;
+  /**
+   * 文章当前是否因举报下架（服务端回填，仅审核队列行与详情 record 携带）：
+   * 成立且处置为下架的举报、或不同用户待处理举报达到自动下架阈值；这类文章通过审核也只更新内容、保持下架，
+   * 恢复发布须由作者申诉、管理员复核。只对当前未在线的文章判定，在线 / 已删文章恒为 false。
+   * 字段缺失按 false 处理（旧版服务端不返回）
+   */
+  takenDownByReport?: boolean;
 }
 
 /**
