@@ -120,6 +120,8 @@
             <el-date-picker
               v-if="handleForm.restrictionDuration === UserRestrictionDurationEnum.CUSTOM"
               v-model="handleForm.restrictionEndTime"
+              :default-time="customDefaultTime"
+              :disabled-date="disablePastDate"
               placeholder="选择截止时间"
               style="width: 210px; margin-left: 10px"
               type="datetime"
@@ -226,6 +228,14 @@ const restrictionDurationOptions = Object.values(UserRestrictionDurationEnum).ma
   label: USER_RESTRICTION_DURATION_LABELS[value] || value
 }));
 const handleOpen = ref(false);
+// 自定义截止时间与用户处罚弹窗（GrantRestrictionDialog）同口径：默认落在当天 23:59:59（选日期后不会变成零点截止），过去的日期不可选；
+// 今天当天仍可选，提交时再校验必须晚于当前时间
+const customDefaultTime = new Date(2000, 0, 1, 23, 59, 59);
+const disablePastDate = (date) => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return date.getTime() < today.getTime();
+};
 // 处理举报提交锁：busy 即弹窗「确定」按钮的 loading（点击的同一时刻同步上锁，禁评 / 禁言联动的校验与处理请求都在锁内，请求结束才解锁；
 // 进行中的重复点击由锁忽略）。由原手写 handleSubmitting 标志位统一迁移到提交锁
 const { busy: handleSubmitting, run: runSubmitHandle } = useSubmitLock();
