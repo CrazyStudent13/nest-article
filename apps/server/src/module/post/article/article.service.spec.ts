@@ -426,8 +426,8 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
   });
 
   /** 定时发布中的文章行：已过审、从未发布过、等待到点 */
-  const scheduledRow = () =>
-    articleRow({ publishStatus: PublishStatusEnum.PENDING, publishTime: null, scheduledPublishTime: new Date(Date.now() + 3600 * 1000) });
+  const scheduledRow = (overrides: Record<string, any> = {}) =>
+    articleRow({ publishStatus: PublishStatusEnum.PENDING, publishTime: null, scheduledPublishTime: new Date(Date.now() + 3600 * 1000), ...overrides });
   /** 更新写入的状态条件：未删除 + 读取时定时中文章的「待发布 + 已通过」 */
   const scheduledState = { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PENDING, auditStatus: AuditStatusEnum.APPROVED };
 
@@ -445,6 +445,18 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     await service.update({ id: 10, title: '改标题' } as any, admin as any);
     expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, scheduledState, { title: '改标题' });
     expect(auditService.recordManagerApproval).not.toHaveBeenCalled();
+  });
+
+  it('定时发布中的文章：作者只改来源也 403（来源随审核快照生效，且尚未发布不受已发布元数据限制保护）', async () => {
+    articleRepo.findOne.mockResolvedValue(scheduledRow({ source: '0' }));
+
+    await expect(service.update({ id: 10, source: '1' } as any, member as any)).rejects.toMatchObject({
+      code: 403,
+      msg: '定时发布中的文章来源不可修改，请先取消定时发布',
+    });
+    expect(auditService.hasPendingAudit).toHaveBeenCalledWith([10]);
+    expect(articleRepo.update).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
   });
 
   it('管理角色把定时中的文章直接发布：补发布时间并清空定时时间（非空当且仅当定时待发布），同事务写自动通过记录', async () => {

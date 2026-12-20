@@ -643,6 +643,10 @@ export class PostArticleService {
     if (contentChanged && !hasPublishPerm && isSchedulePending(article)) {
       throw new BusinessException(403, '定时发布中的文章不能修改内容，请先取消定时发布');
     }
+    // 来源也随审核快照生效：定时中尚未发布（publishTime 为空），下面的已发布元数据限制覆盖不到，这里单独锁住
+    if (sourceChanged && !hasPublishPerm && isSchedulePending(article)) {
+      throw new BusinessException(403, '定时发布中的文章来源不可修改，请先取消定时发布');
+    }
 
     const statusUpdate: Partial<PostArticleEntity> = {};
     if (publishStatus !== undefined && publishStatus !== article.publishStatus) {
