@@ -62,22 +62,21 @@
         <span v-for="weekday in WEEK_HEADERS" :key="weekday">{{ weekday }}</span>
       </div>
       <div class="days" role="grid" :aria-label="monthLabel">
-        <template v-for="day in calendarDays" :key="day.value">
-          <span v-if="day.disabled" class="day-spacer" aria-hidden="true"></span>
-          <button
-            v-else
-            class="day"
-            :class="{ selected: day.selected, today: day.isToday, outside: !day.inMonth }"
-            type="button"
-            role="gridcell"
-            :aria-selected="day.selected"
-            :aria-current="day.isToday ? 'date' : undefined"
-            :aria-label="day.label"
-            @click="pickDay(day)"
-          >
-            {{ day.day }}
-          </button>
-        </template>
+        <button
+          v-for="day in calendarDays"
+          :key="day.value"
+          class="day"
+          :class="{ selected: day.selected, today: day.isToday, outside: !day.inMonth }"
+          type="button"
+          role="gridcell"
+          :disabled="day.disabled"
+          :aria-selected="day.selected"
+          :aria-current="day.isToday ? 'date' : undefined"
+          :aria-label="day.label"
+          @click="pickDay(day)"
+        >
+          {{ day.day }}
+        </button>
       </div>
 
       <div class="time-row">
@@ -558,11 +557,6 @@ onBeforeUnmount(() => {
   row-gap: 2px;
 }
 
-// 窗口外日期整格留白（仍占位保持星期列对齐），只展示可选日期，不再用浅灰伪装成可见项
-.day-spacer {
-  height: 29px;
-}
-
 .day {
   display: inline-flex;
   align-items: center;
@@ -579,7 +573,7 @@ onBeforeUnmount(() => {
     background-color 0.15s ease,
     color 0.15s ease;
 
-  &:hover:not(.selected) {
+  &:hover:not(:disabled):not(.selected) {
     background-color: var(--color-bg);
   }
 
@@ -587,17 +581,29 @@ onBeforeUnmount(() => {
     color: var(--color-text-2);
   }
 
-  // 今天只做描边 + 主色文字，不用淡色底，避免看起来像禁用态
-  &.today:not(.selected) {
+  // 可选且今天：主色描边 + 主色文字；若今天落在窗口外，则保持禁用灰色，仅字重略强化，避免看起来可点
+  &.today:not(.selected):not(:disabled) {
     color: var(--color-primary);
     font-weight: 600;
     box-shadow: inset 0 0 0 1px var(--color-primary);
+  }
+
+  &.today:disabled {
+    font-weight: 600;
   }
 
   &.selected {
     background-color: var(--color-primary);
     color: #fff;
     font-weight: 600;
+  }
+
+  // 窗口外日期保留在当前月历中但明显弱于可选日期：三级文字灰、无底色、无悬停反馈
+  &:disabled {
+    background-color: transparent;
+    color: var(--color-text-3);
+    font-weight: 400;
+    cursor: not-allowed;
   }
 
   &:focus-visible {
