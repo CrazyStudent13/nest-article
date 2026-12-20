@@ -21,12 +21,9 @@
           <line x1="3" y1="10" x2="21" y2="10" />
         </svg>
       </span>
-      <span v-if="selected" class="schedule-trigger-copy">
-        <span class="schedule-trigger-date">
-          {{ selected.monthDay }}
-          <span class="schedule-trigger-weekday">{{ selected.weekday }}</span>
-        </span>
-        <span class="schedule-trigger-year">{{ selected.year }}</span>
+      <span v-if="selected" class="schedule-trigger-date">
+        {{ selected.dateLabel }}
+        <span class="schedule-trigger-weekday">{{ selected.weekday }}</span>
       </span>
       <span v-else class="schedule-trigger-placeholder">选择日期与时间</span>
       <span v-if="selected" class="schedule-trigger-time">{{ selected.time }}</span>
@@ -208,9 +205,8 @@ const selected = computed(() => {
     return null
   }
   return {
-    monthDay: date.format('M月D日'),
+    dateLabel: date.format('YYYY年M月D日'),
     weekday: WEEKDAYS[date.day()],
-    year: date.format('YYYY年'),
     time: date.format('HH:mm'),
     ariaLabel: `${date.format('YYYY年M月D日')} ${WEEKDAYS[date.day()]} ${date.format('HH:mm')}`
   }
@@ -392,9 +388,9 @@ onBeforeUnmount(() => {
 .schedule-trigger {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  min-height: 42px;
+  height: 36px;
   padding: 5px 10px;
   border: 1px solid var(--color-border-light);
   border-radius: var(--radius-sm);
@@ -430,38 +426,29 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: var(--radius-sm);
   background-color: var(--color-primary-light);
   color: var(--color-primary);
 }
 
-.schedule-trigger-copy {
+.schedule-trigger-date {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+  overflow: hidden;
   line-height: 1.25;
-}
-
-.schedule-trigger-date {
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text-1);
   white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .schedule-trigger-weekday {
-  margin-left: 2px;
+  margin-left: 3px;
   font-weight: 400;
   color: var(--color-text-2);
-}
-
-.schedule-trigger-year {
-  font-size: 11px;
-  color: var(--color-text-3);
 }
 
 .schedule-trigger-placeholder {
