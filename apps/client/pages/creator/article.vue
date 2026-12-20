@@ -18,7 +18,8 @@
             type="button"
             @click="switchTab(tab.key)"
           >
-            {{ tab.label }}{{ countText(tab.key) }}
+            <span class="tab-label">{{ tab.label }}</span>
+            <span v-if="countText(tab.key)" class="tab-count">{{ countText(tab.key) }}</span>
           </button>
         </div>
         <div class="tab-tools">
@@ -694,6 +695,21 @@ const removeRow = (row: Article) => {
     padding-right: 10px;
     padding-left: 10px;
     white-space: nowrap;
+  }
+
+  // 标题 14px 为主，括号与数量降低一级字号并使用弱化色，形成清晰的视觉层级
+  .tab-count {
+    margin-left: 1px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1;
+    color: var(--color-text-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tab-item.active .tab-count {
+    color: var(--color-primary);
+    opacity: 0.75;
   }
 
   .tab-tools {
