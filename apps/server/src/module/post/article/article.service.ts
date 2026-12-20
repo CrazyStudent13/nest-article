@@ -37,7 +37,8 @@ const READ_DEDUP_EXPIRES_SECONDS = 24 * 60 * 60;
 
 /**
  * 更新请求里的「无损键」：内容四字段（值未变时等于无操作）与专栏归属（文档允许作者不经审核直接调整）。
- * 禁言放行只认这些键——author / source / sort / scheduledPublishTime 等元数据不在其列，出现就要过禁言校验
+ * 禁言放行只认这些键——author / source / sort / scheduledPublishTime 等元数据确有变化时要过禁言校验，
+ * 原样回传与现值一致的值等于无操作，不算
  */
 const MUTE_PASSTHROUGH_KEYS: readonly string[] = [...AUDITABLE_KEYS, 'subjectId'];
 /** 请求值与文章行现值是否相同：null / undefined / 空串视为同一个「空」 */
@@ -570,11 +571,14 @@ export class PostArticleService {
 
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
     const contentChanged = isContentChanged(article, safeUpdateData);
-    // 会落库的键里是否带了「无损键」以外的元数据（author / source / sort / scheduledPublishTime 等）
-    const carriesMetadata = Object.keys(safeUpdateData).some((key) => safeUpdateData[key] !== undefined && !MUTE_PASSTHROUGH_KEYS.includes(key));
+    // 会落库的键里是否夹带了「无损键」以外、且确有变化的元数据（author / source / sort / scheduledPublishTime 等）；
+    // 原样回传与现值一致的键等于无操作，不算夹带
+    const carriesMetadata = Object.keys(safeUpdateData).some(
+      (key) => safeUpdateData[key] !== undefined && !MUTE_PASSTHROUGH_KEYS.includes(key) && !isSameValue(safeUpdateData[key], article[key]),
+    );
     // 禁言期间仅放行“止损型”操作：不改变内容的无操作请求，或本人把已发布文章下架（上下架共用本端点，提交时只带标题/专栏/状态）。
-    // 放行只认无损键（内容四字段未变 + 专栏归属）：请求里夹带 author / source / sort 等元数据时不放行，照常过禁言校验，
-    // 否则禁言用户可以借「内容没变」的请求继续改线上文章的元数据。
+    // 放行只认无损键（内容四字段未变 + 专栏归属）：请求里夹带确有变化的 author / source / sort 等元数据时不放行，
+    // 照常过禁言校验，否则禁言用户可以借「内容没变」的请求继续改线上文章的元数据；原样回传未变的键不算夹带。
     // 任何内容改动、重新上架、提交修改稿都会被 604 拦住；撤回审核 / 删除文章分别走 audit.withdraw 与 remove，不在此拦。
     const actorId = user.userId ?? user.user?.userId;
     const onlySelfUnpublish =
@@ -588,30 +592,21 @@ export class PostArticleService {
     if (!onlySelfUnpublish && !noActualChange) {
       await this.restrictionService.assertAllowed(actorId, 'publish');
     }
+    const sourceChanged = safeUpdateData.source !== undefined && !isSameValue(safeUpdateData.source, article.source);
     // 无 publish 权限的作者（普通会员）对已发布过的文章（当前在线或曾发布，publishTime 非空）不能经本端点改元数据：
     // - 来源随审核快照生效（提交时冻结、通过时写回），直接改等于绕过审核，须走提交审核
     // - 作者署名 / 排序 / 定时发布等不在审核快照里：改了之后已下架的文章可直接重新上架而不经审核，只允许管理角色改。
     //   会员端对已发布文章只发 title / subjectId / publishStatus（上下架），改内容与来源都走提交审核，不受影响
     if (!hasPublishPerm && article.publishTime && carriesMetadata) {
-      if (safeUpdateData.source !== undefined && safeUpdateData.source !== article.source) {
+      if (sourceChanged) {
         throw new BusinessException(403, '文章来源随审核内容生效，请提交审核修改');
       }
-      const selfServiceDenied = Object.keys(safeUpdateData).some(
-        (key) =>
-          !MUTE_PASSTHROUGH_KEYS.includes(key) &&
-          key !== 'source' &&
-          safeUpdateData[key] !== undefined &&
-          !isSameValue(safeUpdateData[key], article[key]),
-      );
-      if (selfServiceDenied) {
-        throw new BusinessException(403, '文章发布后作者署名等信息不支持自行修改，如需调整请联系管理员');
-      }
+      throw new BusinessException(403, '文章发布后作者署名等信息不支持自行修改，如需调整请联系管理员');
     }
     // 审核记录冻结了提交时的专栏归属与来源，通过时会覆盖回文章行：审核期间调整等于白调，
     // 与批量设置专栏端点同口径直接拦下（重发与现值一致的不算调整）
     const attributionChanged =
-      (safeUpdateData.subjectId !== undefined && safeUpdateData.subjectId !== (article.subjectId ?? 0)) ||
-      (safeUpdateData.source !== undefined && safeUpdateData.source !== article.source);
+      (safeUpdateData.subjectId !== undefined && safeUpdateData.subjectId !== (article.subjectId ?? 0)) || sourceChanged;
     const pendingAudit =
       contentChanged || attributionChanged || publishStatus === PublishStatusEnum.PUBLISHED ? await this.auditService.hasPendingAudit([id]) : false;
 

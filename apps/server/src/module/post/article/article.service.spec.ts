@@ -711,6 +711,23 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
       await expect(service.update({ id: 10, title: '文章', author: '新署名' } as any, admin as any)).rejects.toMatchObject({ code: 604 });
     });
+
+    it('原样回传与现值一致的 source / author / sort：不算夹带，本人下架照常放行、不查禁言', async () => {
+      // 表单整份回传（值都没变）+ 下架：写入等于无操作，仍属止损型请求
+      articleRepo.findOne.mockResolvedValue(articleRow({ subjectId: 3, source: '0', author: '原署名', sort: 0 }));
+
+      const res = await service.update(
+        { id: 10, title: '文章', desc: '简介', content: '正文', cover: '封面', subjectId: 3, source: '0', author: '原署名', sort: 0, publishStatus: PublishStatusEnum.OFFLINE } as any,
+        member as any,
+      );
+
+      expect(res.code).toBe(200);
+      expect(allowWrites.assertAllowed).not.toHaveBeenCalled();
+      expect(articleRepo.update).toHaveBeenCalledWith(
+        { id: 10, publishStatus: PublishStatusEnum.PUBLISHED },
+        expect.objectContaining({ publishStatus: PublishStatusEnum.OFFLINE }),
+      );
+    });
   });
 
   /**
