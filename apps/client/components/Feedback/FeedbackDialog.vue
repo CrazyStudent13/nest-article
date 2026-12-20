@@ -153,7 +153,14 @@ const onFilesChange = async (event: Event) => {
   const input = event.target as HTMLInputElement
   const files = Array.from(input.files || [])
   input.value = ''
-  await uploadFiles(files)
+  // 点击选择不经 useFileDrop 的图片过滤（拖拽/粘贴路径已各自过滤），这里补同一套类型校验；
+  // 混选时忽略非图片、上传图片，口径与拖拽路径一致
+  const images = files.filter((file) => file.type.startsWith('image/'))
+  if (files.length && !images.length) {
+    tip.value = '请选择图片文件'
+    return
+  }
+  await uploadFiles(images)
 }
 
 // 粘贴截图：内容框 paste 事件里截获剪贴板图片文件，走同一上传通道（文本粘贴不受影响）。
