@@ -7,7 +7,7 @@
      审核中锁定内容且不能删除；删除仅限草稿（含本地草稿），已发布/已下架只能下架。
      操作的进行中态由页面经 busyAction 传入（页面持有行级提交锁）：进行中本行操作按钮禁用、该动作显示「…中…」 -->
 <template>
-  <article class="article-row">
+  <article class="article-row" :class="{ 'is-scheduled': isScheduled }">
     <div class="main">
       <div class="title-line">
         <span class="status-badge" :class="badge.cls">{{ badge.label }}</span>
@@ -36,43 +36,47 @@
       </div>
     </div>
 
-    <div class="actions">
-      <button v-if="actions.preview" class="act-btn" type="button" :disabled="rowBusy" @click="emit('preview')">预览</button>
-      <button v-if="actions.edit" class="act-btn primary" type="button" :disabled="rowBusy" @click="emit('edit')">编辑</button>
-      <button
-        v-if="actions.submit"
-        class="act-btn primary"
-        type="button"
-        :disabled="rowBusy || muted"
-        :title="muted ? '禁言期间不能提交审核或重新上架' : ''"
-        @click="emit('submit')"
-      >{{ actionLabel('submit', actions.submitLabel) }}</button>
-      <button v-if="actions.withdraw" class="act-btn" type="button" :disabled="rowBusy" @click="emit('withdraw')">
-        {{ actionLabel('withdraw', '撤回') }}
-      </button>
-      <button v-if="actions.reschedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('reschedule')">修改时间</button>
-      <button
-        v-if="actions.publishNow"
-        class="act-btn primary"
-        type="button"
-        :disabled="rowBusy || muted"
-        :title="muted ? '禁言期间不能发布文章' : ''"
-        @click="emit('publishNow')"
-      >{{ actionLabel('publishNow', '立即发布') }}</button>
-      <button v-if="actions.cancelSchedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('cancelSchedule')">
-        {{ actionLabel('cancelSchedule', '取消定时') }}
-      </button>
-      <button
-        v-if="actions.toggle"
-        class="act-btn"
-        type="button"
-        :disabled="rowBusy || (muted && actions.toggleLabel === '重新上架')"
-        :title="muted && actions.toggleLabel === '重新上架' ? '禁言期间不能重新上架文章' : ''"
-        @click="emit('toggle')"
-      >{{ actionLabel('toggle', actions.toggleLabel) }}</button>
-      <button v-if="actions.remove" class="act-btn danger" type="button" :disabled="rowBusy" @click="emit('remove')">
-        {{ actionLabel('remove', '删除') }}
-      </button>
+    <div class="side">
+      <div class="actions">
+        <button v-if="actions.preview" class="act-btn" type="button" :disabled="rowBusy" @click="emit('preview')">预览</button>
+        <button v-if="actions.edit" class="act-btn primary" type="button" :disabled="rowBusy" @click="emit('edit')">编辑</button>
+        <button
+          v-if="actions.submit"
+          class="act-btn primary"
+          type="button"
+          :disabled="rowBusy || muted"
+          :title="muted ? '禁言期间不能提交审核或重新上架' : ''"
+          @click="emit('submit')"
+        >{{ actionLabel('submit', actions.submitLabel) }}</button>
+        <button v-if="actions.withdraw" class="act-btn" type="button" :disabled="rowBusy" @click="emit('withdraw')">
+          {{ actionLabel('withdraw', '撤回') }}
+        </button>
+        <button v-if="actions.reschedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('reschedule')">修改时间</button>
+        <button
+          v-if="actions.publishNow"
+          class="act-btn primary"
+          type="button"
+          :disabled="rowBusy || muted"
+          :title="muted ? '禁言期间不能发布文章' : ''"
+          @click="emit('publishNow')"
+        >{{ actionLabel('publishNow', '立即发布') }}</button>
+        <button v-if="actions.cancelSchedule" class="act-btn" type="button" :disabled="rowBusy" @click="emit('cancelSchedule')">
+          {{ actionLabel('cancelSchedule', '取消定时') }}
+        </button>
+        <button
+          v-if="actions.toggle"
+          class="act-btn"
+          type="button"
+          :disabled="rowBusy || (muted && actions.toggleLabel === '重新上架')"
+          :title="muted && actions.toggleLabel === '重新上架' ? '禁言期间不能重新上架文章' : ''"
+          @click="emit('toggle')"
+        >{{ actionLabel('toggle', actions.toggleLabel) }}</button>
+        <button v-if="actions.remove" class="act-btn danger" type="button" :disabled="rowBusy" @click="emit('remove')">
+          {{ actionLabel('remove', '删除') }}
+        </button>
+      </div>
+      <!-- 定时提示单独放右栏底部：上方留给操作，下方与左侧 meta 同一行右对齐；窄屏时落到整行底部 -->
+      <p v-if="scheduledHint" class="scheduled-hint">{{ scheduledHint }}</p>
     </div>
   </article>
 </template>
@@ -162,18 +166,22 @@ const rejectReason = computed(() =>
   !props.local && props.article.auditStatus === '3' && !isPending.value ? (props.article.auditRemark || '').trim() : ''
 )
 
-// 状态补充说明：定时发布中给定时时间；未通过展示原因；修改审核中提示线上仍是旧内容；未过审的已下架文章提示需重新提交
+// 定时发布提示：单独渲染在右栏底部；到点未发多半是禁言期被暂缓（禁言结束后的下一轮自动补发）
+const scheduledHint = computed(() => {
+  if (props.local || !isScheduled.value) {
+    return ''
+  }
+  const scheduledTime = new Date(props.article.scheduledPublishTime || '').getTime()
+  if (Number.isFinite(scheduledTime) && scheduledTime <= Date.now()) {
+    return props.muted ? '定时时间已到，禁言期间暂缓发布，解除后自动发布' : '定时时间已到，即将自动发布'
+  }
+  return `将于 ${formatDateTime(props.article.scheduledPublishTime, 'YYYY-MM-DD HH:mm')} 自动发布`
+})
+
+// 标题下方补充说明：未通过展示原因；修改审核中提示线上仍是旧内容；未过审的已下架文章提示需重新提交
 const hint = computed(() => {
   if (props.local) {
     return ''
-  }
-  if (isScheduled.value) {
-    const scheduledTime = new Date(props.article.scheduledPublishTime || '').getTime()
-    if (Number.isFinite(scheduledTime) && scheduledTime <= Date.now()) {
-      // 到点未发：多半是作者处于禁言期被暂缓（禁言结束后的下一轮自动补发）
-      return props.muted ? '定时时间已到，禁言期间暂缓发布，解除后自动发布' : '定时时间已到，即将自动发布'
-    }
-    return `将于 ${formatDateTime(props.article.scheduledPublishTime, 'YYYY-MM-DD HH:mm')} 自动发布`
   }
   if (rejectReason.value) {
     return `未通过原因：${rejectReason.value}`
@@ -356,6 +364,35 @@ const timeText = computed(() => {
     color: var(--color-text-3);
   }
 
+  // 右侧：操作在上，定时发布提示在右下；非定时行只有操作，仍沿用外层垂直居中
+  .side {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    max-width: 100%;
+  }
+
+  &.is-scheduled {
+    align-items: stretch;
+
+    .side {
+      justify-content: space-between;
+    }
+  }
+
+  .scheduled-hint {
+    max-width: 100%;
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+    color: #e6832d;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
   .actions {
     flex-shrink: 0;
     display: flex;
@@ -397,6 +434,24 @@ const timeText = computed(() => {
       flex-direction: column;
       gap: 8px;
       align-items: flex-end;
+    }
+
+    // 定时行：右侧提示较长，窄屏改为独占整行底部，避免挤压左侧标题与 meta
+    &.is-scheduled {
+      flex-wrap: wrap;
+      row-gap: 10px;
+
+      .side {
+        flex: 0 0 100%;
+        width: 100%;
+      }
+
+      .actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px 14px;
+      }
     }
   }
 }
