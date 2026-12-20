@@ -48,7 +48,7 @@ post/
 
 ### 发布状态 (publish_status)
 - `0` - 草稿：文章/专栏还在编辑中
-- `1` - 待发布：审核通过，等待发布时间
+- `1` - 待发布：提交审核后等待人工审核（配合 audit_status=1），或审核已通过、等待定时发布时间（定时发布中，配合 audit_status=2，`scheduled_publish_time` 非空）
 - `2` - 已发布：内容已公开显示
 - `3` - 已下架：主动下架，不再显示
 
@@ -141,7 +141,7 @@ POST /post/article/publish/文章ID
 
 ## 注意事项
 
-1. **定时发布**：需要配合定时任务使用，定期检查 `scheduled_publish_time` 字段
+1. **定时发布**：会员提交首发文章审核时可带 `scheduledPublishTime`（8 小时后至 7 天内，随审核记录冻结）。人工通过时尚未到点，文章转「待发布（定时）」（`publish_status=1` + `audit_status=2` + `scheduled_publish_time` 非空），由 `audit/publish-schedule.worker.ts` 每 30 秒轮询、条件更新到点发布；已过点则通过即发布。实现见 `audit/publish-schedule.service.ts`，作者可改时间 / 立即发布 / 取消定时（`PUT /post/article/schedule*`）
 2. **审核流程**：文章必须先审核通过才能发布
 3. **软删除**：删除操作不会真正删除数据，只是将 `del_flag` 设置为 `1`
 4. **游客接口**：`/guest/*` 路径的接口不需要登录即可访问

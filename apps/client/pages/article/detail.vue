@@ -1,4 +1,4 @@
-<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑仅作者本人可见，删除仅作者本人的草稿可见（已发布/已下架只能下架），删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex）；作者本人的草稿 / 待发布（审核中）/ 已下架文章在登录态就绪后带 token 重查，可见「已下架」「审核中，仅自己可见」横幅 -->
+<!-- 文章详情页：Markdown 正文+左侧悬浮工具栏+右侧作者卡/目录/相关推荐（窄屏隐藏）；评论区收在 ArticleCommentSection 组件；编辑仅作者本人可见，删除仅作者本人的草稿可见（已发布/已下架只能下架），删除二次确认后回首页；useSeoMeta+Article 结构化数据；文章不存在或已下架显示空态（服务端渲染按 404 响应并 noindex）；作者本人的草稿 / 待发布（审核中、定时发布中）/ 已下架文章在登录态就绪后带 token 重查，可见「已下架」「定时发布中」「审核中，仅自己可见」横幅 -->
 <template>
   <div class="detail">
     <!-- 悬浮工具栏与两个弹窗只在文章存在时渲染：空态页面上留着一条点了没反应的操作栏，收藏/举报还会带着空 id 发请求 -->
@@ -39,6 +39,8 @@
       <template v-if="article.title || article.content">
         <!-- 已下架提示：仅作者本人与后台角色能到达这里（服务端对其他访客仍返回不存在） -->
         <div v-if="article.publishStatus === '3'" class="offline-banner">该文章已下架，仅作者与后台角色可见</div>
+        <!-- 定时发布中：内容已过审、等待到点，同样只有作者本人能打开 -->
+        <div v-else-if="isScheduled" class="auditing-banner">定时发布中，将于 {{ scheduledTimeText }} 自动发布，仅自己可见</div>
         <!-- 审核中提示：首次发布提交审核后文章为待发布，只有作者本人能打开（服务端对其他访客返回不存在） -->
         <div v-else-if="article.publishStatus === '1'" class="auditing-banner">审核中，仅自己可见</div>
         <h1 class="title">{{ article.title || '无标题' }}</h1>
@@ -116,6 +118,7 @@ import { formatDateTime } from '@nest-article/utils'
 import type { Article, Subject } from '@nest-article/shared'
 import { getArticleSourceLabel, getArticleSourceTone } from '~/utils/articleSource'
 import { reportedReadKeys } from '~/utils/readReport'
+import { isArticleScheduled } from '~/composables/content/useArticleSchedule'
 import '@nest-article/editor/style.css'
 
 // 阅读页不渲染窄屏站点信息页脚（与文章/通知详情同口径）：正文卡按「视口-站头」撑满，default 布局按此 meta 排除
@@ -162,6 +165,11 @@ const article = computed(() => {
 
 // 有无文章（查无此文 / 无权查看时 data 为空）：决定是否渲染内容与悬浮工具栏、是否按 404 响应
 const hasArticle = computed(() => !!article.value.id)
+
+// 定时发布中（publishStatus=1 且定时时间非空）：与「审核中」同为待发布状态，凭定时时间区分
+// （服务端约定定时时间非空当且仅当处于「待发布（定时）」，游客详情不回 auditStatus）
+const isScheduled = computed(() => isArticleScheduled(article.value))
+const scheduledTimeText = computed(() => formatDateTime(article.value.scheduledPublishTime, 'YYYY-MM-DD HH:mm'))
 
 // 服务端查无此文时响应 404 并声明 noindex，不再以 200 把死链当成正常页面（带登录态重查期间先不下结论）
 useNotFoundStatus(() => !hasArticle.value && !ownerResolving.value)

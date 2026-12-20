@@ -1,6 +1,7 @@
 <!-- 写文章页（独立全屏流程）：编辑区为 @nest-article/editor 共享 MarkdownEditor（工具栏/快捷键/预览/粘贴上传在包内，与 admin 编辑体验同源）；上传经回调走"先裁剪再上传"，插入时机由组件在回调前捕获的选区决定；草稿箱 localStorage 自动保存（800ms 防抖、按 userId 隔离：新建写草稿箱草稿，编辑线上文章按 articleId 写本地快照并在载入时提示恢复）；发布弹窗：封面 16:9 裁剪/选专栏/简介自动取正文前 100 字；带 ?id= 为编辑模式，未登录原地弹登录框。
      审核（文章审核上线后）：会员的发布/修改走提交审核（按钮与弹窗文案为「提交审核/提交修改」），管理角色保持原直发逻辑；
      编辑模式载入时调 audit/my/latest：待审核锁定内容编辑（顶部给撤回入口），未通过/已撤回的修改稿载回编辑器并展示未通过原因。
+     定时发布：会员的首发文章可在发布弹窗选「定时发布」（8 小时后至 7 天内）；过审后未到点的文章载入编辑器时锁定内容（顶部给取消定时入口）。
      职责拆分：工具栏操作/字数统计/预览 → @nest-article/editor；草稿箱 → useDraftBox + EditorDraftPanel；发布弹窗 → usePublish + EditorPublishModal；发布前预览遮罩 → 共享 ArticlePreview（作者卡/目录内置，统计由本页按 userId 拉取）；本页保留主流程编排（初始化/编辑模式加载与快照恢复/审核状态/图片上传回调）。 -->
 <template>
   <div class="editor-page">
@@ -31,7 +32,7 @@
         class="title-input"
         type="text"
         placeholder="输入文章标题..."
-        :readonly="auditLocked"
+        :readonly="contentLocked"
         @input="onTitleInput"
         @compositionstart="onTitleCompositionStart"
         @compositionend="onTitleCompositionEnd"
@@ -63,8 +64,14 @@
     </div>
     <p v-if="topTip" class="top-tip">{{ topTip }}</p>
 
-    <!-- 审核状态横幅（会员编辑已有文章）：审核中锁定内容编辑并给撤回入口；上次未通过时展示原因 -->
-    <div v-if="auditLocked" class="restore-banner audit-banner">
+    <!-- 审核状态横幅（会员编辑已有文章）：定时发布中 / 审核中锁定内容编辑并给取消入口；上次未通过时展示原因 -->
+    <div v-if="scheduleLocked" class="restore-banner audit-banner">
+      <span class="audit-text">定时发布中，将于 {{ scheduleTimeText }} 自动发布，暂不可编辑</span>
+      <button class="restore-btn primary" type="button" :disabled="cancellingSchedule" @click="cancelSchedule">
+        {{ cancellingSchedule ? '取消中…' : '取消定时' }}
+      </button>
+    </div>
+    <div v-else-if="auditLocked" class="restore-banner audit-banner">
       <span class="audit-text">审核中，暂不可编辑</span>
       <button class="restore-btn primary" type="button" :disabled="withdrawBusy" @click="withdrawAudit">
         {{ withdrawingAudit ? '撤回中…' : '撤回审核' }}
@@ -93,7 +100,7 @@
     <div class="editor-surface">
       <MarkdownEditor
         v-model="content"
-        :readonly="auditLocked"
+        :readonly="contentLocked"
         :upload-image="handleUploadImage"
         placeholder="输入文章内容，支持 Markdown 语法，可直接粘贴/拖入 .md 文件或图片…"
         @markdown-import="handleMarkdownImport"
@@ -143,6 +150,7 @@
 import type { Article, ArticleAuditLatest } from '@nest-article/shared'
 import { AuditRecordKindEnum, AuditRecordStatusEnum } from '@nest-article/shared'
 import type { DraftItem } from '~/composables/content/useDraftBox'
+import { isArticleScheduled } from '~/composables/content/useArticleSchedule'
 import dayjs from 'dayjs'
 import { ArticlePreview, MarkdownEditor } from '@nest-article/editor'
 import type { ArticlePreviewAnnotation } from '@nest-article/editor'
@@ -178,11 +186,18 @@ const topTip = ref('')
 const editStatus = ref('')
 // 编辑模式载入的文章发布时间（预览元信息与详情页/管理端同口径；新建或未发布为空，由预览组件按打开时刻定格）
 const articlePublishTime = ref('')
+// 编辑模式载入的定时发布时间：非空即文章处于「待发布（定时）」（内容已过审、等待到点，服务端锁定内容编辑）
+const articleScheduledTime = ref('')
+const scheduleLocked = computed(() => !!editId.value && isArticleScheduled({ publishStatus: editStatus.value, scheduledPublishTime: articleScheduledTime.value }))
+const scheduleTimeText = computed(() => (articleScheduledTime.value ? dayjs(articleScheduledTime.value).format('YYYY-MM-DD HH:mm') : ''))
 
 // ---------- 审核状态（会员编辑已有文章）：最近一次提交决定锁定编辑 / 载入未通过的修改稿 ----------
 const latestAudit = ref<ArticleAuditLatest | null>(null)
 // 审核中锁定内容编辑：服务端对审核中的文章拒绝改内容，页面顶部给撤回入口
 const auditLocked = computed(() => latestAudit.value?.status === AuditRecordStatusEnum.PENDING)
+// 内容锁定态（审核中 / 定时发布中）：标题与编辑器只读、跳过本地草稿自动保存、不可提交——
+// 两种状态下服务端都拒绝改内容，前端一并锁掉，防载入/切态时序缝隙里的等值/半程快照
+const contentLocked = computed(() => auditLocked.value || scheduleLocked.value)
 // 未通过原因：草稿/首次发布未通过与已发布文章的修改未通过都在顶部展示
 const auditRejectReason = computed(() =>
   latestAudit.value?.status === AuditRecordStatusEnum.REJECTED ? (latestAudit.value.reviewRemark || '').trim() : ''
@@ -275,8 +290,8 @@ const handleMarkdownImport = ({ title: importedTitle, fileName }: { title: strin
 }
 
 // ---------- 草稿箱（localStorage 自动保存） ----------
-// 审核中锁定内容编辑：跳过本地草稿自动保存（标题与正文输入已只读，防载入/切态时序缝隙里的等值/半程快照）
-const draft = useDraftBox({ title, content, editId, skipSave: () => auditLocked.value })
+// 内容锁定（审核中 / 定时发布中）：跳过本地草稿自动保存（标题与正文输入已只读，防载入/切态时序缝隙里的等值/半程快照）
+const draft = useDraftBox({ title, content, editId, skipSave: () => contentLocked.value })
 
 // 草稿箱载入另一份草稿：发布设置（专栏/简介/封面）跟着回到初始态，不沿用上一篇的
 const onLoadDraft = (item: DraftItem) => {
@@ -371,7 +386,9 @@ const publish = usePublish({
   content,
   editId,
   editStatus,
-  auditLocked,
+  editPublishTime: articlePublishTime,
+  // 内容锁定态（审核中 / 定时发布中）不可提交：弹窗内兜底拦截，页面顶栏另按两种状态给出各自提示
+  auditLocked: contentLocked,
   setTopTip,
   clearCurrentDraft: draft.clearCurrentDraft,
   onPublished: () => {
@@ -388,10 +405,14 @@ const publishTopLabel = computed(() => {
   return editId.value ? '保存' : '发布'
 })
 
-// 审核中锁定内容编辑：按钮仍可点，给出明确提示（撤回入口在顶部横幅）
+// 内容锁定（定时发布中 / 审核中）：按钮仍可点，给出明确提示（取消定时 / 撤回入口在顶部横幅）
 const openPublish = () => {
   if (isMuted.value) {
     setTopTip(muteNotice.value)
+    return
+  }
+  if (scheduleLocked.value) {
+    setTopTip('定时发布中，暂不可编辑，请先取消定时发布')
     return
   }
   if (auditLocked.value) {
@@ -402,13 +423,17 @@ const openPublish = () => {
 }
 
 // ---------- 审核状态载入与撤回：会员编辑已有文章时决定能否编辑、是否载入未通过的修改稿 ----------
-const { fetchLatestAudit, withdrawArticleAudit } = useArticleManage()
+const { fetchLatestAudit, withdrawArticleAudit, cancelArticleSchedule } = useArticleManage()
 // 撤回审核的提交锁：点击的同一时刻同步上锁（确认框打开期间重复点击被锁忽略，此时按钮不显示 loading），
-// 用户确认后到撤回请求与其后的文章重载全部结束才解锁，期间按钮「撤回中…」并禁用
+// 用户确认后到撤回请求及其后的文章重载全部结束才解锁，期间按钮「撤回中…」并禁用
 const { busy: withdrawBusy, run: runWithdraw } = useSubmitLock()
 // 确认框打开期间：锁已上，但不把锁当成 loading 展示
 const withdrawConfirming = ref(false)
 const withdrawingAudit = computed(() => withdrawBusy.value && !withdrawConfirming.value)
+// 取消定时的提交锁：与撤回审核同一口径（确认框打开期间不显示 loading，确认后到请求与文章重载结束才解锁）
+const { busy: cancelScheduleBusy, run: runCancelSchedule } = useSubmitLock()
+const cancelScheduleConfirming = ref(false)
+const cancellingSchedule = computed(() => cancelScheduleBusy.value && !cancelScheduleConfirming.value)
 
 // 我的最近一次审核记录：从未提交为 null；接口失败按无记录处理（提交时服务端仍会校验并给出明确错误）
 const loadLatestAudit = async () => {
@@ -470,6 +495,34 @@ const doWithdrawAudit = async () => {
   }
 }
 
+// 取消定时入口：锁在点击的同一时刻上，取消过程见 doCancelSchedule
+const cancelSchedule = () => runCancelSchedule(doCancelSchedule)
+
+// 取消定时发布：文章回草稿（审核状态回到未提交），之后可继续编辑并重新提交审核；重新载入文章以解除锁定
+const doCancelSchedule = async () => {
+  if (!editId.value) {
+    return
+  }
+  cancelScheduleConfirming.value = true
+  const ok = await confirmAction({
+    title: '取消定时发布',
+    message: '取消后文章回到草稿箱，需要重新提交审核才能发布。确定取消吗？',
+    confirmText: '取消定时',
+    danger: true
+  })
+  cancelScheduleConfirming.value = false
+  if (!ok) {
+    return
+  }
+  try {
+    await cancelArticleSchedule({ id: Number(editId.value) })
+    showToast('已取消定时，可以继续编辑', 'success')
+    await loadArticle(editId.value)
+  } catch (error: any) {
+    showToast(error?.message || '取消失败，请稍后重试', 'error')
+  }
+}
+
 // 顶栏文章类型下拉：选项走字典（拉取失败按空字典兜底，已选值仍原样提交）；
 // 登录后才拉取，避免未登录落地页的字典 401 再触发一次登录弹窗
 const sourceOptions = useDict('post_article_source', { enabled: computed(() => !!user.value) })
@@ -488,7 +541,10 @@ const previewContent = computed(() => previewSnapshot.value?.content ?? content.
 const previewCoverUrl = computed(() =>
   toCoverUrl(config.public.apiBase, (previewSnapshot.value ? previewSnapshot.value.cover : publish.publishForm.cover) || '')
 )
-const previewPublishTime = computed(() => (previewSnapshot.value ? '' : articlePublishTime.value))
+// 定时发布中的文章没有发布时间：预览展示定时时间
+const previewPublishTime = computed(() =>
+  previewSnapshot.value ? '' : scheduleLocked.value ? scheduleTimeText.value : articlePublishTime.value
+)
 const previewFlagText = computed(() => (previewSnapshot.value ? '审核预览 · 提交审核的版本' : '预览 · 发布后的效果'))
 // 专栏名口径与管理端审核预览一致：审核中按提交快照的专栏归属，未归属/找不到时给明确占位
 const subjectTitleOf = (subjectId?: number | string | null) => {
@@ -555,6 +611,7 @@ const initEditor = () => {
     // 新建模式：清掉编辑模式的审核状态，避免会话内切换（编辑→新建）残留横幅
     editStatus.value = ''
     articlePublishTime.value = ''
+    articleScheduledTime.value = ''
     latestAudit.value = null
     draft.loadDrafts()
     // 管理页本地草稿「编辑」直达：按 draft id 载入对应草稿
@@ -624,6 +681,8 @@ const loadArticle = async (id: string) => {
       content.value = ''
       editId.value = ''
       editStatus.value = ''
+      articlePublishTime.value = ''
+      articleScheduledTime.value = ''
       latestAudit.value = null
       skipLeaveGuard = true
       draft.cancelPendingSave()
@@ -634,6 +693,8 @@ const loadArticle = async (id: string) => {
     content.value = model.content || ''
     editStatus.value = model.publishStatus || ''
     articlePublishTime.value = model.publishTime ? dayjs(model.publishTime).format('YYYY-MM-DD HH:mm') : ''
+    // 定时发布时间非空即「待发布（定时）」：内容已过审、等待到点，顶部横幅锁定编辑并给取消入口
+    articleScheduledTime.value = model.scheduledPublishTime || ''
     publish.publishForm.subjectId = model.subjectId ? String(model.subjectId) : ''
     publish.publishForm.cover = model.cover || ''
     publish.publishForm.desc = model.desc || ''

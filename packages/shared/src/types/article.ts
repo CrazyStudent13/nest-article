@@ -54,7 +54,10 @@ export interface Article {
   publishStatus?: string;
   /** 审核状态，取值见 AuditStatusEnum */
   auditStatus?: string;
-  /** 定时发布时间 */
+  /**
+   * 定时发布时间：仅「待发布（定时）」状态非空（publishStatus=1 且 auditStatus=2，内容已过审、等待到点），
+   * 到点发布 / 立即发布 / 取消定时后清空
+   */
   scheduledPublishTime?: string | null;
   auditUserId?: number;
   auditTime?: string | null;

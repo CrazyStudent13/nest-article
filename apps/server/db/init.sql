@@ -6011,7 +6011,7 @@ create table
     collect_num int default '0' comment '收藏数',
     publish_status char(1) default '0' comment '发布状态（0 草稿 1 待发布 2 已发布 3 已下架）',
     audit_status char(1) default '0' comment '审核状态（0 未提交 1 审核中 2 审核通过 3 审核拒绝）',
-    scheduled_publish_time datetime default null comment '定时发布时间',
+    scheduled_publish_time datetime default null comment '定时发布时间（仅「待发布（定时）」非空：publish_status=1 且 audit_status=2；发布或取消后清空）',
     audit_user_id int default null comment '审核人ID',
     audit_time datetime default null comment '审核时间',
     audit_remark varchar(500) default null comment '审核备注',
@@ -6325,6 +6325,8 @@ create table
     -- 专栏归属与来源随快照生效（存量记录为空：通过时不覆盖文章行）
     subject_id int default null comment '专栏 id（随快照生效，通过时写入文章行）',
     source char(1) default null comment '文章来源（随快照生效，通过时写入文章行）',
+    -- 定时发布随提交冻结：通过时尚未到点则文章转「待发布（定时）」，已过点则通过即发布
+    scheduled_publish_time datetime default null comment '定时发布时间（提交时选定并冻结；通过时尚未到点则文章转待发布）',
     review_user_id int default null comment '审核人ID',
     review_time datetime default null comment '审核时间',
     review_remark varchar(500) default null comment '审核备注（驳回理由）',

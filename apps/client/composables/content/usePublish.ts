@@ -11,8 +11,12 @@ import type { Ref } from 'vue'
 import { stripMarkdownFrontMatter } from '@nest-article/markdown'
 import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
 import { useSubmitLock } from '@nest-article/ui'
+import { defaultScheduleInput, scheduleMaxInput, scheduleMinInput, validateScheduleInput } from './useArticleSchedule'
 
 const AUTO_DESC_MAX = 100
+
+/** 发布方式：审核通过后立即发布 / 定时发布（仅会员的首发文章可选） */
+type PublishMode = 'immediate' | 'scheduled'
 
 // 按字素簇截断（Intl.Segmenter 可用时）：emoji 组合序列、合成字符等多码点单元不再被劈断；
 // 环境不支持时回落按 Unicode 码点截断（与原口径一致）
@@ -64,6 +68,8 @@ interface PublishOptions {
   editId: Ref<string>
   // 编辑模式载入的文章发布状态（新建模式为 ''）：区分「修改已发布文章」与首次提交的审核说明
   editStatus: Ref<string>
+  // 编辑模式载入的文章发布时间（新建或从未发布为空）：只有从未发布过的文章才允许定时发布
+  editPublishTime: Ref<string>
   // 审核中锁定内容编辑（页面顶部有撤回入口）：提交前再兜底拦一次，防弹窗残留状态绕过
   auditLocked: Ref<boolean>
   // 打开弹窗前的标题/内容校验走页面顶部红条（3s 自动消失）
@@ -75,7 +81,7 @@ interface PublishOptions {
 }
 
 export const usePublish = (options: PublishOptions) => {
-  const { title, content, editId, editStatus, auditLocked, setTopTip, clearCurrentDraft, onPublished } = options
+  const { title, content, editId, editStatus, editPublishTime, auditLocked, setTopTip, clearCurrentDraft, onPublished } = options
   const config = useRuntimeConfig()
   const { uploadImage } = useUpload()
   const { submitArticleAudit } = useArticleManage()
@@ -94,8 +100,22 @@ export const usePublish = (options: PublishOptions) => {
   const subjects = ref<Subject[]>([])
   const subjectsLoading = ref(false)
   const subjectsError = ref(false)
-  const publishForm = reactive({ subjectId: '', cover: '', desc: '', source: '0' })
+  const publishForm = reactive({
+    subjectId: '',
+    cover: '',
+    desc: '',
+    source: '0',
+    publishMode: 'immediate' as PublishMode,
+    // datetime-local 的值（YYYY-MM-DDTHH:mm，本机时区）；提交时转成带时区的 ISO 串
+    scheduledPublishTime: ''
+  })
   const coverUploading = ref(false)
+
+  // 可选定时的条件：会员走审核的首发文章（新文章，或从未发布过的草稿/被驳回稿）。修改稿与已下架文章不支持定时
+  // （已下架文章有发布时间）；管理角色免审直发，第一期不接定时（管理端直发定时的打通见第二期）
+  const canSchedule = computed(() => isMember.value && !isRevision.value && !(!!editId.value && !!editPublishTime.value))
+  // 本次提交是否定时发布
+  const useSchedule = computed(() => canSchedule.value && publishForm.publishMode === 'scheduled')
 
   const coverPreview = computed(() => toCoverUrl(config.public.apiBase, publishForm.cover))
 
@@ -118,10 +138,13 @@ export const usePublish = (options: PublishOptions) => {
     }
     return editId.value ? '保存中…' : '发布中…'
   })
-  // 会员弹窗内的审核说明：修改已发布文章要注明通过前对外仍是原内容
+  // 会员弹窗内的审核说明：修改已发布文章要注明通过前对外仍是原内容；定时发布要讲清「早于定时时间过审 → 到点发，晚于 → 立即发」
   const auditNotice = computed(() => {
     if (!isMember.value) {
       return ''
+    }
+    if (useSchedule.value) {
+      return '提交后需审核通过；审核在定时时间之前通过则到点自动发布，晚于定时时间才通过则立即发布'
     }
     return isRevision.value ? '提交后需审核通过才会生效，通过前对外仍展示原内容' : '提交后需审核通过才会公开'
   })
@@ -185,7 +208,16 @@ export const usePublish = (options: PublishOptions) => {
     publishForm.subjectId = ''
     publishForm.desc = ''
     publishForm.cover = ''
+    publishForm.publishMode = 'immediate'
+    publishForm.scheduledPublishTime = ''
     publishTip.value = ''
+  }
+
+  // 切到「定时发布」时给出默认时间（明天 09:00，恒在可选窗口内），避免空值直接提交
+  const initScheduleTime = () => {
+    if (!publishForm.scheduledPublishTime) {
+      publishForm.scheduledPublishTime = defaultScheduleInput()
+    }
   }
 
   // 悬浮移除封面（原为弹窗模板内联赋值 publishForm.cover = ''）
@@ -254,6 +286,16 @@ export const usePublish = (options: PublishOptions) => {
       publishTip.value = '审核中，暂不可编辑，请先撤回审核'
       return
     }
+    // 定时发布：时间须在可选窗口内（8 小时后至 7 天内，与服务端同一常量）；转成带时区的 ISO 串，服务端按绝对时刻校验
+    let scheduledAt = ''
+    if (useSchedule.value) {
+      const scheduleError = validateScheduleInput(publishForm.scheduledPublishTime)
+      if (scheduleError) {
+        publishTip.value = scheduleError
+        return
+      }
+      scheduledAt = new Date(publishForm.scheduledPublishTime).toISOString()
+    }
     publishTip.value = ''
     // publishStatus 不再发送：服务端 DTO 已剥离该字段（BUG-6），发布状态由服务端 create() 写死、
     // 更新分支同样忽略该字段，发送等于死字段（上下架走 creator 文章管理，不在此处）
@@ -276,11 +318,15 @@ export const usePublish = (options: PublishOptions) => {
         if (editId.value) {
           body.articleId = Number(editId.value)
         }
+        // 定时发布：随提交冻结进审核记录，审核通过时尚未到点则文章转「待发布（定时）」
+        if (scheduledAt) {
+          body.scheduledPublishTime = scheduledAt
+        }
         await submitArticleAudit(body)
         clearCurrentDraft()
         onPublished?.()
         open.value = false
-        showToast('已提交审核，通过后才会公开', 'success')
+        showToast(scheduledAt ? '已提交审核，通过后将在设定时间发布' : '已提交审核，通过后才会公开', 'success')
         return navigateTo('/creator/article')
       }
       // 管理角色：免审直发，保留原创建/更新逻辑；PUT 幂等携带 id，publishTime 不传则保留原发布时间
@@ -317,10 +363,15 @@ export const usePublish = (options: PublishOptions) => {
     coverPreview,
     isMember,
     isRevision,
+    canSchedule,
+    useSchedule,
     publishTitle,
     confirmLabel,
     confirmBusyLabel,
     auditNotice,
+    scheduleMin: scheduleMinInput,
+    scheduleMax: scheduleMaxInput,
+    initScheduleTime,
     fetchSubjects,
     openPublish,
     resetPublishForm,

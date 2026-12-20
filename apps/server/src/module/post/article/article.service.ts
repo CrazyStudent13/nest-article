@@ -25,7 +25,7 @@ import { REPORT_TAKEDOWN_MESSAGES, findArticleReportTakedowns } from '../report/
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { PostAuditService } from '../audit/audit.service';
-import { AUDITABLE_KEYS, isContentChanged } from '../audit/audit.util';
+import { AUDITABLE_KEYS, isContentChanged, isSchedulePending } from '../audit/audit.util';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
 
 /**
@@ -52,6 +52,8 @@ const isSameValue = (incoming: unknown, current: unknown): boolean => {
  * 提供文章的增删改查；发布与审核状态由审核记录驱动（见 PostAuditService）：
  * - 进入「已发布」只有两个入口：作者的审核记录被人工通过、管理角色直接发布（自动通过）
  * - 文章表上的审核四列是审核结论的缓存，这里不再单独写它们
+ * - 定时发布：审核通过时尚未到点的文章停在「待发布（定时）」，到点由审核模块的后台任务发布；
+ *   该状态下 scheduled_publish_time 非空，本服务只在离开该状态时清空它
  */
 @Injectable()
 export class PostArticleService {
@@ -85,7 +87,9 @@ export class PostArticleService {
     const userId = user.userId ?? user.user?.userId;
     // 禁言用户不得新建文章（草稿 / 直发都拦）；禁评不影响发文
     await this.restrictionService.assertAllowed(userId, 'publish');
-    const { isDraft, ...articleFields } = createDto;
+    // scheduledPublishTime 第一期不消费（定时发布走提交审核，定时时间随审核记录冻结；管理端直发定时的打通见第二期）：
+    // 剥离后不落文章行，避免把死值写进 scheduled_publish_time——该列非空即表示「待发布（定时）」
+    const { isDraft, scheduledPublishTime, ...articleFields } = createDto;
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
 
     await assertValidSubject(this.postSubjectRepository, createDto.subjectId, userId, user);
@@ -422,6 +426,8 @@ export class PostArticleService {
         'source',
         'publishStatus',
         'publishTime',
+        // 定时发布时间：作者在编辑器 / 详情页据此识别「定时发布中」并锁定内容
+        'scheduledPublishTime',
         'likeNum',
         'readNum',
         'commentNum',
@@ -529,7 +535,7 @@ export class PostArticleService {
    *   补一条「管理直发、自动通过」的审核记录；作者仅能对自己的文章做已发布↔已下架自管理，
    *   重新上架要求当前内容已有通过结论，且因举报被下架的文章不能自行恢复（申诉走管理员）
    * - 元数据：无 publish 权限的作者对已发布过的文章经本端点只能调专栏归属与上下架——来源须提交审核修改，
-   *   作者署名 / 排序 / 定时发布等不在审核快照里的字段只允许管理角色改；禁言放行只认未变的内容字段与专栏归属
+   *   作者署名 / 排序等不在审核快照里的字段只允许管理角色改（定时发布时间不经本端点流转）；禁言放行只认未变的内容字段与专栏归属
    * publishTime 服务端落值（首次发布时补当前时间），不接受请求体指定
    * 写入一律带状态条件（未删除 + 读取时的发布状态与审核状态）：先查后写之间文章被并发提交审核、流转或删除时
    * affected=0，报「文章状态已变化，请刷新后重试」而不按过期的读取值落库
@@ -555,8 +561,9 @@ export class PostArticleService {
 
     // 确保不会更新 userId 字段；计数列不允许经通用更新修改（点赞/评论事务维护，DTO 已双重兜底）；
     // isDraft 仅创建时生效（Update 继承 Create 字段，更新路径剥离，不能借它改状态）；
-    // auditStatus 已不在 Update DTO 内（审核结论只随审核记录流转），此处一并剥离兜底
-    const { userId, likeNum, readNum, commentNum, publishStatus, auditStatus, publishTime, isDraft, ...safeUpdateData } = updateData as any;
+    // auditStatus 已不在 Update DTO 内（审核结论只随审核记录流转），此处一并剥离兜底；
+    // scheduledPublishTime 同样剥离：定时时间只经提交审核 / 定时发布端点流转，通用更新不直接写它
+    const { userId, likeNum, readNum, commentNum, publishStatus, auditStatus, publishTime, isDraft, scheduledPublishTime, ...safeUpdateData } = updateData as any;
 
     // 关联专栏存在性与归属校验（防普通用户将文章挂入他人专栏）
     if (safeUpdateData.subjectId !== undefined) {
@@ -571,7 +578,7 @@ export class PostArticleService {
 
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
     const contentChanged = isContentChanged(article, safeUpdateData);
-    // 会落库的键里是否夹带了「无损键」以外、且确有变化的元数据（author / source / sort / scheduledPublishTime 等）；
+    // 会落库的键里是否夹带了「无损键」以外、且确有变化的元数据（author / source / sort 等）；
     // 原样回传与现值一致的键等于无操作，不算夹带
     const carriesMetadata = Object.keys(safeUpdateData).some(
       (key) => safeUpdateData[key] !== undefined && !MUTE_PASSTHROUGH_KEYS.includes(key) && !isSameValue(safeUpdateData[key], article[key]),
@@ -595,7 +602,7 @@ export class PostArticleService {
     const sourceChanged = safeUpdateData.source !== undefined && !isSameValue(safeUpdateData.source, article.source);
     // 无 publish 权限的作者（普通会员）对已发布过的文章（当前在线或曾发布，publishTime 非空）不能经本端点改元数据：
     // - 来源随审核快照生效（提交时冻结、通过时写回），直接改等于绕过审核，须走提交审核
-    // - 作者署名 / 排序 / 定时发布等不在审核快照里：改了之后已下架的文章可直接重新上架而不经审核，只允许管理角色改。
+    // - 作者署名 / 排序等不在审核快照里：改了之后已下架的文章可直接重新上架而不经审核，只允许管理角色改。
     //   会员端对已发布文章只发 title / subjectId / publishStatus（上下架），改内容与来源都走提交审核，不受影响
     if (!hasPublishPerm && article.publishTime && carriesMetadata) {
       if (sourceChanged) {
@@ -622,6 +629,10 @@ export class PostArticleService {
     }
     if (contentChanged && !hasPublishPerm && article.publishStatus === PublishStatusEnum.PUBLISHED) {
       throw new BusinessException(403, '已发布文章的内容修改请提交审核，通过前对外仍展示原内容');
+    }
+    // 定时发布中的文章：到点发出去的是文章行当前内容，作者改内容等于让未审内容上线（管理角色免审，不受限）
+    if (contentChanged && !hasPublishPerm && isSchedulePending(article)) {
+      throw new BusinessException(403, '定时发布中的文章不能修改内容，请先取消定时发布');
     }
 
     const statusUpdate: Partial<PostArticleEntity> = {};
@@ -655,6 +666,10 @@ export class PostArticleService {
       statusUpdate.publishStatus = publishStatus;
       if (publishStatus === PublishStatusEnum.PUBLISHED && !article.publishTime) {
         statusUpdate.publishTime = new Date();
+      }
+      // 离开「待发布（定时）」（管理角色直接发布 / 下架）：定时时间随之清空，保持「非空当且仅当定时待发布」
+      if (article.scheduledPublishTime && publishStatus !== PublishStatusEnum.PENDING) {
+        statusUpdate.scheduledPublishTime = null;
       }
     }
 
@@ -773,6 +788,10 @@ export class PostArticleService {
     // 审核中的文章不能删除：否则待审核记录会指向一篇已删文章，审核人无从处理
     if (await this.auditService.hasPendingAudit(articles.map((article) => article.id))) {
       throw new BusinessException(403, '所选文章中有审核中的文章，请先撤回审核');
+    }
+    // 定时发布中的文章同样不能直接删除（与「仅草稿可删」同口径）：先取消定时回到草稿
+    if (articles.some((article) => isSchedulePending(article))) {
+      throw new BusinessException(403, '所选文章中有定时发布中的文章，请先取消定时发布');
     }
 
     // 批量软删除

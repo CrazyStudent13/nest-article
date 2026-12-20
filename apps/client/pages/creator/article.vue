@@ -1,8 +1,9 @@
 <!-- 创作者中心-文章管理：状态 tab + 标题搜索 + 分页列表，操作含 编辑/提交审核/撤回/上下架/删除（删除仅限草稿，已发布/已下架只能下架）。
      状态与操作按文章审核状态机展示（行卡 ArticleRow 负责徽标与操作矩阵，本页负责动作与数据刷新）：
      会员的发布/修改走提交审核（列表行直接提交或进编辑器改完再提交），会员「发布」在文章未过审时改为进编辑器提交审核；
-     行内动作带行级提交锁（提交审核/撤回/下架/重新上架/删除）：点击即同步上锁、重入被忽略，
-     进行中该行操作禁用并显示「…中…」（带确认框的动作用户确认后才显示） -->
+     行内动作带行级提交锁（提交审核/撤回/下架/重新上架/删除/立即发布/取消定时）：点击即同步上锁、重入被忽略，
+     进行中该行操作禁用并显示「…中…」（带确认框的动作用户确认后才显示）。
+     定时发布：内容已过审、等待到点的文章归「待发布」tab（publishStatus=1 且 auditStatus=2），行卡可改时间/立即发布/取消定时 -->
 <template>
   <div class="creator-article">
     <div class="feed-panel">
@@ -40,12 +41,18 @@
           @withdraw="withdrawAuditRow(row)"
           @toggle="togglePublish(row)"
           @remove="removeRow(row)"
+          @reschedule="rescheduleRow(row)"
+          @publish-now="publishNowRow(row)"
+          @cancel-schedule="cancelScheduleRow(row)"
         />
       </div>
       <CommonEmptyState v-else>{{ loading ? '加载中…' : emptyText }}</CommonEmptyState>
 
       <CommonPagination v-if="rows.length" v-model:page="pageNum" :total="total" :page-size="PAGE_SIZE" />
     </div>
+
+    <!-- 修改定时发布时间（定时发布中的行卡「修改时间」）：保存成功后刷新列表与各 tab 数量 -->
+    <CreatorRescheduleModal v-model:open="rescheduleOpen" :article="rescheduleTarget" @done="onScheduleChanged" />
 
     <!-- 文章预览：与管理端文章预览/审核预览共用 ArticlePreview；审核中的行取审核记录快照（提交稿），其余取文章当前内容 -->
     <ArticlePreview
@@ -89,19 +96,30 @@ const { user, isLoggedIn } = useUser()
 const config = useRuntimeConfig()
 // 禁言期间仍可撤回审核、下架、删除草稿；提交审核/重新上架在按钮与服务层双重拦截，并展示具体原因与到期时间
 const { isMuted, muteNotice } = useRestriction()
-const { fetchArticles, updateArticle, deleteArticle, submitArticleAudit, withdrawArticleAudit, fetchLatestAudit } = useArticleManage()
+const {
+  fetchArticles,
+  updateArticle,
+  deleteArticle,
+  submitArticleAudit,
+  withdrawArticleAudit,
+  fetchLatestAudit,
+  publishArticleNow,
+  cancelArticleSchedule
+} = useArticleManage()
 const { fetchSubjects } = useSubject()
 // 内容管理角色：发文免审直发，「提交审核」动作改为进编辑器走原保存/发布逻辑
 const isContentManager = useContentManager()
 
 const PAGE_SIZE = 20
 
-// 状态 tab：待发布当前发文链路不会产生，不放假 tab；草稿箱/审核中按用户习惯放已发布左侧
+// 状态 tab：草稿箱/审核中按用户习惯放已发布左侧
 // 「审核中」= auditStatus=1（首次发布待审与已发布文章的修改审核都计入）；被驳回的文章回落到草稿箱/已发布 tab 看「未通过」徽标
+// 「待发布」= 定时发布中（publishStatus=1 且 auditStatus=2：内容已过审、等待到点）；送审中的文章虽也是待发布状态，但归「审核中」
 const tabs = [
   { key: 'all', label: '全部' },
   { key: '0', label: '草稿箱' },
   { key: 'auditing', label: '审核中' },
+  { key: 'scheduled', label: '待发布' },
   { key: '2', label: '已发布' },
   { key: '3', label: '已下架' }
 ] as const
@@ -163,14 +181,15 @@ const loadCounts = async () => {
     const base = { userId: user.value.userId, pageNum: 1, pageSize: 1 }
     const countQuery = (overrides: Record<string, any>) =>
       fetchArticles({ ...base, ...overrides }).then((data) => data.total ?? 0)
-    const [all, published, draft, offline, auditing] = await Promise.all([
+    const [all, published, draft, offline, auditing, scheduled] = await Promise.all([
       countQuery({}),
       countQuery({ publishStatus: '2' }),
       countQuery({ publishStatus: '0' }),
       countQuery({ publishStatus: '3' }),
-      countQuery({ auditStatus: '1' })
+      countQuery({ auditStatus: '1' }),
+      countQuery({ publishStatus: '1', auditStatus: '2' })
     ])
-    counts.value = { all, '2': published, '0': draft, '3': offline, auditing }
+    counts.value = { all, '2': published, '0': draft, '3': offline, auditing, scheduled }
   } catch {
     // 数量加载失败不阻塞列表，tab 不显示括号数字
   }
@@ -189,7 +208,8 @@ const buildQuery = (overrides: Record<string, any>) => {
   }
 }
 
-// 拉取当前页数据：审核中 tab 按 auditStatus=1 直查（首次发布待审与修改审核同一状态），其余按 publishStatus 直查
+// 拉取当前页数据：审核中 tab 按 auditStatus=1 直查（首次发布待审与修改审核同一状态），
+// 待发布 tab 按「待发布 + 已通过」直查（定时发布中，与送审中的文章区分），其余按 publishStatus 直查
 const loadList = async () => {
   if (!user.value) {
     return
@@ -202,7 +222,9 @@ const loadList = async () => {
         ? buildQuery({})
         : activeTab.value === 'auditing'
           ? buildQuery({ auditStatus: '1' })
-          : buildQuery({ publishStatus: activeTab.value })
+          : activeTab.value === 'scheduled'
+            ? buildQuery({ publishStatus: '1', auditStatus: '2' })
+            : buildQuery({ publishStatus: activeTab.value })
     )
     rows.value = data.list || []
     total.value = data.total ?? rows.value.length
@@ -302,6 +324,9 @@ const emptyText = computed(() => {
   if (activeTab.value === 'auditing') {
     return '没有审核中的文章'
   }
+  if (activeTab.value === 'scheduled') {
+    return '没有定时发布中的文章，提交审核时可选择「定时发布」'
+  }
   if (activeTab.value === '3') {
     return '还没有已下架的文章'
   }
@@ -364,7 +389,8 @@ const openRowPreview = async (row: Article) => {
     content: source.content || '',
     cover: source.cover || '',
     subjectId: source.subjectId ?? row.subjectId ?? 0,
-    publishTime: snapshot ? '' : formatDateTime(row.publishTime, 'YYYY-MM-DD HH:mm')
+    // 未发布文章没有发布时间；定时发布中的文章预览展示定时时间
+    publishTime: snapshot ? '' : formatDateTime(row.scheduledPublishTime || row.publishTime, 'YYYY-MM-DD HH:mm')
   }
   previewOpen.value = true
   if (!snapshot) void loadPreviewStats(user.value?.userId)
@@ -522,6 +548,74 @@ const togglePublish = (row: Article) => {
     }
   )
 }
+
+// ---------- 定时发布（内容已过审、等待到点）：改时间 / 立即发布 / 取消定时 ----------
+const rescheduleOpen = ref(false)
+const rescheduleTarget = ref<Article | null>(null)
+// 写操作后刷新当前 tab 与各 tab 数量（文章可能就此离开「待发布」）
+const onScheduleChanged = () => {
+  loadCounts()
+  return loadList()
+}
+
+// 修改时间：弹窗内选新时间（可选窗口与提交时相同），保存成功后刷新
+const rescheduleRow = (row: Article) => {
+  rescheduleTarget.value = row
+  rescheduleOpen.value = true
+}
+
+// 立即发布：内容已过审无需再审；禁言期按钮置灰且这里兜底（服务端同样拦截）
+const publishNowRow = (row: Article) =>
+  runRowAction(
+    row,
+    'publishNow',
+    async () => {
+      if (isMuted.value) {
+        showToast(muteNotice.value, 'error')
+        return false
+      }
+      return confirmAction({
+        title: '立即发布',
+        message: `文章内容已通过审核，确定立即发布「${row.title}」吗？`,
+        confirmText: '立即发布'
+      })
+    },
+    async () => {
+      try {
+        await publishArticleNow({ id: row.id! })
+        showToast('已发布', 'success')
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '发布失败，请稍后重试', 'error')
+      }
+    }
+  )
+
+// 取消定时：文章回草稿箱、审核状态回到未提交，要发需重新提交审核（服务端与撤回审核同一回退口径）；
+// 禁言期也可取消（止损型操作）
+const cancelScheduleRow = (row: Article) =>
+  runRowAction(
+    row,
+    'cancelSchedule',
+    () =>
+      confirmAction({
+        title: '取消定时发布',
+        message: `取消后「${row.title}」回到草稿箱，需要重新提交审核才能发布。确定取消吗？`,
+        confirmText: '取消定时',
+        danger: true
+      }),
+    async () => {
+      try {
+        await cancelArticleSchedule({ id: row.id! })
+        showToast('已取消定时，文章回到草稿箱', 'success')
+        loadCounts()
+        await loadList()
+      } catch (error: any) {
+        showToast(error?.message || '取消失败，请稍后重试', 'error')
+      }
+    }
+  )
 
 // 删除：本地草稿只清本机存储；线上草稿（未发布过）软删除后刷新当前页（已发布/已下架无删除入口，服务端同口径拦截）
 const removeRow = (row: Article) => {
