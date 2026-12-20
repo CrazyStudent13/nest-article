@@ -1106,6 +1106,32 @@ describe('PostAuditService', () => {
 
       await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
     });
+
+    it('回填在后台执行：存量文章多、分多批跑时启动钩子不等待，跑完照常写入', async () => {
+      // 候选查询挂起，模拟存量文章多、回填还没跑完
+      let releaseCandidates: (rows: Array<{ id: number }>) => void = () => undefined;
+      chain.getRawMany.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseCandidates = resolve;
+          }),
+      );
+      manager.find.mockResolvedValueOnce([legacyArticle()]).mockResolvedValueOnce([]);
+      const finished = new Promise<void>((resolve) => {
+        auditRepo.manager.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => {
+          await cb(manager);
+          resolve();
+        });
+      });
+
+      // 回填还卡在候选查询上，启动钩子已经返回（服务不用等它跑完才开始监听）
+      await service.onApplicationBootstrap();
+      expect(auditRepo.manager.transaction).not.toHaveBeenCalled();
+
+      releaseCandidates([{ id: 10 }]);
+      await finished;
+      expect(manager.insert).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('findList（审核队列）', () => {

@@ -165,14 +165,14 @@ export class PostAuditService implements OnApplicationBootstrap {
   }
 
   /**
-   * 服务启动时回填存量文章（幂等，失败只记日志不影响启动）
+   * 服务启动时回填存量文章：放到后台执行，不阻塞启动——存量文章多时要分多批跑完，
+   * 不能让服务为此晚开始监听；回填幂等可重入（中途停机下次启动接着跑），失败只记日志
    */
   async onApplicationBootstrap() {
-    try {
-      await this.backfillLegacyApproved();
-    } catch (error) {
+    // 不 await：钩子立即返回，回填在后台跑完；拒绝在这里兜住，不会变成未处理的 Promise 拒绝
+    void this.backfillLegacyApproved().catch((error) => {
       this.logger.error(`存量文章审核状态回填失败：${(error as Error)?.message}`, error as Error);
-    }
+    });
   }
 
   /**
