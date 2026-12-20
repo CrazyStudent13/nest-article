@@ -10,6 +10,7 @@ import dayjs from 'dayjs'
 import type { Ref } from 'vue'
 import { stripMarkdownFrontMatter } from '@nest-article/markdown'
 import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
+import { useSubmitLock } from '@nest-article/ui'
 
 const AUTO_DESC_MAX = 100
 
@@ -61,7 +62,9 @@ export const usePublish = (options: PublishOptions) => {
   const isRevision = computed(() => !!editId.value && editStatus.value === '2')
 
   const open = ref(false)
-  const publishing = ref(false)
+  // 提交锁：点击确认的同一时刻同步上锁（专栏校验等都在锁内），请求及其后的跳转结束才解锁；
+  // 进行中重复点击被锁忽略。publishing 即确认按钮的禁用与「…中…」状态
+  const { busy: publishing, run: runPublish } = useSubmitLock()
   const publishTip = ref('')
   const subjects = ref<Subject[]>([])
   const subjectsLoading = ref(false)
@@ -207,7 +210,11 @@ export const usePublish = (options: PublishOptions) => {
     await handleCoverFile(file)
   }
 
-  const confirmPublish = async () => {
+  // 提交入口：锁在点击的同一时刻上（确认按钮「…中…」+ 禁用），直到校验、请求及其后的跳转全部结束才解锁；
+  // 校验不通过时上锁与解锁落在同一个任务内，按钮不闪。提交过程见 doPublish
+  const confirmPublish = () => runPublish(doPublish)
+
+  const doPublish = async () => {
     // 专栏列表仍在加载时禁止提交，防止绕过必填专栏校验以未归类落库
     if (subjectsLoading.value) {
       return
@@ -222,7 +229,6 @@ export const usePublish = (options: PublishOptions) => {
       publishTip.value = '审核中，暂不可编辑，请先撤回审核'
       return
     }
-    publishing.value = true
     publishTip.value = ''
     // publishStatus 不再发送：服务端 DTO 已剥离该字段（BUG-6），发布状态由服务端 create() 写死、
     // 更新分支同样忽略该字段，发送等于死字段（上下架走 creator 文章管理，不在此处）
@@ -271,8 +277,6 @@ export const usePublish = (options: PublishOptions) => {
       return navigateTo({ path: '/article/detail', query: { id: String(newId) } })
     } catch (error: any) {
       publishTip.value = error?.message || (isMember.value ? '提交失败，请稍后重试' : '保存失败，请稍后重试')
-    } finally {
-      publishing.value = false
     }
   }
 
