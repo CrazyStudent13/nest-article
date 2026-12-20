@@ -66,6 +66,7 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
+            { text: 'v1.21.0 · 2026-12-21', link: '/releases#v1-21-0' },
             {
               text: 'v1.20.x · 2026-12-19',
               link: '/releases#v1-20-0',
