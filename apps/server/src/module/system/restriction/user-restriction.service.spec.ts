@@ -33,7 +33,7 @@ const makeRow = (overrides: Record<string, any> = {}): UserRestrictionEntity =>
 
 describe('UserRestrictionService', () => {
   const restrictionRepo: any = { find: jest.fn(), manager: { transaction: jest.fn() } };
-  const userRepo: any = { find: jest.fn(), query: jest.fn(), createQueryBuilder: jest.fn() };
+  const userRepo: any = { find: jest.fn(), query: jest.fn() };
   let service: UserRestrictionService;
   let manager: any;
 

@@ -292,32 +292,6 @@ export class UserRestrictionService {
   }
 
   /**
-   * 新增处罚弹窗的用户选择器：只返回可被处罚的纯注册会员（有 member 角色且没有任何其他角色）。
-   * 管理账号（admin / common / editor 等）不出现在候选中，服务端 grantInTransaction 仍会二次校验。
-   */
-  async findMemberOptions(keyword?: string) {
-    const qb = this.userRepo
-      .createQueryBuilder('user')
-      .select(['user.userId', 'user.userName', 'user.nickName'])
-      .where('user.delFlag = :delFlag', { delFlag: '0' })
-      .andWhere(
-        "EXISTS (SELECT 1 FROM sys_user_role member_ur INNER JOIN sys_role member_r ON member_r.role_id = member_ur.role_id WHERE member_ur.user_id = user.userId AND member_r.role_key = :memberRole AND member_r.del_flag = '0')",
-        { memberRole: MEMBER_ROLE_KEY },
-      )
-      .andWhere(
-        "NOT EXISTS (SELECT 1 FROM sys_user_role other_ur INNER JOIN sys_role other_r ON other_r.role_id = other_ur.role_id WHERE other_ur.user_id = user.userId AND other_r.del_flag = '0' AND other_r.role_key <> :memberRoleOnly)",
-        { memberRoleOnly: MEMBER_ROLE_KEY },
-      );
-    const kw = String(keyword ?? '').trim().slice(0, 50);
-    if (kw) {
-      qb.andWhere('(user.userName LIKE :memberKeyword OR user.nickName LIKE :memberKeyword)', { memberKeyword: `%${kw}%` });
-    }
-    qb.orderBy('user.userId', 'ASC').take(50);
-    const list = await qb.getMany();
-    return ResultData.ok(list.map((user) => ({ userId: user.userId, userName: user.userName, nickName: user.nickName })));
-  }
-
-  /**
    * 管理端处罚记录列表（分页 + 状态推导）
    */
   async findList(query: ListUserRestrictionDto) {
