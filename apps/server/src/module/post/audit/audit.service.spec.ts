@@ -456,7 +456,8 @@ describe('PostAuditService', () => {
         finishTime: expect.any(Date),
       });
       const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
-      expect(articleUpdate?.[1]).toEqual({ id: 10 });
+      // 带状态条件：未删除 + 读取时的发布状态（待发布）
+      expect(articleUpdate?.[1]).toEqual({ id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PENDING });
       expect(articleUpdate?.[2]).toMatchObject({
         title: '新标题',
         desc: '新简介',
@@ -525,6 +526,8 @@ describe('PostAuditService', () => {
       // 判定在事务内执行，且先查达到阈值的待处理举报、再查成立下架的举报
       expect(manager.query).toHaveBeenCalledTimes(2);
       const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      // 状态条件读的是提交时置成的「待发布」，写入显式回到已下架
+      expect(articleUpdate?.[1]).toEqual({ id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PENDING });
       expect(articleUpdate?.[2]).toMatchObject({
         title: '新标题',
         desc: '新简介',
@@ -584,6 +587,36 @@ describe('PostAuditService', () => {
       await service.review({ auditId: 5, action: AuditReviewActionEnum.REJECT, remark: '内容不合规' } as any, 99);
 
       expect(manager.query).not.toHaveBeenCalled();
+    });
+
+    it('通过时文章已被并发下架（状态条件不满足）：报错回滚，不写通知，不把已下架写回已发布', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ kind: AuditRecordKindEnum.REVISION }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+      // 第一条更新（审核记录）命中；第二条（文章行，带读取时的发布状态）读取后已被举报处置下架，未命中
+      manager.update.mockResolvedValueOnce({ affected: 1 }).mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99)).rejects.toMatchObject({
+        code: 500,
+        msg: '文章状态已变化，请刷新后重试',
+      });
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[1]).toEqual({ id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PUBLISHED });
+      // 审核记录的更新与通知同事务，文章行未命中即整体回滚：不写通知（记录仍是待审核，刷新后重试）
+      expect(manager.insert).not.toHaveBeenCalled();
+    });
+
+    it('重试时读到已下架：走保持下架分支，不再报状态已变化', async () => {
+      manager.findOne
+        .mockResolvedValueOnce(auditRow({ kind: AuditRecordKindEnum.REVISION }))
+        .mockResolvedValueOnce(articleRow({ publishStatus: PublishStatusEnum.OFFLINE, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+
+      const res = await service.review({ auditId: 5, action: AuditReviewActionEnum.APPROVE } as any, 99);
+
+      expect(res.code).toBe(200);
+      const articleUpdate = manager.update.mock.calls.find((call) => call[0] === PostArticleEntity);
+      expect(articleUpdate?.[1]).toEqual({ id: 10, delFlag: '0', publishStatus: PublishStatusEnum.OFFLINE });
+      expect(articleUpdate?.[2]).toMatchObject({ publishStatus: PublishStatusEnum.OFFLINE });
     });
 
     it('驳回缺理由（含仅空白）：500 拒绝，不进入事务', async () => {

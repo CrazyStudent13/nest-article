@@ -367,6 +367,8 @@ export class PostAuditService implements OnApplicationBootstrap {
    * - 逐条批注：记录有 AI 命中时每条必须标为 accept（要求修改）或 ignore（忽略）；有 accept 时整体只能驳回。
    *   审核人确认后的批注随审核记录落库：管理端回查看完整处理结果，作者端只在驳回时拿到 accept 的条目
    * - 结论与作者通知同事务落库；条件更新（status='0'）保证并发审核只有一方生效
+   * - 通过时文章行的更新同样带状态条件（未删除 + 读取时的发布状态）：读取后被并发下架 / 删除则回滚报错，
+   *   不把已下架的文章写回已发布，重试时按最新状态走「保持下架」
    * @param dto 审核动作与理由
    * @param reviewerUserId 审核人 userId
    */
@@ -480,9 +482,12 @@ export class PostAuditService implements OnApplicationBootstrap {
         (await findArticleReportTakedowns(manager, [article.id])).has(article.id);
 
       if (approve) {
-        await manager.update(
+        // 状态条件带上读取时的发布状态：读取后文章被并发下架（举报处置 / 管理员流转）或删除时 affected=0，
+        // 整个事务回滚（审核记录仍是待审核），不会把已下架的文章按过期的读取值写回已发布；审核人刷新后重试即可，
+        // 重试时读到的是已下架，走上面「保持下架」的分支
+        const approved = await manager.update(
           PostArticleEntity,
-          { id: article.id },
+          { id: article.id, delFlag: '0', publishStatus: article.publishStatus },
           {
             title: record.title,
             desc: record.desc,
@@ -499,6 +504,9 @@ export class PostAuditService implements OnApplicationBootstrap {
             auditRemark: null,
           },
         );
+        if (!approved.affected) {
+          throw new BusinessException(500, '文章状态已变化，请刷新后重试');
+        }
       } else if (isRevision) {
         await manager.update(PostArticleEntity, { id: article.id }, { ...conclusion, auditStatus: AuditStatusEnum.REJECTED, auditRemark: articleRemark });
       } else {
