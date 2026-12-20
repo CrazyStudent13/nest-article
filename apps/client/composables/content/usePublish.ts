@@ -14,23 +14,48 @@ import { useSubmitLock } from '@nest-article/ui'
 
 const AUTO_DESC_MAX = 100
 
+// 按字素簇截断（Intl.Segmenter 可用时）：emoji 组合序列、合成字符等多码点单元不再被劈断；
+// 环境不支持时回落按 Unicode 码点截断（与原口径一致）
+const truncateByGrapheme = (text: string, max: number): string => {
+  if (!text) {
+    return ''
+  }
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+    let result = ''
+    let count = 0
+    for (const segment of segmenter.segment(text)) {
+      if (count >= max) {
+        break
+      }
+      result += segment.segment
+      count += 1
+    }
+    return result
+  }
+  return Array.from(text).slice(0, max).join('')
+}
+
 /**
  * 由正文生成默认简介（纯文本前 100 字）：
- * - 先剥 YAML front matter 与围栏代码块，再剥 HTML 注释（如 Hexo 的 `<!-- more -->` 摘要标记），
- *   否则按标点清洗时注释会被拆成 `<! more` 残片留在简介里；
+ * - 先剥 YAML front matter 与围栏代码块，再剥 HTML 注释（如 Hexo 的 `<!-- more -->` 摘要标记）；
+ *   畸形的未闭合注释字面（如 `<!-- more` 缺右闭合）闭合式规则剥不掉，会残留在简介里，单独再剥一层
+ *   （只清 `<!` 开头的单行字面，正文里成对的书名号/小于号不受影响）；
  * - 图片、链接、标题/强调/表格等 Markdown 记号按纯文本口径弱化；
- * - 截断按 Unicode 码点走，避免劈断 emoji。
+ * - 截断按字素簇走（truncateByGrapheme），emoji 等多码点序列不劈断。
  */
 export const extractAutoDesc = (content: string): string => {
   const plain = stripMarkdownFrontMatter(content || '')
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/<!--[\s\S]*?-->/g, ' ')
+    // 畸形注释残片：`<!-- more`（缺 `-->`）、`<! more` 等以 `<!` 开头的未闭合标记，连同同行剩余内容剥成空格
+    .replace(/<!-?[^>\n]*>?/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/[#>*`~\-|]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return Array.from(plain).slice(0, AUTO_DESC_MAX).join('')
+  return truncateByGrapheme(plain, AUTO_DESC_MAX)
 }
 
 interface PublishOptions {
