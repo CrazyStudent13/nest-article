@@ -170,14 +170,6 @@ defineExpose({
   }
 }
 
-:deep(.el-form-item__label) {
-  font-weight: 500;
-}
-
-:deep(.el-dialog__body) {
-  padding: 20px 24px;
-}
-
 :deep(.el-input-number) {
   width: 100%;
 }

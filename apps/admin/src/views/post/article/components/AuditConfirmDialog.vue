@@ -1,22 +1,16 @@
 <!-- 审核结论二次确认弹窗（通过 / 驳回共用）：
-     不再用 ElMessageBox + 大段纯文本换行；改成结构化排版——标题与图标、文章名、结果影响说明、
+     不再用 ElMessageBox + 大段纯文本换行；改成结构化排版——文章名、结果影响说明、
      AI 风险提示块（仅通过且中/高风险时）、驳回批注/备注说明，底部危险/主按钮区分动作。
      点「确定」后弹窗不自行收起：只 emit confirm，由父级的提交锁同步上锁并回传 submitting，
      确定按钮在请求期间保持 loading、取消不可点，请求结束（成功 / 失败）后由父级收起。 -->
 <template>
-  <el-dialog v-model="visible" append-to-body align-center class="audit-confirm-dialog" :close-on-click-modal="false" width="min(500px, calc(100vw - 32px))">
-    <template #header>
-      <div class="audit-confirm__header" :class="isApprove ? 'is-approve' : 'is-reject'">
-        <span class="audit-confirm__icon">
-          <el-icon><component :is="isApprove ? CircleCheckFilled : CircleCloseFilled" /></el-icon>
-        </span>
-        <div class="audit-confirm__heading">
-          <div class="audit-confirm__eyebrow">{{ isApprove ? '通过确认' : '驳回确认' }}</div>
-          <h3 class="audit-confirm__title">{{ isApprove ? `确认通过${targetName}` : `确认驳回${targetName}` }}？</h3>
-        </div>
-      </div>
-    </template>
-
+  <el-dialog
+    v-model="visible"
+    append-to-body
+    :close-on-click-modal="false"
+    :title="isApprove ? `确认通过${targetName}？` : `确认驳回${targetName}？`"
+    width="min(500px, calc(100vw - 32px))"
+  >
     <div class="audit-confirm__body">
       <div class="audit-confirm__article">《{{ title }}》</div>
 
@@ -54,17 +48,17 @@
 
     <template #footer>
       <div class="audit-confirm__footer">
-        <el-button :disabled="submitting" @click="visible = false">取 消</el-button>
         <el-button :loading="submitting" :type="isApprove ? 'primary' : 'danger'" @click="confirm">
           {{ isApprove ? '确定通过' : '确定驳回' }}
         </el-button>
+        <el-button :disabled="submitting" @click="visible = false">取 消</el-button>
       </div>
     </template>
   </el-dialog>
 </template>
 
 <script setup>
-import { CircleCheckFilled, CircleCloseFilled, InfoFilled, WarningFilled } from '@element-plus/icons-vue';
+import { InfoFilled, WarningFilled } from '@element-plus/icons-vue';
 import { AuditReviewActionEnum, AuditRiskLevelEnum } from '@nest-article/shared';
 
 import { riskLabel, riskTagType } from '@/composables/post/auditOptions';
@@ -109,90 +103,7 @@ const confirm = () => {
 </script>
 
 <style lang="scss">
-.audit-confirm-dialog.el-dialog {
-  // 覆写全局「弹窗贴近顶部 margin-top:6vh !important」，让 align-center 的 flex 居中真正生效
-  margin: auto !important;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 14px;
-  box-shadow: 0 18px 48px rgba(31, 35, 41, 0.18);
-
-  .el-dialog__header {
-    padding: 22px 24px 0;
-    margin-right: 0;
-  }
-
-  .el-dialog__headerbtn {
-    top: 16px;
-    right: 16px;
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    font-size: 18px;
-
-    &:hover {
-      background-color: var(--el-fill-color-light);
-    }
-  }
-
-  .el-dialog__body {
-    padding: 14px 24px 20px;
-  }
-
-  .el-dialog__footer {
-    padding: 0 24px 20px;
-  }
-}
-
 .audit-confirm {
-  &__header {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    padding-right: 24px;
-  }
-
-  &__icon {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 38px;
-    height: 38px;
-    margin-top: 1px;
-    border-radius: 10px;
-    font-size: 24px;
-  }
-
-  &__header.is-approve &__icon {
-    color: var(--el-color-success);
-    background-color: var(--el-color-success-light-9);
-  }
-
-  &__header.is-reject &__icon {
-    color: var(--el-color-danger);
-    background-color: var(--el-color-danger-light-9);
-  }
-
-  &__heading {
-    min-width: 0;
-  }
-
-  &__eyebrow {
-    margin-bottom: 2px;
-    font-size: 12px;
-    letter-spacing: 0.04em;
-    color: var(--el-text-color-secondary);
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.45;
-    color: var(--el-text-color-primary);
-  }
-
   &__body {
     display: flex;
     flex-direction: column;

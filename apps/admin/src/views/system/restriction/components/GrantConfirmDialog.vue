@@ -2,23 +2,7 @@
      左侧用户卡（头像、昵称、账号）+ 右侧处罚标签与时长，原因单独一块，底部一行生效提示，
      避免把对象、类型、时长、原因、影响说明全部揉成一句话。 -->
 <template>
-  <el-dialog
-    v-model="visible"
-    align-center
-    append-to-body
-    class="grant-confirm-dialog"
-    :close-on-click-modal="false"
-    width="min(460px, calc(100vw - 32px))"
-  >
-    <template #header>
-      <div class="grant-confirm__header">
-        <span class="grant-confirm__icon" :class="{ 'is-danger': isMute }">
-          <el-icon><WarningFilled /></el-icon>
-        </span>
-        <h3 class="grant-confirm__title">确认用户处罚</h3>
-      </div>
-    </template>
-
+  <el-dialog v-model="visible" append-to-body :close-on-click-modal="false" title="确认用户处罚" width="min(460px, calc(100vw - 32px))">
     <div class="grant-confirm__body">
       <div class="grant-confirm__target">
         <span class="grant-confirm__avatar">
@@ -48,8 +32,8 @@
           <span>确认后立即生效并通知用户</span>
         </span>
         <div class="grant-confirm__actions">
-          <el-button :disabled="submitting" @click="visible = false">返回修改</el-button>
           <el-button :loading="submitting" type="danger" @click="confirm">确认处罚</el-button>
+          <el-button :disabled="submitting" @click="visible = false">返回修改</el-button>
         </div>
       </div>
     </template>
@@ -57,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { InfoFilled, WarningFilled } from '@element-plus/icons-vue';
+import { InfoFilled } from '@element-plus/icons-vue';
 import {
   USER_RESTRICTION_DURATION_LABELS,
   UserRestrictionDurationEnum,
@@ -129,44 +113,7 @@ const confirm = () => {
 <style lang="scss">
 @use './_grant-dialog.scss' as *;
 
-.grant-confirm-dialog.el-dialog {
-  @include grant-dialog-chrome(16px 24px 16px, 0 24px 20px);
-}
-
 .grant-confirm {
-  &__header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding-right: 36px;
-  }
-
-  &__icon {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    font-size: 19px;
-    color: var(--el-color-warning);
-    background-color: var(--el-color-warning-light-9);
-
-    &.is-danger {
-      color: var(--el-color-danger);
-      background-color: var(--el-color-danger-light-9);
-    }
-  }
-
-  &__title {
-    margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.4;
-    color: var(--el-text-color-primary);
-  }
-
   &__body {
     display: flex;
     flex-direction: column;
