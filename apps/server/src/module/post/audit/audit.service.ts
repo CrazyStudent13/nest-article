@@ -35,9 +35,9 @@ import {
   isSchedulePending,
   isScheduleTimeInWindow,
   normalizeContent,
+  normalizeNoticeArticleTitle,
   parseJsonColumn,
   revertArticleState,
-  summarizeNoticeTitle,
 } from './audit.util';
 import { AiAuditConfigService } from './ai/ai-config.service';
 import { UserRestrictionService } from 'src/module/system/restriction/user-restriction.service';
@@ -1078,31 +1078,31 @@ export class PostAuditService implements OnApplicationBootstrap {
     takenDownByReport = false,
     scheduledAt: Date | null = null,
   ) {
-    const summary = summarizeNoticeTitle(record.title);
+    const articleName = normalizeNoticeArticleTitle(record.title);
     const articleLink = `[点击查看](/article/detail?id=${article.id})`;
     const title = `《${record.title}》`;
 
     if (approve && takenDownByReport) {
       return {
-        noticeTitle: `你的文章《${summary}》已通过审核，因举报下架保持下架`,
+        noticeTitle: `你的文章《${articleName}》已通过审核，因举报下架保持下架`,
         noticeContent: `你的文章${title}已通过审核，内容已更新：${articleLink}。但文章因举报被下架，本次通过后仍保持下架、不会重新上线；如需恢复发布，请联系管理员申诉。`,
       };
     }
     if (approve && scheduledAt) {
       return {
-        noticeTitle: `你的文章《${summary}》已通过审核，将定时发布`,
+        noticeTitle: `你的文章《${articleName}》已通过审核，将定时发布`,
         noticeContent: `你的文章${title}已通过审核，将按你设定的时间（${formatScheduleTime(scheduledAt)}）自动发布：${articleLink}`,
       };
     }
     if (approve && staysOffline) {
       return {
-        noticeTitle: `你的文章《${summary}》修改已通过审核`,
+        noticeTitle: `你的文章《${articleName}》修改已通过审核`,
         noticeContent: `你的文章${title}的修改已通过审核并更新。文章当前处于已下架状态，如需对外展示请重新上架。`,
       };
     }
     if (approve && record.kind === AuditRecordKindEnum.REVISION) {
       return {
-        noticeTitle: `你的文章《${summary}》修改已通过审核`,
+        noticeTitle: `你的文章《${articleName}》修改已通过审核`,
         noticeContent: `你的文章${title}的修改已通过审核，现已更新为最新内容：${articleLink}`,
       };
     }
@@ -1110,7 +1110,7 @@ export class PostAuditService implements OnApplicationBootstrap {
       // 选了定时但审核在定时时间之后才通过：通过即发布，文案里说明原定时间已过
       const missedSchedule = record.scheduledPublishTime ? '原定的定时发布时间已过，审核通过后已立即发布。' : '';
       return {
-        noticeTitle: `你的文章《${summary}》已通过审核`,
+        noticeTitle: `你的文章《${articleName}》已通过审核`,
         noticeContent: `你的文章${title}已通过审核并发布：${articleLink}${missedSchedule}`,
       };
     }
@@ -1118,12 +1118,12 @@ export class PostAuditService implements OnApplicationBootstrap {
     const annotationHint = annotationCount > 0 ? `\n\n本次共有 ${annotationCount} 条「要求修改」批注，请进入编辑器打开该文章查看批注并逐条修改。` : '';
     if (record.kind === AuditRecordKindEnum.REVISION) {
       return {
-        noticeTitle: `你的文章《${summary}》修改未通过审核`,
+        noticeTitle: `你的文章《${articleName}》修改未通过审核`,
         noticeContent: `你的文章${title}的修改未通过审核，当前对外展示的仍是原内容。${reasonBlock}${annotationHint}\n\n修改后可在创作者中心重新提交审核。`,
       };
     }
     return {
-      noticeTitle: `你的文章《${summary}》未通过审核`,
+      noticeTitle: `你的文章《${articleName}》未通过审核`,
       noticeContent: `你的文章${title}未通过审核。${reasonBlock}${annotationHint}\n\n修改后可在创作者中心重新提交审核。`,
     };
   }

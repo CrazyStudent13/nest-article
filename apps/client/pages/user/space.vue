@@ -85,11 +85,11 @@
             @click="switchTab(t.key)"
           >
             {{ t.label }}
-            <span v-if="isTabPrivate(t.key)" class="tab-private" title="仅自己可见">
+            <!-- 仅用锁图标标识私密模块：悬浮 title 与 aria-label 说明「仅自己可见」，不在 tab 上重复展示文字 -->
+            <span v-if="isTabPrivate(t.key)" class="tab-private" role="img" aria-label="仅自己可见" title="仅自己可见">
               <svg viewBox="0 0 24 24" width="10" height="10" fill="currentColor" aria-hidden="true">
                 <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z" />
               </svg>
-              仅自己可见
             </span>
           </button>
         </div>
@@ -1525,20 +1525,17 @@ const goColumn = (item: any) => {
         font-weight: 500;
       }
 
-      // 本人正常视图里隐藏 tab 的「仅自己可见」标记
+      // 本人正常视图里隐藏 tab 的锁图标标记（说明放 title / aria-label，不占文字宽度）
       .tab-private {
         display: inline-flex;
         align-items: center;
-        gap: 2px;
+        justify-content: center;
         flex-shrink: 0;
-        padding: 1px 6px;
-        border-radius: var(--radius-full);
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
         background-color: var(--color-bg);
-        font-size: 11px;
-        font-weight: 400;
-        line-height: 16px;
         color: var(--color-text-3);
-        white-space: nowrap;
 
         svg {
           flex-shrink: 0;

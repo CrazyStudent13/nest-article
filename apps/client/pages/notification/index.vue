@@ -44,7 +44,7 @@
                   {{ badgeLabel(item.noticeType) }}
                 </span>
                 <!-- 已读/未读行级区分：未读=标题深色+行尾红点（服务端按逐条已读标记回传 unread），本次访问可见、下次进入转已读 -->
-                <h3 class="notice-title" :class="{ 'is-unread': item.unread }">{{ item.noticeTitle || '系统消息' }}</h3>
+                <h3 class="notice-title" :class="{ 'is-unread': item.unread }" :title="item.noticeTitle || '系统消息'">{{ item.noticeTitle || '系统消息' }}</h3>
                 <i v-if="item.unread" class="notice-dot" />
                 <time class="notice-time">{{ formatDateTime(item.createTime, 'YYYY-MM-DD HH:mm') }}</time>
                 <svg class="notice-arrow" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -57,7 +57,7 @@
           <CommonEmptyState v-else-if="errorMsg">{{ errorMsg }}</CommonEmptyState>
           <CommonEmptyState v-else>{{ noticeSearchKeyword ? '没有匹配的通知，换个关键词试试' : '暂无系统通知' }}</CommonEmptyState>
         <template #foot>
-          <CommonPagination :page="page" :total="total" :page-size="PAGE_SIZE" @update:page="loadNotices" />
+          <CommonPagination :page="page" :total="total" :page-size="SYSTEM_NOTICE_PAGE_SIZE" @update:page="loadNotices" />
         </template>
       </CommonPanelCard>
 
@@ -580,6 +580,8 @@ const onTabEnter = (tab: NoticeTab) => {
 }
 
 const PAGE_SIZE = 10
+// 系统通知是单行紧凑列表，每页多放一些：14 条未读不再拆两页；其他互动通知栏仍维持 10 条
+const SYSTEM_NOTICE_PAGE_SIZE = 20
 
 // ---------- 六个列表共用 usePagedList：页码/总数/加载态/错误态/请求序号都在里面，页面只管「何时加载哪一页」----------
 // 翻页走分页器的 update:page → load(页码)，切分类/子栏走 reload()（回第一页）；不再 watch 页码自动加载，
@@ -608,7 +610,7 @@ const noticeList = usePagedList<NoticeItem>(
       status: '0',
       ...(noticeSearchKeyword.value ? { noticeTitle: noticeSearchKeyword.value } : {})
     }),
-  { pageSize: PAGE_SIZE, errorMsg: '通知加载失败' }
+  { pageSize: SYSTEM_NOTICE_PAGE_SIZE, errorMsg: '通知加载失败' }
 )
 const { page, total, list: notices, loading, error: errorMsg } = noticeList
 const loadNotices = noticeList.load
@@ -1386,10 +1388,11 @@ onMounted(() => {
   .notice-title {
     flex: 1;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 15px;
+    // 系统通知标题必须完整可读：允许随行宽自然换行，长英文 / 文章名随时可断行，不再单行截断
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    line-height: 22px;
     // 已读行标题变淡 + 不加粗；未读行深色加粗（行级已读区分，红点见 .notice-dot）
     font-weight: 400;
     color: var(--color-text-2);
@@ -1523,6 +1526,51 @@ onMounted(() => {
       width: auto;
       flex-shrink: 0;
       white-space: nowrap;
+    }
+  }
+
+  // 系统通知窄屏：徽标与标题占第一行，未读点 / 时间 / 箭头换到第二行靠右，标题不再被挤成窄列
+  .notice-item--compact {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+
+  .notice-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 8px;
+
+    .notice-badge {
+      order: 1;
+      // 统一窄屏徽标宽度：保证「徽标 + 标题」正好占满首行，未读点 / 时间 / 箭头稳定换到第二行靠右
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      min-width: 64px;
+    }
+
+    .notice-title {
+      order: 2;
+      flex: 1 1 calc(100% - 72px);
+    }
+
+    .notice-dot {
+      order: 3;
+      align-self: center;
+      margin-left: auto;
+    }
+
+    .notice-time {
+      order: 4;
+      align-self: center;
+      font-size: 11px;
+      line-height: 20px;
+    }
+
+    .notice-arrow {
+      order: 5;
+      align-self: center;
     }
   }
 }
