@@ -325,6 +325,9 @@ const viewLoading = ref(false);
 const viewRule = ref(null);
 // 正在查看的版本 id：连点两个版本时丢弃先发后到的响应
 const viewingId = ref(null);
+// 恢复版本生效的提交锁：用户在确认框里点「恢复生效」后才上锁（确认框开着时不上锁、不显示 loading），恢复请求与其后的重新加载结束才解锁；
+// activating 是正在恢复的版本 id，时间线与版本详情弹窗里的「恢复生效」按钮只在自己那一行显示 loading、请求期间其余行禁用
+const { run: runActivate } = useSubmitLock();
 const activating = ref(null);
 
 const handleView = async (row) => {
@@ -353,6 +356,7 @@ const handleView = async (row) => {
   }
 };
 
+// 恢复某版本生效：二次确认通过后才提交；锁在用户点「恢复生效」确认之后才上（确认框开着时按钮不显示 loading）
 const handleActivate = async (row) => {
   if (!row) return;
   try {
@@ -364,18 +368,20 @@ const handleActivate = async (row) => {
   } catch {
     return;
   }
-  activating.value = row.id;
-  try {
-    await activateAuditRule(row.id);
-    ElMessage.success(`版本 v${row.version} 已恢复生效`);
-    viewOpen.value = false;
-    resetPreview();
-    await loadAll();
-  } catch {
-    /* 失败由请求层统一弹出 */
-  } finally {
-    activating.value = null;
-  }
+  await runActivate(async () => {
+    activating.value = row.id;
+    try {
+      await activateAuditRule(row.id);
+      ElMessage.success(`版本 v${row.version} 已恢复生效`);
+      viewOpen.value = false;
+      resetPreview();
+      await loadAll();
+    } catch {
+      /* 失败由请求层统一弹出 */
+    } finally {
+      activating.value = null;
+    }
+  });
 };
 
 // ---------- 试跑面板 ----------
