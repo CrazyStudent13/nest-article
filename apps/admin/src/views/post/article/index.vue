@@ -75,22 +75,22 @@
               <el-option v-for="dict in post_article_publish_status" :key="dict.value" :label="dict.label" :value="dict.value" />
             </el-select>
           </el-form-item>
-          <el-form-item label="发布时间">
-            <el-date-picker
-              v-model="publishTimeRange"
-              :default-time="defaultPublishTime"
-              end-placeholder="结束日期"
-              range-separator="-"
-              start-placeholder="开始日期"
-              type="daterange"
-              value-format="YYYY-MM-DD HH:mm:ss"
-            />
-          </el-form-item>
           <template #more>
             <el-form-item label="审核">
               <el-select v-model="article.queryParams.auditStatus" clearable placeholder="请选择审核状态">
                 <el-option v-for="dict in post_article_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
               </el-select>
+            </el-form-item>
+            <el-form-item label="发布时间">
+              <el-date-picker
+                v-model="publishTimeRange"
+                :default-time="defaultPublishTime"
+                end-placeholder="结束日期"
+                range-separator="-"
+                start-placeholder="开始日期"
+                type="daterange"
+                value-format="YYYY-MM-DD HH:mm:ss"
+              />
             </el-form-item>
           </template>
         </FilterBar>
@@ -246,8 +246,8 @@ const resetArticleQuery = () => {
   article.resetQuery();
 };
 
-// 折叠区生效条件数：审核状态
-const moreActiveCount = computed(() => (article.queryParams.auditStatus ? 1 : 0));
+// 折叠区生效条件数：审核状态、发布时间范围；收起后仍通过按钮徽标提示有隐藏条件生效
+const moreActiveCount = computed(() => (article.queryParams.auditStatus ? 1 : 0) + (Array.isArray(publishTimeRange.value) && publishTimeRange.value.length === 2 ? 1 : 0));
 
 // ---------- 「文章列表 / 审核队列」tab ----------
 // 审核队列只对持 post:article:audit 的角色可见（队列与人工审核接口同权限串）
