@@ -31,24 +31,23 @@
             <el-col :span="1.5">
               <el-button v-hasPermi="['system:user:export']" :icon="Download" plain type="warning" @click="user.handleExport">导出</el-button>
             </el-col>
-            <right-toolbar :columns="columns" :show-refresh="false" :show-search="false" />
           </el-row>
 
           <el-table v-loading="user.loading" :data="user.list" :row-class-name="userRowClassName" @selection-change="user.handleSelectionChange">
             <el-table-column align="center" type="selection" width="50" />
-            <el-table-column v-if="columns[0].visible" key="userId" align="center" label="用户编号" prop="userId" />
-            <el-table-column v-if="columns[1].visible" key="userName" align="center" label="用户账号">
+            <el-table-column key="userId" align="center" label="用户编号" prop="userId" />
+            <el-table-column key="userName" align="center" label="用户账号">
               <template #default="scope">
                 <!-- 通用用户悬浮资料卡（可复用于其它涉及用户的地方） -->
                 <UserHoverCard :user="scope.row" />
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[2].visible" key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
-            <el-table-column v-if="columns[3].visible" key="articleCount" align="center" label="文章数" prop="articleCount" width="76" />
-            <el-table-column v-if="columns[4].visible" key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
-            <el-table-column v-if="columns[5].visible" key="likeNum" align="center" label="获赞" prop="likeNum" width="76" />
-            <el-table-column v-if="columns[6].visible" key="readNum" align="center" label="阅读" prop="readNum" width="84" />
-            <el-table-column v-if="columns[7].visible" key="status" align="center" label="状态">
+            <el-table-column key="nickName" align="center" label="用户昵称" prop="nickName" :show-overflow-tooltip="true" />
+            <el-table-column key="articleCount" align="center" label="文章数" prop="articleCount" width="76" />
+            <el-table-column key="fanNum" align="center" label="粉丝量" prop="fanNum" width="90" />
+            <el-table-column key="likeNum" align="center" label="获赞" prop="likeNum" width="76" />
+            <el-table-column key="readNum" align="center" label="阅读" prop="readNum" width="84" />
+            <el-table-column key="status" align="center" label="状态">
               <template #default="scope">
                 <!-- 状态文案/配色走字典 sys_normal_disable（正常/停用），点击仍切换启停 -->
                 <span class="user-status-cell">
@@ -64,7 +63,7 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column v-if="columns[8].visible" align="center" label="创建时间" prop="createTime" width="160">
+            <el-table-column align="center" label="创建时间" prop="createTime" width="160">
               <template #default="scope">
                 <span>{{ scope.row.createTime ? dayjs(scope.row.createTime).format('YYYY-MM-DD HH:mm:ss') : '' }}</span>
               </template>
@@ -365,19 +364,6 @@ const user = useCrud({
 const dateRange = ref([]);
 const initPassword = ref(undefined);
 const roleOptions = ref([]);
-
-// 列显隐信息
-const columns = reactive([
-  { key: 0, label: `用户编号`, visible: true },
-  { key: 1, label: `用户账号`, visible: true },
-  { key: 2, label: `用户昵称`, visible: true },
-  { key: 3, label: `文章数`, visible: true },
-  { key: 4, label: `粉丝量`, visible: true },
-  { key: 5, label: `获赞`, visible: true },
-  { key: 6, label: `阅读`, visible: true },
-  { key: 7, label: `状态`, visible: true },
-  { key: 8, label: `创建时间`, visible: true }
-]);
 
 // 用户导入参数
 const upload = reactive({
