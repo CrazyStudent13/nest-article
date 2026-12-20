@@ -127,6 +127,7 @@
     :author-name="record?.authorName || '佚名'"
     :content="previewing.content"
     :cover-url="previewCoverUrl"
+    :desc="previewing.desc"
     :flag-text="previewFlagText"
     :publish-time="previewing.publishTime"
     :show-author-card="false"
@@ -361,12 +362,14 @@ const previewFlagText = computed(() => {
   return isPending.value ? '审核预览 · 点击左侧批注定位原文，逐条选择要求修改或忽略' : '审核记录回查 · 仅查看，不可修改';
 });
 
+// 预览用的标题 / 简介 / 正文 / 封面：简介一并传给 ArticlePreview——AI 命中可能落在简介里，不传时预览里没有简介节点、这类批注永远「未定位」
 const previewing = computed(() => {
   const r = record.value || {};
   const live = version.value === 'live' ? detail.value?.live : null;
   const source = live || r;
   return {
     title: source.title || '',
+    desc: source.desc || '',
     cover: source.cover || '',
     content: source.content || '',
     publishTime: live?.publishTime ? formatDateTime(live.publishTime, 'YYYY-MM-DD HH:mm') : '',
