@@ -170,17 +170,18 @@ const positionPanel = () => {
     return
   }
   const triggerRect = trigger.getBoundingClientRect()
-  const panelHeight = panelRef.value?.offsetHeight ?? 412
-  const panelWidth = panelRef.value?.offsetWidth ?? 344
   const gap = 8
   const margin = 12
+  // 与触发器同宽（窄屏最少保留能完整容纳月历的 304px，极窄视口再夹到视口内）
+  const panelWidth = Math.min(Math.max(triggerRect.width, 304), window.innerWidth - margin * 2)
+  const panelHeight = panelRef.value?.offsetHeight ?? 392
   let top = triggerRect.bottom + gap
   if (top + panelHeight > window.innerHeight - margin) {
     const above = triggerRect.top - gap - panelHeight
     top = above >= margin ? above : Math.max(margin, window.innerHeight - margin - panelHeight)
   }
   const left = Math.max(margin, Math.min(triggerRect.right - panelWidth, window.innerWidth - margin - panelWidth))
-  panelStyle.value = { top: `${top}px`, left: `${left}px` }
+  panelStyle.value = { top: `${top}px`, left: `${left}px`, width: `${panelWidth}px` }
 }
 
 // 可用窗口：打开与确认时都按当前时刻重新计算，避免弹窗停留过久后选中时间滑出 8 小时下限
@@ -495,8 +496,7 @@ onBeforeUnmount(() => {
 .schedule-panel {
   position: fixed;
   z-index: 50;
-  width: 344px;
-  max-width: calc(100vw - 48px);
+  max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
   overflow-y: auto;
   padding: 12px;
