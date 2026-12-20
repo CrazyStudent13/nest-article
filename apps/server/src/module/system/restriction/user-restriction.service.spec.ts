@@ -1,3 +1,4 @@
+import { IsNull } from 'typeorm';
 import {
   USER_RESTRICTED_CODE,
   UserRestrictionDurationEnum,
@@ -32,7 +33,7 @@ const makeRow = (overrides: Record<string, any> = {}): UserRestrictionEntity =>
 
 describe('UserRestrictionService', () => {
   const restrictionRepo: any = { find: jest.fn(), manager: { transaction: jest.fn() } };
-  const userRepo: any = { find: jest.fn(), query: jest.fn(), createQueryBuilder: jest.fn() };
+  const userRepo: any = { find: jest.fn(), query: jest.fn() };
   let service: UserRestrictionService;
   let manager: any;
 
@@ -225,6 +226,152 @@ describe('UserRestrictionService', () => {
     it('举报处理联动：落来源 source=report 与 source_id', async () => {
       const saved = await service.grantInTransaction(manager, dto({ type: 'mute' }) as any, 9, { source: 'report', sourceId: 321 });
       expect(saved).toMatchObject({ source: 'report', sourceId: 321 });
+    });
+  });
+
+  describe('并发安全：同一用户的授予串行，不会出现两条同时生效', () => {
+    const dto = (overrides: Record<string, any> = {}) => ({
+      userId: 7,
+      type: UserRestrictionTypeEnum.COMMENT,
+      duration: UserRestrictionDurationEnum.SEVEN_DAYS,
+      reason: '多次发表攻击性评论',
+      ...overrides,
+    });
+    const EXCLUSIVE_LOCK = { mode: 'pessimistic_write' };
+
+    it('先排他锁住目标用户行，再带锁读该用户的处罚记录，之后才关旧插新写通知', async () => {
+      manager.find.mockResolvedValue([makeRow({ id: 5, type: UserRestrictionTypeEnum.COMMENT })]);
+
+      await service.grantInTransaction(manager, dto() as any, 1);
+
+      expect(manager.findOne).toHaveBeenCalledWith(UserEntity, {
+        where: { userId: 7, delFlag: '0' },
+        select: ['userId', 'nickName'],
+        lock: EXCLUSIVE_LOCK,
+      });
+      // 旧记录也必须是加锁读：举报联动的事务此前已建立可重复读快照，普通读看不到等锁期间别人刚提交的处罚
+      expect(manager.find).toHaveBeenCalledTimes(1);
+      expect(manager.find).toHaveBeenCalledWith(UserRestrictionEntity, { where: { userId: 7, revokedAt: IsNull() }, lock: EXCLUSIVE_LOCK });
+      // 顺序：锁用户行 → 读旧记录 → 写操作
+      const [lockUserRow, readOldRows] = [manager.findOne.mock.invocationCallOrder[0], manager.find.mock.invocationCallOrder[0]];
+      expect(lockUserRow).toBeLessThan(readOldRows);
+      for (const write of [manager.update, manager.save, manager.insert]) {
+        expect(write.mock.invocationCallOrder[0]).toBeGreaterThan(readOldRows);
+      }
+    });
+
+    it('加锁读在目标校验之前：账号不是纯注册会员时拒绝，不再读旧记录也不写库', async () => {
+      manager.query.mockResolvedValue([{ roleKey: 'member' }, { roleKey: 'editor' }]);
+
+      await expect(service.grantInTransaction(manager, dto() as any, 1)).rejects.toMatchObject({ msg: '仅注册会员账号可被禁评或禁言' });
+
+      expect(manager.findOne).toHaveBeenCalledWith(UserEntity, expect.objectContaining({ lock: EXCLUSIVE_LOCK }));
+      expect(manager.find).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('管理端入口 grant：整段授予跑在同一个事务里，加锁读写走的都是事务 manager（锁到提交才释放）', async () => {
+      const res = await service.grant(dto() as any, 1);
+
+      expect(res).toMatchObject({ code: 200, data: { id: 99 } });
+      expect(restrictionRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(manager.findOne).toHaveBeenCalledWith(UserEntity, expect.objectContaining({ lock: EXCLUSIVE_LOCK }));
+      expect(manager.find).toHaveBeenCalledWith(UserRestrictionEntity, expect.objectContaining({ lock: EXCLUSIVE_LOCK }));
+      expect(manager.save).toHaveBeenCalledTimes(1);
+      expect(manager.insert).toHaveBeenCalledTimes(1);
+    });
+
+    it('模拟行锁：两个并发授予同一用户，后到的在用户行锁上等待，拿到锁后读到先到者刚提交的记录并同档顺延，最终只有一条生效', async () => {
+      /** 已提交的处罚行 */
+      const committed: UserRestrictionEntity[] = [];
+      let nextId = 100;
+      /** 目标用户行上的排他锁：有事务持有时，别的事务的加锁读排队等它释放 */
+      let holder: symbol | null = null;
+      const waiters: Array<() => void> = [];
+      const acquire = async (me: symbol) => {
+        while (holder) {
+          await new Promise<void>((resolve) => waiters.push(resolve));
+        }
+        holder = me;
+      };
+      const release = (me: symbol) => {
+        if (holder !== me) return;
+        holder = null;
+        waiters.shift()?.();
+      };
+      /** 让第一个事务停在「写新记录」上，制造第二个授予并发到达的窗口 */
+      let openGate: () => void = () => undefined;
+      let gateNextSave: Promise<void> | null = new Promise<void>((resolve) => (openGate = resolve));
+      /** 一个事务的 manager：写直接落到 committed（别的事务拿到锁之前读不到），事务结束释放行锁 */
+      const beginTx = () => {
+        const me = Symbol('tx');
+        const txManager = {
+          findOne: jest.fn(async () => {
+            await acquire(me);
+            return { userId: 7, nickName: '会员七' };
+          }),
+          query: jest.fn().mockResolvedValue([{ roleKey: 'member' }]),
+          find: jest.fn(async () => committed.filter((row) => !row.revokedAt)),
+          update: jest.fn(async (_entity: unknown, { id }: { id: number }, patch: Record<string, unknown>) => {
+            Object.assign(committed.find((row) => row.id === id)!, patch);
+            return { affected: 1 };
+          }),
+          create: jest.fn((_entity: unknown, data: Record<string, unknown>) => ({ ...data })),
+          save: jest.fn(async (_entity: unknown, data: Record<string, unknown>) => {
+            if (gateNextSave) {
+              await gateNextSave;
+              gateNextSave = null;
+            }
+            const row = { ...data, id: nextId++ } as UserRestrictionEntity;
+            committed.push(row);
+            return row;
+          }),
+          insert: jest.fn().mockResolvedValue({}),
+        };
+        return { manager: txManager, commit: () => release(me) };
+      };
+      const flushPromises = () => new Promise<void>((resolve) => setImmediate(resolve));
+      const transactions: ReturnType<typeof beginTx>[] = [];
+      restrictionRepo.manager.transaction.mockImplementation(async (cb: (m: any) => any) => {
+        const tx = beginTx();
+        transactions.push(tx);
+        try {
+          return await cb(tx.manager);
+        } finally {
+          tx.commit();
+        }
+      });
+
+      const first = service.grant(dto() as any, 1);
+      await flushPromises();
+      const second = service.grant(dto() as any, 2);
+      await flushPromises();
+
+      // 第一个授予拿到锁、读完（空的）旧记录，停在写新记录上；第二个已发起加锁读但还在等锁
+      expect(transactions).toHaveLength(2);
+      const [firstTx, secondTx] = transactions;
+      expect(committed).toHaveLength(0);
+      expect(firstTx.manager.find).toHaveBeenCalledTimes(1);
+      expect(secondTx.manager.findOne).toHaveBeenCalledTimes(1);
+      expect(secondTx.manager.find).not.toHaveBeenCalled();
+      expect(secondTx.manager.save).not.toHaveBeenCalled();
+
+      openGate();
+      const [firstRes, secondRes] = await Promise.all([first, second]);
+
+      // 后到的授予读到先到者刚提交的记录：关掉它并顺延，表里只有一条生效
+      expect(firstRes.data.id).toBe(100);
+      expect(secondRes.data.id).toBe(101);
+      expect(secondTx.manager.find).toHaveBeenCalledTimes(1);
+      expect(committed).toHaveLength(2);
+      expect(committed.filter((row) => !row.revokedAt)).toHaveLength(1);
+      expect(committed[0]).toMatchObject({ id: 100, grantedBy: 1, revokedBy: 2, revokeReason: '同档顺延，被新处罚替代' });
+      expect(committed[1].revokedAt).toBeNull();
+      expect(committed[1].endTime.getTime()).toBe(committed[0].endTime.getTime() + 7 * DAY);
+      // 两次授予各发一张处罚通知
+      expect(firstTx.manager.insert).toHaveBeenCalledTimes(1);
+      expect(secondTx.manager.insert).toHaveBeenCalledTimes(1);
     });
   });
 

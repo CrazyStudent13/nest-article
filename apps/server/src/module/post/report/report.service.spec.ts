@@ -1,6 +1,6 @@
 import { In } from 'typeorm';
 import { PublishStatusEnum } from '@nest-article/shared';
-import { PostReportService, AUTO_OFFLINE_REPORTERS } from './report.service';
+import { PostReportService, AUTO_OFFLINE_REPORTERS, REPORT_TAKEDOWN_MESSAGES, findArticleReportTakedowns, isArticleTakenDownByReport } from './report.service';
 import { PostReportEntity } from './entities/report.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostWorkbenchReadEntity } from '../workbench/entities/workbench-read.entity';
@@ -561,6 +561,69 @@ describe('PostReportService', () => {
       await service.removeByIds([999]);
 
       expect(manager.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * 举报下架判定（文章更新与人工审核共用的唯一口径）：
+   * 成立且处置为下架的举报 → upheld；不同用户待处理举报达自动下架阈值 → threshold；两者都命中按 upheld 记
+   */
+  describe('findArticleReportTakedowns / isArticleTakenDownByReport', () => {
+    const runner = { query: jest.fn().mockResolvedValue([]) };
+
+    beforeEach(() => {
+      runner.query.mockReset().mockResolvedValue([]);
+    });
+
+    it('空列表：直接返回空 Map，不查库', async () => {
+      const reasons = await findArticleReportTakedowns(runner, []);
+
+      expect(reasons.size).toBe(0);
+      expect(runner.query).not.toHaveBeenCalled();
+    });
+
+    it('按文章 id 去重后各查一次：先查达到阈值的待处理举报，再查成立下架的举报', async () => {
+      await findArticleReportTakedowns(runner, [10, 10, 11]);
+
+      expect(runner.query).toHaveBeenNthCalledWith(
+        1,
+        'SELECT target_id AS id FROM post_report WHERE target_type = ? AND target_id IN (?) AND status = ? GROUP BY target_id HAVING COUNT(DISTINCT reporter_id) >= ?',
+        ['post', [10, 11], '0', AUTO_OFFLINE_REPORTERS],
+      );
+      expect(runner.query).toHaveBeenNthCalledWith(
+        2,
+        'SELECT DISTINCT target_id AS id FROM post_report WHERE target_type = ? AND target_id IN (?) AND status = ? AND handle_action = ?',
+        ['post', [10, 11], '1', 'unpublish'],
+      );
+    });
+
+    it('两种原因分别标记，同时命中按 upheld 记；driver 返回字符串 id 时也归一为数字', async () => {
+      runner.query.mockResolvedValueOnce([{ id: 11 }, { id: '10' }]).mockResolvedValueOnce([{ id: 10 }, { id: 12 }]);
+
+      const reasons = await findArticleReportTakedowns(runner, [10, 11, 12]);
+
+      expect([...reasons]).toEqual([
+        [11, 'threshold'],
+        [10, 'upheld'],
+        [12, 'upheld'],
+      ]);
+      expect(REPORT_TAKEDOWN_MESSAGES[reasons.get(10)]).toContain('申诉');
+      expect(REPORT_TAKEDOWN_MESSAGES[reasons.get(11)]).toContain('待复核');
+    });
+
+    it('没有命中的举报：文章不在返回里（不受限）', async () => {
+      const reasons = await findArticleReportTakedowns(runner, [10]);
+
+      expect(reasons.has(10)).toBe(false);
+    });
+
+    it('单篇判定：阈值原因同样算因举报下架，非正值 id 不查库直接 false', async () => {
+      runner.query.mockResolvedValueOnce([{ id: 10 }]).mockResolvedValueOnce([]);
+      await expect(isArticleTakenDownByReport(runner, 10)).resolves.toBe(true);
+
+      runner.query.mockClear();
+      await expect(isArticleTakenDownByReport(runner, 0)).resolves.toBe(false);
+      expect(runner.query).not.toHaveBeenCalled();
     });
   });
 });

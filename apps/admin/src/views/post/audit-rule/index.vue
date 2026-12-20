@@ -126,6 +126,8 @@
 </template>
 
 <script setup name="Audit-rule">
+import { useSubmitLock } from '@nest-article/ui';
+
 import { activateAuditRule, getAuditRule, getCurrentAuditRule, listAuditRule, saveAuditRule } from '@/api/post/audit-rule';
 import { checkPermi } from '@/utils/permission';
 
@@ -155,7 +157,8 @@ const current = ref(null);
 const runtime = ref(null);
 const versions = ref([]);
 const loading = ref(true);
-const saving = ref(false);
+// 保存提交锁：busy 即保存确认弹窗「保存并生效」与面板头部「保存并生效」的 loading（点击弹窗按钮的同一时刻上锁，保存与其后的重新加载结束才解锁）
+const { busy: saving, run: runSave } = useSubmitLock();
 // 保存确认弹窗：版本说明是给新版本写的，只在这个弹窗里填
 const saveOpen = ref(false);
 const saveNote = ref('');
@@ -283,21 +286,19 @@ const handleSave = async () => {
   saveOpen.value = true;
 };
 
-// 弹窗里点「保存并生效」：失败保留弹窗与已填说明，方便直接重试
-const confirmSave = async () => {
-  saving.value = true;
-  try {
-    const res = await saveAuditRule({ ...buildRulePayload(), note: saveNote.value.trim() || undefined });
-    ElMessage.success(`已保存为版本 v${res.data?.version ?? ''} 并生效`);
-    saveOpen.value = false;
-    resetPreview();
-    await loadAll();
-  } catch {
-    /* 失败由请求层统一弹出，保留表单现场 */
-  } finally {
-    saving.value = false;
-  }
-};
+// 弹窗里点「保存并生效」：入口同步上锁（runSave 在点击的同一时刻上锁，进行中的重复点击由锁忽略）；失败保留弹窗与已填说明，方便直接重试
+const confirmSave = () =>
+  runSave(async () => {
+    try {
+      const res = await saveAuditRule({ ...buildRulePayload(), note: saveNote.value.trim() || undefined });
+      ElMessage.success(`已保存为版本 v${res.data?.version ?? ''} 并生效`);
+      saveOpen.value = false;
+      resetPreview();
+      await loadAll();
+    } catch {
+      /* 失败由请求层统一弹出，保留表单现场 */
+    }
+  });
 
 const handleReset = async () => {
   if (!dirty.value) {
@@ -324,6 +325,9 @@ const viewLoading = ref(false);
 const viewRule = ref(null);
 // 正在查看的版本 id：连点两个版本时丢弃先发后到的响应
 const viewingId = ref(null);
+// 恢复版本生效的提交锁：用户在确认框里点「恢复生效」后才上锁（确认框开着时不上锁、不显示 loading），恢复请求与其后的重新加载结束才解锁；
+// activating 是正在恢复的版本 id，时间线与版本详情弹窗里的「恢复生效」按钮只在自己那一行显示 loading、请求期间其余行禁用
+const { run: runActivate } = useSubmitLock();
 const activating = ref(null);
 
 const handleView = async (row) => {
@@ -352,6 +356,7 @@ const handleView = async (row) => {
   }
 };
 
+// 恢复某版本生效：二次确认通过后才提交；锁在用户点「恢复生效」确认之后才上（确认框开着时按钮不显示 loading）
 const handleActivate = async (row) => {
   if (!row) return;
   try {
@@ -363,18 +368,20 @@ const handleActivate = async (row) => {
   } catch {
     return;
   }
-  activating.value = row.id;
-  try {
-    await activateAuditRule(row.id);
-    ElMessage.success(`版本 v${row.version} 已恢复生效`);
-    viewOpen.value = false;
-    resetPreview();
-    await loadAll();
-  } catch {
-    /* 失败由请求层统一弹出 */
-  } finally {
-    activating.value = null;
-  }
+  await runActivate(async () => {
+    activating.value = row.id;
+    try {
+      await activateAuditRule(row.id);
+      ElMessage.success(`版本 v${row.version} 已恢复生效`);
+      viewOpen.value = false;
+      resetPreview();
+      await loadAll();
+    } catch {
+      /* 失败由请求层统一弹出 */
+    } finally {
+      activating.value = null;
+    }
+  });
 };
 
 // ---------- 试跑面板 ----------

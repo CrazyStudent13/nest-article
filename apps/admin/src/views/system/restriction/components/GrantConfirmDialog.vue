@@ -119,8 +119,9 @@ const durationText = computed(() => {
   return USER_RESTRICTION_DURATION_LABELS[props.duration as UserRestrictionDurationEnum] || props.duration;
 });
 
+// 只通知父级、不自行收起：emit 是同步调用，父级的提交锁在这次点击的同一时刻上锁并回传 submitting，
+// 请求期间「确认处罚」loading、「返回修改」禁用，重复点击由锁忽略
 const confirm = () => {
-  if (props.submitting) return;
   emit('confirm');
 };
 </script>

@@ -247,7 +247,16 @@ describe('PostArticleService subjectId 归属校验', () => {
     articleRepo.create.mockImplementation((data) => ({ ...data }));
     articleRepo.save.mockImplementation(async (entity) => ({ ...entity, id: 101 }));
     articleRepo.update.mockResolvedValue({ affected: 1 });
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any, allowWrites as any);
+    // 归属变更会顺带查一次「是否有待审核记录」（审核期间归属锁定），默认没有
+    service = new PostArticleService(
+      articleRepo as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      subjectRepo as any,
+      { hasPendingAudit: jest.fn().mockResolvedValue(false) } as any,
+      allowWrites as any,
+    );
   });
 
   it('create：未传或 subjectId=0 直接放行不查专栏表', async () => {
@@ -303,7 +312,10 @@ describe('PostArticleService subjectId 归属校验', () => {
     await service.update({ id: 10, subjectId: 0 } as any, member as any);
 
     expect(subjectRepo.findOne).not.toHaveBeenCalled();
-    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 0 }));
+    expect(articleRepo.update).toHaveBeenCalledWith(
+      { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.DRAFT, auditStatus: AuditStatusEnum.NOT_SUBMITTED },
+      expect.objectContaining({ subjectId: 0 }),
+    );
   });
 
   it('update：管理员可将文章调整到他人名下存在的专栏（直接改内容走事务并补直发记录）', async () => {
@@ -312,6 +324,7 @@ describe('PostArticleService subjectId 归属校验', () => {
       userId: 7,
       title: '文章',
       publishStatus: PublishStatusEnum.PUBLISHED,
+      auditStatus: AuditStatusEnum.APPROVED,
       publishTime: new Date('2026-11-01T10:00:00.000+08:00'),
     });
     subjectRepo.findOne.mockResolvedValue({ id: 88, userId: 99 });
@@ -319,7 +332,10 @@ describe('PostArticleService subjectId 归属校验', () => {
     await service.update({ id: 10, subjectId: 88 } as any, admin as any);
 
     // 专栏归属变更不算内容修改：无内容变更时走通用更新
-    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 88 }));
+    expect(articleRepo.update).toHaveBeenCalledWith(
+      { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PUBLISHED, auditStatus: AuditStatusEnum.APPROVED },
+      expect.objectContaining({ subjectId: 88 }),
+    );
   });
 
   it('update：编辑（内容管理角色）同样可将他人文章调整到他人名下存在的专栏', async () => {
@@ -329,7 +345,10 @@ describe('PostArticleService subjectId 归属校验', () => {
 
     await service.update({ id: 10, subjectId: 88 } as any, editor as any);
 
-    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ subjectId: 88 }));
+    expect(articleRepo.update).toHaveBeenCalledWith(
+      { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.DRAFT, auditStatus: AuditStatusEnum.NOT_SUBMITTED },
+      expect.objectContaining({ subjectId: 88 }),
+    );
   });
 });
 
@@ -343,7 +362,9 @@ describe('PostArticleService subjectId 归属校验', () => {
  */
 describe('PostArticleService.update（内容 / 发布状态的审核把关）', () => {
   const articleRepo = { findOne: jest.fn(), update: jest.fn(), manager: { transaction: jest.fn() } };
-  const reportRepo = { findOne: jest.fn(), query: jest.fn() };
+  // 举报下架判定经 reportRepo.manager.query 执行：第一条查达到阈值的待处理举报、第二条查成立下架的举报；默认都没有
+  const reportRepo = { manager: { query: jest.fn() } };
+  const subjectRepo = { findOne: jest.fn() };
   const auditService = {
     hasPendingAudit: jest.fn(),
     isContentApproved: jest.fn(),
@@ -367,6 +388,9 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     auditStatus: AuditStatusEnum.APPROVED,
     ...overrides,
   });
+  /** 更新写入的状态条件：未删除 + 读取时的发布状态与审核状态（默认行：在线、审核通过） */
+  const expectedState = (row: Record<string, any>) => ({ id: 10, delFlag: '0', publishStatus: row.publishStatus, auditStatus: row.auditStatus });
+  const LIVE_ROW_STATE = expectedState(articleRow());
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -376,7 +400,10 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     auditService.hasPendingAudit.mockResolvedValue(false);
     auditService.isContentApproved.mockResolvedValue(true);
     auditService.recordManagerApproval.mockResolvedValue(true);
-    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, {} as any, auditService as any, allowWrites as any);
+    reportRepo.manager.query.mockResolvedValue([]);
+    // 非空 subjectId 会校验专栏存在与归属：默认当作作者自己的专栏
+    subjectRepo.findOne.mockResolvedValue({ id: 3, userId: 7 });
+    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, subjectRepo as any, auditService as any, allowWrites as any);
   });
 
   it('待审核期间改内容：403 内容锁定，不落库', async () => {
@@ -413,8 +440,6 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
   it('作者把已下架文章重新上架且内容已过审：放行，条件更新带读取时的旧状态', async () => {
     articleRepo.findOne.mockResolvedValue(articleRow({ publishStatus: PublishStatusEnum.OFFLINE }));
-    reportRepo.findOne.mockResolvedValue(null);
-    reportRepo.query.mockResolvedValue([{ cnt: '1' }]);
 
     await service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED } as any, member as any);
 
@@ -430,8 +455,6 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
   it('作者重新上架但内容改过（未过审）：403 先提交审核', async () => {
     articleRepo.findOne.mockResolvedValue(articleRow({ publishStatus: PublishStatusEnum.OFFLINE }));
-    reportRepo.findOne.mockResolvedValue(null);
-    reportRepo.query.mockResolvedValue([{ cnt: '1' }]);
     auditService.isContentApproved.mockResolvedValue(false);
 
     await expect(service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED } as any, member as any)).rejects.toMatchObject({
@@ -444,8 +467,6 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
   it('重新上架时携带内容字段：按合并后的内容判定是否过审', async () => {
     const article = articleRow({ publishStatus: PublishStatusEnum.OFFLINE });
     articleRepo.findOne.mockResolvedValue(article);
-    reportRepo.findOne.mockResolvedValue(null);
-    reportRepo.query.mockResolvedValue([{ cnt: '1' }]);
 
     await service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED, title: '改过标题' } as any, member as any);
 
@@ -458,19 +479,20 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
   it('因举报成立被下架：作者不能自行恢复发布', async () => {
     articleRepo.findOne.mockResolvedValue(articleRow({ publishStatus: PublishStatusEnum.OFFLINE }));
-    reportRepo.findOne.mockResolvedValue({ id: 1 });
+    reportRepo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 10 }]);
 
     await expect(service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED } as any, member as any)).rejects.toMatchObject({
       code: 403,
       msg: '该文章因举报已下架，如需恢复发布请联系管理员申诉',
     });
     expect(articleRepo.update).not.toHaveBeenCalled();
+    // 判定先于内容是否过审的检查
+    expect(auditService.isContentApproved).not.toHaveBeenCalled();
   });
 
   it('因大量举报自动下架（待处理达阈值）：作者不能自行恢复发布', async () => {
     articleRepo.findOne.mockResolvedValue(articleRow({ publishStatus: PublishStatusEnum.OFFLINE }));
-    reportRepo.findOne.mockResolvedValue(null);
-    reportRepo.query.mockResolvedValue([{ cnt: '100' }]);
+    reportRepo.manager.query.mockResolvedValueOnce([{ id: 10 }]).mockResolvedValueOnce([]);
 
     await expect(service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED } as any, member as any)).rejects.toMatchObject({
       code: 403,
@@ -483,7 +505,7 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
     await service.update({ id: 10, publishStatus: PublishStatusEnum.OFFLINE } as any, member as any);
 
-    expect(reportRepo.findOne).not.toHaveBeenCalled();
+    expect(reportRepo.manager.query).not.toHaveBeenCalled();
     expect(auditService.isContentApproved).not.toHaveBeenCalled();
     expect(articleRepo.update).toHaveBeenCalledWith(
       { id: 10, publishStatus: PublishStatusEnum.PUBLISHED },
@@ -503,8 +525,6 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
   it('作者自恢复竞态：读取后文章被并发流转（affected=0），报错且不复试', async () => {
     articleRepo.findOne.mockResolvedValue(articleRow({ publishStatus: PublishStatusEnum.OFFLINE }));
-    reportRepo.findOne.mockResolvedValue(null);
-    reportRepo.query.mockResolvedValue([{ cnt: '1' }]);
     articleRepo.update.mockResolvedValue({ affected: 0 });
 
     await expect(service.update({ id: 10, publishStatus: PublishStatusEnum.PUBLISHED } as any, member as any)).rejects.toMatchObject({
@@ -534,7 +554,7 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     await service.update({ id: 10, title: '修订标题', auditStatus: AuditStatusEnum.REJECTED } as any, admin as any);
 
     expect(articleRepo.manager.transaction).toHaveBeenCalledTimes(1);
-    expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: 10 }, expect.objectContaining({ title: '修订标题' }));
+    expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, LIVE_ROW_STATE, expect.objectContaining({ title: '修订标题' }));
     // 请求体里的 auditStatus 被剥离，结论以自动通过记录为准
     expect(manager.update.mock.calls[0][2]).not.toHaveProperty('auditStatus');
     // 已有发布时间 → 修改已发布文章的记录类型
@@ -553,7 +573,7 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
     expect(manager.update).toHaveBeenCalledWith(
       PostArticleEntity,
-      { id: 10 },
+      { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.DRAFT, auditStatus: AuditStatusEnum.APPROVED },
       expect.objectContaining({ publishStatus: PublishStatusEnum.PUBLISHED, publishTime: expect.any(Date) }),
     );
     expect(auditService.recordManagerApproval).toHaveBeenCalledWith(expect.anything(), expect.anything(), AuditRecordKindEnum.FIRST, 99);
@@ -565,7 +585,7 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     await service.update({ id: 10, title: '文章' } as any, admin as any);
 
     expect(manager.update).not.toHaveBeenCalled();
-    expect(articleRepo.update).toHaveBeenCalledWith({ id: 10 }, expect.objectContaining({ title: '文章' }));
+    expect(articleRepo.update).toHaveBeenCalledWith(LIVE_ROW_STATE, expect.objectContaining({ title: '文章' }));
     expect(auditService.recordManagerApproval).not.toHaveBeenCalled();
   });
 
@@ -596,6 +616,223 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
 
     await expect(service.update({ id: 10, title: '越权' } as any, member as any)).rejects.toMatchObject({ code: 403, msg: '无权修改此文章' });
     expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  /**
+   * 审核期间专栏归属 / 来源的锁定（单篇 PUT，与批量设置专栏端点同口径）：
+   * 审核记录冻结了提交时的归属与来源，通过时会覆盖回文章行——审核中调整等于白调，存在待审核记录且有变化时 403
+   */
+  describe('审核期间锁定专栏归属与来源', () => {
+    const LOCKED_MSG = '文章审核中，审核结束后再调整专栏归属或来源';
+
+    it('待审核期间调整专栏归属：403，不落库（作者与管理角色同口径）', async () => {
+      // 移出专栏（subjectId=0）不查专栏表；归属确有变化（3 → 0）才会进入审核期间锁定
+      articleRepo.findOne.mockResolvedValue(articleRow({ subjectId: 3 }));
+      auditService.hasPendingAudit.mockResolvedValue(true);
+
+      await expect(service.update({ id: 10, title: '文章', subjectId: 0 } as any, member as any)).rejects.toMatchObject({ code: 403, msg: LOCKED_MSG });
+      await expect(service.update({ id: 10, title: '文章', subjectId: 0 } as any, admin as any)).rejects.toMatchObject({ code: 403, msg: LOCKED_MSG });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+      expect(articleRepo.manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('待审核期间调整来源：同样 403（来源也随快照冻结）', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ source: '0' }));
+      auditService.hasPendingAudit.mockResolvedValue(true);
+
+      await expect(service.update({ id: 10, title: '文章', source: '1' } as any, admin as any)).rejects.toMatchObject({ code: 403, msg: LOCKED_MSG });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('审核中重发与现值一致的归属 / 来源：不算调整，照常放行', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ subjectId: 3, source: '0' }));
+
+      await service.update({ id: 10, title: '文章', subjectId: 3, source: '0' } as any, member as any);
+
+      // 归属与来源都没变、内容也没变：连待审核记录都不用查
+      expect(auditService.hasPendingAudit).not.toHaveBeenCalled();
+      expect(articleRepo.update).toHaveBeenCalledWith(LIVE_ROW_STATE, expect.objectContaining({ subjectId: 3, source: '0' }));
+    });
+
+    it('没有待审核记录时调整归属 / 来源：照常放行', async () => {
+      const draft = articleRow({ subjectId: 3, source: '0', publishStatus: PublishStatusEnum.DRAFT, publishTime: null });
+      articleRepo.findOne.mockResolvedValue(draft);
+
+      await service.update({ id: 10, title: '文章', subjectId: 0, source: '1' } as any, member as any);
+
+      expect(auditService.hasPendingAudit).toHaveBeenCalledTimes(1);
+      expect(articleRepo.update).toHaveBeenCalledWith(expectedState(draft), expect.objectContaining({ subjectId: 0, source: '1' }));
+    });
+  });
+
+  /**
+   * 禁言放行只认「无损键」：内容四字段未变 + 专栏归属（文档允许作者不经审核随时调整）。
+   * 请求里夹带 author / source / sort / scheduledPublishTime 等元数据时不再豁免，照常过禁言校验（命中抛 604）
+   */
+  describe('禁言放行分支只认无损键', () => {
+    const mute = () => allowWrites.assertAllowed.mockRejectedValue(Object.assign(new Error('禁言期'), { code: 604 }));
+
+    it('内容未变 / 只调专栏归属 / 本人下架：不查禁言', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow());
+
+      await service.update({ id: 10, title: '文章' } as any, member as any);
+      await service.update({ id: 10, title: '文章', subjectId: 0 } as any, member as any);
+      await service.update({ id: 10, publishStatus: PublishStatusEnum.OFFLINE } as any, member as any);
+
+      expect(allowWrites.assertAllowed).not.toHaveBeenCalled();
+      expect(articleRepo.update).toHaveBeenCalledTimes(3);
+    });
+
+    it('内容未变但夹带 author / source / sort / scheduledPublishTime：不豁免，禁言期被拦下且不落库', async () => {
+      mute();
+      articleRepo.findOne.mockResolvedValue(articleRow());
+
+      for (const extra of [{ author: '新署名' }, { source: '1' }, { sort: 3 }, { scheduledPublishTime: '2026-12-01 00:00:00' }]) {
+        await expect(service.update({ id: 10, title: '文章', ...extra } as any, member as any)).rejects.toMatchObject({ code: 604 });
+      }
+
+      expect(allowWrites.assertAllowed).toHaveBeenCalledTimes(4);
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('本人下架的请求里夹带元数据：同样不豁免', async () => {
+      mute();
+      articleRepo.findOne.mockResolvedValue(articleRow());
+
+      await expect(service.update({ id: 10, title: '文章', publishStatus: PublishStatusEnum.OFFLINE, author: '新署名' } as any, member as any)).rejects.toMatchObject({
+        code: 604,
+      });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('管理角色内容未变的请求夹带元数据：同样要过禁言校验', async () => {
+      mute();
+      articleRepo.findOne.mockResolvedValue(articleRow({ userId: 99 }));
+
+      await expect(service.update({ id: 10, title: '文章', author: '新署名' } as any, admin as any)).rejects.toMatchObject({ code: 604 });
+    });
+
+    it('原样回传与现值一致的 source / author / sort：不算夹带，本人下架照常放行、不查禁言', async () => {
+      // 表单整份回传（值都没变）+ 下架：写入等于无操作，仍属止损型请求
+      articleRepo.findOne.mockResolvedValue(articleRow({ subjectId: 3, source: '0', author: '原署名', sort: 0 }));
+
+      const res = await service.update(
+        { id: 10, title: '文章', desc: '简介', content: '正文', cover: '封面', subjectId: 3, source: '0', author: '原署名', sort: 0, publishStatus: PublishStatusEnum.OFFLINE } as any,
+        member as any,
+      );
+
+      expect(res.code).toBe(200);
+      expect(allowWrites.assertAllowed).not.toHaveBeenCalled();
+      expect(articleRepo.update).toHaveBeenCalledWith(
+        { id: 10, publishStatus: PublishStatusEnum.PUBLISHED },
+        expect.objectContaining({ publishStatus: PublishStatusEnum.OFFLINE }),
+      );
+    });
+  });
+
+  /**
+   * 无 publish 权限的作者对已发布过的文章（当前在线或曾发布）不能经更新端点改元数据：
+   * - 来源随审核快照生效，直接改等于绕过审核 → 须提交审核修改
+   * - 作者署名等不在审核快照里的字段只允许管理角色改（否则已下架的文章改完可直接重新上架而不经审核）
+   * 会员端对已发布文章只发 title / subjectId / publishStatus（上下架），不受影响
+   */
+  describe('普通会员对已发布过的文章不能经更新端点改元数据', () => {
+    it('已发布文章只改 author：403 提示联系管理员，不落库', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ author: '原署名' }));
+
+      await expect(service.update({ id: 10, title: '文章', author: '新署名' } as any, member as any)).rejects.toMatchObject({
+        code: 403,
+        msg: '文章发布后作者署名等信息不支持自行修改，如需调整请联系管理员',
+      });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('已发布文章改来源：403 提示提交审核修改', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ source: '0' }));
+
+      await expect(service.update({ id: 10, title: '文章', source: '1' } as any, member as any)).rejects.toMatchObject({
+        code: 403,
+        msg: '文章来源随审核内容生效，请提交审核修改',
+      });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('已下架（曾发布）的文章改 author / 来源：同样拒绝，否则下架后改完再重新上架就绕过了审核', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ publishStatus: PublishStatusEnum.OFFLINE, author: '原署名', source: '0' }));
+
+      await expect(service.update({ id: 10, title: '文章', author: '新署名' } as any, member as any)).rejects.toMatchObject({
+        code: 403,
+        msg: '文章发布后作者署名等信息不支持自行修改，如需调整请联系管理员',
+      });
+      await expect(service.update({ id: 10, title: '文章', source: '1' } as any, member as any)).rejects.toMatchObject({
+        code: 403,
+        msg: '文章来源随审核内容生效，请提交审核修改',
+      });
+      expect(articleRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('从未发布的草稿改 author / 来源：照常放行（草稿内容本就可自由编辑，提交审核时一并送审）', async () => {
+      const draft = articleRow({ publishStatus: PublishStatusEnum.DRAFT, publishTime: null });
+      articleRepo.findOne.mockResolvedValue(draft);
+
+      await service.update({ id: 10, title: '文章', author: '笔名', source: '1' } as any, member as any);
+
+      expect(articleRepo.update).toHaveBeenCalledWith(expectedState(draft), expect.objectContaining({ title: '文章', author: '笔名', source: '1' }));
+    });
+
+    it('重发与线上一致的 author / 来源：不算修改，照常放行', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ author: '原署名', source: '0' }));
+
+      await service.update({ id: 10, title: '文章', author: '原署名', source: '0' } as any, member as any);
+
+      expect(articleRepo.update).toHaveBeenCalledWith(LIVE_ROW_STATE, expect.objectContaining({ author: '原署名', source: '0' }));
+    });
+
+    it('管理角色改 author / 来源：不受限', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow({ author: '原署名', source: '0' }));
+
+      await service.update({ id: 10, title: '文章', author: '新署名', source: '1' } as any, admin as any);
+
+      expect(articleRepo.update).toHaveBeenCalledWith(LIVE_ROW_STATE, expect.objectContaining({ author: '新署名', source: '1' }));
+    });
+  });
+
+  /**
+   * 先查后写竞态：更新端点的锁定 / 权限 / 审核结论判定都基于开头读到的那一行，
+   * 写入必须带上读取时的状态（未删除 + 发布状态 + 审核状态），状态已变时 affected=0 直接失败，不按过期的读取值落库
+   */
+  describe('写入带状态条件（先查后写竞态）', () => {
+    it('管理角色改内容：读取后文章被并发提交审核（审核状态已变）→ 报错回滚，不写直发记录', async () => {
+      articleRepo.findOne.mockResolvedValue(articleRow());
+      manager.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.update({ id: 10, title: '修订标题' } as any, admin as any)).rejects.toMatchObject({ code: 500, msg: '文章状态已变化，请刷新后重试' });
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        LIVE_ROW_STATE,
+        expect.objectContaining({ title: '修订标题' }),
+      );
+      expect(auditService.recordManagerApproval).not.toHaveBeenCalled();
+    });
+
+    it('草稿改内容（通用更新分支）：条件带读取时的发布状态与审核状态，状态已变时报错', async () => {
+      const draft = articleRow({ publishStatus: PublishStatusEnum.DRAFT, publishTime: null });
+      articleRepo.findOne.mockResolvedValue(draft);
+      articleRepo.update.mockResolvedValueOnce({ affected: 0 });
+
+      await expect(service.update({ id: 10, title: '改标题' } as any, member as any)).rejects.toMatchObject({ code: 500, msg: '文章状态已变化，请刷新后重试' });
+      expect(articleRepo.update).toHaveBeenCalledTimes(1);
+      expect(articleRepo.update).toHaveBeenCalledWith(expectedState(draft), expect.objectContaining({ title: '改标题' }));
+    });
+
+    it('状态未变：照常落库', async () => {
+      const draft = articleRow({ publishStatus: PublishStatusEnum.DRAFT, publishTime: null });
+      articleRepo.findOne.mockResolvedValue(draft);
+
+      await service.update({ id: 10, title: '改标题' } as any, member as any);
+
+      expect(articleRepo.update).toHaveBeenCalledWith(expectedState(draft), expect.objectContaining({ title: '改标题' }));
+    });
   });
 });
 

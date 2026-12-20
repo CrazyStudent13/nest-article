@@ -45,6 +45,8 @@ const SKIPPED_REVIEWED = '审核已办结，未进行 AI 分析';
 export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(PostAuditAiWorker.name);
   private timer?: NodeJS.Timeout;
+  /** 当前定时器在用的轮询间隔：每轮 tick 与配置里的 poll_ms 比对，变了就重建定时器 */
+  private timerPollMs = DEFAULT_POLL_MS;
   /** 单飞标志：上一轮没跑完时，定时器触发与提交后的即时触发都直接跳过 */
   private running = false;
   /** 关闭中：在跑的一轮处理完手头这条就收尾 */
@@ -65,14 +67,13 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
    */
   onApplicationBootstrap() {
     this.auditService.registerAiRunner({ kick: () => void this.runOnce() });
-    const pollMs = this.getPollInterval();
-    this.timer = setInterval(() => void this.tick(), pollMs);
+    this.schedule(this.getPollInterval());
     if (!this.auditService.isAiEnabled()) {
       // 新记录由提交接口直接标「未启用」；这里只等管理端保存配置后自动接手
-      this.logger.log(`AI 辅助审核未启用（可在管理端「AI 接入」里配置），已起轮询等待启用（间隔 ${pollMs}ms）`);
+      this.logger.log(`AI 辅助审核未启用（可在管理端「AI 接入」里配置），已起轮询等待启用（间隔 ${this.timerPollMs}ms）`);
       return;
     }
-    this.logger.log(`AI 辅助审核后台任务已启动，轮询间隔 ${pollMs}ms`);
+    this.logger.log(`AI 辅助审核后台任务已启动，轮询间隔 ${this.timerPollMs}ms`);
     // 启动即处理：先把上个进程遗留的「分析中」记录回收为「排队」，再跑第一轮（不等首个轮询周期）
     void this.runOnce(true);
   }
@@ -84,6 +85,7 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
     } catch {
       // 刷新失败回退内存里的旧配置，不阻塞本轮
     }
+    this.rescheduleIfPollIntervalChanged();
     await this.runOnce();
   }
 
@@ -92,6 +94,31 @@ export class PostAuditAiWorker implements OnApplicationBootstrap, OnApplicationS
     if (this.timer) {
       clearInterval(this.timer);
     }
+  }
+
+  /** 按给定间隔起定时器；重复调用先清掉旧定时器，保证同一时刻只有一个 */
+  private schedule(pollMs: number): void {
+    if (this.timer) {
+      clearInterval(this.timer);
+    }
+    this.timer = setInterval(() => void this.tick(), pollMs);
+    this.timerPollMs = pollMs;
+  }
+
+  /**
+   * 轮询间隔热生效：管理端改了 poll_ms 后，下一轮 tick 发现配置的间隔与定时器正在用的不同，就按新间隔重建定时器
+   * （新周期从这一轮起算）；间隔没变不动定时器，关闭过程中不再重建
+   */
+  private rescheduleIfPollIntervalChanged(): void {
+    if (!this.timer || this.stopping) {
+      return;
+    }
+    const pollMs = this.getPollInterval();
+    if (pollMs === this.timerPollMs) {
+      return;
+    }
+    this.schedule(pollMs);
+    this.logger.log(`AI 审核后台任务轮询间隔调整为 ${pollMs}ms`);
   }
 
   /**

@@ -33,10 +33,6 @@ mail:
   pass: ''
   from: ''
 
-# AI 辅助审核配置（可选）
-# apiKey 留空即不启用，注册会员提交的文章照常走人工审核；默认接 DeepSeek（走 OpenAI 兼容的 chat/completions 接口）。
-# 换本地部署的模型时改 baseUrl / model / extraBody 三项；启用后文章正文（转纯文本后）会发送给该模型服务。
-
 # MinIO 对象存储配置（保留兼容）
 minio:
   endPoint: ''
