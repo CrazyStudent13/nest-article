@@ -37,6 +37,22 @@ const MAX_AUDIT_SUBMITS_PER_HOUR = 10;
 const AUDIT_SUBMIT_RATE_WINDOW_MS = 60 * 60 * 1000;
 const AUDIT_SUBMIT_RATE_KEY_PREFIX = 'audit:submit:rate:';
 
+/**
+ * 提交限频计数：自增与补过期时间在同一段 Lua 里原子执行（Redis 单线程串行执行脚本，中间不会插入其它命令，
+ * 也不会出现「自增成功、补过期没发出去」的中间态）
+ * - 键没有过期时间（首次自增，或历史遗留的永不过期计数键）时补上窗口长度：固定窗口从第一次提交算起，
+ *   之后的提交不续期
+ * - 不用 RedisService.incr：它是先 INCR 再按返回值补 PEXPIRE 的两条命令，进程在两条之间崩溃 / 连接断开
+ *   会留下永不过期的计数键，用户从此被永久限频（返回值不再是 1，之后也不会再补过期）
+ */
+const AUDIT_SUBMIT_RATE_SCRIPT = `
+local count = redis.call('INCR', KEYS[1])
+if redis.call('PTTL', KEYS[1]) < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+return count
+`;
+
 /** 提交并发锁：同人同一时刻只处理一笔提交（防双击重复建文章），秒级过期兜底 */
 const AUDIT_SUBMIT_LOCK_KEY_PREFIX = 'audit:submit:lock:';
 const AUDIT_SUBMIT_LOCK_SECONDS = 5;
@@ -180,7 +196,9 @@ export class PostAuditService implements OnApplicationBootstrap {
       throw new BusinessException(400, '请先填写文章内容');
     }
 
-    const submitted = await this.redisService.incr(`${AUDIT_SUBMIT_RATE_KEY_PREFIX}${userId}`, AUDIT_SUBMIT_RATE_WINDOW_MS);
+    const submitted = (await this.redisService
+      .getClient()
+      .eval(AUDIT_SUBMIT_RATE_SCRIPT, 1, `${AUDIT_SUBMIT_RATE_KEY_PREFIX}${userId}`, AUDIT_SUBMIT_RATE_WINDOW_MS)) as number;
     if (submitted > MAX_AUDIT_SUBMITS_PER_HOUR) {
       throw new BusinessException(429, `提交过于频繁，每小时最多提交 ${MAX_AUDIT_SUBMITS_PER_HOUR} 次审核`);
     }

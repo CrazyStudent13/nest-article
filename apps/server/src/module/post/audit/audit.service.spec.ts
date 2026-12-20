@@ -51,7 +51,8 @@ describe('PostAuditService', () => {
   const articleRepo = { findOne: jest.fn(), find: jest.fn(), createQueryBuilder: jest.fn() };
   const subjectRepo = { findOne: jest.fn() };
   const userRepo = { find: jest.fn() };
-  const redisClient = { set: jest.fn(), del: jest.fn() };
+  const redisClient = { set: jest.fn(), del: jest.fn(), eval: jest.fn() };
+  // incr 是 RedisService 的「先 INCR 再补 PEXPIRE」非原子计数：提交限频不再用它，留作反向断言
   const redisService = { incr: jest.fn(), getClient: jest.fn() };
   const aiConfigService = { getSync: jest.fn() };
 
@@ -103,9 +104,10 @@ describe('PostAuditService', () => {
     auditRepo.manager.transaction.mockImplementation((cb: (m: unknown) => unknown) => cb(manager));
     auditRepo.manager.query.mockResolvedValue([]);
     redisService.getClient.mockReturnValue(redisClient);
-    redisService.incr.mockResolvedValue(1);
     redisClient.set.mockResolvedValue('OK');
     redisClient.del.mockResolvedValue(1);
+    // 限频计数默认返回 1（窗口内第一次提交）
+    redisClient.eval.mockResolvedValue(1);
     // 默认 AI 未启用（配置解析出的 enabled 为 false）
     aiConfigService.getSync.mockReturnValue({ enabled: false });
     articleRepo.find.mockResolvedValue([]);
@@ -125,10 +127,16 @@ describe('PostAuditService', () => {
 
       const res = await service.submit(submitDto() as any, author() as any);
 
-      // 频控与并发锁先于事务
-      expect(redisService.incr).toHaveBeenCalledWith('audit:submit:rate:7', 60 * 60 * 1000);
+      // 频控与并发锁先于事务；限频计数走原子脚本（自增 + 键无过期时间时补窗口）
+      expect(redisClient.eval).toHaveBeenCalledTimes(1);
+      const [script, keyCount, rateKey, windowMs] = redisClient.eval.mock.calls[0];
+      expect(script).toEqual(expect.stringContaining("redis.call('INCR', KEYS[1])"));
+      expect(script.indexOf("redis.call('INCR', KEYS[1])")).toBeLessThan(script.indexOf("redis.call('PTTL', KEYS[1]) < 0"));
+      expect(script).toContain("redis.call('PEXPIRE', KEYS[1], ARGV[1])");
+      expect([keyCount, rateKey, windowMs]).toEqual([1, 'audit:submit:rate:7', 60 * 60 * 1000]);
+      expect(redisService.incr).not.toHaveBeenCalled();
       expect(redisClient.set).toHaveBeenCalledWith('audit:submit:lock:7', 1, 'EX', 5, 'NX');
-      expect(redisService.incr.mock.invocationCallOrder[0]).toBeLessThan(auditRepo.manager.transaction.mock.invocationCallOrder[0]);
+      expect(redisClient.eval.mock.invocationCallOrder[0]).toBeLessThan(auditRepo.manager.transaction.mock.invocationCallOrder[0]);
       // 新文章：服务端写死待发布 + 审核中，不落发布时间
       const created = manager.save.mock.calls[0][1] as Record<string, any>;
       expect(manager.save.mock.calls[0][0]).toBe(PostArticleEntity);
@@ -181,11 +189,12 @@ describe('PostAuditService', () => {
       await expect(service.submit({ title: '新标题', content: '  ' } as any, author() as any)).rejects.toMatchObject({ code: 400, msg: '请先填写文章内容' });
 
       expect(redisService.incr).not.toHaveBeenCalled();
+      expect(redisClient.eval).not.toHaveBeenCalled();
       expect(auditRepo.manager.transaction).not.toHaveBeenCalled();
     });
 
     it('限频：第 11 次提交 429 拒绝，不抢锁不进事务', async () => {
-      redisService.incr.mockResolvedValue(11);
+      redisClient.eval.mockResolvedValue(11);
 
       await expect(service.submit(submitDto() as any, author() as any)).rejects.toMatchObject({
         code: 429,
