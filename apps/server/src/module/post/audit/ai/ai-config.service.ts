@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import type { AuditAiConfigItem, SaveAuditAiConfigPayload, TestAuditAiConfigPayload, TestAuditAiConfigResult } from '@nest-article/shared';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { PostAiAuditConfigEntity } from '../entities/ai-config.entity';
@@ -118,64 +118,95 @@ export class AiAuditConfigService implements OnModuleInit {
   /** 新建配置；enabled=true 时其它行自动停用，立即热生效 */
   async create(dto: SaveAuditAiConfigPayload, username: string): Promise<AuditAiConfigItem> {
     const data = this.prepareInput(dto, null);
-    if (data.enabled) {
-      await this.configRepo.update({ enabled: '1' }, { enabled: '0' });
-    }
-    const row = this.configRepo.create({
-      name: data.name,
-      enabled: data.enabled ? '1' : '0',
-      baseUrl: data.baseUrl,
-      model: data.model,
-      apiKeyCipher: data.apiKeyCipher,
-      apiKeyLast4: data.apiKeyLast4,
-      timeoutMs: data.timeoutMs,
-      extraBody: data.extraBody,
-      maxInputChars: data.maxInputChars,
-      pollMs: data.pollMs,
-      updateBy: username || '',
+    const saved = await this.switchInTransaction(async (manager) => {
+      if (data.enabled) {
+        await manager.update(PostAiAuditConfigEntity, { enabled: '1' }, { enabled: '0' });
+      }
+      return manager.save(
+        PostAiAuditConfigEntity,
+        manager.create(PostAiAuditConfigEntity, {
+          name: data.name,
+          enabled: data.enabled ? '1' : '0',
+          baseUrl: data.baseUrl,
+          model: data.model,
+          apiKeyCipher: data.apiKeyCipher,
+          apiKeyLast4: data.apiKeyLast4,
+          timeoutMs: data.timeoutMs,
+          extraBody: data.extraBody,
+          maxInputChars: data.maxInputChars,
+          pollMs: data.pollMs,
+          updateBy: username || '',
+        }),
+      );
     });
-    const saved = await this.configRepo.save(row);
     await this.refresh();
     return this.toItemView(saved);
   }
 
   /** 编辑配置：apiKey 留空沿用旧密钥；enabled=true 时其它行自动停用 */
   async update(id: number, dto: SaveAuditAiConfigPayload, username: string): Promise<AuditAiConfigItem> {
-    const existing = await this.findRowOrFail(id);
-    const data = this.prepareInput(dto, existing);
-    if (data.enabled && existing.enabled !== '1') {
-      await this.configRepo.update({ enabled: '1' }, { enabled: '0' });
-    }
-    Object.assign(existing, {
-      name: data.name,
-      enabled: data.enabled ? '1' : '0',
-      baseUrl: data.baseUrl,
-      model: data.model,
-      apiKeyCipher: data.apiKeyCipher,
-      apiKeyLast4: data.apiKeyLast4,
-      timeoutMs: data.timeoutMs,
-      extraBody: data.extraBody,
-      maxInputChars: data.maxInputChars,
-      pollMs: data.pollMs,
-      updateBy: username || '',
+    const saved = await this.switchInTransaction(async (manager, rows) => {
+      const existing = this.pickRow(rows, id);
+      const data = this.prepareInput(dto, existing);
+      if (data.enabled && existing.enabled !== '1') {
+        await manager.update(PostAiAuditConfigEntity, { enabled: '1' }, { enabled: '0' });
+      }
+      Object.assign(existing, {
+        name: data.name,
+        enabled: data.enabled ? '1' : '0',
+        baseUrl: data.baseUrl,
+        model: data.model,
+        apiKeyCipher: data.apiKeyCipher,
+        apiKeyLast4: data.apiKeyLast4,
+        timeoutMs: data.timeoutMs,
+        extraBody: data.extraBody,
+        maxInputChars: data.maxInputChars,
+        pollMs: data.pollMs,
+        updateBy: username || '',
+      });
+      return manager.save(PostAiAuditConfigEntity, existing);
     });
-    const saved = await this.configRepo.save(existing);
     await this.refresh();
     return this.toItemView(saved);
   }
 
   /** 切换「使用中」：启用一行会停用其它行；停用后没有使用中的行时 AI 关闭 */
   async setEnabled(id: number, enabled: boolean, username: string): Promise<AuditAiConfigItem> {
-    const row = await this.findRowOrFail(id);
-    if (enabled) {
-      this.assertKeyUsable(row.apiKeyCipher, false);
-      await this.configRepo.update({ enabled: '1' }, { enabled: '0' });
-    }
-    row.enabled = enabled ? '1' : '0';
-    row.updateBy = username || '';
-    const saved = await this.configRepo.save(row);
+    const saved = await this.switchInTransaction(async (manager, rows) => {
+      const row = this.pickRow(rows, id);
+      if (enabled) {
+        this.assertKeyUsable(row.apiKeyCipher, false);
+        await manager.update(PostAiAuditConfigEntity, { enabled: '1' }, { enabled: '0' });
+      }
+      row.enabled = enabled ? '1' : '0';
+      row.updateBy = username || '';
+      return manager.save(PostAiAuditConfigEntity, row);
+    });
     await this.refresh();
     return this.toItemView(saved);
+  }
+
+  /**
+   * 「同一时间只有一行使用中」的切换统一在这里执行（与审核规则保存同一做法）：
+   * 事务内先锁住全部配置行（SELECT … FOR UPDATE，提交即释放），停用其它行与本行的写入都放在同一事务里，
+   * 并发的新建 / 编辑 / 启停在这里排队串行，后到的等先到的提交后才读各行状态，不会各切各的留下两行使用中。
+   * 表里一行都没有时锁不住「不存在的行」，两个并发新建仍可能同时插入：由 InnoDB 的间隙锁互斥兜底，一方报错回滚。
+   * 运行时缓存在事务提交之后由调用方 refresh。
+   */
+  private async switchInTransaction<T>(work: (manager: EntityManager, rows: PostAiAuditConfigEntity[]) => Promise<T>): Promise<T> {
+    return this.configRepo.manager.transaction(async (manager) => {
+      const rows = await manager.find(PostAiAuditConfigEntity, { lock: { mode: 'pessimistic_write' } });
+      return work(manager, rows);
+    });
+  }
+
+  /** 从锁住的全部配置行里取出目标行 */
+  private pickRow(rows: PostAiAuditConfigEntity[], id: number): PostAiAuditConfigEntity {
+    const row = rows.find((item) => item.id === id);
+    if (!row) {
+      throw new BusinessException(400, '配置不存在或已被删除');
+    }
+    return row;
   }
 
   /** 删除配置行（删掉使用中的那行时 AI 关闭） */

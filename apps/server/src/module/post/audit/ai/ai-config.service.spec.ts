@@ -1,17 +1,21 @@
 import { AiAuditConfigService } from './ai-config.service';
-import type { PostAiAuditConfigEntity } from '../entities/ai-config.entity';
+import { PostAiAuditConfigEntity } from '../entities/ai-config.entity';
 import { encryptSecret } from './ai-config.crypto';
 
 /**
  * AI 接入配置（多行表）：
  * - 每行一套 接口地址 / 模型 / 密钥 / 高级参数，同一时间只有一行「使用中」，运行时取这一行
  * - 管理端视图只回显掩码，明文密钥永远不出服务端
- * - 新建 / 编辑 / 启停 / 删除都会刷新运行时缓存，热生效
+ * - 新建 / 编辑 / 启停 / 删除都会刷新运行时缓存，热生效；其中涉及「停用其它行」的切换在事务内加锁串行
  * - test() 用 mock fetch 验证「密钥与地址同源」：已保存的密钥只发往它自己那一行（或使用中配置）的地址
- * 仓储与配置服务全部 mock（内存行数组模拟表），不发真实请求
+ * 仓储与配置服务全部 mock（内存行数组模拟表，事务 mock 带回滚），不发真实请求
  */
 describe('AiAuditConfigService', () => {
   const configService = { get: jest.fn() };
+  /** 事务内 manager：与仓储共用同一张内存表 */
+  const manager = { find: jest.fn(), update: jest.fn(), create: jest.fn(), save: jest.fn() };
+  /** 事务提交时刻打的点：用来断言运行时缓存在提交之后才刷新 */
+  const afterCommit = jest.fn();
   const configRepo = {
     find: jest.fn(),
     findOne: jest.fn(),
@@ -19,6 +23,7 @@ describe('AiAuditConfigService', () => {
     save: jest.fn(),
     delete: jest.fn(),
     update: jest.fn(),
+    manager: { transaction: jest.fn() },
   };
   const fetchMock = jest.spyOn(globalThis, 'fetch');
   const secretKey = 'unit-test-jwt-secret';
@@ -47,6 +52,18 @@ describe('AiAuditConfigService', () => {
   const okResponse = () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'ok' } }] }) }) as unknown as Response;
   const matches = (where: Record<string, unknown>) => (row: PostAiAuditConfigEntity) =>
     Object.entries(where).every(([key, value]) => (row as unknown as Record<string, unknown>)[key] === value);
+  /** 内存表上的写操作：仓储与事务 manager 共用 */
+  const saveRow = async (row: PostAiAuditConfigEntity) => {
+    if (!rows.includes(row)) {
+      rows.push(row);
+    }
+    return row;
+  };
+  const updateRows = async (where: Record<string, unknown>, patch: Partial<PostAiAuditConfigEntity>) => {
+    const hit = rows.filter(matches(where));
+    hit.forEach((row) => Object.assign(row, patch));
+    return { affected: hit.length };
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -60,20 +77,29 @@ describe('AiAuditConfigService', () => {
       return hit[0] ?? null;
     });
     configRepo.create.mockImplementation((input: Partial<PostAiAuditConfigEntity>) => ({ ...input }));
-    configRepo.save.mockImplementation(async (row: PostAiAuditConfigEntity) => {
-      if (!rows.includes(row)) {
-        rows.push(row);
-      }
-      return row;
-    });
+    configRepo.save.mockImplementation(saveRow);
     configRepo.delete.mockImplementation(async ({ id }: { id: number }) => {
       const before = rows.length;
       rows = rows.filter((row) => row.id !== id);
       return { affected: before - rows.length };
     });
-    configRepo.update.mockImplementation(async (where: Record<string, unknown>, patch: Partial<PostAiAuditConfigEntity>) => {
-      rows.filter(matches(where)).forEach((row) => Object.assign(row, patch));
-      return { affected: rows.length };
+    configRepo.update.mockImplementation(updateRows);
+    manager.find.mockImplementation(async (_entity: unknown, options: { where?: Record<string, unknown> } = {}) => rows.filter(matches(options.where ?? {})));
+    manager.update.mockImplementation(async (_entity: unknown, where: Record<string, unknown>, patch: Partial<PostAiAuditConfigEntity>) => updateRows(where, patch));
+    manager.create.mockImplementation((_entity: unknown, input: Partial<PostAiAuditConfigEntity>) => ({ ...input }));
+    manager.save.mockImplementation(async (_entity: unknown, row: PostAiAuditConfigEntity) => saveRow(row));
+    configRepo.manager.transaction.mockImplementation(async (cb: (m: typeof manager) => unknown) => {
+      // 模拟事务：开事务前记下每一行的字段；回调抛错时按原对象逐行恢复并撤掉新插入的行（等价回滚）
+      const snapshot = rows.map((row) => ({ row, props: { ...row } }));
+      try {
+        const result = await cb(manager);
+        afterCommit();
+        return result;
+      } catch (error) {
+        snapshot.forEach(({ row, props }) => Object.assign(row, props));
+        rows = rows.filter((row) => snapshot.some((item) => item.row === row));
+        throw error;
+      }
     });
     service = new AiAuditConfigService(configService as any, configRepo as any);
   });
@@ -198,6 +224,217 @@ describe('AiAuditConfigService', () => {
     expect(rows).toHaveLength(1);
     expect(service.getSync().enabled).toBe(false);
     await expect(service.remove(active.id)).rejects.toMatchObject({ code: 400 });
+  });
+
+  describe('切换「使用中」：事务内锁住全部行再切换', () => {
+    const EXCLUSIVE_LOCK = { mode: 'pessimistic_write' };
+    const enabledRows = () => rows.filter((row) => row.enabled === '1');
+    const newConfig = (name: string) => ({ name, baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', apiKey: `sk-${name}-secret-abcd` });
+    let refreshSpy: jest.SpyInstance;
+    /** 各步骤的调用序号：加锁读 → 停用其它行 → 写入本行 → 事务提交 → 刷新运行时缓存 */
+    const callOrder = () => ({
+      lock: manager.find.mock.invocationCallOrder[0],
+      disableOthers: manager.update.mock.invocationCallOrder[0],
+      save: manager.save.mock.invocationCallOrder[0],
+      commit: afterCommit.mock.invocationCallOrder[0],
+      refresh: refreshSpy.mock.invocationCallOrder[refreshSpy.mock.calls.length - 1],
+    });
+
+    beforeEach(() => {
+      refreshSpy = jest.spyOn(service, 'refresh');
+    });
+
+    it('新建使用中的配置：先锁全部行，再停用其它行、写入新行；写入都走事务 manager，提交之后才刷新运行时缓存', async () => {
+      rows = [dbRow({ enabled: '1' })];
+
+      const item = await service.create({ ...newConfig('新配置'), enabled: true }, 'admin');
+
+      expect(configRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(manager.find).toHaveBeenCalledWith(PostAiAuditConfigEntity, { lock: EXCLUSIVE_LOCK });
+      expect(manager.update).toHaveBeenCalledWith(PostAiAuditConfigEntity, { enabled: '1' }, { enabled: '0' });
+      expect(manager.save).toHaveBeenCalledTimes(1);
+      // 不绕过事务直接写表
+      expect(configRepo.update).not.toHaveBeenCalled();
+      expect(configRepo.save).not.toHaveBeenCalled();
+      const order = callOrder();
+      expect(order.lock).toBeLessThan(order.disableOthers);
+      expect(order.disableOthers).toBeLessThan(order.save);
+      expect(order.save).toBeLessThan(order.commit);
+      expect(order.commit).toBeLessThan(order.refresh);
+      expect(item.enabled).toBe(true);
+      expect(enabledRows().map((row) => row.name)).toEqual(['新配置']);
+    });
+
+    it('新建未启用的配置：同样进事务加锁，但不停用其它行', async () => {
+      rows = [dbRow({ enabled: '1' })];
+
+      const item = await service.create(newConfig('备用'), 'admin');
+
+      expect(configRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(manager.find).toHaveBeenCalledWith(PostAiAuditConfigEntity, { lock: EXCLUSIVE_LOCK });
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(item.enabled).toBe(false);
+      expect(enabledRows()).toHaveLength(1);
+    });
+
+    it('编辑：目标行取自事务里锁住的全部行；不带 enabled 保持原状态，不停用其它行；目标不存在抛 400 不写库', async () => {
+      const row = dbRow({ enabled: '1' });
+      const spare = dbRow({ name: '备用' });
+      rows = [row, spare];
+
+      const item = await service.update(row.id, { name: '改名', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' }, 'admin');
+
+      expect(configRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(manager.find).toHaveBeenCalledWith(PostAiAuditConfigEntity, { lock: EXCLUSIVE_LOCK });
+      expect(manager.save).toHaveBeenCalledWith(PostAiAuditConfigEntity, row);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(configRepo.save).not.toHaveBeenCalled();
+      expect(item).toMatchObject({ enabled: true });
+      expect(row).toMatchObject({ name: '改名', enabled: '1', updateBy: 'admin' });
+      expect(spare.enabled).toBe('0');
+
+      await expect(service.update(999, { name: 'x', baseUrl: 'https://api.deepseek.com', model: 'm' }, 'admin')).rejects.toMatchObject({
+        code: 400,
+        msg: '配置不存在或已被删除',
+      });
+      expect(manager.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('编辑时把备用的行设为使用中：事务内停用其它行，最终只有这一行使用中', async () => {
+      const active = dbRow({ enabled: '1' });
+      const spare = dbRow({ name: '备用' });
+      rows = [active, spare];
+
+      const item = await service.update(spare.id, { ...newConfig('备用'), enabled: true }, 'admin');
+
+      expect(manager.update).toHaveBeenCalledWith(PostAiAuditConfigEntity, { enabled: '1' }, { enabled: '0' });
+      expect(callOrder().lock).toBeLessThan(callOrder().disableOthers);
+      expect(item.enabled).toBe(true);
+      expect(enabledRows().map((row) => row.id)).toEqual([spare.id]);
+    });
+
+    it('启停：启用走事务加锁并停用其它行；停用不发停用语句；密钥不可用的行拒绝启用，表不变、不刷新缓存', async () => {
+      const active = dbRow({ enabled: '1' });
+      const second = dbRow({ name: '备用' });
+      const broken = dbRow({ name: '坏密钥', apiKeyCipher: encryptSecret('sk-broken-secret', 'rotated-secret') });
+      rows = [active, second, broken];
+
+      await service.setEnabled(second.id, true, 'admin');
+
+      expect(configRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(manager.find).toHaveBeenCalledWith(PostAiAuditConfigEntity, { lock: EXCLUSIVE_LOCK });
+      expect(manager.update).toHaveBeenCalledWith(PostAiAuditConfigEntity, { enabled: '1' }, { enabled: '0' });
+      expect(enabledRows().map((row) => row.id)).toEqual([second.id]);
+      expect(second.updateBy).toBe('admin');
+
+      jest.clearAllMocks();
+      await service.setEnabled(second.id, false, 'admin');
+
+      expect(enabledRows()).toHaveLength(0);
+      expect(configRepo.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(manager.save).toHaveBeenCalledWith(PostAiAuditConfigEntity, second);
+
+      jest.clearAllMocks();
+      await expect(service.setEnabled(broken.id, true, 'admin')).rejects.toMatchObject({ code: 400 });
+
+      expect(enabledRows()).toHaveLength(0);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(manager.save).not.toHaveBeenCalled();
+      expect(afterCommit).not.toHaveBeenCalled();
+      expect(refreshSpy).not.toHaveBeenCalled();
+    });
+
+    it('事务内写入失败：整体回滚（被停用的行恢复使用中、新行不落表），错误上抛，运行时缓存不刷新', async () => {
+      const active = dbRow({ enabled: '1' });
+      rows = [active];
+      // 先让运行时缓存装上当前使用中的那一行
+      await service.refresh();
+      refreshSpy.mockClear();
+      manager.save.mockRejectedValueOnce(new Error('写入失败'));
+
+      await expect(service.create({ ...newConfig('新配置'), enabled: true }, 'admin')).rejects.toThrow('写入失败');
+
+      expect(rows).toHaveLength(1);
+      expect(active.enabled).toBe('1');
+      expect(afterCommit).not.toHaveBeenCalled();
+      expect(refreshSpy).not.toHaveBeenCalled();
+      expect(service.getSync()).toMatchObject({ enabled: true, apiKey: 'sk-db-secret-abcd' });
+    });
+
+    it('模拟行锁：两个并发新建都勾选使用中，后到的在锁上等先到的提交，再停用它刚建的行，最终只有一行使用中', async () => {
+      const original = dbRow({ enabled: '1', name: '原有' });
+      rows = [original];
+      /** 配置表上的行锁：加锁读是入口，有事务持有时别的事务的加锁读排队等它释放 */
+      let holder: symbol | null = null;
+      const waiters: Array<() => void> = [];
+      const acquire = async (me: symbol) => {
+        while (holder) {
+          await new Promise<void>((resolve) => waiters.push(resolve));
+        }
+        holder = me;
+      };
+      const release = (me: symbol) => {
+        if (holder !== me) return;
+        holder = null;
+        waiters.shift()?.();
+      };
+      /** 让第一个事务停在「停用其它行」上，制造第二个新建并发到达的窗口 */
+      let openGate: () => void = () => undefined;
+      let gateNextUpdate: Promise<void> | null = new Promise<void>((resolve) => (openGate = resolve));
+      /** 每个事务自己的 manager：加锁读（带 lock）才拿锁，事务结束释放 */
+      const beginTx = () => {
+        const me = Symbol('tx');
+        const txManager = {
+          find: jest.fn(async (_entity: unknown, options: { lock?: unknown; where?: Record<string, unknown> } = {}) => {
+            if (options.lock) {
+              await acquire(me);
+            }
+            return rows.filter(matches(options.where ?? {}));
+          }),
+          update: jest.fn(async (_entity: unknown, where: Record<string, unknown>, patch: Partial<PostAiAuditConfigEntity>) => {
+            if (gateNextUpdate) {
+              await gateNextUpdate;
+              gateNextUpdate = null;
+            }
+            return updateRows(where, patch);
+          }),
+          create: jest.fn((_entity: unknown, input: Partial<PostAiAuditConfigEntity>) => ({ ...input })),
+          save: jest.fn(async (_entity: unknown, row: PostAiAuditConfigEntity) => saveRow(row)),
+        };
+        return { txManager, commit: () => release(me) };
+      };
+      const transactions: ReturnType<typeof beginTx>[] = [];
+      configRepo.manager.transaction.mockImplementation(async (cb: (m: ReturnType<typeof beginTx>['txManager']) => unknown) => {
+        const tx = beginTx();
+        transactions.push(tx);
+        try {
+          return await cb(tx.txManager);
+        } finally {
+          tx.commit();
+        }
+      });
+
+      const first = service.create({ ...newConfig('甲'), enabled: true }, 'admin');
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      const second = service.create({ ...newConfig('乙'), enabled: true }, 'admin');
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      // 第一个拿到锁、停在停用其它行上；第二个已发起加锁读但还在等锁，表里还没出现第二行
+      expect(transactions).toHaveLength(2);
+      const [firstTx, secondTx] = transactions;
+      expect(firstTx.txManager.find).toHaveBeenCalledWith(PostAiAuditConfigEntity, { lock: EXCLUSIVE_LOCK });
+      expect(secondTx.txManager.find).toHaveBeenCalledTimes(1);
+      expect(secondTx.txManager.update).not.toHaveBeenCalled();
+      expect(secondTx.txManager.save).not.toHaveBeenCalled();
+      expect(enabledRows().map((row) => row.name)).toEqual(['原有']);
+
+      openGate();
+      await Promise.all([first, second]);
+
+      expect(enabledRows().map((row) => row.name)).toEqual(['乙']);
+      expect(rows.map((row) => [row.name, row.enabled])).toEqual([['原有', '0'], ['甲', '0'], ['乙', '1']]);
+    });
   });
 
   describe('测试连接：密钥与接口地址同源，已保存的密钥只发往它自己的地址', () => {
