@@ -124,17 +124,17 @@
             <dict-tag type="post_article_audit_status" :value="scope.row.auditStatus" />
           </template>
         </el-table-column>
-        <!-- 定时发布是审核通过后的待执行任务：放在靠前的独立列，窄屏不横滚也能直接看到具体时间 -->
-        <el-table-column align="left" label="定时发布时间" width="190">
-          <template #default="scope">
-            <ScheduledPublishBadge v-if="scope.row.scheduledPublishTime" :value="scope.row.scheduledPublishTime" />
-            <span v-else class="scheduled-time-empty">—</span>
-          </template>
-        </el-table-column>
         <el-table-column align="left" label="点赞" prop="likeNum" width="80" />
         <el-table-column align="left" label="阅读" prop="readNum" width="80" />
         <el-table-column align="left" label="评论" prop="commentNum" width="80" />
-        <el-table-column align="left" label="发布时间" prop="publishTime" width="170" />
+        <!-- 发布时间列统一承载两种时间：定时待发布用橙色「定时」标签 + 排期时间区分，其余显示实际发布时间或 — -->
+        <el-table-column align="left" label="发布时间" prop="publishTime" width="210">
+          <template #default="scope">
+            <ScheduledPublishBadge v-if="scope.row.scheduledPublishTime" :value="scope.row.scheduledPublishTime" />
+            <span v-else-if="scope.row.publishTime">{{ scope.row.publishTime }}</span>
+            <span v-else class="scheduled-time-empty">—</span>
+          </template>
+        </el-table-column>
         <el-table-column align="left" label="创建时间" prop="createTime" width="170" />
         <el-table-column align="center" class-name="small-padding" fixed="right" label="操作" width="220">
           <template #default="scope">
