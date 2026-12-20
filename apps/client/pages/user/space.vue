@@ -467,8 +467,10 @@ const publicSignature = computed(() => {
   const raw = isSelf.value ? user.value?.signature : spaceProfile.value.signature
   return raw?.trim() || ''
 })
-// 文章 / 阅读 / 获赞统计：首次成功加载前为 null（资料卡不渲染统计行）
-const spaceStats = ref<{ total: number; reads: number; likes: number } | null>(null)
+// 文章 / 阅读 / 获赞统计：首次成功加载前为 null（资料卡不渲染统计行）。
+// 复用 usePreviewStats：匿名 guest 口径与预览作者卡一致，阅读/获赞取满全部页再求和（页数上限 10）；
+// 切换空间时 initSpace 先清空，usePreviewStats 的请求序号会作废上一位空间在飞的翻页
+const { stats: spaceStats, load: loadSpaceStats } = usePreviewStats()
 // 统计仅在公开视图且用户没有个性签名时兜底展示
 const showPublicStats = computed(
   () => !ownerView.value && !publicSignature.value && (isSelf.value || spaceProfileLoaded.value) && !!spaceStats.value
@@ -747,12 +749,8 @@ const loadMyArticles = async () => {
   if (!data || !forStats) {
     return
   }
-  const list = data.list || []
-  spaceStats.value = {
-    total: data.total || 0,
-    reads: list.reduce((sum, item) => sum + (item.readNum || 0), 0),
-    likes: list.reduce((sum, item) => sum + (item.likeNum || 0), 0)
-  }
+  // 统计独立于列表展示：列表只为展示拉当前页，阅读/获赞在 usePreviewStats 里取满全部页再求和
+  await loadSpaceStats(userId)
 }
 
 const onKeywordInput = () => {
