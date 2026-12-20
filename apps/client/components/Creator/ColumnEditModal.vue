@@ -81,6 +81,7 @@
 
 <script setup lang="ts">
 import type { Subject } from '@nest-article/shared'
+import { useSubmitLock } from '@nest-article/ui'
 
 const props = defineProps<{
   // 编辑时传入的行数据（预填表单），新建时为 null
@@ -98,7 +99,8 @@ const { createSubject, updateSubject } = useSubject()
 const isEdit = computed(() => !!props.column?.id)
 
 const form = reactive({ title: '', desc: '', cover: '' })
-const submitting = ref(false)
+// 保存的提交锁：点击确认的同一时刻同步上锁，请求结束才解锁；进行中重复点击被锁忽略
+const { busy: submitting, run: runSubmit } = useSubmitLock()
 const coverUploading = ref(false)
 const coverInput = ref<HTMLInputElement | null>(null)
 
@@ -171,7 +173,11 @@ const {
   }
 })
 
-const confirmSubmit = async () => {
+// 保存入口：锁在点击的同一时刻上（按钮「保存中…」+ 禁用），校验与请求都在锁内；校验不通过时
+// 上锁与解锁落在同一个任务内，按钮不闪。保存过程见 doSubmit
+const confirmSubmit = () => runSubmit(doSubmit)
+
+const doSubmit = async () => {
   const title = form.title.trim()
   if (!title) {
     showToast('请输入专栏标题', 'error')
@@ -200,7 +206,6 @@ const confirmSubmit = async () => {
     showToast('简介不能超过 250 字', 'error')
     return
   }
-  submitting.value = true
   try {
     if (props.column?.id) {
       // 编辑时传实际表单值（含空串）：允许用户移除封面或清空简介真实落库；不传 publishStatus（保持原状态）
@@ -222,8 +227,6 @@ const confirmSubmit = async () => {
     emit('saved')
   } catch (error: any) {
     showToast(error?.message || '保存失败，请稍后重试', 'error')
-  } finally {
-    submitting.value = false
   }
 }
 </script>
