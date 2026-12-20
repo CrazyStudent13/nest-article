@@ -369,7 +369,7 @@ export interface SaveAuditAiConfigPayload {
   pollMs?: number;
 }
 
-/** 测试 AI 接入连接（POST /ai/test）：优先用入参字段；带 id 时用该行已保存的密钥；都没有用当前使用中配置 */
+/** 测试 AI 接入连接（POST /ai/test）：密钥与接口地址同源——入参带 apiKey 时用入参密钥、发往入参地址（地址留空才取所选来源保存的地址）；只带 id 时只用该行已保存的密钥、只发往它保存的地址（入参地址与保存的不一致会被拒绝）；都没有时回落当前使用中配置 */
 export interface TestAuditAiConfigPayload {
   id?: number;
   baseUrl?: string;
