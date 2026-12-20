@@ -62,21 +62,22 @@
         <span v-for="weekday in WEEK_HEADERS" :key="weekday">{{ weekday }}</span>
       </div>
       <div class="days" role="grid" :aria-label="monthLabel">
-        <button
-          v-for="day in calendarDays"
-          :key="day.value"
-          class="day"
-          :class="{ selected: day.selected, today: day.isToday, outside: !day.inMonth }"
-          type="button"
-          role="gridcell"
-          :disabled="day.disabled"
-          :aria-selected="day.selected"
-          :aria-current="day.isToday ? 'date' : undefined"
-          :aria-label="day.label"
-          @click="pickDay(day)"
-        >
-          {{ day.day }}
-        </button>
+        <template v-for="day in calendarDays" :key="day.value">
+          <span v-if="day.disabled" class="day-spacer" aria-hidden="true"></span>
+          <button
+            v-else
+            class="day"
+            :class="{ selected: day.selected, today: day.isToday, outside: !day.inMonth }"
+            type="button"
+            role="gridcell"
+            :aria-selected="day.selected"
+            :aria-current="day.isToday ? 'date' : undefined"
+            :aria-label="day.label"
+            @click="pickDay(day)"
+          >
+            {{ day.day }}
+          </button>
+        </template>
       </div>
 
       <div class="time-row">
@@ -90,7 +91,7 @@
         <span class="time-selects">
           <span class="time-select">
             <select :value="draftHour" aria-label="小时" @change="onHourChange">
-              <option v-for="hour in HOURS" :key="hour" :value="hour" :disabled="isHourDisabled(hour)">{{ pad2(hour) }}</option>
+              <option v-for="hour in availableHours" :key="hour" :value="hour">{{ pad2(hour) }}</option>
             </select>
             <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 12 15 18 9" />
@@ -99,7 +100,7 @@
           <span class="time-unit">时</span>
           <span class="time-select">
             <select :value="draftMinute" aria-label="分钟" @change="onMinuteChange">
-              <option v-for="minute in MINUTES" :key="minute" :value="minute" :disabled="isMinuteDisabled(minute)">{{ pad2(minute) }}</option>
+              <option v-for="minute in availableMinutes" :key="minute" :value="minute">{{ pad2(minute) }}</option>
             </select>
             <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="6 9 12 15 18 9" />
@@ -109,17 +110,9 @@
         </span>
       </div>
 
-      <div class="presets">
+      <div v-if="availablePresets.length" class="presets">
         <span class="presets-label">常用</span>
-        <button
-          v-for="preset in PRESETS"
-          :key="preset.label"
-          class="preset"
-          :class="{ active: isPresetActive(preset) }"
-          type="button"
-          :disabled="isPresetDisabled(preset)"
-          @click="applyPreset(preset)"
-        >
+        <button v-for="preset in availablePresets" :key="preset.label" class="preset" :class="{ active: isPresetActive(preset) }" type="button" @click="applyPreset(preset)">
           {{ preset.label }}
         </button>
       </div>
@@ -296,12 +289,15 @@ const pickDay = (day: (typeof calendarDays.value)[number]) => {
   }
 }
 
-// 边界日期的非法时分禁用；其余日期任意时分均可选
+// 边界日期的非法时分不列出；其余日期任意时分均可选
 const isHourDisabled = (hour: number) => (draftDate.value === minDate.value && hour < minHour.value) || (draftDate.value === maxDate.value && hour > maxHour.value)
 
 const isMinuteDisabled = (minute: number) =>
   (draftDate.value === minDate.value && draftHour.value === minHour.value && minute < minMinute.value) ||
   (draftDate.value === maxDate.value && draftHour.value === maxHour.value && minute > maxMinute.value)
+
+const availableHours = computed(() => HOURS.filter((hour) => !isHourDisabled(hour)))
+const availableMinutes = computed(() => MINUTES.filter((minute) => !isMinuteDisabled(minute)))
 
 const onHourChange = (event: Event) => {
   draftHour.value = Number((event.target as HTMLSelectElement).value)
@@ -319,6 +315,8 @@ const isPresetDisabled = (preset: (typeof PRESETS)[number]) => {
   return timestamp < timeOf(minValue.value) || timestamp > timeOf(maxValue.value)
 }
 const isPresetActive = (preset: (typeof PRESETS)[number]) => !isPresetDisabled(preset) && draftHour.value === preset.hour && draftMinute.value === preset.minute
+// 常用时间只保留当前日期落在可选窗口内的项；边界日期可能一项都不剩，此时整行收起
+const availablePresets = computed(() => PRESETS.filter((preset) => !isPresetDisabled(preset)))
 const applyPreset = (preset: (typeof PRESETS)[number]) => {
   if (isPresetDisabled(preset)) {
     return
@@ -560,6 +558,11 @@ onBeforeUnmount(() => {
   row-gap: 2px;
 }
 
+// 窗口外日期整格留白（仍占位保持星期列对齐），只展示可选日期，不再用浅灰伪装成可见项
+.day-spacer {
+  height: 29px;
+}
+
 .day {
   display: inline-flex;
   align-items: center;
@@ -576,31 +579,25 @@ onBeforeUnmount(() => {
     background-color 0.15s ease,
     color 0.15s ease;
 
-  &:hover:not(:disabled):not(.selected) {
+  &:hover:not(.selected) {
     background-color: var(--color-bg);
   }
 
   &.outside {
-    color: var(--color-text-3);
+    color: var(--color-text-2);
   }
 
+  // 今天只做描边 + 主色文字，不用淡色底，避免看起来像禁用态
   &.today:not(.selected) {
-    background-color: var(--color-primary-light);
     color: var(--color-primary);
     font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--color-primary);
   }
 
   &.selected {
     background-color: var(--color-primary);
     color: #fff;
     font-weight: 600;
-  }
-
-  &:disabled {
-    background-color: transparent;
-    color: var(--color-text-3);
-    opacity: 0.32;
-    cursor: not-allowed;
   }
 
   &:focus-visible {
@@ -720,11 +717,6 @@ onBeforeUnmount(() => {
     background-color: var(--color-primary-light);
     color: var(--color-primary);
     font-weight: 600;
-  }
-
-  &:disabled {
-    opacity: 0.35;
-    cursor: not-allowed;
   }
 
   &:focus-visible {
