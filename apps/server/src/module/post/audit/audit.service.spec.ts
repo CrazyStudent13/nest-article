@@ -1182,6 +1182,20 @@ describe('PostAuditService', () => {
       expect(auditRepo.manager.query).toHaveBeenCalledTimes(2);
     });
 
+    it('历史查询裁列：只取历史行要输出的列、不含正文（一次最多 20 条，不把 20 份全文读出来白丢）', async () => {
+      setupDetail({ history: [{ ...auditRow({ id: 3 }), content: '历史正文不应被取出' }] });
+
+      const res = await service.findDetail(5);
+
+      const options = auditRepo.find.mock.calls[0][0] as { select: string[] };
+      // 取的列与历史行输出的键一一对应：既不把正文等用不到的列读出来，也不会因漏列让输出字段变成 undefined
+      const [historyRow] = res.data.history as Array<Record<string, unknown>>;
+      const outputKeys = Object.keys(historyRow).filter((key) => key !== 'reviewerName');
+      expect([...options.select].sort()).toEqual(outputKeys.sort());
+      expect(options.select).not.toContain('content');
+      expect(JSON.stringify(res.data.history)).not.toContain('历史正文不应被取出');
+    });
+
     it('record.takenDownByReport：文章因举报下架（成立下架的举报）为 true', async () => {
       setupDetail();
       auditRepo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 10 }]);

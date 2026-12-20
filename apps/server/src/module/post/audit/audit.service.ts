@@ -59,6 +59,42 @@ const BACKFILL_BATCH_SIZE = 200;
 /** 审核详情里返回的同文章历史记录条数上限 */
 const HISTORY_LIMIT = 20;
 
+/**
+ * 审核详情历史列表要取的列：与 toRecord 输出的键一一对应（不含正文，也不含输出里没有的 aiAttempts / aiStartedAt）
+ * 历史一次最多取 HISTORY_LIMIT 条，正文是 longtext 且管理端历史列表不展示——不裁列会把 20 份全文读出来白丢；
+ * toRecord 加输出字段时要同步补进来（单测对照历史行输出的键）
+ */
+const HISTORY_SELECT: Array<keyof PostArticleAuditEntity> = [
+  'id',
+  'articleId',
+  'userId',
+  'kind',
+  'channel',
+  'status',
+  'title',
+  'desc',
+  'cover',
+  'contentHash',
+  'subjectId',
+  'source',
+  'reviewUserId',
+  'reviewTime',
+  'reviewRemark',
+  'reviewAnnotations',
+  'aiStatus',
+  'riskLevel',
+  'riskTags',
+  'aiReason',
+  'aiHits',
+  'aiModel',
+  'aiRuleId',
+  'aiTruncated',
+  'aiError',
+  'aiFinishedAt',
+  'createTime',
+  'finishTime',
+];
+
 /** AI 后台分析的触发入口（由 PostAuditAiWorker 注册；未启用 AI 时为空） */
 export interface AuditAiRunner {
   kick(): void;
@@ -595,6 +631,7 @@ export class PostAuditService implements OnApplicationBootstrap {
 
     const history = await this.auditRepo.find({
       where: { articleId: record.articleId, id: Not(auditId) },
+      select: HISTORY_SELECT,
       order: { id: 'DESC' },
       take: HISTORY_LIMIT,
     });
