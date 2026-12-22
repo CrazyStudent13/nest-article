@@ -17,6 +17,7 @@
     "dev:client": "pnpm --filter client dev",
     "dev:docs": "pnpm --filter docs dev",
     "dev:shared": "pnpm --filter @nest-article/shared dev",
+    "prepare": "git config core.hooksPath .githooks",
     "build": "pnpm -r build",
     "typecheck": "pnpm --filter client typecheck && pnpm --filter admin typecheck",
     "lint": "pnpm --filter server lint && pnpm --filter admin lint",
