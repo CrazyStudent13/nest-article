@@ -6,7 +6,7 @@
   "author": "crazystudent13",
   "license": "MIT",
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm run dev:clean",
     "dev:clean": "node ../../scripts/free-port.mjs 8888 && vite --strictPort",
     "build": "pnpm run build:prod",
     "build:prod": "vite build",

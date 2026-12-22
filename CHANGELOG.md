@@ -2,6 +2,12 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## 未发布（dev 分支，随下版本发布）
+
+### 工程化
+
+- **本地开发 `pnpm dev` 开箱即用 + 新增 local-dev skill**：不额外加启动脚本，直接把修复收口进原有入口——① server `ConfigModule` 在 development 下以 `envFilePath` 加载仓库根 `.env`（`pnpm --filter server` 的 cwd 是 apps/server，原先读不到根 `.env`，缺 Redis 密码会启动失败）；② `server/admin/client/docs` 的 `dev` 改为先 `scripts/free-port.mjs` 终结占用进程再启动，client 固定 `nuxt dev --port 3000 --strictPort`、admin 保留 `vite --strictPort`、docs 固定 6173，端口不再自动漂移；③ `.agents/skills/local-dev/SKILL.md` 记录拉起流程（Docker Desktop → 仅 mysql/redis、停掉抢 8888 的 compose 应用容器 → 后台 `pnpm dev` → HTTP 验收）、WinNAT 保留 3000 的成因与处理（本机动态端口段已恢复 Windows 默认 49152–65535，保留段不再落到 3000）、已知无害日志噪声（Nuxt CSS 入口 WARN、MinIO 凭据日志、admin 预热 ECONNREFUSED）与踩坑。README 方式 B 同步更新
+
 ## v1.21.1（2026-12-21）
 
 体验打磨与系统通知修复（patch 版）：个人空间私密标签收敛为仅锁图标；系统通知改由服务端保留完整文章名，前端 14px 自然换行、窄屏消息时间换行并提高每页容量到 20 条；含 `sys_notice.notice_title` 扩至 `varchar(128)` 及历史截断标题回填。

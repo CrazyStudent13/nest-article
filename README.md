@@ -73,6 +73,9 @@ pnpm dev                          # 同时起 server(:8080) + admin(:8888) + cli
 也可单独启动：`pnpm dev:server` / `pnpm dev:admin` / `pnpm dev:client` / `pnpm dev:docs`。
 文档站直访 <http://localhost:6173/manual/>。
 > 端口说明：本机 Windows 将 5173 划入 Hyper-V 保留端口段（`netsh interface ipv4 show excludedportrange protocol=tcp` 可查），故文档站改用 6173。
+>
+> 本地开发只需两步：先 `docker compose up -d mysql redis`（Docker Desktop 没起要先起；若之前开过 docker 全量栈，再 `docker compose stop server client blog-nginx admin docs` 让出 8888），然后 **`pnpm dev`**。
+> 现在 `pnpm dev` 已内置：开发模式由 server 的 ConfigModule 自动加载根 `.env`；server/admin/client/docs 的 `dev` 启动前各自 free-port 并固定 8080/8888/3000/6173（Nuxt、Vite 加 `--strictPort`，占端口的进程会被终结，不会自动漂移）。完整约定、WinNAT 保留 3000 的处理与验收清单见项目 skill [`.agents/skills/local-dev/SKILL.md`](./.agents/skills/local-dev/SKILL.md)。
 后端配置在 `apps/server/src/config/env/dev.yml`——**含真实凭据，不入库**；新环境复制
 `dev.example.yml` 为 `dev.yml` 后填写（本地 compose 起步用模板默认值即可），也可全部用
 环境变量覆盖。注意模板中 `prefix: 'api'` 与带 `/api` 的白名单是 monorepo 约定，勿改。
