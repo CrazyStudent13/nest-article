@@ -36,7 +36,10 @@ description: nest-article 项目发版流程——版本号决策与全仓对齐
 
 - 段标题改 `## vX.Y.Z（YYYY-MM-DD）`，补一句版本主题概述。
 - 「升级提示」引块：含数据库/种子变更时必须写存量库增量 SQL 并注明「勿重跑全量 init.sql」（init.sql 会 drop 重建，参考 v1.4.2 的 role 2 授权 SQL 写法）；全新导入无需处理也要写明。
-- 提交说明风格（对齐 v1.4.x 系列全文惯例）：`release: vX.Y.Z（日期）——版本号全仓对齐（9 包 A→B）+ CHANGELOG 收录 <主题列举> + docs 发布记录页与侧栏时间线同步`。
+- 发版提交信息（首行禁破折号，详见 `.agents/skills/commit/SKILL.md`）：首行只写 `release: vX.Y.Z（YYYY-MM-DD）`；正文用 `- ` 一条一条分条列出：
+  - 版本号全仓对齐（9 包 A→B）
+  - CHANGELOG 收录：<主题列举>
+  - docs 发布记录页与侧栏时间线同步
 
 ## 4. docs 发布记录同步
 
@@ -49,7 +52,9 @@ description: nest-article 项目发版流程——版本号决策与全仓对齐
 
 ```bash
 git checkout master
-git merge dev --no-ff -m "merge: dev → master 发布 vX.Y.Z（<定位一句话>）——<内容列举>，详见 CHANGELOG.md"
+git merge dev --no-ff -m "merge: dev → master 发布 vX.Y.Z" -m "- 版本号全仓对齐（9 包 A→B）
+- CHANGELOG 收录：<主题列举>
+- docs 发布记录页与侧栏时间线同步"
 git tag -a vX.Y.Z -m "vX.Y.Z：<一至两句版本概述>"
 git push origin master dev vX.Y.Z   # GitHub 偶发超时，失败重试（最多 5 次，间隔 8s）
 git checkout dev

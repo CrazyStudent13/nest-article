@@ -7,7 +7,7 @@
 ### 工程化
 
 - **本地开发 `pnpm dev` 开箱即用 + 新增 local-dev skill**：不额外加启动脚本，直接把修复收口进原有入口——① server `ConfigModule` 在 development 下以 `envFilePath` 加载仓库根 `.env`（`pnpm --filter server` 的 cwd 是 apps/server，原先读不到根 `.env`，缺 Redis 密码会启动失败）；② `server/admin/client/docs` 的 `dev` 改为先 `scripts/free-port.mjs` 终结占用进程再启动，client 固定 `nuxt dev --port 3000 --strictPort`、admin 保留 `vite --strictPort`、docs 固定 6173，端口不再自动漂移；③ `.agents/skills/local-dev/SKILL.md` 记录拉起流程（Docker Desktop → 仅 mysql/redis、停掉抢 8888 的 compose 应用容器 → 后台 `pnpm dev` → HTTP 验收）、WinNAT 保留 3000 的成因与处理（本机动态端口段已恢复 Windows 默认 49152–65535，保留段不再落到 3000）、已知无害日志噪声（Nuxt CSS 入口 WARN、MinIO 凭据日志、admin 预热 ECONNREFUSED）与踩坑。README 方式 B 同步更新
-- **新增 commit skill 统一提交信息规范 + Git hook 强制校验**：`.agents/skills/commit/SKILL.md` 固定中文 Conventional Commits 格式 `<type>(<scope>): <中文主题>`、type/scope 白名单、首行 ≤72 字符且无句末标点、空一行后写中文说明正文、禁止 emoji 与 AI 署名，`release:` / `merge:` 仍按 release skill；`scripts/check-commit-msg.mjs` + `.githooks/commit-msg` 在 `git commit` 时校验，根 `prepare` 自动 `git config core.hooksPath .githooks`；新增 `AGENTS.md` 作为其它 AI 工具的统一入口
+- **新增 commit skill 统一提交信息规范 + Git hook 强制校验**：`.agents/skills/commit/SKILL.md` 固定中文 Conventional Commits 格式 `<type>(<scope>): <中文主题>`、type/scope 白名单、首行 ≤72 字符且无句末标点、禁止 emoji 与 AI 署名；**首行禁止破折号 `—` / `——`（release、merge 同样）**，主题只写干净短句，详细说明必须空一行后用 `- ` 一条一条分条放在正文（不得挤成一大段）；发版提交首行收紧为 `release: vX.Y.Z（YYYY-MM-DD）`、合并为 `merge: <source> → <target>` 短首行，release skill 同步改模板。`scripts/check-commit-msg.mjs` + `.githooks/commit-msg` 在 `git commit` 时校验（破折号、长度、正文分条等），根 `prepare` 自动 `git config core.hooksPath .githooks`；新增 `AGENTS.md` 作为其它 AI 工具的统一入口
 
 ## v1.21.1（2026-12-21）
 
