@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
+import { resolve } from 'path';
 import configuration from './config/index';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtAuthGuard } from 'src/common/guards/auth.guard';
@@ -21,6 +22,10 @@ import { AuthModule } from './module/system/auth/auth.module';
       cache: true,
       load: [configuration],
       isGlobal: true,
+      // 本地开发以仓库根 .env 为唯一事实来源（与 docker compose 同一份）。
+      // pnpm --filter server 的 cwd 是 apps/server，Nest 默认只读 cwd/.env，读不到根目录那份；
+      // 生产/测试仍只认进程环境变量与各自的配置，不读这个文件。
+      envFilePath: process.env.NODE_ENV === 'development' ? [resolve(__dirname, '../../../.env')] : undefined,
     }),
     // 数据库
     TypeOrmModule.forRootAsync({

@@ -1,0 +1,4 @@
+#!/bin/sh
+# 提交信息格式校验：规范见 .agents/skills/commit/SKILL.md
+# 启用（每个 clone 一次）：git config core.hooksPath .githooks
+node scripts/check-commit-msg.mjs "$1"

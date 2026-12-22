@@ -1,13 +1,13 @@
 {
   "name": "server",
-  "version": "1.21.1",
+  "version": "1.21.2",
   "description": "",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
-    "dev": "pnpm run start:dev",
+    "dev": "pnpm run start:dev:clean",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "npm run start:dev",
     "start:dev": "cross-env NODE_ENV=development nest start --watch",

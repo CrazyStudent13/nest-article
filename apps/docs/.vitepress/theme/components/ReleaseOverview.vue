@@ -74,6 +74,12 @@ const releases: Release[] = [
         date: '2026-12-21',
         subject: '体验打磨与系统通知修复：个人空间私密标签仅锁图标；系统通知标题改由服务端保留完整文章名、前端14px自然换行与窄屏消息时间换行、每页10→20条；含 sys_notice.notice_title 扩至 varchar(128) 及历史标题回填',
         anchor: 'v1-21-1'
+      },
+      {
+        version: 'v1.21.2',
+        date: '2026-12-23',
+        subject: '右下角辅助按钮列收束与本地工程化：明暗切换、回顶部统一迁入右下角悬浮列（意见反馈 → 明暗切换 → 回顶部）；pnpm dev 自动加载根 .env 并固定端口，新增 local-dev / commit skill 与提交信息 Git hook 校验',
+        anchor: 'v1-21-2'
       }
     ]
   },

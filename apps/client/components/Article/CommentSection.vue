@@ -150,7 +150,14 @@
     <CommonEmptyState v-else-if="!commentLoading" text="还没有评论，来抢沙发" />
 
     <!-- 查看更多：常驻视口右下角的悬浮按钮，线程分页还有余量时随时可拉，不必滚到列表末尾找入口 -->
-    <button v-if="hasMoreThreads" class="comment-more-fab" type="button" :disabled="commentLoading" @click="loadMoreComments">
+    <button
+      v-if="hasMoreThreads"
+      class="comment-more-fab"
+      :class="{ 'above-back-to-top': showBackToTop }"
+      type="button"
+      :disabled="commentLoading"
+      @click="loadMoreComments"
+    >
       {{ commentLoading ? '加载中…' : '查看更多评论' }}
     </button>
   </div>
@@ -375,6 +382,8 @@ const hasMoreThreads = computed(() => {
   const loadedRoots = comments.value.filter((item) => !item.parentId).length
   return loadedRoots < rootTotal.value
 })
+// 回顶部出现时（滚动超过一屏）本胶囊再上移一个按钮位，避免与其叠压
+const { visible: showBackToTop } = useBackToTop()
 
 // 评论列表依赖文章 id:挂载后客户端补查,文章切换时重拉
 // 通知中心评论跳转：/article/detail?id=X&commentId=Y → 首次加载直取目标评论所在线程页并滚动高亮
@@ -733,12 +742,12 @@ const removeComment = async (item: CommentItem) => {
 
   // 查看更多评论：常驻视口右下角的悬浮胶囊按钮（脱离列表流，不随滚动消失；
   // 放在 .comment-section 直属层级——按钮模板已移出 .comment-list，嵌套选择器会匹配不上）
-  // bottom 84px 让位全站反馈入口（FeedbackWidget 44px 圆钮常驻 28/28 基准位，z-95）：
-  // 两者同现时垂直堆叠（胶囊在上、圆钮在下），间距 12px，不硬叠
+  // 右侧辅助列：FeedbackWidget（bottom 28）→ ThemeToggle（84）→ BackToTop（140，滚过一屏才出现）；
+  // 本胶囊在回顶部未出现时站 140、出现时站 196（纯 CSS 类切换，不依赖具体按钮高度以外的耦合）
   .comment-more-fab {
     position: fixed;
     right: 28px;
-    bottom: 84px;
+    bottom: 140px;
     z-index: 90;
     padding: 10px 20px;
     border: 1px solid var(--color-border-light);
@@ -763,13 +772,21 @@ const removeComment = async (item: CommentItem) => {
       opacity: 0.6;
       cursor: not-allowed;
     }
+
+    &.above-back-to-top {
+      bottom: 196px;
+    }
   }
 
-  // 窄屏避让底部 ActionBar + 上移后的反馈圆钮（68px + 44px 圆钮高 + 12px 间距 = 124px），与 FeedbackWidget 配套不叠压
+  // 窄屏避让底部 ActionBar 与上移后的三枚圆钮：反馈 68 → 明暗 124 → 回顶部 180 → 本胶囊 180/236
   @media (max-width: 1200px) {
     .comment-more-fab {
       right: 16px;
-      bottom: calc(124px + env(safe-area-inset-bottom, 0px));
+      bottom: calc(180px + env(safe-area-inset-bottom, 0px));
+
+      &.above-back-to-top {
+        bottom: calc(236px + env(safe-area-inset-bottom, 0px));
+      }
     }
   }
 

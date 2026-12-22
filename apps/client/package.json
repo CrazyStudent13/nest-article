@@ -1,11 +1,12 @@
 {
   "name": "client",
-  "version": "1.21.1",
+  "version": "1.21.2",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "nuxt build",
-    "dev": "nuxt dev",
+    "dev": "pnpm run dev:clean",
+    "dev:clean": "node ../../scripts/free-port.mjs 3000 && nuxt dev --port 3000 --strictPort",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",

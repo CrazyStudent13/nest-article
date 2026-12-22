@@ -1,12 +1,12 @@
 {
   "name": "admin",
-  "version": "1.21.1",
+  "version": "1.21.2",
   "type": "module",
   "description": "nest-article 博客平台管理后台（Vue3 + Element Plus）",
   "author": "crazystudent13",
   "license": "MIT",
   "scripts": {
-    "dev": "vite",
+    "dev": "pnpm run dev:clean",
     "dev:clean": "node ../../scripts/free-port.mjs 8888 && vite --strictPort",
     "build": "pnpm run build:prod",
     "build:prod": "vite build",
