@@ -80,6 +80,12 @@ const releases: Release[] = [
         date: '2026-12-23',
         subject: '右下角辅助按钮列收束与本地工程化：明暗切换、回顶部统一迁入右下角悬浮列（意见反馈 → 明暗切换 → 回顶部）；pnpm dev 自动加载根 .env 并固定端口，新增 local-dev / commit skill 与提交信息 Git hook 校验',
         anchor: 'v1-21-2'
+      },
+      {
+        version: 'v1.21.3',
+        date: '2026-12-23',
+        subject: '构建兼容修复：根 prepare 改为 Node 容错执行，无 git 的 Docker 镜像构建环境不再失败（本地 clone 仍自动启用 commit-msg hook）',
+        anchor: 'v1-21-3'
       }
     ]
   },

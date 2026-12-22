@@ -73,6 +73,7 @@ export default defineConfig({
               items: [
                 { text: 'v1.21.1 · 2026-12-21', link: '/releases#v1-21-1' },
                 { text: 'v1.21.2 · 2026-12-23', link: '/releases#v1-21-2' },
+                { text: 'v1.21.3 · 2026-12-23', link: '/releases#v1-21-3' },
               ],
             },
             {
