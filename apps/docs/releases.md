@@ -18,7 +18,7 @@ aside: false
 <details class="release-group" open>
 <summary>
 
-### v1.21.x（2026-12-21）
+### v1.21.x（2026-12-21 → 2026-12-23）
 
 </summary>
 
@@ -77,6 +77,28 @@ aside: false
 
 - **含数据库结构变更**：`sys_notice.notice_title` 由 `varchar(80)` 扩为 `varchar(128)`。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**，上线前执行 `CHANGELOG.md`「v1.21.1」中的 `ALTER` 与历史标题回填 `UPDATE`，已有更宽字段的环境勿重复缩窄。
 - **server / client / docs 同批更新**：无新增菜单权限、种子或环境变量变更，无需重新登录；发布后重建 server / client / docs，浏览器硬刷新即可。
+
+#### v1.21.2
+
+**发布日期**：2026-12-23　**Git 标签**：`v1.21.2`
+
+右下角辅助按钮列收束与本地工程化（patch 版）：明暗切换从顶栏、回顶部从文章左侧 ActionBar 统一迁入全站右下角悬浮辅助列（意见反馈 → 明暗切换 → 回顶部）；`pnpm dev` 自动加载根 `.env` 并固定端口，新增 local-dev / commit skill 与提交信息 Git hook 校验。无数据库结构变更。
+
+##### 变更
+
+- **明暗模式切换移到全站右下角悬浮（client）**：原顶栏的月亮 / 太阳按钮与窄屏菜单里的深色模式行撤掉，顶栏空间留给搜索、账号等主操作；新增全局 `Common/ThemeToggle`（44px 圆钮，与意见反馈同款）常驻右下角、位于意见反馈上方（12px 间距），浅色 / 深色一键互切，跟随系统等完整选项仍在个人设置页。≤1200px 文章详情页底部 ActionBar 出现时悬浮钮一起上移避让。
+- **回顶部按钮移出文章工具栏（client）**：回顶部不再属于文章 `ActionBar`，新增全局 `Common/BackToTop`（44px 圆钮，滚动超过一屏才出现），位于右侧辅助列最上方；文章列表、专栏列表等任意长页面自动复用。文章详情页窄屏与另外两枚圆钮一起避让底部 ActionBar；评论区「查看更多评论」胶囊随回顶部显隐在 140↔196px（窄屏 180↔236px）动态切换，不叠压。
+
+##### 工程化
+
+- **本地开发入口收口 + local-dev skill（repo）**：server `ConfigModule` 在 development 模式直接读取仓库根 `.env`；server / admin / client / docs 的 `dev` 启动前各自 free-port 并固定端口（Nuxt `--strictPort`、admin `vite --strictPort`、docs 6173、client 3000），新增 `.agents/skills/local-dev/SKILL.md` 记录 Docker 准备、WinNAT 保留 3000 的处理与启动后 HTTP 验收；README 方式 B 同步。
+- **commit skill 与提交信息强制校验（skill）**：`.agents/skills/commit/SKILL.md` 固定 `<type>(<scope>): <中文主题>` 与正文 `- ` 分条格式、type / scope 白名单、首行 ≤72 字符且禁止破折号（release / merge 同）、禁止 AI 署名；`scripts/check-commit-msg.mjs` + `.githooks/commit-msg` 在 `git commit` 时校验，根 `prepare` 自动设置 hooksPath，`AGENTS.md` 提供其它 AI 工具的统一入口；release skill 的发版 / 合并消息模板同步为短首行 + 分条正文。
+
+##### 升级注意
+
+- 无数据库 / 种子 / 环境变量 / 菜单权限变更，无需执行 SQL，全新与存量环境均无需处理。
+- **行为变化须知**：明暗切换不再在顶栏与窄屏菜单，回顶部不再在文章左侧 ActionBar；统一收在右下角辅助列，回顶部仅滚动超过一屏后出现，「查看更多评论」胶囊随其显隐动态避让。
+- **client / docs 同批更新**：运行时代码只有 client 的悬浮按钮布局调整（server 仅 development 模式下读取根 `.env` 的本地开发配置，生产行为不变；admin 仅版本号 bump），无需重建 server / admin；发布后重建 client / docs 并硬刷新浏览器即可。
 
 </details>
 
