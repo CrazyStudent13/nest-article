@@ -4,6 +4,11 @@
 
 ## 未发布（dev 分支，随下版本发布）
 
+### 变更
+
+- **明暗模式切换移到全站右下角悬浮（client）**：原顶栏的月亮 / 太阳按钮与窄屏菜单里的深色模式行一并撤掉，顶栏空间留给搜索、账号等主操作；新增全局 `Common/ThemeToggle`（44px 圆钮，与意见反馈同款样式）常驻右下角、叠在意见反馈按钮正上方（间距 12px），浅色 / 深色一键互切，跟随系统等完整选项仍在个人设置页。文章详情页 ≤1200px 底部 ActionBar 出现时，明暗钮与反馈钮依次上移，评论区「查看更多评论」胶囊同步让位到两者上方，三者不重叠。
+- **回顶部按钮从文章左侧工具栏移到全站右下角辅助列（client）**：文章 `ActionBar` 不再内嵌回顶部，新增全局 `Common/BackToTop`（44px 圆钮，滚动超过一屏才出现），排在右侧辅助列最上方——意见反馈 → 明暗切换 → 回顶部；它属于页面级通用能力，后续文章列表 / 专栏列表等长页面自动复用。文章详情页 ≤1200px 与另外两枚圆钮一起避让底部 ActionBar；评论区「查看更多评论」胶囊在回顶部出现 / 隐藏时动态在 140↔196px（窄屏 180↔236px）切换，不与之叠压。
+
 ### 工程化
 
 - **本地开发 `pnpm dev` 开箱即用 + 新增 local-dev skill**：不额外加启动脚本，直接把修复收口进原有入口——① server `ConfigModule` 在 development 下以 `envFilePath` 加载仓库根 `.env`（`pnpm --filter server` 的 cwd 是 apps/server，原先读不到根 `.env`，缺 Redis 密码会启动失败）；② `server/admin/client/docs` 的 `dev` 改为先 `scripts/free-port.mjs` 终结占用进程再启动，client 固定 `nuxt dev --port 3000 --strictPort`、admin 保留 `vite --strictPort`、docs 固定 6173，端口不再自动漂移；③ `.agents/skills/local-dev/SKILL.md` 记录拉起流程（Docker Desktop → 仅 mysql/redis、停掉抢 8888 的 compose 应用容器 → 后台 `pnpm dev` → HTTP 验收）、WinNAT 保留 3000 的成因与处理（本机动态端口段已恢复 Windows 默认 49152–65535，保留段不再落到 3000）、已知无害日志噪声（Nuxt CSS 入口 WARN、MinIO 凭据日志、admin 预热 ECONNREFUSED）与踩坑。README 方式 B 同步更新

@@ -1,4 +1,4 @@
-<!-- 文章详情页左侧悬浮工具栏：点赞/评论/收藏接真实交互（由父组件处理登录态与请求），举报为占位，分享=复制链接，回顶部按滚动距离显现 -->
+<!-- 文章详情页左侧悬浮工具栏：只放文章自身操作，点赞/评论/收藏接真实交互（由父组件处理登录态与请求），举报、分享=复制链接；回顶部已移到全站右下角 Common/BackToTop -->
 <template>
   <div class="action-bar">
     <!-- 点赞：已点赞高亮，点击由父组件切换 -->
@@ -35,11 +35,6 @@
       @click="emit('report')"
     >
       <AppIcon name="report" :size="20" />
-    </button>
-
-    <!-- 回顶部：滚动超过一屏才出现 -->
-    <button v-show="showTop" class="action-btn top-btn" type="button" title="回顶部" @click="backTop">
-      <AppIcon name="arrow-up" :size="20" />
     </button>
 
     <span v-if="tip" class="action-tip">{{ tip }}</span>
@@ -120,22 +115,7 @@ const shareLink = async () => {
   showTip(copied ? '链接已复制，快去分享吧' : '复制失败，请手动复制地址栏链接')
 }
 
-// 滚动超过一屏显示回顶部；直接在 scroll 回调里算（同目录高亮逻辑，不依赖 rAF）
-const showTop = ref(false)
-const onScroll = () => {
-  showTop.value = window.scrollY > window.innerHeight
-}
-const backTop = () => {
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-}
-
-onMounted(() => {
-  window.addEventListener('scroll', onScroll, { passive: true })
-  onScroll()
-})
-
 onBeforeUnmount(() => {
-  window.removeEventListener('scroll', onScroll)
   if (tipTimer) {
     clearTimeout(tipTimer)
   }
@@ -220,10 +200,6 @@ onBeforeUnmount(() => {
     }
   }
 
-  .top-btn {
-    margin-top: 6px;
-  }
-
   .action-tip {
     position: absolute;
     left: 50%;
@@ -284,10 +260,6 @@ onBeforeUnmount(() => {
         font-size: 13px;
         color: inherit;
       }
-    }
-
-    .top-btn {
-      margin-top: 0;
     }
 
     .action-tip {

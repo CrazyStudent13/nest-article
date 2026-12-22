@@ -1,6 +1,8 @@
 <!-- 全站右下角悬浮反馈入口（app.vue ClientOnly 挂载，编辑器等独立布局外也可见）：
-     常驻基准位 right:28px bottom:28px z-index:95——评论区「查看更多评论」FAB 胶囊（页面级偶发，z-90）
-     让位到本按钮上方（CommentSection .comment-more-fab bottom 84px），两者同现时垂直堆叠不硬叠；
+     右侧辅助列最下：常驻基准位 right:28px bottom:28px z-index:95；上方 84px 是明暗切换 ThemeToggle，
+     再上 140px 是全站回顶部 BackToTop（滚动超过一屏才出现，同为 44px 圆钮）；
+     评论区「查看更多评论」FAB 胶囊（页面级偶发，z-90）由 CommentSection 动态让位到辅助列上方（140 / 196px）；
+     同现时垂直堆叠不硬叠。窄屏文章详情页由下方 .above-bottom-bar 整体上移避让 ActionBar 底栏；
      未登录点击弹登录框并记住意图，登录成功自动打开反馈弹窗（关掉登录框未登录则放弃意图，同关注 feed 口径）；
      提交反馈是所有登录用户的基本能力，入口不做权限隐藏 -->
 <template>
@@ -63,7 +65,7 @@ watch(authModalOpen, (open) => {
 </script>
 
 <style lang="less" scoped>
-// 常驻基准位：右下角 28/28（与评论区 FAB 胶囊的让位坐标配套，见 CommentSection .comment-more-fab）
+// 常驻基准位：右下角 28/28；正上方 84 是 ThemeToggle，再上 140 是 BackToTop，评论胶囊见 CommentSection .comment-more-fab（140/196）
 .feedback-fab {
   position: fixed;
   right: 28px;
@@ -92,7 +94,7 @@ watch(authModalOpen, (open) => {
   }
 }
 
-// 窄屏文章详情页避让底部 ActionBar（底栏约 53px + 15px 间距 = 68px），与 CommentSection .comment-more-fab 124px 配套
+// 窄屏文章详情页避让底部 ActionBar（底栏约 53px + 15px 间距 = 68px）；ThemeToggle 124px、BackToTop 180px、CommentSection .comment-more-fab 180/236px 依次配套
 @media (max-width: 1200px) {
   .feedback-fab.above-bottom-bar {
     right: 16px;
