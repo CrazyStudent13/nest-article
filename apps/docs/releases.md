@@ -100,6 +100,21 @@ aside: false
 - **行为变化须知**：明暗切换不再在顶栏与窄屏菜单，回顶部不再在文章左侧 ActionBar；统一收在右下角辅助列，回顶部仅滚动超过一屏后出现，「查看更多评论」胶囊随其显隐动态避让。
 - **client / docs 同批更新**：运行时代码只有 client 的悬浮按钮布局调整（server 仅 development 模式下读取根 `.env` 的本地开发配置，生产行为不变；admin 仅版本号 bump），无需重建 server / admin；发布后重建 client / docs 并硬刷新浏览器即可。
 
+#### v1.21.3
+
+**发布日期**：2026-12-23　**Git 标签**：`v1.21.3`
+
+构建兼容修复（patch 版）：修复 v1.21.2 的根 `prepare` 在 Docker 镜像构建（无 git、无 `.git` 的容器）中执行 `git config` 失败、导致 `pnpm install` 中断的问题；`prepare` 改为 Node 容错执行 hook 启用，本地 clone 照常自动设置 `core.hooksPath`，容器内静默跳过。无业务代码、数据库或接口变更。
+
+##### 修复
+
+- **Docker 镜像构建不再因 `prepare` 缺少 git 而失败（repo）**：根 `prepare` 由直接执行 `git config core.hooksPath .githooks` 改为 Node 内 `try { execFileSync('git', ...) } catch {}` 容错执行；本地 git clone 中照常启用提交规范 hook，在 Dockerfile builder（无 git、无 `.git`）中安静退出 0，client / docs 镜像可正常重建。
+
+##### 升级注意
+
+- 无数据库 / 种子 / 环境变量 / 菜单权限变更，无需执行 SQL。
+- **构建须知**：v1.21.2 在无 git 的容器构建环境执行 `pnpm install` 会因 `prepare` 失败，请使用 v1.21.3 源码重建镜像；页面与接口行为与 v1.21.2 相同。
+
 </details>
 
 <details class="release-group">

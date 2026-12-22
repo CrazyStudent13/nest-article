@@ -2,6 +2,19 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.21.3（2026-12-23）
+
+构建兼容修复（patch 版）：修复 v1.21.2 的根 `prepare` 在 Docker 镜像构建（无 git、无 `.git` 的容器）中执行 `git config` 失败、导致 `pnpm install` 中断的问题；`prepare` 改为 Node 容错执行 hook 启用，本地 clone 照常自动设置 `core.hooksPath`，容器内静默跳过。无业务代码、数据库或接口变更。
+
+### 修复
+
+- **Docker 镜像构建不再因 `prepare` 缺少 git 而失败（repo）**：根 `prepare` 由直接执行 `git config core.hooksPath .githooks` 改为 Node 内 `try { execFileSync('git', ...) } catch {}` 容错执行；本地 git clone 中照常启用提交规范 hook，在 Dockerfile builder（无 git、无 `.git`）中安静退出 0，client / docs 镜像可正常重建。
+
+### 升级提示
+
+- 无数据库结构、种子、环境变量或菜单权限变更，无需执行 SQL，全新与存量环境均无需处理。
+- **构建须知**：v1.21.2 在无 git 的容器构建环境执行 `pnpm install` 会因 `prepare` 失败，请使用 v1.21.3 源码重建镜像；页面与接口行为与 v1.21.2 相同。
+
 ## v1.21.2（2026-12-23）
 
 发版收口与体验整理（patch 版）：明暗切换从顶栏、回顶部从文章左侧 ActionBar 统一迁入全站右下角悬浮辅助列（意见反馈 → 明暗切换 → 回顶部）；`pnpm dev` 本地开发入口自动加载根 `.env` 并固定端口，新增 local-dev / commit skill 与提交信息 Git hook 校验。无数据库结构变更。
