@@ -44,9 +44,7 @@
               <ImageUploadCover v-model="articleData.cover" path="article" :max-size="5" width="100%" aspect-ratio="16 / 9" />
             </el-form-item>
 
-            <el-form-item label="定时发布">
-              <el-date-picker v-model="articleData.scheduledPublishTime" type="datetime" placeholder="选择定时发布时间" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" />
-            </el-form-item>
+            <!-- 定时发布只走会员审核链路（随审核记录冻结）；管理端直发定时为二期，服务端剥离该字段，不放死控件 -->
 
             <el-form-item label="排序">
               <el-input-number v-model="articleData.sort" :min="0" controls-position="right" style="width: 100%" />

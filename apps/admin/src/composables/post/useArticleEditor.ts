@@ -46,7 +46,6 @@ export function useArticleEditor() {
     commentNum: 0,
     publishStatus: '0',
     auditStatus: '0',
-    scheduledPublishTime: undefined,
     sort: 0
   });
 
