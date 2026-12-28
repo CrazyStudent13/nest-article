@@ -8,6 +8,7 @@ import { PublishStatusEnum } from '@nest-article/shared';
 import { debounce } from 'radash';
 
 import { useArticle } from '@/composables/post/useArticle';
+import { useGame } from '@/composables/post/useGame';
 import { useSubject } from '@/composables/post/useSubject';
 
 import type { AddArticlePayload } from '@/api/post/article';
@@ -18,6 +19,7 @@ export function useArticleEditor() {
   const router = useRouter();
   const articleManager = useArticle();
   const subject = useSubject();
+  const game = useGame();
   const { setTitle } = useDynamicTitle();
 
   // ==================== 响应式状态 ====================
@@ -28,6 +30,7 @@ export function useArticleEditor() {
   const loading = ref(false);
   const isEdit = ref(false);
   const subjectList = ref<any[]>([]);
+  const gameList = ref<any[]>([]);
   const sidebarCollapsed = ref(false);
 
   // 文章完整数据
@@ -35,6 +38,7 @@ export function useArticleEditor() {
     id: undefined,
     title: '',
     subjectId: undefined,
+    gameId: undefined,
     desc: '',
     content: '',
     cover: '',
@@ -57,6 +61,11 @@ export function useArticleEditor() {
       subjectList.value = subject.state.list;
     });
 
+    // 加载游戏目录（选择器口径：仅正常状态，与服务端可关联校验一致）
+    game.getList().then(() => {
+      gameList.value = game.state.list;
+    });
+
     // 初始化标题
     setTitle('文章新建 - 编辑器');
   });
@@ -73,6 +82,8 @@ export function useArticleEditor() {
 
       // 填充所有字段
       Object.assign(articleData, detail);
+      // 未关联游戏（gameId=0）归一为空，避免下拉框把 0 当选中值直接显示
+      articleData.gameId = detail.gameId || undefined;
 
       // 同步到响应式变量
       title.value = detail.title || '';
@@ -175,6 +186,8 @@ export function useArticleEditor() {
     // 确保数字类型字段正确转换
     if (saveData.id) saveData.id = Number(saveData.id);
     if (saveData.subjectId) saveData.subjectId = Number(saveData.subjectId);
+    // 游戏关联清空时显式传 0：undefined 会被 JSON 序列化丢弃，服务端 update 跳过该列导致旧关联残留
+    saveData.gameId = saveData.gameId ? Number(saveData.gameId) : 0;
     if (saveData.sort !== undefined) saveData.sort = Number(saveData.sort);
     if (saveData.likeNum !== undefined) saveData.likeNum = Number(saveData.likeNum);
     if (saveData.readNum !== undefined) saveData.readNum = Number(saveData.readNum);
@@ -269,6 +282,7 @@ export function useArticleEditor() {
     loading,
     isEdit,
     subjectList,
+    gameList,
     sidebarCollapsed,
     articleData,
 

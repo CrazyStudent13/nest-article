@@ -49,6 +49,12 @@ export class SubmitArticleAuditDto {
   @Min(0)
   subjectId?: number;
 
+  @ApiProperty({ required: false, description: '游戏ID（0 表示未关联；不传则沿用文章原关联。不随审核快照冻结，提交即写入文章行）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  gameId?: number;
+
   @ApiProperty({ required: false, description: '文章来源', enum: ArticleSourceEnum })
   @IsOptional()
   @IsEnum(ArticleSourceEnum)

@@ -41,6 +41,10 @@ export class PostArticleEntity extends DeleteStatusEntity {
   @Column({ type: 'int', name: 'subject_id', comment: '专栏ID' })
   public subjectId: number;
 
+  @ApiProperty({ type: Number, description: '游戏ID（0 表示未关联）' })
+  @Column({ type: 'int', name: 'game_id', default: 0, comment: '游戏ID（0 表示未关联）' })
+  public gameId: number;
+
   @ApiProperty({ type: Number, description: '作者用户ID' })
   @Column({ type: 'int', name: 'user_id', comment: '作者用户ID' })
   public userId: number;

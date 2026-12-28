@@ -199,6 +199,8 @@ export interface SubmitArticleAuditPayload {
   desc?: string;
   cover?: string;
   subjectId?: number;
+  /** 关联游戏 ID（0 表示未关联；不传则沿用文章原关联，不随审核快照冻结） */
+  gameId?: number;
   /** 文章来源，取值见 ArticleSourceEnum */
   source?: string;
   /**

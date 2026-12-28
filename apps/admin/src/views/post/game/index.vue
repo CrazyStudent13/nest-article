@@ -1,0 +1,162 @@
+<template>
+  <div class="app-container">
+    <div class="main-card">
+      <FilterBar :loading="game.loading" @reset="game.resetQuery" @search="game.handleQuery">
+        <el-form-item label="游戏名称">
+          <el-input v-model.trim="game.queryParams.name" clearable placeholder="名称或别名，如：老头环" @keyup.enter="game.handleQuery" />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="game.queryParams.status" placeholder="数据状态" clearable>
+            <el-option v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.label" :value="dict.value" />
+          </el-select>
+        </el-form-item>
+      </FilterBar>
+
+      <el-row class="mb8" :gutter="10">
+        <el-col :span="1.5">
+          <el-button v-hasPermi="['post:game:add']" :icon="Plus" plain type="primary" @click="game.handleAdd">新增</el-button>
+        </el-col>
+        <el-col :span="1.5">
+          <el-button v-hasPermi="['post:game:remove']" :disabled="game.multiple" :icon="Delete" plain type="danger" @click="game.handleDelete">删除</el-button>
+        </el-col>
+      </el-row>
+
+      <el-table v-loading="game.loading" :data="game.list" @selection-change="game.handleSelectionChange">
+        <el-table-column align="center" type="selection" width="55" />
+        <el-table-column align="left" label="游戏名称" prop="name" show-overflow-tooltip min-width="180" />
+        <el-table-column align="center" label="封面" prop="cover" width="120">
+          <template #default="scope">
+            <el-image v-if="scope.row.cover" :src="scope.row.cover" fit="cover" style="width: 80px; height: 60px" />
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column align="center" label="别名" prop="aliases" show-overflow-tooltip min-width="150" />
+        <el-table-column align="center" label="平台" prop="platforms" show-overflow-tooltip width="130" />
+        <el-table-column align="center" label="发售日期" prop="releaseDate" width="120">
+          <template #default="scope">
+            <span>{{ scope.row.releaseDate || '未定' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column align="center" label="文章数量" prop="articleCount" width="100" />
+        <el-table-column align="center" label="状态" prop="status" width="90">
+          <template #default="scope">
+            <dict-tag type="sys_normal_disable" :value="scope.row.status" />
+          </template>
+        </el-table-column>
+        <el-table-column align="center" label="排序" prop="sort" width="80" />
+        <el-table-column align="center" label="创建时间" prop="createTime" width="180" />
+        <el-table-column align="center" class-name="small-padding" fixed="right" label="操作" width="180">
+          <template #default="scope">
+            <el-button v-hasPermi="['post:game:edit']" :icon="Edit" link type="primary" @click="game.handleUpdate(scope.row)">修改</el-button>
+            <el-button v-hasPermi="['post:game:remove']" :icon="Delete" link type="danger" @click="game.handleDelete(scope.row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <pagination v-show="game.total > 0" v-model:limit="game.queryParams.pageSize" v-model:page="game.queryParams.pageNum" :total="game.total" @pagination="game.getList" />
+
+      <!-- 添加或修改游戏抽屉 -->
+      <el-drawer v-model="game.open" :title="game.title" size="600px" direction="rtl">
+        <el-form ref="gameRef" v-no-enter label-width="100px" :model="game.form" :rules="rules">
+          <el-form-item label="游戏名称" prop="name">
+            <el-input v-model.trim="game.form.name" clearable maxlength="128" placeholder="请输入游戏名称" show-word-limit />
+          </el-form-item>
+          <el-form-item label="封面图片" prop="cover">
+            <ImageUploadCover v-model="game.form.cover" path="game" :max-size="5" :before-upload-check="validateBeforeUpload" />
+          </el-form-item>
+          <el-form-item label="别名" prop="aliases">
+            <el-input v-model.trim="game.form.aliases" clearable maxlength="255" placeholder="其它叫法，多个用逗号分隔，如：老头环,Elden Ring" show-word-limit />
+          </el-form-item>
+          <el-form-item label="平台" prop="platforms">
+            <el-input v-model.trim="game.form.platforms" clearable maxlength="128" placeholder="多个用逗号分隔，如：PC,PS5,Switch" show-word-limit />
+          </el-form-item>
+          <el-form-item label="发售日期" prop="releaseDate">
+            <el-date-picker v-model="game.form.releaseDate" type="date" value-format="YYYY-MM-DD" placeholder="未定可留空" style="width: 100%" />
+          </el-form-item>
+          <el-form-item label="商店链接" prop="storeUrl">
+            <el-input v-model.trim="game.form.storeUrl" clearable maxlength="512" placeholder="商店或官网链接，须以 http:// 或 https:// 开头" />
+          </el-form-item>
+          <el-form-item label="排序" prop="sort">
+            <el-input-number v-model="game.form.sort" :min="0" :step="1" controls-position="right" />
+          </el-form-item>
+          <el-form-item label="状态" prop="status">
+            <el-radio-group v-model="game.form.status">
+              <el-radio v-for="dict in sys_normal_disable" :key="dict.value" :label="dict.value">{{ dict.label }}</el-radio>
+            </el-radio-group>
+          </el-form-item>
+        </el-form>
+        <template #footer>
+          <div class="drawer-footer">
+            <el-button @click="game.cancel">取 消</el-button>
+            <el-button type="primary" @click="game.submitForm">确 定</el-button>
+          </div>
+        </template>
+      </el-drawer>
+    </div>
+  </div>
+</template>
+
+<script setup name="Game">
+// ==================== 导入区域 ====================
+import { Delete, Edit, Plus } from '@element-plus/icons-vue';
+
+import { listGame, addGame, delGame, getGame, updateGame } from '@/api/post/game';
+import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
+import { useCrud } from '@/composables/common/useCrud';
+import { useDict } from '@/composables/common/useDict';
+
+const { sys_normal_disable } = useDict('sys_normal_disable');
+
+// ==================== 表单引用 ====================
+const gameRef = ref(null);
+
+// 表单校验规则（发售日期/商店链接的格式约束与服务端 DTO 同源，空值放行）
+const rules = {
+  name: [{ required: true, message: '游戏名称不能为空', trigger: 'blur' }],
+  storeUrl: [{ pattern: /^https?:\/\/\S+$/, message: '商店链接须以 http:// 或 https:// 开头', trigger: 'blur' }]
+};
+
+// ==================== 游戏管理 ====================
+const game = useCrud({
+  api: {
+    list: async (params) => {
+      const res = await listGame(params);
+      // 格式化时间字段（releaseDate 是 YYYY-MM-DD 纯日期串，不做日期时间格式化）
+      res.data.list.forEach((item) => {
+        if (item.createTime) {
+          item.createTime = dayjs(item.createTime).format('YYYY-MM-DD HH:mm:ss');
+        }
+        if (item.updateTime) {
+          item.updateTime = dayjs(item.updateTime).format('YYYY-MM-DD HH:mm:ss');
+        }
+      });
+      return res;
+    },
+    get: getGame,
+    add: addGame,
+    update: updateGame,
+    del: delGame
+  },
+  idKey: 'id',
+  name: '游戏',
+  query: { name: undefined, status: undefined, isAsc: 'descending', orderByColumn: 'createTime' },
+  form: { id: undefined, name: undefined, cover: undefined, aliases: undefined, platforms: undefined, releaseDate: undefined, storeUrl: undefined, sort: 0, status: '0' },
+  texts: {
+    // 单行删除带游戏名称
+    deleteConfirm: (ids, row) => `是否确认删除游戏${row?.name ? `"${row.name}"` : `编号为"${ids}"的数据项`}？`
+  },
+  formRef: gameRef
+});
+
+// 上传前验证：必须填写名称（封面上传路径按名称归档，与专栏页同口径）
+const validateBeforeUpload = () => {
+  if (!game.form.name || !game.form.name.trim()) {
+    ElMessage.warning('请先填写游戏名称');
+    return false;
+  }
+  return true;
+};
+
+// 初始化加载
+game.getList();
+</script>

@@ -5999,6 +5999,7 @@ create table
     title varchar(64) not null comment '文章标题',
     `desc` varchar(255) default null comment '文章简介',
     subject_id int not null comment '专栏 id',
+    game_id int not null default 0 comment '游戏 id（0 表示未关联）',
     user_id int not null comment '作者用户ID',
     content longtext default null comment '文章内容',
     cover varchar(255) default null comment '封面',
@@ -6025,6 +6026,7 @@ create table
     primary key (id),
     key idx_user_id (user_id),
     key idx_subject_id (subject_id),
+    key idx_game_id (game_id),
     key idx_publish_status (publish_status),
     key idx_audit_status (audit_status),
     key idx_scheduled_publish_time (scheduled_publish_time)
@@ -6487,3 +6489,52 @@ insert into
   (dict_code, dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag)
 values
   (88, 6, '账号处罚', '6', 'sys_notice_type', '', 'danger', 'N', '0', 'admin', sysdate(), '', null, '账号处罚（定向私密通知：处罚类型、原因、生效/解除时间、受限范围）', '0');
+
+-- ----------------------------
+-- 36、游戏库（管理端维护的全局游戏目录：无归属用户、无发布/审核流程，文章经 post_article.game_id 关联）
+-- ----------------------------
+drop table if exists post_game;
+
+create table
+  post_game (
+    id int not null auto_increment comment '游戏 id',
+    name varchar(128) not null comment '游戏名称',
+    cover varchar(255) default null comment '封面',
+    aliases varchar(255) default null comment '别名（多个用逗号分隔，搜索同时匹配名称与别名）',
+    platforms varchar(128) default null comment '平台（多个用逗号分隔）',
+    release_date varchar(10) default null comment '发售日期',
+    store_url varchar(512) default null comment '商店或官网链接',
+    sort int (11) default null comment '排序',
+    status char(1) default '0' comment '状态（0 正常 1 停用）',
+    create_by varchar(64) default '' comment '创建者',
+    create_time datetime default current_timestamp comment '创建时间',
+    update_by varchar(64) default '' comment '更新者',
+    update_time datetime default current_timestamp on update current_timestamp comment '更新时间',
+    remark varchar(500) default null comment '备注',
+    del_flag char(1) default '0' comment '删除标志（0 代表存在 1 代表删除）',
+    primary key (id)
+  ) engine = innodb comment = '游戏库';
+
+-- ===== 游戏管理菜单 / 权限 =====
+-- 入口置于「内容管理 → 游戏管理」（排在审核规则之后）；普通角色（role_id=2）授予全部按钮，
+-- 编辑角色（role_id=3）授予查看/新增/修改（删除与专栏同口径仅普通角色与超管），注册用户不授权（游戏库由管理端维护）；
+-- 超级管理员走通配权限。文章关联游戏不需要额外权限：任何作者可关联正常状态的游戏（全局目录，无归属语义）。
+insert into
+  sys_menu
+  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (220, '游戏管理', 5, 4, 'game', 'post/game/index', '', '1', '0', 'C', '0', '0', 'post:game:list', 'star', 'admin', sysdate(), '', null, '游戏库管理菜单', '0'),
+  (2200, '游戏查询', 220, 1, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:query', '#', 'admin', sysdate(), '', null, '', '0'),
+  (2201, '游戏新增', 220, 2, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:add', '#', 'admin', sysdate(), '', null, '', '0'),
+  (2202, '游戏修改', 220, 3, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:edit', '#', 'admin', sysdate(), '', null, '', '0'),
+  (2203, '游戏删除', 220, 4, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:remove', '#', 'admin', sysdate(), '', null, '', '0');
+
+insert into sys_role_menu values ('2', '220');
+insert into sys_role_menu values ('2', '2200');
+insert into sys_role_menu values ('2', '2201');
+insert into sys_role_menu values ('2', '2202');
+insert into sys_role_menu values ('2', '2203');
+insert into sys_role_menu values ('3', '220');
+insert into sys_role_menu values ('3', '2200');
+insert into sys_role_menu values ('3', '2201');
+insert into sys_role_menu values ('3', '2202');

@@ -5,6 +5,7 @@ export * from './types/http';
 export * from './types/article';
 export * from './types/article-audit';
 export * from './types/subject';
+export * from './types/game';
 export * from './types/like';
 export * from './types/comment';
 export * from './types/notify';

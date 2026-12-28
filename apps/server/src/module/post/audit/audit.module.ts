@@ -15,6 +15,7 @@ import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
 import { PostAiAuditConfigEntity } from './entities/ai-config.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
+import { PostGameEntity } from '../game/entities/game.entity';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { RedisModule } from 'src/module/common/redis/redis.module';
 import { UserRestrictionModule } from 'src/module/system/restriction/user-restriction.module';
@@ -33,7 +34,7 @@ import { UserRestrictionModule } from 'src/module/system/restriction/user-restri
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([PostArticleAuditEntity, PostArticleAuditRuleEntity, PostAiAuditConfigEntity, PostArticleEntity, PostSubjectEntity, UserEntity]),
+    TypeOrmModule.forFeature([PostArticleAuditEntity, PostArticleAuditRuleEntity, PostAiAuditConfigEntity, PostArticleEntity, PostSubjectEntity, PostGameEntity, UserEntity]),
     RedisModule,
     UserRestrictionModule,
   ],
