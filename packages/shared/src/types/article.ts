@@ -34,6 +34,8 @@ export interface Article {
   desc?: string;
   /** 专栏 ID */
   subjectId?: number;
+  /** 关联游戏 ID（0 表示未关联） */
+  gameId?: number;
   /** 作者用户 ID */
   userId?: number;
   /** 正文 markdown */
@@ -87,6 +89,8 @@ export interface ArticleQueryParams extends PagingParams {
   /** 作者昵称模糊搜索 */
   author?: string;
   subjectId?: number;
+  /** 按关联游戏 ID 过滤 */
+  gameId?: number;
   /** 按作者用户 ID 过滤 */
   userId?: number;
   /** 取值见 PublishStatusEnum */

@@ -15,7 +15,7 @@ import {
 import type { AuditAiHit, AuditReviewAnnotation, AuditRuleCategory } from '@nest-article/shared';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
-import { applyLike, assertValidSubject, isContentManager, paginate } from 'src/common/query';
+import { applyLike, assertValidGame, assertValidSubject, isContentManager, paginate } from 'src/common/query';
 import { StatusEnum } from 'src/common/enum/index';
 import { RedisService } from 'src/module/common/redis/redis.service';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
@@ -23,6 +23,7 @@ import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity
 import { UserDto } from 'src/module/system/user/user.decorator';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
+import { PostGameEntity } from '../game/entities/game.entity';
 import { PostArticleAuditEntity } from './entities/audit.entity';
 import { PostArticleAuditRuleEntity } from './entities/audit-rule.entity';
 import { ListArticleAuditDto, ReviewArticleAuditDto, SubmitArticleAuditDto } from './dto/index';
@@ -154,6 +155,8 @@ export class PostAuditService implements OnApplicationBootstrap {
     private readonly articleRepo: Repository<PostArticleEntity>,
     @InjectRepository(PostSubjectEntity)
     private readonly subjectRepo: Repository<PostSubjectEntity>,
+    @InjectRepository(PostGameEntity)
+    private readonly gameRepo: Repository<PostGameEntity>,
     @InjectRepository(UserEntity)
     private readonly userRepo: Repository<UserEntity>,
     private readonly redisService: RedisService,
@@ -269,6 +272,9 @@ export class PostAuditService implements OnApplicationBootstrap {
         // 专栏归属以文章作者为准；未传专栏时沿用文章原专栏（新文章为未归类）
         const subjectId = dto.subjectId !== undefined ? dto.subjectId : article?.subjectId ?? 0;
         await assertValidSubject(this.subjectRepo, subjectId, article?.userId ?? userId, user);
+        // 游戏关联不随审核快照冻结（全局目录、无归属语义）：提交即写入文章行，未传时沿用文章原关联
+        const gameId = dto.gameId !== undefined ? dto.gameId : article?.gameId ?? 0;
+        await assertValidGame(this.gameRepo, gameId);
         const source = dto.source ?? article?.source ?? ArticleSourceEnum.ORIGINAL;
 
         let articleId = article?.id;
@@ -281,6 +287,7 @@ export class PostAuditService implements OnApplicationBootstrap {
               content: snapshot.content,
               cover: snapshot.cover || null,
               subjectId,
+              gameId,
               source,
               userId,
               publishStatus: PublishStatusEnum.PENDING,
@@ -303,6 +310,7 @@ export class PostAuditService implements OnApplicationBootstrap {
               content: snapshot.content,
               cover: snapshot.cover || null,
               subjectId,
+              gameId,
               source,
               publishStatus: PublishStatusEnum.PENDING,
               auditStatus: AuditStatusEnum.AUDITING,
@@ -334,9 +342,9 @@ export class PostAuditService implements OnApplicationBootstrap {
           }),
         );
 
-        // 修改稿：文章行内容不动，只把审核结论缓存置为审核中
+        // 修改稿：文章行内容不动，只把审核结论缓存置为审核中；游戏关联不冻结，随提交直接生效
         if (isRevision) {
-          await manager.update(PostArticleEntity, { id: articleId }, { auditStatus: AuditStatusEnum.AUDITING });
+          await manager.update(PostArticleEntity, { id: articleId }, { auditStatus: AuditStatusEnum.AUDITING, gameId });
         }
 
         return { articleId, auditId: record.id };

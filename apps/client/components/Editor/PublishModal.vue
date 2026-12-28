@@ -86,6 +86,21 @@
           </span>
         </div>
 
+        <!-- 关联游戏（可选）：全站正常状态的游戏目录，任何作者都可关联；没有游戏数据时整行隐藏，加载失败出「重新加载」 -->
+        <div v-if="publish.gamesLoading || publish.games.length || publish.gamesError" class="modal-row">
+          <span class="row-label">游戏</span>
+          <span class="row-field">
+            <CommonSelect
+              v-model="publish.publishForm.gameId"
+              class="subject-select"
+              :options="gameSelectOptions"
+              :placeholder="publish.gamesLoading ? '游戏加载中…' : '可不关联'"
+              :disabled="publish.gamesLoading || publish.gamesError || !publish.games.length"
+            />
+            <button v-if="publish.gamesError" class="subject-retry" type="button" @click="publish.fetchGames">重新加载</button>
+          </span>
+        </div>
+
         <label class="modal-row">
           <span class="row-label">简介</span>
           <span class="row-field">
@@ -131,6 +146,12 @@ const props = defineProps<{
 const subjectSelectOptions = computed(() =>
   props.publish.subjects.map((item) => ({ value: String(item.id), label: item.title || '' }))
 )
+
+// 游戏关联可选：首项「不关联」（空串）供清空已选游戏，提交时转成 gameId=0
+const gameSelectOptions = computed(() => [
+  { value: '', label: '不关联' },
+  ...props.publish.games.map((item) => ({ value: String(item.id), label: item.name || '' }))
+])
 
 // 显隐双向绑定：页面 openPublish 校验通过后置 true，遮罩点击/×/取消/发布成功后关闭
 const open = defineModel<boolean>()

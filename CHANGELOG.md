@@ -2,6 +2,66 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.22.0（2026-12-29）
+
+游戏库模块（minor 版）：管理端维护的全局游戏目录（无归属用户、无发布/审核流程），文章可关联游戏——管理端游戏管理页与文章编辑器/列表/快速编辑抽屉的关联与筛选，前台游戏详情页与文章详情游戏徽标、发布弹窗关联入口；同批移除管理端文章编辑器无效的定时发布选择器。含数据库结构变更（新增 `post_game` 表、`post_article` 新增 `game_id` 列）与游戏管理菜单权限种子。
+
+### 新增
+
+- **游戏库目录与管理页（server / admin）**：新增 `post_game` 全局游戏目录，管理端「内容管理 → 游戏管理」支持增删改查、停用/启用、封面上传与别名/平台/发售日期/商店链接维护；名称搜索同时匹配名称与别名，列表实时展示关联文章数（管理端计全部未删除文章，游客端只计已发布）；删除为软删除，已关联文章的 `gameId` 保留，游客端查不到游戏即不再展示关联徽标。发售日期用 `varchar(10)` 而非 `date` 列存储，规避 TypeORM 按进程时区格式化导致 UTC 容器读出的日期少一天。
+- **文章关联游戏（server / client / admin / shared）**：文章创建、更新、提交审核与修订均支持 `gameId`，服务端校验游戏存在且正常（停用游戏不可关联）；`gameId` 随审核静音透传、不冻结进审核快照（关联属文章元数据而非内容）。管理端文章编辑器侧栏、列表筛选与快速编辑抽屉接入游戏选择；前台发布弹窗新增「关联游戏」行（可不关联，游戏列表加载失败不阻塞发布），编辑器新建页支持预填。
+- **前台游戏详情页与文章徽标（client）**：新增 `/game/detail` 页——顶部游戏信息卡（封面/名称/别名/平台/发售日期/商店链接/文章数）+ 关联文章流（标题搜索、最新/最早/最多阅读/最多点赞四种排序、加载更多）；文章详情页 meta 区展示游戏徽标，点击跳转游戏详情（窄屏隐藏）；无效 id 或不存在/已停用游戏按 404 响应并 noindex，商店链接只放行 http/https。
+
+### 修复
+
+- **移除管理端文章编辑器无效的定时发布选择器（admin）**：服务端创建/更新均剥离 `scheduledPublishTime`（定时发布只走会员审核链路，管理端直发定时为二期），原选择器选了保存即丢弃，属误导操作的死控件，现移除并留注释说明二期口径。
+
+### 升级提示
+
+> **含数据库结构变更与菜单权限种子**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前执行下面的增量 SQL；已有 `game_id` 列的库勿重复 ALTER，已有 menu_id 220 / 2200~2203 的库勿重复菜单 INSERT。
+
+```sql
+CREATE TABLE IF NOT EXISTS post_game (
+  id int NOT NULL AUTO_INCREMENT COMMENT '游戏 id',
+  name varchar(128) NOT NULL COMMENT '游戏名称',
+  cover varchar(255) DEFAULT NULL COMMENT '封面',
+  aliases varchar(255) DEFAULT NULL COMMENT '别名（多个用逗号分隔，搜索同时匹配名称与别名）',
+  platforms varchar(128) DEFAULT NULL COMMENT '平台（多个用逗号分隔）',
+  release_date varchar(10) DEFAULT NULL COMMENT '发售日期',
+  store_url varchar(512) DEFAULT NULL COMMENT '商店或官网链接',
+  sort int DEFAULT NULL COMMENT '排序',
+  status char(1) DEFAULT '0' COMMENT '状态（0 正常 1 停用）',
+  create_by varchar(64) DEFAULT '' COMMENT '创建者',
+  create_time datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  update_by varchar(64) DEFAULT '' COMMENT '更新者',
+  update_time datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  remark varchar(500) DEFAULT NULL COMMENT '备注',
+  del_flag char(1) DEFAULT '0' COMMENT '删除标志（0 代表存在 1 代表删除）',
+  PRIMARY KEY (id)
+) ENGINE=InnoDB COMMENT='游戏库';
+
+ALTER TABLE post_article
+  ADD COLUMN game_id int NOT NULL DEFAULT 0 COMMENT '游戏 id（0 表示未关联）' AFTER subject_id,
+  ADD INDEX idx_game_id (game_id);
+
+INSERT INTO sys_menu
+  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
+VALUES
+  (220, '游戏管理', 5, 4, 'game', 'post/game/index', '', '1', '0', 'C', '0', '0', 'post:game:list', 'star', 'admin', sysdate(), '', NULL, '游戏库管理菜单', '0'),
+  (2200, '游戏查询', 220, 1, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:query', '#', 'admin', sysdate(), '', NULL, '', '0'),
+  (2201, '游戏新增', 220, 2, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:add', '#', 'admin', sysdate(), '', NULL, '', '0'),
+  (2202, '游戏修改', 220, 3, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:edit', '#', 'admin', sysdate(), '', NULL, '', '0'),
+  (2203, '游戏删除', 220, 4, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:remove', '#', 'admin', sysdate(), '', NULL, '', '0');
+
+INSERT INTO sys_role_menu VALUES
+  ('2', '220'), ('2', '2200'), ('2', '2201'), ('2', '2202'), ('2', '2203'),
+  ('3', '220'), ('3', '2200'), ('3', '2201'), ('3', '2202');
+```
+
+- **菜单权限**：游戏管理置于「内容管理」（排在审核规则之后）；普通角色（role_id=2）授予全部按钮，编辑角色（role_id=3）授予查看/新增/修改（删除与专栏同口径仅普通角色与超管），注册用户不授权（游戏库由管理端维护）；超级管理员走通配权限。管理端需重新登录拉取新菜单。
+- **行为变化须知**：文章关联游戏不需要额外权限，任何作者可关联正常状态的游戏；`gameId` 不冻结进审核快照；游客端游戏文章数只计已发布文章，停用/已删除游戏前台按不存在处理。
+- **server / client / admin / docs 同批更新**：发布后重建上述端并硬刷新浏览器即可。
+
 ## v1.21.3（2026-12-23）
 
 构建兼容修复（patch 版）：修复 v1.21.2 的根 `prepare` 在 Docker 镜像构建（无 git、无 `.git` 的容器）中执行 `git config` 失败、导致 `pnpm install` 中断的问题；`prepare` 改为 Node 容错执行 hook 启用，本地 clone 照常自动设置 `core.hooksPath`，容器内静默跳过。无业务代码、数据库或接口变更。

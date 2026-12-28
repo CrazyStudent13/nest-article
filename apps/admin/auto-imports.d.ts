@@ -120,6 +120,7 @@ declare global {
   const useDict: typeof import('./src/composables/common/useDict').useDict
   const useDynamicTitle: typeof import('./src/composables/common/useDynamicTitle').useDynamicTitle
   const useForm: typeof import('./src/composables/common/useForm').useForm
+  const useGame: typeof import('./src/composables/post/useGame').useGame
   const useId: typeof import('vue').useId
   const useLink: typeof import('vue-router').useLink
   const useModel: typeof import('vue').useModel
@@ -290,6 +291,7 @@ declare module 'vue' {
     readonly useDict: UnwrapRef<typeof import('./src/composables/common/useDict')['useDict']>
     readonly useDynamicTitle: UnwrapRef<typeof import('./src/composables/common/useDynamicTitle')['useDynamicTitle']>
     readonly useForm: UnwrapRef<typeof import('./src/composables/common/useForm')['useForm']>
+    readonly useGame: UnwrapRef<typeof import('./src/composables/post/useGame')['useGame']>
     readonly useId: UnwrapRef<typeof import('vue')['useId']>
     readonly useLink: UnwrapRef<typeof import('vue-router')['useLink']>
     readonly useModel: UnwrapRef<typeof import('vue')['useModel']>

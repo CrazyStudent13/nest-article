@@ -23,6 +23,11 @@
           </el-form-item>
         </el-col>
       </el-row>
+      <el-form-item label="关联游戏" prop="gameId">
+        <el-select v-model="formData.gameId" clearable filterable placeholder="可不关联" style="width: 100%">
+          <el-option v-for="item in gameList" :key="item.id" :label="item.name" :value="item.id" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="文章简介" prop="desc">
         <el-input v-model="formData.desc" maxlength="500" placeholder="请输入文章简介" :autosize="{ minRows: 5, maxRows: 8 }" :show-word-limit="true" type="textarea" @blur="handleDescBlur" />
       </el-form-item>
@@ -103,6 +108,10 @@ const props = defineProps({
   subjectList: {
     type: Array,
     default: () => []
+  },
+  gameList: {
+    type: Array,
+    default: () => []
   }
 });
 
@@ -123,6 +132,7 @@ const formData = reactive({
   articleId: undefined,
   title: undefined,
   subjectId: undefined,
+  gameId: undefined,
   desc: undefined,
   cover: undefined,
   author: undefined,
@@ -146,6 +156,8 @@ const DRAWER_SKIP_FIELDS = [...READONLY_FIELDS, 'content'];
 const mergeFormData = (data) => {
   const filtered = { ...data };
   DRAWER_SKIP_FIELDS.forEach((key) => delete filtered[key]);
+  // 未关联游戏（gameId=0）归一为空，避免下拉框把 0 当选中值直接显示
+  filtered.gameId = filtered.gameId || undefined;
   // 文章当前是草稿 / 待发布：下拉里没有对应选项，回填成空（不动下拉则不提交该字段）
   currentPublishStatus.value = filtered.publishStatus;
   if (!PUBLISH_STATUS_EDITABLE.includes(filtered.publishStatus)) filtered.publishStatus = undefined;
@@ -196,6 +208,7 @@ const resetForm = () => {
     articleId: undefined,
     title: undefined,
     subjectId: undefined,
+    gameId: undefined,
     desc: undefined,
     cover: undefined,
     author: undefined,
@@ -224,6 +237,8 @@ const handleSubmit = () => {
         const submitData = { ...formData };
         // 审核结论只随审核记录流转：auditStatus 只用于只读展示，不进请求（server 更新 DTO 已移除该字段）
         delete submitData.auditStatus;
+        // 游戏关联清空时显式传 0：undefined 会被 JSON 序列化丢弃，服务端 update 跳过该列导致旧关联残留
+        submitData.gameId = submitData.gameId ? Number(submitData.gameId) : 0;
         // 确保 id 和 articleId 字段同步
         if (submitData.articleId && !submitData.id) {
           submitData.id = submitData.articleId;

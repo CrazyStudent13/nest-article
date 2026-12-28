@@ -81,6 +81,11 @@
                 <el-option v-for="dict in post_article_audit_status" :key="dict.value" :label="dict.label" :value="dict.value" />
               </el-select>
             </el-form-item>
+            <el-form-item label="游戏">
+              <el-select v-model="article.queryParams.gameId" clearable filterable placeholder="请选择关联游戏">
+                <el-option v-for="item in game.state.list" :key="item.id" :label="item.name" :value="item.id" />
+              </el-select>
+            </el-form-item>
             <el-form-item label="发布时间">
               <el-date-picker
                 v-model="publishTimeRange"
@@ -165,7 +170,7 @@
       <audit-queue v-if="auditMounted" v-show="activeTab === 'audit'" ref="auditQueueRef" class="article-pane" />
     </el-card>
 
-    <article-form v-model="article.open" :title="article.title" :initial-data="article.form" :subject-list="subject.state.list" @success="handleArticleSuccess" @preview="openPreview" />
+    <article-form v-model="article.open" :title="article.title" :initial-data="article.form" :subject-list="subject.state.list" :game-list="game.state.list" @success="handleArticleSuccess" @preview="openPreview" />
 
     <!-- 文章预览：与前台写作/文章详情共用 ArticlePreview（版式/作者卡/目录/渲染/ESC/锁滚动一致） -->
     <ArticlePreview
@@ -193,6 +198,7 @@ import { listArticle, delArticle, getArticle } from '@/api/post/article';
 import { addDateRange } from '@/composables/common/useCommon';
 import { useCrud } from '@/composables/common/useCrud';
 import request from '@/composables/common/useRequest';
+import { useGame } from '@/composables/post/useGame';
 import { useSubject } from '@/composables/post/useSubject';
 import { getImageUrl } from '@/utils/image';
 import { checkPermi } from '@/utils/permission';
@@ -207,6 +213,8 @@ const { post_article_publish_status, post_article_audit_status } = useDict('post
 
 // 使用专栏管理 composable
 const subject = useSubject();
+// 游戏目录（列表筛选 + 快速编辑抽屉的选择器数据源，仅正常状态）
+const game = useGame();
 
 // 发布时间搜索：按自然日闭区间（开始 00:00:00 ~ 结束 23:59:59）；展示列里的实际发布时间与定时排期时间任一命中即可
 const publishTimeRange = ref([]);
@@ -233,7 +241,7 @@ const article = useCrud({
   },
   idKey: 'id',
   name: '文章',
-  query: { title: undefined, subjectId: undefined, author: undefined, publishStatus: undefined, auditStatus: undefined, isAsc: 'descending', orderByColumn: 'createTime' },
+  query: { title: undefined, subjectId: undefined, gameId: undefined, author: undefined, publishStatus: undefined, auditStatus: undefined, isAsc: 'descending', orderByColumn: 'createTime' },
   texts: {
     // 单行删除带文章标题，批量删除带选中篇数
     deleteConfirm: (ids, row) => `是否确认删除文章${row?.title ? `"${row.title}"` : `选中的 ${Array.isArray(ids) ? ids.length : 1} 篇文章`}？`
@@ -246,8 +254,8 @@ const resetArticleQuery = () => {
   article.resetQuery();
 };
 
-// 折叠区生效条件数：审核状态、发布时间范围；收起后仍通过按钮徽标提示有隐藏条件生效
-const moreActiveCount = computed(() => (article.queryParams.auditStatus ? 1 : 0) + (Array.isArray(publishTimeRange.value) && publishTimeRange.value.length === 2 ? 1 : 0));
+// 折叠区生效条件数：审核状态、关联游戏、发布时间范围；收起后仍通过按钮徽标提示有隐藏条件生效
+const moreActiveCount = computed(() => (article.queryParams.auditStatus ? 1 : 0) + (article.queryParams.gameId ? 1 : 0) + (Array.isArray(publishTimeRange.value) && publishTimeRange.value.length === 2 ? 1 : 0));
 
 // ---------- 「文章列表 / 审核队列」tab ----------
 // 审核队列只对持 post:article:audit 的角色可见（队列与人工审核接口同权限串）
@@ -307,6 +315,7 @@ onDeactivated(() => {
 });
 
 subject.getList();
+game.getList();
 article.getList();
 
 // ---------- 文章预览（列表行 / 修改抽屉共用）：版式/渲染/ESC/锁滚动在共享 ArticlePreview 内 ----------

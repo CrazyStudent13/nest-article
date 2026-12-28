@@ -9,7 +9,7 @@
 import dayjs from 'dayjs'
 import type { Ref } from 'vue'
 import { stripMarkdownFrontMatter } from '@nest-article/markdown'
-import type { Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
+import type { Game, Subject, SubmitArticleAuditPayload } from '@nest-article/shared'
 import { useSubmitLock } from '@nest-article/ui'
 import { defaultScheduleInput, scheduleInputToIso, validateScheduleInput } from './useArticleSchedule'
 
@@ -100,8 +100,13 @@ export const usePublish = (options: PublishOptions) => {
   const subjects = ref<Subject[]>([])
   const subjectsLoading = ref(false)
   const subjectsError = ref(false)
+  // 游戏目录（guest 公开接口，全站正常状态游戏）：关联可选，加载失败不阻塞发布
+  const games = ref<Game[]>([])
+  const gamesLoading = ref(false)
+  const gamesError = ref(false)
   const publishForm = reactive({
     subjectId: '',
+    gameId: '',
     cover: '',
     desc: '',
     source: '0',
@@ -173,6 +178,24 @@ export const usePublish = (options: PublishOptions) => {
     }
   }
 
+  // 游戏目录：guest 全站列表（仅正常状态），任何作者都可关联，无归属校验（与专栏的 /my/list 口径不同）
+  const fetchGames = async () => {
+    gamesLoading.value = true
+    gamesError.value = false
+    try {
+      const { fetchGuestGames } = useGame()
+      const data = await fetchGuestGames({ pageNum: 1, pageSize: 200 })
+      games.value = data.list || []
+    } catch {
+      // 拉取失败记录错误态，弹窗内提供重试入口；关联可选，不阻塞发布
+      games.value = []
+      gamesError.value = true
+      showToast('游戏列表加载失败，可重试或暂不关联', 'warning')
+    } finally {
+      gamesLoading.value = false
+    }
+  }
+
   // 新建模式的发布设置只在首次打开发布弹窗时初始化；之后重开（取消、点遮罩回去改正文再发布）
   // 保留已选的专栏与手写的简介，简介仍是自动摘要时跟随正文更新。换草稿由页面调用 resetPublishForm
   let newFormInitialized = false
@@ -194,6 +217,7 @@ export const usePublish = (options: PublishOptions) => {
       if (!newFormInitialized) {
         newFormInitialized = true
         publishForm.subjectId = ''
+        publishForm.gameId = ''
         publishForm.desc = nextAutoDesc
       } else if (publishForm.desc === lastAutoDesc) {
         publishForm.desc = nextAutoDesc
@@ -202,6 +226,7 @@ export const usePublish = (options: PublishOptions) => {
     }
     open.value = true
     fetchSubjects()
+    fetchGames()
   }
 
   // 新建模式换草稿：发布设置回到初始态，不沿用上一篇的专栏/简介/封面
@@ -209,6 +234,7 @@ export const usePublish = (options: PublishOptions) => {
     newFormInitialized = false
     lastAutoDesc = ''
     publishForm.subjectId = ''
+    publishForm.gameId = ''
     publishForm.desc = ''
     publishForm.cover = ''
     publishForm.publishMode = 'immediate'
@@ -313,6 +339,8 @@ export const usePublish = (options: PublishOptions) => {
     if (publishForm.subjectId) {
       body.subjectId = Number(publishForm.subjectId)
     }
+    // 游戏关联可选：选了传 id，未选/清空显式传 0（服务端对缺失字段跳过该列，不传 0 编辑时旧关联会残留）
+    body.gameId = publishForm.gameId ? Number(publishForm.gameId) : 0
     try {
       // 会员：发布与修改一律走审核提交——已发布文章先调 PUT 改内容会被服务端 403 拒绝；
       // 新文章不带 articleId（服务端新建待发布文章），已有文章带 articleId（草稿/已下架更新后送审、已发布只存修改稿）。
@@ -361,6 +389,9 @@ export const usePublish = (options: PublishOptions) => {
     subjects,
     subjectsLoading,
     subjectsError,
+    games,
+    gamesLoading,
+    gamesError,
     publishForm,
     coverUploading,
     coverPreview,
@@ -374,6 +405,7 @@ export const usePublish = (options: PublishOptions) => {
     auditNotice,
     initScheduleTime,
     fetchSubjects,
+    fetchGames,
     openPublish,
     resetPublishForm,
     removeCover,

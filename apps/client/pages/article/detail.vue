@@ -74,6 +74,21 @@
             </svg>
             {{ subject.title }}
           </NuxtLink>
+          <NuxtLink
+            v-if="game.name && article.gameId"
+            class="meta-game"
+            target="_blank"
+            :to="{ path: '/game/detail', query: { id: String(article.gameId) } }"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="6" y1="12" x2="10" y2="12" />
+              <line x1="8" y1="10" x2="8" y2="14" />
+              <line x1="15" y1="13" x2="15.01" y2="13" />
+              <line x1="18" y1="11" x2="18.01" y2="11" />
+              <rect x="2" y="6" width="20" height="12" rx="2" />
+            </svg>
+            {{ game.name }}
+          </NuxtLink>
           <span v-if="canEdit" class="meta-actions">
             <button class="edit-btn" type="button" @click="goEdit">编辑</button>
             <button v-if="canDelete" class="del-btn" type="button" :disabled="deleting" @click="removeArticle">
@@ -115,7 +130,7 @@
 import { ArticleToc } from '@nest-article/editor'
 import { extractMarkdownHeadings } from '@nest-article/markdown'
 import { formatDateTime } from '@nest-article/utils'
-import type { Article, Subject } from '@nest-article/shared'
+import type { Article, Game, Subject } from '@nest-article/shared'
 import { getArticleSourceLabel, getArticleSourceTone } from '~/utils/articleSource'
 import { reportedReadKeys } from '~/utils/readReport'
 import { isArticleScheduled } from '~/composables/content/useArticleSchedule'
@@ -197,6 +212,31 @@ watch(subjectId, (id) => {
   }
 })
 const subject = computed(() => subjectRes.value?.data || {})
+
+// 关联游戏：文章带有效 gameId 时取名称做入口徽标；未关联时不发请求（防 id= 触发后端 500）。
+// 游戏被停用/删除后 guest 详情查不到，徽标自动隐藏（文章行的 gameId 保留原值，与专栏删除同口径）
+const gameId = computed(() => {
+  const id = Number(article.value.gameId)
+  return Number.isInteger(id) && id > 0 ? id : 0
+})
+const { data: gameRes, refresh: refreshGame } = await useFetch<{ data?: Game | null }>(
+  `${config.public.apiBase}/api/post/game/guest/detail`,
+  {
+    query: computed(() => ({ id: String(gameId.value) })),
+    immediate: gameId.value > 0,
+    watch: false,
+    default: () => ({ data: null })
+  }
+)
+// SPA 切文章时按新 gameId 同步游戏信息：未关联直接清空不发请求
+watch(gameId, (id) => {
+  if (id > 0) {
+    refreshGame()
+  } else {
+    gameRes.value = { data: null }
+  }
+})
+const game = computed(() => gameRes.value?.data || {})
 
 const authorName = computed(() => article.value.userInfo?.nickName || article.value.author || '佚名')
 // 文章类型标（guest 详情已下发 source，位置见元信息行）
@@ -634,6 +674,22 @@ useHead(() => {
     }
   }
 
+  .meta-game {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--color-text-3);
+    transition: color 0.2s ease;
+
+    &:hover {
+      color: var(--color-primary);
+    }
+  }
+
   .meta-actions {
     margin-left: auto;
     display: flex;
@@ -689,7 +745,8 @@ useHead(() => {
     font-size: 22px;
   }
 
-  .meta-line .meta-subject {
+  .meta-line .meta-subject,
+  .meta-line .meta-game {
     display: none;
   }
 }
