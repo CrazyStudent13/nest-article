@@ -18,6 +18,35 @@ aside: false
 <details class="release-group" open>
 <summary>
 
+### v1.23.0
+
+</summary>
+
+**发布日期**：2026-12-30　**Git 标签**：`v1.23.0`
+
+游戏资料协作与多语言简介（minor 版）：游戏库补齐游戏图标、Steam AppID 与资料推送比对接口，支持 SaveHub 等外部应用按 Steam AppID 或名称对齐并把缺失资料补进游戏库；管理端游戏列表新增多条件筛选、悬浮资料卡与图标展示；游戏简介拆分为简中、繁中、英文、日文、韩文五语言列，推送时自动识别主语言归类，游客接口支持按 lang 解析回退。含数据库新增列与简介列结构调整。
+
+#### 新增
+
+- **游戏资料推送比对接口（server / shared）**：新增 `POST /api/post/game/info/push`（登录用户可调用，不挂权限串），单次 1-200 条；优先按 `steamAppId` 匹配，否则按名称与别名归一匹配；已收录正常游戏只读比对并按字段独立补齐空值（封面、图标、首发日期、开发商、发行商、类型、支持语言、各语言简介、别名、Steam AppID），不覆盖已有资料；未收录且带 Steam AppID 的条目按推送资料入库（`platforms` 记 Steam、自动生成商店链接），返回逐条状态与 `enriched` 汇总；请求体上限放宽至 5MB。
+- **游戏图标与 Steam AppID（server / admin / shared）**：`post_game` 新增 `icon`、`steam_app_id` 列；管理端表单支持图标 1:1 裁切上传（归档 `game/icon`）与 Steam AppID 输入，输入 Steam 商店或社区链接时自动识别 `/app/<id>`；列表游戏名称旁展示 22px 圆角小图标；游客端列表与详情返回 icon 与 steamAppId。
+- **游戏简介五语言存储与解析（server / shared / admin）**：`post_game` 原单列 `description` 拆为 `description_zh_hans`、`description_zh_hant`、`description_en`、`description_ja`、`description_ko` 五列；推送可显式传 `descriptionLang` 或自动识别主语言（中/英/日/韩并区分简繁）归类，已收录游戏按语言列独立补齐空值；管理端表单简介拆为五个语言输入框。游客列表只回传解析后的 `description`，游客详情返回五列原字段与解析值；`lang` 支持五种语言码与常见 locale（含下划线写法），缺省或语言缺失时按 `zh-Hans → zh-Hant → en → ja → ko` 回退。
+
+#### 变更
+
+- **管理端游戏列表与悬浮资料卡（admin / server）**：新增 `GameHoverCard` 悬浮资料卡（封面缩放、名称/版本/商店入口/原名、meta 面板、类型与支持语言标签、全文简介），列表名称触发悬浮、别名收进名称 title；列表调整为名称（含图标）、发售日期、发售平台（字典 label）、文章数、状态、排序、校对时间与创建时间；筛选区新增类型、发售平台、年龄判定、支持语言、发售日期范围、录入时间范围与排序方式；名称搜索覆盖名称、别名、原名与英文名。服务端同步支持类型/平台/语言包含匹配、年龄判定精确匹配与日期范围筛选（止期纯日期自动补当天收尾），仅管理端列表生效，游客端不受影响。
+
+#### 升级注意
+
+- **含数据库结构变更**：全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**，上线前执行 `CHANGELOG.md`「v1.23.0」中的增量 SQL（`post_game` 新增 `icon`、`steam_app_id`，原 `description` 拆为五语言列并迁出旧简介后删除旧列；已存在的列勿重复 ADD）。
+- **旧简介语言归类**：兜底 SQL 把旧 `description` 统一迁入简中列，不会自动区分繁简与英/日/韩；需要准确归类时先人工/脚本迁移到对应语言列再 DROP 旧列。
+- **重建范围**：本次涉及 `server` / `admin` / `client` / `docs`（shared 类型与构建产物变更），发布后重建上述端并硬刷新浏览器；无新增菜单权限与字典种子，无需刷新字典缓存或重新登录。
+
+</details>
+
+<details class="release-group">
+<summary>
+
 ### v1.22.x（2026-12-29）
 
 </summary>

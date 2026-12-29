@@ -2,6 +2,46 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.23.0（2026-12-30）
+
+游戏资料协作与多语言简介（minor 版）：游戏库补齐游戏图标、Steam AppID 与资料推送比对接口，支持 SaveHub 等外部应用按 Steam AppID 或名称对齐并把缺失资料补进游戏库；管理端游戏列表新增多条件筛选、悬浮资料卡与图标展示；游戏简介拆分为简中、繁中、英文、日文、韩文五语言列，推送时自动识别主语言归类，游客接口支持按 lang 解析回退。含数据库新增列与简介列结构调整。
+
+### 新增
+
+- **游戏资料推送比对接口（server / shared）**：新增 `POST /api/post/game/info/push`（登录用户可调用，不挂权限串），单次 1-200 条；优先按 `steamAppId` 匹配，否则按名称与别名归一匹配；已收录的正常游戏只读比对并按字段独立补齐空值（封面、图标、首发日期、开发商、发行商、类型、支持语言、各语言简介、别名、Steam AppID），不覆盖已有资料；未收录且带 Steam AppID 的条目按推送资料入库（`platforms` 记 Steam、自动生成商店链接）。返回逐条 `matched` / `conflict` / `unmatched` / `created` 结果与 `enriched` 汇总；请求体上限放宽至 5MB。
+- **游戏图标与 Steam AppID（server / admin / shared）**：`post_game` 新增 `icon`、`steam_app_id` 列；管理端表单支持图标 1:1 裁切上传（归档 `game/icon`）与 Steam AppID 输入，输入 Steam 商店或社区链接时自动识别 `/app/<id>`；列表游戏名称旁展示 22px 圆角小图标；游客端列表与详情返回 icon 与 steamAppId。
+- **游戏简介五语言存储与解析（server / shared / admin）**：`post_game` 原单列 `description` 拆为 `description_zh_hans`、`description_zh_hant`、`description_en`、`description_ja`、`description_ko` 五列；推送可显式传 `descriptionLang` 或由服务端自动识别主语言（中/英/日/韩并区分简繁）后归入对应列，已收录游戏按语言列独立补齐空值；管理端表单简介拆为五个语言输入框。游客列表只回传解析后的 `description`（不回传五列控制体积），游客详情返回五列原字段与解析值；`lang` 支持五种语言码与常见 locale（如 `zh-CN`、`zh-TW`、`en-US`，含下划线写法），缺省或语言缺失时按 `zh-Hans → zh-Hant → en → ja → ko` 回退，无任何简介返回 `null`；管理端列表与详情继续挂载默认解析的 `description` 供悬浮资料卡展示。
+
+### 变更
+
+- **管理端游戏列表与悬浮资料卡（admin / server）**：新增 `GameHoverCard` 悬浮资料卡（封面缩放、名称/版本/商店入口/原名、meta 面板、类型与支持语言标签、全文简介），列表名称触发悬浮、别名收进名称 title；列表调整列为游戏名称（含图标）、发售日期、发售平台（字典 label）、文章数、状态、排序、校对时间与创建时间；筛选区新增类型、发售平台、年龄判定、支持语言、发售日期范围、录入时间范围与排序方式，折叠区显示生效条件数；名称搜索覆盖名称、别名、原名与英文名。服务端同步支持类型/平台/语言包含匹配、年龄判定精确匹配、发售日期与录入时间范围筛选（止期纯日期自动补当天收尾），字段筛选仅管理端列表生效，游客端列表与详情不受影响。
+
+### 升级注意
+
+> **含数据库结构变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前在目标库执行下面的增量 SQL。`icon`、`steam_app_id` 为新列，原 `description` 拆为五语言列：执行前建议先备份 `post_game` 表；需要保留旧简介时先 ADD 新列并迁移数据后再 DROP 旧列。
+
+```sql
+ALTER TABLE post_game
+  ADD COLUMN icon varchar(255) DEFAULT NULL COMMENT '游戏图标（方形小图）' AFTER cover,
+  ADD COLUMN steam_app_id int DEFAULT NULL COMMENT 'Steam AppID（外部应用匹配键）' AFTER store_url,
+  ADD COLUMN description_zh_hans text DEFAULT NULL COMMENT '游戏简介（简体中文）' AFTER publisher,
+  ADD COLUMN description_zh_hant text DEFAULT NULL COMMENT '游戏简介（繁体中文）' AFTER description_zh_hans,
+  ADD COLUMN description_en text DEFAULT NULL COMMENT '游戏简介（英文）' AFTER description_zh_hant,
+  ADD COLUMN description_ja text DEFAULT NULL COMMENT '游戏简介（日文）' AFTER description_en,
+  ADD COLUMN description_ko text DEFAULT NULL COMMENT '游戏简介（韩文）' AFTER description_ja;
+
+-- 旧简介兜底迁入简体中文列（繁中/英/日/韩历史简介可在管理端对应语言框调整后再删除旧列）
+UPDATE post_game
+  SET description_zh_hans = description
+  WHERE description IS NOT NULL AND TRIM(description) <> '';
+
+ALTER TABLE post_game DROP COLUMN description;
+```
+
+- **不要重复 ADD**：已存在 `icon` / `steam_app_id` 或五个语言简介列的库跳过对应语句；`ALTER TABLE ... DROP COLUMN description` 仅在旧列仍存在时执行。
+- **旧简介语言归类**：上面的兜底 SQL 统一把旧 `description` 迁入简中列，不会自动区分繁简与英/日/韩；需要准确分语言的历史数据请先按主语言归类到对应语言列后再 DROP 旧列。
+- **重建范围**：本次涉及 `server` / `admin` / `client` / `docs`（shared 类型与构建产物变更），发布后重建上述端并硬刷新浏览器；无新增菜单权限与字典种子，无需刷新字典缓存或重新登录。
+
 ## v1.22.1（2026-12-29）
 
 游戏资料卡扩充与字典化（patch 版）：`post_game` 补齐原名、官方译名、英文名、类型、年龄判定、支持语言、游戏容量、版本号、发行商、开发商与游戏简介等资料列；类型、发售平台（售卖商店口径）、年龄判定、支持语言接入 4 组公开字典，前台与管理端共用；管理端游戏抽屉分组并改用字典多选/单选；前台游戏详情信息卡改为四列紧凑网格，年龄判定改带色文字、版本号作标题旁小标、简介收紧字号行高，发售平台标签支持按字典备注中的官网链接跳转。含数据库新增列与字典种子变更。
