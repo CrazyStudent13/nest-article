@@ -3,7 +3,7 @@ import { validate } from 'class-validator';
 import { In } from 'typeorm';
 import { PublishStatusEnum } from '@nest-article/shared';
 import { PostGameService } from './game.service';
-import { CreatePostGameDto } from './dto/index';
+import { CreatePostGameDto, PushGameInfoDto } from './dto/index';
 
 /**
  * 游戏库服务核心路径：
@@ -120,15 +120,75 @@ describe('PostGameService', () => {
       await service.findGuestOne(9);
 
       const detailSelect = gameRepo.findOne.mock.calls[0][0].select;
-      const newFields = ['originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher'];
-      expect(detailSelect).toEqual(expect.arrayContaining(['description', 'developer', ...newFields]));
+      const newFields = ['originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher', 'icon', 'steamAppId', 'updateTime'];
+      const descriptionFields = ['descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo'];
+      expect(detailSelect).toEqual(expect.arrayContaining([...descriptionFields, 'developer', ...newFields]));
       expect(detailSelect).not.toEqual(expect.arrayContaining(['delFlag', 'status', 'updateBy', 'engine', 'playMode', 'platformNote', 'releaseNote']));
 
       await service.findGuestAll({ pageNum: 1, pageSize: 10 } as any);
 
       const listSelect = gameChain.select.mock.calls[0][0];
       expect(listSelect).toEqual(expect.arrayContaining(newFields.map((f) => `game.${f}`)));
+      expect(listSelect).toEqual(expect.arrayContaining(descriptionFields.map((f) => `game.${f}`)));
       expect(listSelect).not.toEqual(expect.arrayContaining(['game.delFlag', 'game.status', 'game.updateBy']));
+    });
+
+    it('详情：按 lang 解析 description，缺省简体中文优先并回退，同时返回 5 个语言原列', async () => {
+      gameRepo.findOne.mockResolvedValue({
+        id: 9,
+        name: '游戏B',
+        descriptionZhHans: '简体简介',
+        descriptionZhHant: '繁體簡介',
+        descriptionEn: 'English description',
+        descriptionJa: null,
+        descriptionKo: null,
+      });
+      articleChain.getRawMany.mockResolvedValue([]);
+
+      const zh = await service.findGuestOne(9);
+      expect(zh.data.description).toBe('简体简介');
+      expect(zh.data.descriptionEn).toBe('English description');
+
+      const en = await service.findGuestOne(9, 'en-US');
+      expect(en.data.description).toBe('English description');
+
+      const ja = await service.findGuestOne(9, 'ja');
+      expect(ja.data.description).toBe('简体简介');
+    });
+
+    it('详情：各语言简介均为空时 description 为 null', async () => {
+      gameRepo.findOne.mockResolvedValue({ id: 9, name: '游戏B', descriptionZhHans: null });
+
+      const res = await service.findGuestOne(9);
+
+      expect(res.data.description).toBeNull();
+    });
+
+    it('列表：只返回解析后的 description，剔除 5 个语言原列', async () => {
+      gameChain.getManyAndCount.mockResolvedValue([
+        [
+          {
+            id: 1,
+            name: '游戏A',
+            descriptionZhHans: '简体简介',
+            descriptionZhHant: null,
+            descriptionEn: 'English description',
+            descriptionJa: null,
+            descriptionKo: null,
+          },
+        ],
+        1,
+      ]);
+      articleChain.getRawMany.mockResolvedValue([]);
+
+      const res = await service.findGuestAll({ pageNum: 1, pageSize: 10, lang: 'en' } as any);
+
+      expect(res.data.list[0].description).toBe('English description');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionZhHans');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionZhHant');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionEn');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionJa');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionKo');
     });
   });
 
@@ -181,7 +241,8 @@ describe('PostGameService', () => {
         releaseDate: '2022-02-25',
         storeUrl: 'https://store.steampowered.com/app/1245620',
         developer: 'FromSoftware',
-        description: '类魂动作角色扮演游戏。',
+        descriptionZhHans: '类魂动作角色扮演游戏。',
+        descriptionEn: 'A dark fantasy action RPG.',
         sort: 10,
         status: '0',
       });
@@ -193,11 +254,20 @@ describe('PostGameService', () => {
       expect(await validate(empty)).toHaveLength(0);
     });
 
-    it('简介超长被拦截', async () => {
-      const dto = plainToInstance(CreatePostGameDto, { name: '游戏', description: '简'.repeat(5001) });
+    it('多语言简介超长被拦截', async () => {
+      const dto = plainToInstance(CreatePostGameDto, {
+        name: '游戏',
+        descriptionZhHans: '简'.repeat(5001),
+        descriptionZhHant: '繁'.repeat(5001),
+        descriptionEn: 'e'.repeat(5001),
+        descriptionJa: 'あ'.repeat(5001),
+        descriptionKo: '한'.repeat(5001),
+      });
 
       const errors = await validate(dto);
-      expect(errors.map((err) => err.property)).toEqual(['description']);
+      expect(errors.map((err) => err.property).sort()).toEqual(
+        ['descriptionEn', 'descriptionJa', 'descriptionKo', 'descriptionZhHans', 'descriptionZhHant'].sort(),
+      );
     });
 
     it('字典资料字段：正常填写通过，超长按字段拦截', async () => {
@@ -221,6 +291,17 @@ describe('PostGameService', () => {
       expect(errors.map((err) => err.property).sort()).toEqual(['ageRating', 'platforms']);
     });
 
+    it('steamAppId：合法正整数通过，0 与非整数被拦截', async () => {
+      const ok = plainToInstance(CreatePostGameDto, { name: '艾尔登法环', steamAppId: 1245620 });
+      expect(await validate(ok)).toHaveLength(0);
+
+      const zero = plainToInstance(CreatePostGameDto, { name: '游戏', steamAppId: 0 });
+      expect((await validate(zero)).map((err) => err.property)).toEqual(['steamAppId']);
+
+      const notInt = plainToInstance(CreatePostGameDto, { name: '游戏', steamAppId: 'abc' });
+      expect((await validate(notInt)).map((err) => err.property)).toEqual(['steamAppId']);
+    });
+
     it('非法日期格式、javascript: 链接、超长名称、负 sort 均被拦截', async () => {
       const dto = plainToInstance(CreatePostGameDto, {
         name: '长'.repeat(129),
@@ -232,6 +313,611 @@ describe('PostGameService', () => {
       const errors = await validate(dto);
       const props = errors.map((err) => err.property).sort();
       expect(props).toEqual(['name', 'releaseDate', 'sort', 'storeUrl']);
+    });
+  });
+
+  describe('pushInfo（游戏资料推送远端比对）', () => {
+    const remoteGames = [
+      {
+        id: 1,
+        name: '艾尔登法环',
+        officialName: '艾尔登法环：官方',
+        originalName: 'ELDEN RING',
+        englishName: 'Elden Ring',
+        aliases: '老头环，黄金树幽影; elDEN ring',
+        steamAppId: 1245620,
+      },
+      {
+        id: 2,
+        name: '黑神话：悟空',
+        officialName: null,
+        originalName: null,
+        englishName: null,
+        aliases: 'Black Myth: Wukong',
+        steamAppId: 2358720,
+      },
+    ];
+
+    it('steamAppId 命中且名称一致：matched，返回远端信息', async () => {
+      gameRepo.find.mockResolvedValue(remoteGames);
+
+      const res = await service.pushInfo({
+        games: [{ steamAppId: 1245620, name: '  艾尔登法环  ', aliases: ['ELDEN RING'], source: 'steam' }],
+      } as any);
+
+      expect(res.data.summary).toEqual({ total: 1, matched: 1, conflict: 0, unmatched: 0, created: 0, enriched: 0 });
+      expect(res.data.results[0]).toEqual({
+        steamAppId: 1245620,
+        name: '  艾尔登法环  ',
+        status: 'matched',
+        gameId: 1,
+        matchedBy: 'steamAppId',
+        remoteName: '艾尔登法环',
+        remoteNames: ['艾尔登法环', '艾尔登法环：官方', 'ELDEN RING', '老头环', '黄金树幽影'],
+      });
+    });
+
+    it('无 steamAppId 或未命中时按名称匹配：远端别名/英文名/忽略大小写与首尾空格命中 matched', async () => {
+      gameRepo.find.mockResolvedValue(remoteGames);
+
+      const res = await service.pushInfo({
+        games: [
+          { name: '  elden ring  ' },
+          { name: '老头环' },
+          { steamAppId: 999, name: '黑神话：悟空' },
+        ],
+      } as any);
+
+      expect(res.data.results.map((r: any) => [r.status, r.gameId, r.matchedBy])).toEqual([
+        ['matched', 1, 'name'],
+        ['matched', 1, 'name'],
+        ['matched', 2, 'name'],
+      ]);
+      expect(res.data.summary).toEqual({ total: 3, matched: 3, conflict: 0, unmatched: 0, created: 0, enriched: 0 });
+    });
+
+    it('命中远端但推送主名称不在远端已知名称集合：conflict', async () => {
+      gameRepo.find.mockResolvedValue(remoteGames);
+
+      const res = await service.pushInfo({
+        games: [
+          { steamAppId: 1245620, name: '艾尔登法环 重制版' },
+          { name: '未知译名', aliases: ['ELDEN RING'] },
+        ],
+      } as any);
+
+      expect(res.data.results[0]).toEqual({
+        steamAppId: 1245620,
+        name: '艾尔登法环 重制版',
+        status: 'conflict',
+        gameId: 1,
+        matchedBy: 'steamAppId',
+        remoteName: '艾尔登法环',
+        remoteNames: ['艾尔登法环', '艾尔登法环：官方', 'ELDEN RING', '老头环', '黄金树幽影'],
+      });
+      expect(res.data.results[1]).toMatchObject({
+        status: 'conflict',
+        gameId: 1,
+        matchedBy: 'name',
+        remoteName: '艾尔登法环',
+      });
+      expect(res.data.summary).toEqual({ total: 2, matched: 0, conflict: 2, unmatched: 0, created: 0, enriched: 0 });
+    });
+
+    it('未命中且没带 steamAppId：unmatched，不写库，不带 gameId/matchedBy/remoteName/remoteNames', async () => {
+      gameRepo.find.mockResolvedValue(remoteGames);
+
+      const res = await service.pushInfo({
+        games: [{ name: '不存在的游戏', aliases: ['Nope'] }],
+      } as any);
+
+      expect(res.data.summary).toEqual({ total: 1, matched: 0, conflict: 0, unmatched: 1, created: 0, enriched: 0 });
+      expect(res.data.results[0]).toEqual({ name: '不存在的游戏', status: 'unmatched' });
+      expect(res.data.results[0]).not.toHaveProperty('gameId');
+      expect(res.data.results[0]).not.toHaveProperty('matchedBy');
+      expect(res.data.results[0]).not.toHaveProperty('remoteName');
+      expect(res.data.results[0]).not.toHaveProperty('remoteNames');
+      expect(gameRepo.create).not.toHaveBeenCalled();
+      expect(gameRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('未命中且带 steamAppId：按推送资料入库并返回 created', async () => {
+      gameRepo.find.mockResolvedValue(remoteGames);
+      gameRepo.create.mockImplementation((data) => ({ ...data }));
+      gameRepo.save.mockImplementation(async (data) => ({ ...data, id: 46 }));
+
+      const res = await service.pushInfo(
+        {
+          games: [
+            {
+              steamAppId: 1234567,
+              name: '  新游戏  ',
+              aliases: ['New Game', '新游戏', 'New Game'],
+              source: 'steam',
+            },
+          ],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.summary).toEqual({ total: 1, matched: 0, conflict: 0, unmatched: 0, created: 1, enriched: 0 });
+      expect(res.data.results[0]).toEqual({
+        steamAppId: 1234567,
+        name: '  新游戏  ',
+        status: 'created',
+        gameId: 46,
+        remoteName: '新游戏',
+        remoteNames: ['新游戏', 'New Game'],
+      });
+      expect(gameRepo.create).toHaveBeenCalledWith({
+        name: '新游戏',
+        aliases: 'New Game',
+        platforms: 'Steam',
+        steamAppId: 1234567,
+        storeUrl: 'https://store.steampowered.com/app/1234567/',
+        createBy: '超管',
+      });
+      expect(gameRepo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('同批重复的未收录游戏只入库一次，后续条目命中新建记录', async () => {
+      gameRepo.find.mockResolvedValue([]);
+      gameRepo.create.mockImplementation((data) => ({ ...data }));
+      gameRepo.save.mockImplementation(async (data) => ({ ...data, id: 51 }));
+
+      const res = await service.pushInfo({
+        games: [
+          { steamAppId: 300000, name: '批量游戏', aliases: ['Batch Game'], source: 'steam' },
+          { steamAppId: 300000, name: '批量游戏', aliases: ['Batch Game'], source: 'steam' },
+        ],
+      } as any);
+
+      expect(res.data.summary).toEqual({ total: 2, matched: 1, conflict: 0, unmatched: 0, created: 1, enriched: 0 });
+      expect(res.data.results[0]).toMatchObject({ status: 'created', gameId: 51 });
+      expect(res.data.results[1]).toMatchObject({ status: 'matched', gameId: 51, matchedBy: 'steamAppId' });
+      expect(gameRepo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('入库别名去重并限制在 varchar(255) 内', async () => {
+      gameRepo.find.mockResolvedValue([]);
+      gameRepo.create.mockImplementation((data) => ({ ...data }));
+      gameRepo.save.mockImplementation(async (data) => ({ ...data, id: 52 }));
+      const first = '甲'.repeat(100);
+      const second = '乙'.repeat(100);
+      const third = '丙'.repeat(100);
+
+      await service.pushInfo({
+        games: [
+          {
+            steamAppId: 300001,
+            name: '长别名游戏',
+            aliases: ['', '长别名游戏', first, second, first, third],
+          },
+        ],
+      } as any);
+
+      const created = gameRepo.create.mock.calls[0][0];
+      expect(created.aliases).toBe(`${first},${second}`);
+      expect(Array.from(created.aliases as string).length).toBeLessThanOrEqual(255);
+    });
+
+    it('summary 自洽且 results 顺序与请求 games 一致', async () => {
+      gameRepo.find.mockResolvedValue(remoteGames);
+
+      const res = await service.pushInfo({
+        games: [
+          { name: '不存在' },
+          { steamAppId: 2358720, name: '黑神话：悟空 改名' },
+          { name: 'Black Myth: Wukong' },
+        ],
+      } as any);
+
+      expect(res.data.results.map((r: any) => r.name)).toEqual(['不存在', '黑神话：悟空 改名', 'Black Myth: Wukong']);
+      expect(res.data.results.map((r: any) => r.status)).toEqual(['unmatched', 'conflict', 'matched']);
+      expect(res.data.summary).toEqual({ total: 3, matched: 1, conflict: 1, unmatched: 1, created: 0, enriched: 0 });
+    });
+
+    it('仅查询正常状态游戏（delFlag=0 且 status=0），无 AppID 的未收录游戏不写库', async () => {
+      gameRepo.find.mockResolvedValue([]);
+
+      const res = await service.pushInfo({ games: [{ name: '任意游戏' }] } as any);
+
+      expect(gameRepo.find).toHaveBeenCalledWith({
+        where: { delFlag: '0', status: '0' },
+        select: [
+          'id', 'name', 'aliases', 'officialName', 'originalName', 'englishName', 'steamAppId',
+          'cover', 'icon', 'releaseDate', 'developer', 'publisher', 'genres', 'languages',
+          'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo',
+        ],
+        order: { id: 'ASC' },
+      });
+      expect(gameRepo.update).not.toHaveBeenCalled();
+      expect(gameRepo.create).not.toHaveBeenCalled();
+      expect(gameRepo.save).not.toHaveBeenCalled();
+      expect(res.data.results[0].status).toBe('unmatched');
+    });
+
+    it('同一 steamAppId 或同名命中多条远端游戏时取 id 最小的一条', async () => {
+      gameRepo.find.mockResolvedValue([
+        { id: 7, name: '同名游戏', steamAppId: 100 },
+        { id: 3, name: '同名游戏', steamAppId: 100 },
+        { id: 5, name: '其它名称', steamAppId: 200 },
+      ]);
+
+      const res = await service.pushInfo({
+        games: [
+          { steamAppId: 100, name: '同名游戏' },
+          { name: '同名游戏' },
+        ],
+      } as any);
+
+      expect(res.data.results[0]).toMatchObject({ status: 'matched', gameId: 3, matchedBy: 'steamAppId' });
+      expect(res.data.results[1]).toMatchObject({ status: 'matched', gameId: 3, matchedBy: 'name' });
+    });
+
+    it('未收录 Steam 游戏入库时带上补充资料（封面、图标、首发日期、开发商、发行商、类型、语言、简介）', async () => {
+      gameRepo.find.mockResolvedValue([]);
+      gameRepo.create.mockImplementation((data) => ({ ...data }));
+      gameRepo.save.mockImplementation(async (data) => ({ ...data, id: 53 }));
+
+      const res = await service.pushInfo(
+        {
+          games: [
+            {
+              steamAppId: 1234567,
+              name: '新游戏',
+              aliases: ['New Game'],
+              source: 'steam',
+              cover: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1234567/header.jpg',
+              icon: '/profile/game/icon/new-game_123.png',
+              releaseDate: '2021-11-11',
+              developer: '开发商A、开发商B',
+              publisher: '发行商',
+              genres: '冒险,模拟经营',
+              languages: '简体中文,英语',
+              description: '一段简介',
+            },
+          ],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0]).toMatchObject({ status: 'created', gameId: 53 });
+      expect(res.data.summary).toEqual({ total: 1, matched: 0, conflict: 0, unmatched: 0, created: 1, enriched: 0 });
+      expect(gameRepo.create).toHaveBeenCalledWith({
+        name: '新游戏',
+        aliases: 'New Game',
+        platforms: 'Steam',
+        steamAppId: 1234567,
+        storeUrl: 'https://store.steampowered.com/app/1234567/',
+        cover: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1234567/header.jpg',
+        icon: '/profile/game/icon/new-game_123.png',
+        releaseDate: '2021-11-11',
+        developer: '开发商A、开发商B',
+        publisher: '发行商',
+        genres: '冒险,模拟经营',
+        languages: '简体中文,英语',
+        descriptionZhHans: '一段简介',
+        createBy: '超管',
+      });
+    });
+
+    it('命中已收录游戏时只补齐空字段，不覆盖远端已有资料', async () => {
+      gameRepo.find.mockResolvedValue([
+        {
+          id: 10,
+          name: '示例游戏',
+          steamAppId: 100,
+          aliases: null,
+          cover: 'https://remote.example/cover.jpg',
+          icon: null,
+          releaseDate: null,
+          developer: '',
+          publisher: null,
+          genres: null,
+          languages: null,
+          descriptionZhHans: null,
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
+        },
+      ]);
+
+      const res = await service.pushInfo(
+        {
+          games: [
+            {
+              steamAppId: 100,
+              name: '示例游戏',
+              aliases: ['Sample'],
+              source: 'steam',
+              cover: 'https://steam.example/cover.jpg',
+              icon: '/profile/game/icon/sample_1.png',
+              releaseDate: '2021-11-11',
+              developer: 'Steam 开发商',
+              publisher: 'Steam 发行商',
+              genres: '冒险',
+              languages: '简体中文',
+              description: 'Steam 简介',
+            },
+          ],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0]).toMatchObject({ status: 'matched', gameId: 10, enriched: true });
+      expect(res.data.summary).toEqual({ total: 1, matched: 1, conflict: 0, unmatched: 0, created: 0, enriched: 1 });
+      expect(gameRepo.update).toHaveBeenCalledWith(
+        { id: 10 },
+        {
+          aliases: 'Sample',
+          icon: '/profile/game/icon/sample_1.png',
+          releaseDate: '2021-11-11',
+          developer: 'Steam 开发商',
+          publisher: 'Steam 发行商',
+          genres: '冒险',
+          languages: '简体中文',
+          descriptionZhHans: 'Steam 简介',
+          updateBy: '超管',
+        },
+      );
+    });
+
+    it('命中无 steamAppId 的游戏时也会补齐缺失图标', async () => {
+      gameRepo.find.mockResolvedValue([
+        { id: 12, name: '本地游戏', steamAppId: null, aliases: '已有别名', icon: null },
+      ]);
+
+      const res = await service.pushInfo(
+        {
+          games: [{ name: '本地游戏', icon: '/profile/game/icon/local_1.png' }],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0]).toMatchObject({ status: 'matched', gameId: 12, enriched: true });
+      expect(gameRepo.update).toHaveBeenCalledWith(
+        { id: 12 },
+        { icon: '/profile/game/icon/local_1.png', updateBy: '超管' },
+      );
+    });
+
+    it('命中已收录且资料齐全时不写库，也不标记 enriched', async () => {
+      gameRepo.find.mockResolvedValue([
+        {
+          id: 11,
+          name: '完整游戏',
+          steamAppId: 101,
+          aliases: 'Old Alias',
+          cover: 'https://remote.example/cover.jpg',
+          icon: '/profile/game/icon/old.png',
+          releaseDate: '2020-01-02',
+          developer: '原开发商',
+          publisher: '原发行商',
+          genres: '动作',
+          languages: '简体中文',
+          descriptionZhHans: '原简介',
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
+        },
+      ]);
+
+      const res = await service.pushInfo(
+        {
+          games: [
+            {
+              steamAppId: 101,
+              name: '完整游戏',
+              aliases: ['New Alias'],
+              source: 'steam',
+              cover: 'https://steam.example/cover.jpg',
+              icon: '/profile/game/icon/new.png',
+              releaseDate: '2021-11-11',
+              developer: '新开发商',
+              publisher: '新发行商',
+              genres: '冒险',
+              languages: '英语',
+              description: '新简介',
+            },
+          ],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0].status).toBe('matched');
+      expect(res.data.results[0]).not.toHaveProperty('enriched');
+      expect(res.data.summary).toEqual({ total: 1, matched: 1, conflict: 0, unmatched: 0, created: 0, enriched: 0 });
+      expect(gameRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('推送简介按主语言自动归入对应语言列，无有效文字时忽略简介', async () => {
+      gameRepo.find.mockResolvedValue([]);
+      gameRepo.create.mockImplementation((data) => ({ ...data }));
+      let nextId = 60;
+      gameRepo.save.mockImplementation(async (data) => ({ ...data, id: nextId++ }));
+
+      await service.pushInfo({
+        games: [
+          { steamAppId: 400001, name: 'English Game', description: 'An adventure game set in a fantasy world.' },
+          { steamAppId: 400002, name: '中文游戏', description: '这是一款动作角色扮演游戏。' },
+          { steamAppId: 400003, name: '无语言游戏', description: '12345 !!!' },
+        ],
+      } as any);
+
+      expect(gameRepo.create.mock.calls[0][0].descriptionEn).toBe('An adventure game set in a fantasy world.');
+      expect(gameRepo.create.mock.calls[0][0]).not.toHaveProperty('descriptionZhHans');
+      expect(gameRepo.create.mock.calls[1][0].descriptionZhHans).toBe('这是一款动作角色扮演游戏。');
+      expect(gameRepo.create.mock.calls[2][0]).not.toHaveProperty('descriptionZhHans');
+      expect(gameRepo.create.mock.calls[2][0]).not.toHaveProperty('descriptionEn');
+    });
+
+    it('推送简介显式 descriptionLang 优先于自动识别，并按语言列独立补空', async () => {
+      gameRepo.find.mockResolvedValue([
+        {
+          id: 20,
+          name: '多语言游戏',
+          steamAppId: 500,
+          aliases: '已有别名',
+          cover: 'https://remote.example/cover.jpg',
+          icon: '/profile/game/icon/old.png',
+          releaseDate: '2020-01-01',
+          developer: '开发商',
+          publisher: '发行商',
+          genres: '动作',
+          languages: '简体中文',
+          descriptionZhHans: '已有简中',
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
+        },
+      ]);
+      gameRepo.update.mockResolvedValue({ affected: 1 });
+
+      const res = await service.pushInfo(
+        {
+          games: [
+            {
+              steamAppId: 500,
+              name: '多语言游戏',
+              description: '这段中文被显式标为日文',
+              descriptionLang: 'ja',
+            },
+          ],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0]).toMatchObject({ status: 'matched', gameId: 20, enriched: true });
+      expect(gameRepo.update).toHaveBeenCalledWith(
+        { id: 20 },
+        { descriptionJa: '这段中文被显式标为日文', updateBy: '超管' },
+      );
+    });
+
+    it('已收录游戏有简中简介时仍可补齐英文简介', async () => {
+      gameRepo.find.mockResolvedValue([
+        {
+          id: 21,
+          name: '双语游戏',
+          steamAppId: 501,
+          aliases: '已有别名',
+          cover: 'https://remote.example/cover.jpg',
+          icon: '/profile/game/icon/old.png',
+          releaseDate: '2020-01-01',
+          developer: '开发商',
+          publisher: '发行商',
+          genres: '动作',
+          languages: '简体中文',
+          descriptionZhHans: '已有简中',
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
+        },
+      ]);
+      gameRepo.update.mockResolvedValue({ affected: 1 });
+
+      const res = await service.pushInfo(
+        {
+          games: [{ steamAppId: 501, name: '双语游戏', description: 'A fantasy adventure game.' }],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0]).toMatchObject({ status: 'matched', gameId: 21, enriched: true });
+      expect(gameRepo.update).toHaveBeenCalledWith(
+        { id: 21 },
+        { descriptionEn: 'A fantasy adventure game.', updateBy: '超管' },
+      );
+    });
+  });
+
+  describe('PushGameInfoDto 校验约束', () => {
+    it('合法请求通过校验', async () => {
+      const dto = plainToInstance(PushGameInfoDto, {
+        games: [
+          { steamAppId: 1245620, name: '艾尔登法环', aliases: ['ELDEN RING', '黄金树幽影'], source: 'steam' },
+          { name: '其它游戏' },
+        ],
+      });
+
+      expect(await validate(dto)).toHaveLength(0);
+    });
+
+    it('games 必填且数量须为 1..200 条', async () => {
+      const missing = plainToInstance(PushGameInfoDto, {});
+      expect((await validate(missing)).map((err) => err.property)).toContain('games');
+
+      const empty = plainToInstance(PushGameInfoDto, { games: [] });
+      expect((await validate(empty)).map((err) => err.property)).toContain('games');
+
+      const tooMany = plainToInstance(PushGameInfoDto, {
+        games: Array.from({ length: 201 }, (_, i) => ({ name: `游戏${i}` })),
+      });
+      expect((await validate(tooMany)).map((err) => err.property)).toContain('games');
+    });
+
+    it('条目字段约束：name 1..128、steamAppId 1..2147483647、aliases 至多 20 条且每条 1..255、source 1..32', async () => {
+      const bad = plainToInstance(PushGameInfoDto, {
+        games: [{ name: '', steamAppId: 0, aliases: ['', '长'.repeat(256)], source: 's'.repeat(33) }],
+      });
+      const itemErrors = (await validate(bad))[0].children?.[0]?.children ?? [];
+      const props = Array.from(new Set(itemErrors.map((err) => err.property))).sort();
+      expect(props).toEqual(['aliases', 'name', 'source', 'steamAppId']);
+
+      const tooManyAliases = plainToInstance(PushGameInfoDto, {
+        games: [{ name: '游戏', aliases: Array.from({ length: 21 }, (_, i) => `别名${i}`) }],
+      });
+      const aliasErrors = (await validate(tooManyAliases))[0].children?.[0]?.children ?? [];
+      expect(aliasErrors.map((err) => err.property)).toContain('aliases');
+
+      const longName = plainToInstance(PushGameInfoDto, { games: [{ name: '名'.repeat(129) }] });
+      const nameErrors = (await validate(longName))[0].children?.[0]?.children ?? [];
+      expect(nameErrors.map((err) => err.property)).toEqual(['name']);
+    });
+
+    it('补充资料字段约束：封面链接、首发日期格式与各文本长度上限', async () => {
+      const bad = plainToInstance(PushGameInfoDto, {
+        games: [
+          {
+            name: '游戏',
+            cover: 'ftp://example.com/cover.jpg',
+            icon: 'game/icon/example.png',
+            releaseDate: '2021/11/11',
+            developer: '开'.repeat(129),
+            publisher: '发'.repeat(129),
+            genres: '类'.repeat(256),
+            languages: '语'.repeat(129),
+            description: '简'.repeat(5001),
+            descriptionLang: 'fr',
+          },
+        ],
+      });
+      const itemErrors = (await validate(bad))[0].children?.[0]?.children ?? [];
+      const props = Array.from(new Set(itemErrors.map((err) => err.property))).sort();
+      expect(props).toEqual(['cover', 'description', 'descriptionLang', 'developer', 'genres', 'icon', 'languages', 'publisher', 'releaseDate']);
+
+      const ok = plainToInstance(PushGameInfoDto, {
+        games: [
+          {
+            name: '游戏',
+            cover: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/570/header.jpg',
+            icon: '/profile/game/icon/example_1.png',
+            releaseDate: '2021-11-11',
+            developer: 'Valve',
+            publisher: 'Valve',
+            genres: '动作',
+            languages: '简体中文,英语',
+            description: '简介',
+            descriptionLang: 'zh-Hant',
+          },
+        ],
+      });
+      expect(await validate(ok)).toHaveLength(0);
     });
   });
 });

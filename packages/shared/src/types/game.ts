@@ -8,6 +8,10 @@
  */
 import type { PagingParams } from './api';
 
+/** 游戏简介语言（BCP-47 简写；与 post_game 的 5 个简介列一一对应，数组顺序即缺省回退优先级） */
+export const GAME_DESCRIPTION_LANGS = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko'] as const;
+export type GameDescriptionLang = (typeof GAME_DESCRIPTION_LANGS)[number];
+
 /**
  * 游戏线格式类型（PostGameEntity 的 JSON 序列化形状）
  *
@@ -20,6 +24,8 @@ export interface Game {
   name?: string;
   /** 封面（相对上传路径，展示时需拼 apiBase） */
   cover?: string;
+  /** 游戏图标（方形小图，相对上传路径，用于列表缩略与外部应用对齐） */
+  icon?: string;
   /** 别名（多个用逗号分隔） */
   aliases?: string;
   /** 发售平台/售卖商店（字典 game_platform 的值，如 Steam、DLsite，多个用逗号分隔） */
@@ -28,6 +34,8 @@ export interface Game {
   releaseDate?: string | null;
   /** 商店或官网链接（http/https） */
   storeUrl?: string;
+  /** Steam AppID（外部应用匹配键，SaveHub 等外部应用按此对齐；管理端可从商店链接自动识别） */
+  steamAppId?: number;
   /** 原名（日文/首发语言原名） */
   originalName?: string;
   /** 官方译名 */
@@ -48,7 +56,17 @@ export interface Game {
   publisher?: string;
   /** 开发商 */
   developer?: string;
-  /** 游戏简介（详情页「关于游戏」段落，换行按原样展示） */
+  /** 游戏简介（简体中文） */
+  descriptionZhHans?: string;
+  /** 游戏简介（繁体中文） */
+  descriptionZhHant?: string;
+  /** 游戏简介（英文） */
+  descriptionEn?: string;
+  /** 游戏简介（日文） */
+  descriptionJa?: string;
+  /** 游戏简介（韩文） */
+  descriptionKo?: string;
+  /** 游戏简介的解析展示文本（server 按 lang 或默认回退链从各语言简介列解析；游客详情另含各语言原字段） */
   description?: string;
   /** 关联文章数量（server 恒返回，guest 端点为已发布文章的实时统计值） */
   articleCount?: number;
@@ -72,4 +90,22 @@ export interface GameQueryParams extends PagingParams {
   name?: string;
   /** 数据状态（0 正常 1 停用） */
   status?: string;
+  /** 类型（字典 game_genre 值，包含匹配） */
+  genres?: string;
+  /** 发售平台（字典 game_platform 值，包含匹配） */
+  platforms?: string;
+  /** 年龄判定（字典 game_age_rating 值，精确匹配） */
+  ageRating?: string;
+  /** 支持语言（字典 game_language 值，包含匹配） */
+  languages?: string;
+  /** 发售日期起（YYYY-MM-DD，含当天） */
+  releaseDateBegin?: string;
+  /** 发售日期止（YYYY-MM-DD，含当天） */
+  releaseDateEnd?: string;
+  /** 录入时间起（YYYY-MM-DD 或完整时间） */
+  createTimeBegin?: string;
+  /** 录入时间止（YYYY-MM-DD 或完整时间，纯日期自动含当天收尾） */
+  createTimeEnd?: string;
+  /** 简介语言（游客接口可选：zh-Hans / zh-Hant / en / ja / ko 或常见 locale，如 zh-CN、en-US；缺省按简体中文优先回退） */
+  lang?: string;
 }
