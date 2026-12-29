@@ -1,7 +1,8 @@
 import { IsString, IsNumber, IsOptional, IsInt, IsIn, Length, Matches, Min, Max, ValidateIf, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { GAME_DESCRIPTION_LANGS, GameDescriptionLang } from '@nest-article/shared';
 import { PagingDto } from 'src/common/dto/index';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 
 export class CreatePostGameDto {
   @ApiProperty({ required: true, description: '游戏名称' })
@@ -115,11 +116,35 @@ export class CreatePostGameDto {
   @Length(0, 128)
   developer?: string;
 
-  @ApiProperty({ required: false, description: '游戏简介' })
+  @ApiProperty({ required: false, description: '游戏简介（简体中文）' })
   @IsOptional()
   @IsString()
   @Length(0, 5000)
-  description?: string;
+  descriptionZhHans?: string;
+
+  @ApiProperty({ required: false, description: '游戏简介（繁体中文）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000)
+  descriptionZhHant?: string;
+
+  @ApiProperty({ required: false, description: '游戏简介（英文）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000)
+  descriptionEn?: string;
+
+  @ApiProperty({ required: false, description: '游戏简介（日文）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000)
+  descriptionJa?: string;
+
+  @ApiProperty({ required: false, description: '游戏简介（韩文）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000)
+  descriptionKo?: string;
 
   @ApiProperty({ required: false, description: '排序' })
   @IsOptional()
@@ -282,11 +307,26 @@ export class PushGameInfoItemDto {
   @Length(0, 128)
   languages?: string;
 
-  @ApiProperty({ required: false, description: '游戏简介' })
+  @ApiProperty({ required: false, description: '游戏简介（缺省按文本主语言自动归类到对应语言列）' })
   @IsOptional()
   @IsString()
   @Length(0, 5000)
   description?: string;
+
+  @ApiProperty({ required: false, enum: [...GAME_DESCRIPTION_LANGS], description: '简介语言（可选；显式指定时按该语言入库，缺省自动识别）' })
+  @IsOptional()
+  @IsIn([...GAME_DESCRIPTION_LANGS])
+  descriptionLang?: GameDescriptionLang;
+}
+
+/**
+ * 游客端游戏列表查询 DTO
+ */
+export class GuestListPostGameDto extends ListPostGameDto {
+  @ApiProperty({ required: false, description: '简介语言（zh-Hans / zh-Hant / en / ja / ko 或常见 locale，如 zh-CN、en-US；缺省简体中文优先）' })
+  @IsOptional()
+  @IsString()
+  lang?: string;
 }
 
 /**

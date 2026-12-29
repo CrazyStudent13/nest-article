@@ -65,6 +65,7 @@
     "reflect-metadata": "^0.1.13",
     "rxjs": "^7.8.1",
     "svg-captcha": "^1.4.0",
+    "traditional-or-simplified-modified": "2.0.1",
     "typeorm": "^0.3.20",
     "useragent": "^2.3.0",
     "uuid": "^9.0.1"

@@ -90,9 +90,25 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'developer', length: 128, nullable: true, comment: '开发商' })
   public developer: string;
 
-  @ApiProperty({ type: String, description: '游戏简介', required: false })
-  @Column({ type: 'text', name: 'description', nullable: true, comment: '游戏简介' })
-  public description: string;
+  @ApiProperty({ type: String, description: '游戏简介（简体中文）', required: false })
+  @Column({ type: 'text', name: 'description_zh_hans', nullable: true, comment: '游戏简介（简体中文）' })
+  public descriptionZhHans: string;
+
+  @ApiProperty({ type: String, description: '游戏简介（繁体中文）', required: false })
+  @Column({ type: 'text', name: 'description_zh_hant', nullable: true, comment: '游戏简介（繁体中文）' })
+  public descriptionZhHant: string;
+
+  @ApiProperty({ type: String, description: '游戏简介（英文）', required: false })
+  @Column({ type: 'text', name: 'description_en', nullable: true, comment: '游戏简介（英文）' })
+  public descriptionEn: string;
+
+  @ApiProperty({ type: String, description: '游戏简介（日文）', required: false })
+  @Column({ type: 'text', name: 'description_ja', nullable: true, comment: '游戏简介（日文）' })
+  public descriptionJa: string;
+
+  @ApiProperty({ type: String, description: '游戏简介（韩文）', required: false })
+  @Column({ type: 'text', name: 'description_ko', nullable: true, comment: '游戏简介（韩文）' })
+  public descriptionKo: string;
 
   @ApiProperty({ type: Number, description: '排序', required: false })
   @Column({ type: 'int', name: 'sort', nullable: true, comment: '排序' })
@@ -100,4 +116,7 @@ export class PostGameEntity extends BaseEntity {
 
   /** 关联文章数量（非表列：列表/详情按文章表实时统计回填，guest 口径只计已发布文章） */
   public articleCount?: number;
+
+  /** 游戏简介解析值（非表列：按 lang 或默认回退链从 5 个语言列解析，服务端返回时挂载） */
+  public description?: string | null;
 }

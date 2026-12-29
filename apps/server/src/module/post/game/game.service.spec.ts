@@ -121,14 +121,74 @@ describe('PostGameService', () => {
 
       const detailSelect = gameRepo.findOne.mock.calls[0][0].select;
       const newFields = ['originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher', 'icon', 'steamAppId', 'updateTime'];
-      expect(detailSelect).toEqual(expect.arrayContaining(['description', 'developer', ...newFields]));
+      const descriptionFields = ['descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo'];
+      expect(detailSelect).toEqual(expect.arrayContaining([...descriptionFields, 'developer', ...newFields]));
       expect(detailSelect).not.toEqual(expect.arrayContaining(['delFlag', 'status', 'updateBy', 'engine', 'playMode', 'platformNote', 'releaseNote']));
 
       await service.findGuestAll({ pageNum: 1, pageSize: 10 } as any);
 
       const listSelect = gameChain.select.mock.calls[0][0];
       expect(listSelect).toEqual(expect.arrayContaining(newFields.map((f) => `game.${f}`)));
+      expect(listSelect).toEqual(expect.arrayContaining(descriptionFields.map((f) => `game.${f}`)));
       expect(listSelect).not.toEqual(expect.arrayContaining(['game.delFlag', 'game.status', 'game.updateBy']));
+    });
+
+    it('详情：按 lang 解析 description，缺省简体中文优先并回退，同时返回 5 个语言原列', async () => {
+      gameRepo.findOne.mockResolvedValue({
+        id: 9,
+        name: '游戏B',
+        descriptionZhHans: '简体简介',
+        descriptionZhHant: '繁體簡介',
+        descriptionEn: 'English description',
+        descriptionJa: null,
+        descriptionKo: null,
+      });
+      articleChain.getRawMany.mockResolvedValue([]);
+
+      const zh = await service.findGuestOne(9);
+      expect(zh.data.description).toBe('简体简介');
+      expect(zh.data.descriptionEn).toBe('English description');
+
+      const en = await service.findGuestOne(9, 'en-US');
+      expect(en.data.description).toBe('English description');
+
+      const ja = await service.findGuestOne(9, 'ja');
+      expect(ja.data.description).toBe('简体简介');
+    });
+
+    it('详情：各语言简介均为空时 description 为 null', async () => {
+      gameRepo.findOne.mockResolvedValue({ id: 9, name: '游戏B', descriptionZhHans: null });
+
+      const res = await service.findGuestOne(9);
+
+      expect(res.data.description).toBeNull();
+    });
+
+    it('列表：只返回解析后的 description，剔除 5 个语言原列', async () => {
+      gameChain.getManyAndCount.mockResolvedValue([
+        [
+          {
+            id: 1,
+            name: '游戏A',
+            descriptionZhHans: '简体简介',
+            descriptionZhHant: null,
+            descriptionEn: 'English description',
+            descriptionJa: null,
+            descriptionKo: null,
+          },
+        ],
+        1,
+      ]);
+      articleChain.getRawMany.mockResolvedValue([]);
+
+      const res = await service.findGuestAll({ pageNum: 1, pageSize: 10, lang: 'en' } as any);
+
+      expect(res.data.list[0].description).toBe('English description');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionZhHans');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionZhHant');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionEn');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionJa');
+      expect(res.data.list[0]).not.toHaveProperty('descriptionKo');
     });
   });
 
@@ -181,7 +241,8 @@ describe('PostGameService', () => {
         releaseDate: '2022-02-25',
         storeUrl: 'https://store.steampowered.com/app/1245620',
         developer: 'FromSoftware',
-        description: '类魂动作角色扮演游戏。',
+        descriptionZhHans: '类魂动作角色扮演游戏。',
+        descriptionEn: 'A dark fantasy action RPG.',
         sort: 10,
         status: '0',
       });
@@ -193,11 +254,20 @@ describe('PostGameService', () => {
       expect(await validate(empty)).toHaveLength(0);
     });
 
-    it('简介超长被拦截', async () => {
-      const dto = plainToInstance(CreatePostGameDto, { name: '游戏', description: '简'.repeat(5001) });
+    it('多语言简介超长被拦截', async () => {
+      const dto = plainToInstance(CreatePostGameDto, {
+        name: '游戏',
+        descriptionZhHans: '简'.repeat(5001),
+        descriptionZhHant: '繁'.repeat(5001),
+        descriptionEn: 'e'.repeat(5001),
+        descriptionJa: 'あ'.repeat(5001),
+        descriptionKo: '한'.repeat(5001),
+      });
 
       const errors = await validate(dto);
-      expect(errors.map((err) => err.property)).toEqual(['description']);
+      expect(errors.map((err) => err.property).sort()).toEqual(
+        ['descriptionEn', 'descriptionJa', 'descriptionKo', 'descriptionZhHans', 'descriptionZhHant'].sort(),
+      );
     });
 
     it('字典资料字段：正常填写通过，超长按字段拦截', async () => {
@@ -456,7 +526,8 @@ describe('PostGameService', () => {
         where: { delFlag: '0', status: '0' },
         select: [
           'id', 'name', 'aliases', 'officialName', 'originalName', 'englishName', 'steamAppId',
-          'cover', 'icon', 'releaseDate', 'developer', 'publisher', 'genres', 'languages', 'description',
+          'cover', 'icon', 'releaseDate', 'developer', 'publisher', 'genres', 'languages',
+          'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo',
         ],
         order: { id: 'ASC' },
       });
@@ -526,7 +597,7 @@ describe('PostGameService', () => {
         publisher: '发行商',
         genres: '冒险,模拟经营',
         languages: '简体中文,英语',
-        description: '一段简介',
+        descriptionZhHans: '一段简介',
         createBy: '超管',
       });
     });
@@ -545,7 +616,11 @@ describe('PostGameService', () => {
           publisher: null,
           genres: null,
           languages: null,
-          description: null,
+          descriptionZhHans: null,
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
         },
       ]);
 
@@ -583,7 +658,7 @@ describe('PostGameService', () => {
           publisher: 'Steam 发行商',
           genres: '冒险',
           languages: '简体中文',
-          description: 'Steam 简介',
+          descriptionZhHans: 'Steam 简介',
           updateBy: '超管',
         },
       );
@@ -622,7 +697,11 @@ describe('PostGameService', () => {
           publisher: '原发行商',
           genres: '动作',
           languages: '简体中文',
-          description: '原简介',
+          descriptionZhHans: '原简介',
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
         },
       ]);
 
@@ -652,6 +731,108 @@ describe('PostGameService', () => {
       expect(res.data.results[0]).not.toHaveProperty('enriched');
       expect(res.data.summary).toEqual({ total: 1, matched: 1, conflict: 0, unmatched: 0, created: 0, enriched: 0 });
       expect(gameRepo.update).not.toHaveBeenCalled();
+    });
+
+    it('推送简介按主语言自动归入对应语言列，无有效文字时忽略简介', async () => {
+      gameRepo.find.mockResolvedValue([]);
+      gameRepo.create.mockImplementation((data) => ({ ...data }));
+      let nextId = 60;
+      gameRepo.save.mockImplementation(async (data) => ({ ...data, id: nextId++ }));
+
+      await service.pushInfo({
+        games: [
+          { steamAppId: 400001, name: 'English Game', description: 'An adventure game set in a fantasy world.' },
+          { steamAppId: 400002, name: '中文游戏', description: '这是一款动作角色扮演游戏。' },
+          { steamAppId: 400003, name: '无语言游戏', description: '12345 !!!' },
+        ],
+      } as any);
+
+      expect(gameRepo.create.mock.calls[0][0].descriptionEn).toBe('An adventure game set in a fantasy world.');
+      expect(gameRepo.create.mock.calls[0][0]).not.toHaveProperty('descriptionZhHans');
+      expect(gameRepo.create.mock.calls[1][0].descriptionZhHans).toBe('这是一款动作角色扮演游戏。');
+      expect(gameRepo.create.mock.calls[2][0]).not.toHaveProperty('descriptionZhHans');
+      expect(gameRepo.create.mock.calls[2][0]).not.toHaveProperty('descriptionEn');
+    });
+
+    it('推送简介显式 descriptionLang 优先于自动识别，并按语言列独立补空', async () => {
+      gameRepo.find.mockResolvedValue([
+        {
+          id: 20,
+          name: '多语言游戏',
+          steamAppId: 500,
+          aliases: '已有别名',
+          cover: 'https://remote.example/cover.jpg',
+          icon: '/profile/game/icon/old.png',
+          releaseDate: '2020-01-01',
+          developer: '开发商',
+          publisher: '发行商',
+          genres: '动作',
+          languages: '简体中文',
+          descriptionZhHans: '已有简中',
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
+        },
+      ]);
+      gameRepo.update.mockResolvedValue({ affected: 1 });
+
+      const res = await service.pushInfo(
+        {
+          games: [
+            {
+              steamAppId: 500,
+              name: '多语言游戏',
+              description: '这段中文被显式标为日文',
+              descriptionLang: 'ja',
+            },
+          ],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0]).toMatchObject({ status: 'matched', gameId: 20, enriched: true });
+      expect(gameRepo.update).toHaveBeenCalledWith(
+        { id: 20 },
+        { descriptionJa: '这段中文被显式标为日文', updateBy: '超管' },
+      );
+    });
+
+    it('已收录游戏有简中简介时仍可补齐英文简介', async () => {
+      gameRepo.find.mockResolvedValue([
+        {
+          id: 21,
+          name: '双语游戏',
+          steamAppId: 501,
+          aliases: '已有别名',
+          cover: 'https://remote.example/cover.jpg',
+          icon: '/profile/game/icon/old.png',
+          releaseDate: '2020-01-01',
+          developer: '开发商',
+          publisher: '发行商',
+          genres: '动作',
+          languages: '简体中文',
+          descriptionZhHans: '已有简中',
+          descriptionZhHant: null,
+          descriptionEn: null,
+          descriptionJa: null,
+          descriptionKo: null,
+        },
+      ]);
+      gameRepo.update.mockResolvedValue({ affected: 1 });
+
+      const res = await service.pushInfo(
+        {
+          games: [{ steamAppId: 501, name: '双语游戏', description: 'A fantasy adventure game.' }],
+        } as any,
+        admin,
+      );
+
+      expect(res.data.results[0]).toMatchObject({ status: 'matched', gameId: 21, enriched: true });
+      expect(gameRepo.update).toHaveBeenCalledWith(
+        { id: 21 },
+        { descriptionEn: 'A fantasy adventure game.', updateBy: '超管' },
+      );
     });
   });
 
@@ -712,12 +893,13 @@ describe('PostGameService', () => {
             genres: '类'.repeat(256),
             languages: '语'.repeat(129),
             description: '简'.repeat(5001),
+            descriptionLang: 'fr',
           },
         ],
       });
       const itemErrors = (await validate(bad))[0].children?.[0]?.children ?? [];
       const props = Array.from(new Set(itemErrors.map((err) => err.property))).sort();
-      expect(props).toEqual(['cover', 'description', 'developer', 'genres', 'icon', 'languages', 'publisher', 'releaseDate']);
+      expect(props).toEqual(['cover', 'description', 'descriptionLang', 'developer', 'genres', 'icon', 'languages', 'publisher', 'releaseDate']);
 
       const ok = plainToInstance(PushGameInfoDto, {
         games: [
@@ -731,6 +913,7 @@ describe('PostGameService', () => {
             genres: '动作',
             languages: '简体中文,英语',
             description: '简介',
+            descriptionLang: 'zh-Hant',
           },
         ],
       });

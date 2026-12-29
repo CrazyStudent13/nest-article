@@ -8,6 +8,10 @@
  */
 import type { PagingParams } from './api';
 
+/** 游戏简介语言（BCP-47 简写；与 post_game 的 5 个简介列一一对应，数组顺序即缺省回退优先级） */
+export const GAME_DESCRIPTION_LANGS = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko'] as const;
+export type GameDescriptionLang = (typeof GAME_DESCRIPTION_LANGS)[number];
+
 /**
  * 游戏线格式类型（PostGameEntity 的 JSON 序列化形状）
  *
@@ -52,7 +56,17 @@ export interface Game {
   publisher?: string;
   /** 开发商 */
   developer?: string;
-  /** 游戏简介（详情页「关于游戏」段落，换行按原样展示） */
+  /** 游戏简介（简体中文） */
+  descriptionZhHans?: string;
+  /** 游戏简介（繁体中文） */
+  descriptionZhHant?: string;
+  /** 游戏简介（英文） */
+  descriptionEn?: string;
+  /** 游戏简介（日文） */
+  descriptionJa?: string;
+  /** 游戏简介（韩文） */
+  descriptionKo?: string;
+  /** 游戏简介的解析展示文本（server 按 lang 或默认回退链从各语言简介列解析；游客详情另含各语言原字段） */
   description?: string;
   /** 关联文章数量（server 恒返回，guest 端点为已发布文章的实时统计值） */
   articleCount?: number;
@@ -92,4 +106,6 @@ export interface GameQueryParams extends PagingParams {
   createTimeBegin?: string;
   /** 录入时间止（YYYY-MM-DD 或完整时间，纯日期自动含当天收尾） */
   createTimeEnd?: string;
+  /** 简介语言（游客接口可选：zh-Hans / zh-Hant / en / ja / ko 或常见 locale，如 zh-CN、en-US；缺省按简体中文优先回退） */
+  lang?: string;
 }

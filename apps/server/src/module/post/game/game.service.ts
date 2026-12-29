@@ -7,7 +7,8 @@ import { paginate } from 'src/common/query';
 import { PublishStatusEnum } from '@nest-article/shared';
 import { PostGameEntity } from './entities/game.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
-import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto, PushGameInfoDto } from './dto/index';
+import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto, PushGameInfoDto, GuestListPostGameDto } from './dto/index';
+import { DESCRIPTION_FIELD_BY_LANG, DESCRIPTION_FIELDS, detectDescriptionLang, resolveDescription } from './description-lang.util';
 import { UserDto } from 'src/module/system/user/user.decorator';
 
 export type PushGameMatchStatus = 'matched' | 'conflict' | 'unmatched' | 'created';
@@ -43,13 +44,14 @@ interface RemoteGameIndex {
 
 type PushedGameMetadata = Pick<
   PostGameEntity,
-  'cover' | 'icon' | 'releaseDate' | 'developer' | 'publisher' | 'genres' | 'languages' | 'description'
+  | 'cover' | 'icon' | 'releaseDate' | 'developer' | 'publisher' | 'genres' | 'languages'
+  | 'descriptionZhHans' | 'descriptionZhHant' | 'descriptionEn' | 'descriptionJa' | 'descriptionKo'
 >;
 
 const GUEST_GAME_FIELDS: Array<keyof PostGameEntity> = [
   'id', 'name', 'cover', 'icon', 'aliases', 'platforms', 'releaseDate', 'storeUrl', 'steamAppId', 'developer',
   'originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher',
-  'description', 'sort', 'createTime', 'updateTime',
+  'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo', 'sort', 'createTime', 'updateTime',
 ];
 
 @Injectable()
@@ -95,6 +97,7 @@ export class PostGameService {
     );
     for (const game of list) {
       game.articleCount = countMap.get(game.id) ?? 0;
+      game.description = resolveDescription(game);
     }
 
     return ResultData.ok({ list, total });
@@ -111,6 +114,7 @@ export class PostGameService {
 
     const countMap = await this.countArticlesByGameMap([game.id], false);
     game.articleCount = countMap.get(game.id) ?? 0;
+    game.description = resolveDescription(game);
 
     return ResultData.ok(game);
   }
@@ -158,9 +162,10 @@ export class PostGameService {
 
   /**
    * 查询游戏列表（游客，仅返回正常状态的游戏，不含内部管理字段）
+   * 列表只带按 lang 解析后的 description（不回传 5 个语言原列，控制分页体积）；
    * articleCount 为已发布文章的实时统计值
    */
-  async findGuestAll(query: ListPostGameDto) {
+  async findGuestAll(query: GuestListPostGameDto) {
     const entity = this.postGameRepository.createQueryBuilder('game');
     entity
       .select(GUEST_GAME_FIELDS.map((field) => `game.${String(field)}`))
@@ -178,18 +183,26 @@ export class PostGameService {
       list.map((game) => game.id),
       true,
     );
-    const processedList = list.map((game) => ({
-      ...game,
-      articleCount: countMap.get(game.id) ?? 0,
-    }));
+    const processedList = list.map((game) => {
+      const description = resolveDescription(game, query.lang);
+      for (const field of DESCRIPTION_FIELDS) {
+        delete game[field];
+      }
+      return {
+        ...game,
+        description,
+        articleCount: countMap.get(game.id) ?? 0,
+      };
+    });
 
     return ResultData.ok({ list: processedList, total });
   }
 
   /**
    * 查询游戏详情（游客，仅返回正常状态的游戏）
+   * 详情回传 5 个语言简介原列，并附按 lang 解析的 description 供当前展示直接使用
    */
-  async findGuestOne(id: number) {
+  async findGuestOne(id: number, lang?: string) {
     const gameId = Number(id);
     if (!gameId) {
       throw new BusinessException(500, '游戏不存在');
@@ -205,7 +218,11 @@ export class PostGameService {
     }
 
     const countMap = await this.countArticlesByGameMap([gameId], true);
-    return ResultData.ok({ ...game, articleCount: countMap.get(gameId) ?? 0 });
+    return ResultData.ok({
+      ...game,
+      description: resolveDescription(game, lang),
+      articleCount: countMap.get(gameId) ?? 0,
+    });
   }
 
   /**
@@ -218,7 +235,8 @@ export class PostGameService {
       where: { delFlag: '0', status: '0' },
       select: [
         'id', 'name', 'aliases', 'officialName', 'originalName', 'englishName', 'steamAppId',
-        'cover', 'icon', 'releaseDate', 'developer', 'publisher', 'genres', 'languages', 'description',
+        'cover', 'icon', 'releaseDate', 'developer', 'publisher', 'genres', 'languages',
+        'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo',
       ],
       order: { id: 'ASC' },
     });
@@ -361,8 +379,8 @@ export class PostGameService {
   }
 
   /**
-   * 已收录的游戏只补空字段（封面、图标、首发日期、开发商、发行商、类型、支持语言、简介、别名、Steam AppID），
-   * 不覆盖远端已有资料；返回是否有字段被补上
+   * 已收录的游戏只补空字段（封面、图标、首发日期、开发商、发行商、类型、支持语言、各语言简介、别名、Steam AppID），
+   * 不覆盖远端已有资料；简介按语言列独立判空，不同语言可分别补齐
    */
   private async fillRemoteGame(
     game: PostGameEntity,
@@ -387,7 +405,12 @@ export class PostGameService {
     if (metadata.publisher && this.isBlankField(game.publisher)) updates.publisher = metadata.publisher;
     if (metadata.genres && this.isBlankField(game.genres)) updates.genres = metadata.genres;
     if (metadata.languages && this.isBlankField(game.languages)) updates.languages = metadata.languages;
-    if (metadata.description && this.isBlankField(game.description)) updates.description = metadata.description;
+    for (const field of DESCRIPTION_FIELDS) {
+      const value = metadata[field];
+      if (value && this.isBlankField(game[field])) {
+        updates[field] = value;
+      }
+    }
     if (Object.keys(updates).length === 0) {
       return false;
     }
@@ -421,7 +444,12 @@ export class PostGameService {
     const languages = this.cleanPushedText(item.languages, 128);
     if (languages) out.languages = languages;
     const description = this.cleanPushedText(item.description, 5000);
-    if (description) out.description = description;
+    if (description) {
+      const lang = item.descriptionLang ?? detectDescriptionLang(description);
+      if (lang) {
+        out[DESCRIPTION_FIELD_BY_LANG[lang]] = description;
+      }
+    }
     return out;
   }
 

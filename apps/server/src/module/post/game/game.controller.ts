@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Body, Put, Param, Query, Delete, HttpCode } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { PostGameService } from './game.service';
-import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto, PushGameInfoDto } from './dto/index';
+import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto, PushGameInfoDto, GuestListPostGameDto } from './dto/index';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
 import { NotRequireAuth, User, UserDto } from 'src/module/system/user/user.decorator';
 
@@ -21,22 +21,24 @@ export class PostGameController {
 
   /**
    * 查询游戏列表（游客可访问，仅返回正常状态的游戏；articleCount 只计已发布文章）
+   * 可选 lang 指定 description 解析语言，缺省按简体中文优先回退
    */
   @ApiOperation({ summary: '游戏-游客-列表' })
   @NotRequireAuth()
   @Get('/guest/list')
-  findGuestAll(@Query() query: ListPostGameDto) {
+  findGuestAll(@Query() query: GuestListPostGameDto) {
     return this.postGameService.findGuestAll(query);
   }
 
   /**
    * 查询游戏详情（游客可访问，仅返回正常状态的游戏）
+   * 可选 lang 指定 description 解析语言；响应另含 5 个语言简介原列
    */
   @ApiOperation({ summary: '游戏-游客-详情' })
   @NotRequireAuth()
   @Get('/guest/detail')
-  findGuestOne(@Query('id') id: number) {
-    return this.postGameService.findGuestOne(id);
+  findGuestOne(@Query('id') id: number, @Query('lang') lang?: string) {
+    return this.postGameService.findGuestOne(id, lang);
   }
 
   /**
