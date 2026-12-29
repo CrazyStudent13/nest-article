@@ -137,4 +137,56 @@ export class ListPostGameDto extends PagingDto {
   @IsOptional()
   @IsIn(['0', '1'])
   status?: string;
+
+  @ApiProperty({ required: false, description: '类型（字典值，包含匹配）' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  @ValidateIf((o) => !!o.genres)
+  genres?: string;
+
+  @ApiProperty({ required: false, description: '发售平台（字典值，包含匹配）' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  @ValidateIf((o) => !!o.platforms)
+  platforms?: string;
+
+  @ApiProperty({ required: false, description: '年龄判定（字典值，精确匹配）' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 32)
+  @ValidateIf((o) => !!o.ageRating)
+  ageRating?: string;
+
+  @ApiProperty({ required: false, description: '支持语言（字典值，包含匹配）' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 64)
+  @ValidateIf((o) => !!o.languages)
+  languages?: string;
+
+  @ApiProperty({ required: false, description: '发售日期起（YYYY-MM-DD，含当天）' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @ValidateIf((o) => !!o.releaseDateBegin)
+  releaseDateBegin?: string;
+
+  @ApiProperty({ required: false, description: '发售日期止（YYYY-MM-DD，含当天）' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @ValidateIf((o) => !!o.releaseDateEnd)
+  releaseDateEnd?: string;
+
+  @ApiProperty({ required: false, description: '录入时间起（YYYY-MM-DD 或完整时间，含当天起）' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/)
+  @ValidateIf((o) => !!o.createTimeBegin)
+  createTimeBegin?: string;
+
+  @ApiProperty({ required: false, description: '录入时间止（YYYY-MM-DD 或完整时间，纯日期自动含当天收尾）' })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/)
+  @ValidateIf((o) => !!o.createTimeEnd)
+  createTimeEnd?: string;
 }

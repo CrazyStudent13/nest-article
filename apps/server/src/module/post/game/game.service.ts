@@ -41,6 +41,7 @@ export class PostGameService {
     entity.where('game.delFlag = :delFlag', { delFlag: '0' });
 
     this.applyNameFilter(entity, query.name);
+    this.applyListFilters(entity, query);
 
     if (query.status) {
       entity.andWhere('game.status = :status', { status: query.status });
@@ -194,6 +195,38 @@ export class PostGameService {
         '(game.name LIKE :game_name_kw OR game.aliases LIKE :game_name_kw OR game.originalName LIKE :game_name_kw OR game.englishName LIKE :game_name_kw)',
         { game_name_kw: `%${name}%` },
       );
+    }
+  }
+
+  /**
+   * 管理端列表字段筛选：类型/平台/语言为 CSV 存储，按「包含所选值」模糊匹配；
+   * 年龄判定为单值精确匹配；日期范围端点为纯日期时自动补当天收尾时间
+   */
+  private applyListFilters(qb: SelectQueryBuilder<PostGameEntity>, query: ListPostGameDto) {
+    if (query.genres) {
+      qb.andWhere('game.genres LIKE :list_genres', { list_genres: `%${query.genres}%` });
+    }
+    if (query.platforms) {
+      qb.andWhere('game.platforms LIKE :list_platforms', { list_platforms: `%${query.platforms}%` });
+    }
+    if (query.languages) {
+      qb.andWhere('game.languages LIKE :list_languages', { list_languages: `%${query.languages}%` });
+    }
+    if (query.ageRating) {
+      qb.andWhere('game.ageRating = :list_age_rating', { list_age_rating: query.ageRating });
+    }
+    if (query.releaseDateBegin) {
+      qb.andWhere('game.releaseDate >= :list_release_begin', { list_release_begin: query.releaseDateBegin });
+    }
+    if (query.releaseDateEnd) {
+      qb.andWhere('game.releaseDate <= :list_release_end', { list_release_end: query.releaseDateEnd });
+    }
+    if (query.createTimeBegin) {
+      qb.andWhere('game.createTime >= :list_create_begin', { list_create_begin: query.createTimeBegin });
+    }
+    if (query.createTimeEnd) {
+      const end = query.createTimeEnd.length === 10 ? `${query.createTimeEnd} 23:59:59` : query.createTimeEnd;
+      qb.andWhere('game.createTime <= :list_create_end', { list_create_end: end });
     }
   }
 
