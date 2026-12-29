@@ -5,7 +5,10 @@
   <el-popover placement="top-start" :width="640" trigger="hover" :show-after="150" :hide-after="80">
     <template #reference>
       <slot name="reference" :game="game">
-        <span class="game-name-trigger">{{ game.name || '游戏' }}</span>
+        <span class="game-name-trigger">
+          <img v-if="iconUrl" class="game-name-trigger__icon" :src="iconUrl" :alt="game.name || ''" />
+          <span class="game-name-trigger__name">{{ game.name || '游戏' }}</span>
+        </span>
       </slot>
     </template>
     <div class="game-card">
@@ -83,6 +86,7 @@ import { getImageUrl } from '@/utils/image';
 interface GameHoverCardGame {
   name?: string;
   cover?: string;
+  icon?: string;
   aliases?: string;
   originalName?: string;
   englishName?: string;
@@ -116,6 +120,8 @@ const dictStore = useDictStore();
 const dictList = (type: string) => (dictStore.getDict(type) || []) as DictItem[];
 
 const coverUrl = computed(() => (props.game.cover ? getImageUrl(props.game.cover) : ''));
+// 触发元素前置的方形小图标，与 SaveHub 等外部应用按同一图标对齐
+const iconUrl = computed(() => (props.game.icon ? getImageUrl(props.game.icon) : ''));
 // 与前台详情页同口径：副标题取原名，其次英文名
 const subtitleName = computed(() => props.game.originalName || props.game.englishName || '');
 // 商店链接只放行 http/https：服务端 DTO 写入时已校验，这里兜底防直改库的脏值渲染成 javascript: 链接
@@ -148,11 +154,10 @@ const ageRatingText = computed(() => {
 
 <style lang="scss" scoped>
 .game-name-trigger {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   vertical-align: middle;
   cursor: help;
   border-bottom: 1px dashed var(--el-border-color);
@@ -161,6 +166,20 @@ const ageRatingText = computed(() => {
     color: var(--el-color-primary);
     border-bottom-color: currentColor;
   }
+}
+
+.game-name-trigger__icon {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+
+.game-name-trigger__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 // 游戏悬浮资料卡：封面 + 标题/译名/别名 + meta 网格 + 字典标签 + 简介摘要（弹层 teleport 到 body，样式随插槽内容走 scoped）

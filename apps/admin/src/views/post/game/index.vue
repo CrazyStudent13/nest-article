@@ -113,6 +113,19 @@
           <el-form-item label="封面图片" prop="cover">
             <ImageUploadCover v-model="game.form.cover" path="game" :max-size="5" :before-upload-check="validateBeforeUpload" />
           </el-form-item>
+          <el-form-item label="游戏图标" prop="icon">
+            <ImageUploadCover
+              v-model="game.form.icon"
+              path="game/icon"
+              :max-size="2"
+              width="80px"
+              aspect-ratio="1 / 1"
+              crop-ratio="1 / 1"
+              size-tip="方形小图，1:1 裁切"
+              upload-text="上传图标"
+              :before-upload-check="validateBeforeUpload"
+            />
+          </el-form-item>
 
           <el-divider content-position="left">名称与译名</el-divider>
           <el-form-item label="原名" prop="originalName">
@@ -260,7 +273,7 @@ const game = useCrud({
     isAsc: 'descending', orderByColumn: 'createTime'
   },
   form: {
-    id: undefined, name: undefined, cover: undefined,
+    id: undefined, name: undefined, cover: undefined, icon: undefined,
     originalName: undefined, officialName: undefined, englishName: undefined, aliases: undefined,
     genres: undefined, platforms: undefined, ageRating: undefined, languages: undefined, fileSize: undefined, version: undefined,
     developer: undefined, publisher: undefined,
