@@ -1,7 +1,7 @@
-import { IsString, IsNumber, IsOptional, IsInt, IsIn, Length, Matches, Min, Max, ValidateIf } from 'class-validator';
+import { IsString, IsNumber, IsOptional, IsInt, IsIn, Length, Matches, Min, Max, ValidateIf, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 import { PagingDto } from 'src/common/dto/index';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 
 export class CreatePostGameDto {
   @ApiProperty({ required: true, description: '游戏名称' })
@@ -47,6 +47,13 @@ export class CreatePostGameDto {
   @ValidateIf((o) => !!o.storeUrl)
   @Matches(/^https?:\/\/\S+$/, { message: '商店链接须以 http:// 或 https:// 开头' })
   storeUrl?: string;
+
+  @ApiProperty({ required: false, description: 'Steam AppID（外部应用匹配键，可从商店链接自动识别）' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  steamAppId?: number;
 
   @ApiProperty({ required: false, description: '原名' })
   @IsOptional()
@@ -195,4 +202,102 @@ export class ListPostGameDto extends PagingDto {
   @Matches(/^\d{4}-\d{2}-\d{2}( \d{2}:\d{2}(:\d{2})?)?$/)
   @ValidateIf((o) => !!o.createTimeEnd)
   createTimeEnd?: string;
+}
+
+/**
+ * 游戏资料推送单条 DTO（SaveHub 客户端与远端比对）
+ */
+export class PushGameInfoItemDto {
+  @ApiProperty({ required: false, description: 'Steam AppID' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(2147483647)
+  steamAppId?: number;
+
+  @ApiProperty({ required: true, description: '游戏名称' })
+  @IsString()
+  @Length(1, 128)
+  name: string;
+
+  @ApiProperty({ required: false, type: [String], description: '别名列表（至多 20 条）' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @Length(1, 255, { each: true })
+  aliases?: string[];
+
+  @ApiProperty({ required: false, description: '资料来源（如 steam）' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 32)
+  source?: string;
+
+  @ApiProperty({ required: false, description: '封面地址（http/https）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  @ValidateIf((o) => !!o.cover)
+  @Matches(/^https?:\/\/\S+$/, { message: '封面须以 http:// 或 https:// 开头' })
+  cover?: string;
+
+  @ApiProperty({ required: false, description: '游戏图标地址（http/https 或 /profile/ 开头的站内路径）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  @ValidateIf((o) => !!o.icon)
+  @Matches(/^(https?:\/\/\S+|\/profile\/[^\s"'<>]+)$/, { message: '图标须以 http://、https:// 或 /profile/ 开头' })
+  icon?: string;
+
+  @ApiProperty({ required: false, description: '首发日期（YYYY-MM-DD）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 10)
+  @ValidateIf((o) => !!o.releaseDate)
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '首发日期格式须为 YYYY-MM-DD' })
+  releaseDate?: string;
+
+  @ApiProperty({ required: false, description: '开发商' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 128)
+  developer?: string;
+
+  @ApiProperty({ required: false, description: '发行商' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 128)
+  publisher?: string;
+
+  @ApiProperty({ required: false, description: '类型（字典 game_genre 值，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  genres?: string;
+
+  @ApiProperty({ required: false, description: '支持语言（字典 game_language 值，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 128)
+  languages?: string;
+
+  @ApiProperty({ required: false, description: '游戏简介' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000)
+  description?: string;
+}
+
+/**
+ * 游戏资料推送 DTO（登录用户；已收录只读比对并补齐空字段，未收录的 Steam 游戏入库）
+ */
+export class PushGameInfoDto {
+  @ApiProperty({ required: true, type: [PushGameInfoItemDto], description: '待比对游戏列表（1-200 条）' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(200)
+  @ValidateNested({ each: true })
+  @Type(() => PushGameInfoItemDto)
+  games: PushGameInfoItemDto[];
 }

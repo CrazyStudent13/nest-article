@@ -46,6 +46,10 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'store_url', length: 512, nullable: true, comment: '商店或官网链接' })
   public storeUrl: string;
 
+  @ApiProperty({ type: Number, description: 'Steam AppID（外部应用匹配键）', required: false })
+  @Column({ type: 'int', name: 'steam_app_id', nullable: true, comment: 'Steam AppID（外部应用匹配键）' })
+  public steamAppId: number;
+
   @ApiProperty({ type: String, description: '原名', required: false })
   @Column({ type: 'varchar', name: 'original_name', length: 255, nullable: true, comment: '原名' })
   public originalName: string;

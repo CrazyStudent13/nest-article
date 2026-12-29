@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Body, Put, Param, Query, Delete, HttpCode } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBody } from '@nestjs/swagger';
 import { PostGameService } from './game.service';
-import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto } from './dto/index';
+import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto, PushGameInfoDto } from './dto/index';
 import { RequirePermission } from 'src/common/decorators/require-premission.decorator';
 import { NotRequireAuth, User, UserDto } from 'src/module/system/user/user.decorator';
 
@@ -37,6 +37,18 @@ export class PostGameController {
   @Get('/guest/detail')
   findGuestOne(@Query('id') id: number) {
     return this.postGameService.findGuestOne(id);
+  }
+
+  /**
+   * 游戏资料推送与远端比对（登录用户可调用，不挂权限串）：
+   * 已收录的游戏只读比对并补齐空字段，未收录的 Steam 游戏按推送资料入库
+   */
+  @ApiOperation({ summary: '游戏-资料推送比对' })
+  @ApiBody({ type: PushGameInfoDto })
+  @HttpCode(200)
+  @Post('info/push')
+  pushInfo(@Body() dto: PushGameInfoDto, @User() user: UserDto) {
+    return this.postGameService.pushInfo(dto, user);
   }
 
   @ApiOperation({ summary: '游戏-列表' })

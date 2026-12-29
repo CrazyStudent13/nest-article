@@ -20,6 +20,8 @@ export interface Game {
   name?: string;
   /** 封面（相对上传路径，展示时需拼 apiBase） */
   cover?: string;
+  /** 游戏图标（方形小图，相对上传路径，用于列表缩略与外部应用对齐） */
+  icon?: string;
   /** 别名（多个用逗号分隔） */
   aliases?: string;
   /** 发售平台/售卖商店（字典 game_platform 的值，如 Steam、DLsite，多个用逗号分隔） */
@@ -28,6 +30,8 @@ export interface Game {
   releaseDate?: string | null;
   /** 商店或官网链接（http/https） */
   storeUrl?: string;
+  /** Steam AppID（外部应用匹配键，SaveHub 等外部应用按此对齐；管理端可从商店链接自动识别） */
+  steamAppId?: number;
   /** 原名（日文/首发语言原名） */
   originalName?: string;
   /** 官方译名 */
@@ -72,4 +76,20 @@ export interface GameQueryParams extends PagingParams {
   name?: string;
   /** 数据状态（0 正常 1 停用） */
   status?: string;
+  /** 类型（字典 game_genre 值，包含匹配） */
+  genres?: string;
+  /** 发售平台（字典 game_platform 值，包含匹配） */
+  platforms?: string;
+  /** 年龄判定（字典 game_age_rating 值，精确匹配） */
+  ageRating?: string;
+  /** 支持语言（字典 game_language 值，包含匹配） */
+  languages?: string;
+  /** 发售日期起（YYYY-MM-DD，含当天） */
+  releaseDateBegin?: string;
+  /** 发售日期止（YYYY-MM-DD，含当天） */
+  releaseDateEnd?: string;
+  /** 录入时间起（YYYY-MM-DD 或完整时间） */
+  createTimeBegin?: string;
+  /** 录入时间止（YYYY-MM-DD 或完整时间，纯日期自动含当天收尾） */
+  createTimeEnd?: string;
 }
