@@ -193,8 +193,21 @@
               style="width: 100%"
             />
           </el-form-item>
-          <el-form-item label="游戏简介" prop="description">
-            <el-input v-model="game.form.description" type="textarea" :rows="5" maxlength="5000" placeholder="关于游戏的介绍段落，展示在前台详情页简介区" show-word-limit />
+          <el-divider content-position="left">游戏简介（多语言分列）</el-divider>
+          <el-form-item label="简体中文" prop="descriptionZhHans">
+            <el-input v-model="game.form.descriptionZhHans" type="textarea" :rows="3" maxlength="5000" placeholder="简体中文简介，展示在前台详情页简介区" show-word-limit />
+          </el-form-item>
+          <el-form-item label="繁体中文" prop="descriptionZhHant">
+            <el-input v-model="game.form.descriptionZhHant" type="textarea" :rows="3" maxlength="5000" placeholder="繁体中文简介" show-word-limit />
+          </el-form-item>
+          <el-form-item label="English" prop="descriptionEn">
+            <el-input v-model="game.form.descriptionEn" type="textarea" :rows="3" maxlength="5000" placeholder="English description" show-word-limit />
+          </el-form-item>
+          <el-form-item label="日本語" prop="descriptionJa">
+            <el-input v-model="game.form.descriptionJa" type="textarea" :rows="3" maxlength="5000" placeholder="日本語の紹介文" show-word-limit />
+          </el-form-item>
+          <el-form-item label="한국어" prop="descriptionKo">
+            <el-input v-model="game.form.descriptionKo" type="textarea" :rows="3" maxlength="5000" placeholder="한국어 소개" show-word-limit />
           </el-form-item>
           <el-form-item label="排序" prop="sort">
             <el-input-number v-model="game.form.sort" :min="0" :step="1" controls-position="right" />
@@ -288,7 +301,8 @@ const game = useCrud({
     originalName: undefined, officialName: undefined, englishName: undefined, aliases: undefined,
     genres: undefined, platforms: undefined, ageRating: undefined, languages: undefined, fileSize: undefined, version: undefined,
     developer: undefined, publisher: undefined,
-    releaseDate: undefined, storeUrl: undefined, steamAppId: undefined, description: undefined,
+    releaseDate: undefined, storeUrl: undefined, steamAppId: undefined,
+    descriptionZhHans: undefined, descriptionZhHant: undefined, descriptionEn: undefined, descriptionJa: undefined, descriptionKo: undefined,
     sort: 0, status: '0'
   },
   texts: {
