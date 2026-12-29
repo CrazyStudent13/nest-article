@@ -10,6 +10,12 @@ import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto } from './dto/index';
 import { UserDto } from 'src/module/system/user/user.decorator';
 
+const GUEST_GAME_FIELDS: Array<keyof PostGameEntity> = [
+  'id', 'name', 'cover', 'aliases', 'platforms', 'releaseDate', 'storeUrl', 'developer',
+  'originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher',
+  'description', 'sort', 'createTime',
+];
+
 @Injectable()
 export class PostGameService {
   constructor(
@@ -127,17 +133,7 @@ export class PostGameService {
   async findGuestAll(query: ListPostGameDto) {
     const entity = this.postGameRepository.createQueryBuilder('game');
     entity
-      .select([
-        'game.id',
-        'game.name',
-        'game.cover',
-        'game.aliases',
-        'game.platforms',
-        'game.releaseDate',
-        'game.storeUrl',
-        'game.sort',
-        'game.createTime',
-      ])
+      .select(GUEST_GAME_FIELDS.map((field) => `game.${String(field)}`))
       .where('game.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('game.status = :status', { status: '0' });
 
@@ -178,7 +174,7 @@ export class PostGameService {
 
     const game = await this.postGameRepository.findOne({
       where: { id: gameId, delFlag: '0', status: '0' },
-      select: ['id', 'name', 'cover', 'aliases', 'platforms', 'releaseDate', 'storeUrl', 'sort', 'createTime'],
+      select: GUEST_GAME_FIELDS,
     });
 
     if (!game) {
@@ -190,11 +186,14 @@ export class PostGameService {
   }
 
   /**
-   * 名称模糊搜索：同时匹配名称与别名（别名是同一游戏的其它叫法，搜「老头环」应命中「艾尔登法环」）
+   * 名称模糊搜索：同时匹配名称、别名、原名与英文名（如搜「老头环」命中「艾尔登法环」）
    */
   private applyNameFilter(qb: SelectQueryBuilder<PostGameEntity>, name?: string) {
     if (name) {
-      qb.andWhere('(game.name LIKE :game_name_kw OR game.aliases LIKE :game_name_kw)', { game_name_kw: `%${name}%` });
+      qb.andWhere(
+        '(game.name LIKE :game_name_kw OR game.aliases LIKE :game_name_kw OR game.originalName LIKE :game_name_kw OR game.englishName LIKE :game_name_kw)',
+        { game_name_kw: `%${name}%` },
+      );
     }
   }
 

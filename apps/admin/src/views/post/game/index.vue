@@ -3,7 +3,7 @@
     <div class="main-card">
       <FilterBar :loading="game.loading" @reset="game.resetQuery" @search="game.handleQuery">
         <el-form-item label="游戏名称">
-          <el-input v-model.trim="game.queryParams.name" clearable placeholder="名称或别名，如：老头环" @keyup.enter="game.handleQuery" />
+          <el-input v-model.trim="game.queryParams.name" clearable placeholder="名称/原名/英文名/别名" @keyup.enter="game.handleQuery" />
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="game.queryParams.status" placeholder="数据状态" clearable>
@@ -31,7 +31,13 @@
           </template>
         </el-table-column>
         <el-table-column align="center" label="别名" prop="aliases" show-overflow-tooltip min-width="150" />
-        <el-table-column align="center" label="平台" prop="platforms" show-overflow-tooltip width="130" />
+        <el-table-column align="center" label="发售平台" prop="platforms" show-overflow-tooltip width="150" />
+        <el-table-column align="center" label="年龄" prop="ageRating" width="90">
+          <template #default="scope">
+            <dict-tag v-if="scope.row.ageRating" type="game_age_rating" :value="scope.row.ageRating" />
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
         <el-table-column align="center" label="发售日期" prop="releaseDate" width="120">
           <template #default="scope">
             <span>{{ scope.row.releaseDate || '未定' }}</span>
@@ -64,17 +70,64 @@
           <el-form-item label="封面图片" prop="cover">
             <ImageUploadCover v-model="game.form.cover" path="game" :max-size="5" :before-upload-check="validateBeforeUpload" />
           </el-form-item>
-          <el-form-item label="别名" prop="aliases">
-            <el-input v-model.trim="game.form.aliases" clearable maxlength="255" placeholder="其它叫法，多个用逗号分隔，如：老头环,Elden Ring" show-word-limit />
+
+          <el-divider content-position="left">名称与译名</el-divider>
+          <el-form-item label="原名" prop="originalName">
+            <el-input v-model.trim="game.form.originalName" clearable maxlength="255" placeholder="首发语言原名，如：極道無賴：横浜マッサージ店編" show-word-limit />
           </el-form-item>
-          <el-form-item label="平台" prop="platforms">
-            <el-input v-model.trim="game.form.platforms" clearable maxlength="128" placeholder="多个用逗号分隔，如：PC,PS5,Switch" show-word-limit />
+          <el-form-item label="官方译名" prop="officialName">
+            <el-input v-model.trim="game.form.officialName" clearable maxlength="255" placeholder="官方中文版名称，如：极道无赖：横滨按摩店篇" show-word-limit />
           </el-form-item>
+          <el-form-item label="英文名" prop="englishName">
+            <el-input v-model.trim="game.form.englishName" clearable maxlength="255" placeholder="英文名称" show-word-limit />
+          </el-form-item>
+          <el-form-item label="别名/译名" prop="aliases">
+            <el-input v-model.trim="game.form.aliases" clearable maxlength="255" placeholder="常用译名、民间叫法，多个用逗号分隔，如：老头环,Elden Ring" show-word-limit />
+          </el-form-item>
+
+          <el-divider content-position="left">类型与平台</el-divider>
+          <el-form-item label="类型" prop="genres">
+            <el-select v-model="genreValues" multiple filterable clearable collapse-tags collapse-tags-tooltip placeholder="多选，选项在「系统管理 → 字典管理」维护" style="width: 100%">
+              <el-option v-for="dict in game_genre" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="发售平台" prop="platforms">
+            <el-select v-model="platformValues" multiple filterable clearable collapse-tags collapse-tags-tooltip placeholder="售卖商店多选，如 Steam、DLsite（字典维护）" style="width: 100%">
+              <el-option v-for="dict in game_platform" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="年龄判定" prop="ageRating">
+            <el-select v-model="game.form.ageRating" clearable placeholder="请选择年龄判定（字典维护）" style="width: 100%">
+              <el-option v-for="dict in game_age_rating" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="支持语言" prop="languages">
+            <el-select v-model="languageValues" multiple filterable clearable collapse-tags collapse-tags-tooltip placeholder="支持语言多选，如 简体中文、日语（字典维护）" style="width: 100%">
+              <el-option v-for="dict in game_language" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="开发商" prop="developer">
+            <el-input v-model.trim="game.form.developer" clearable maxlength="128" placeholder="开发商，如：WAKUWAKU" show-word-limit />
+          </el-form-item>
+          <el-form-item label="发行商" prop="publisher">
+            <el-input v-model.trim="game.form.publisher" clearable maxlength="128" placeholder="发行商，如：WAKUWAKU" show-word-limit />
+          </el-form-item>
+
+          <el-divider content-position="left">发售与简介</el-divider>
           <el-form-item label="发售日期" prop="releaseDate">
             <el-date-picker v-model="game.form.releaseDate" type="date" value-format="YYYY-MM-DD" placeholder="未定可留空" style="width: 100%" />
           </el-form-item>
+          <el-form-item label="游戏容量" prop="fileSize">
+            <el-input v-model.trim="game.form.fileSize" clearable maxlength="32" placeholder="如：1.12 GB，可留空" />
+          </el-form-item>
+          <el-form-item label="版本号" prop="version">
+            <el-input v-model.trim="game.form.version" clearable maxlength="32" placeholder="如：v1.0，可留空" />
+          </el-form-item>
           <el-form-item label="商店链接" prop="storeUrl">
             <el-input v-model.trim="game.form.storeUrl" clearable maxlength="512" placeholder="商店或官网链接，须以 http:// 或 https:// 开头" />
+          </el-form-item>
+          <el-form-item label="游戏简介" prop="description">
+            <el-input v-model="game.form.description" type="textarea" :rows="5" maxlength="5000" placeholder="关于游戏的介绍段落，展示在前台详情页简介区" show-word-limit />
           </el-form-item>
           <el-form-item label="排序" prop="sort">
             <el-input-number v-model="game.form.sort" :min="0" :step="1" controls-position="right" />
@@ -105,7 +158,7 @@ import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useCrud } from '@/composables/common/useCrud';
 import { useDict } from '@/composables/common/useDict';
 
-const { sys_normal_disable } = useDict('sys_normal_disable');
+const { sys_normal_disable, game_platform, game_genre, game_age_rating, game_language } = useDict('sys_normal_disable', 'game_platform', 'game_genre', 'game_age_rating', 'game_language');
 
 // ==================== 表单引用 ====================
 const gameRef = ref(null);
@@ -140,12 +193,40 @@ const game = useCrud({
   idKey: 'id',
   name: '游戏',
   query: { name: undefined, status: undefined, isAsc: 'descending', orderByColumn: 'createTime' },
-  form: { id: undefined, name: undefined, cover: undefined, aliases: undefined, platforms: undefined, releaseDate: undefined, storeUrl: undefined, sort: 0, status: '0' },
+  form: {
+    id: undefined, name: undefined, cover: undefined,
+    originalName: undefined, officialName: undefined, englishName: undefined, aliases: undefined,
+    genres: undefined, platforms: undefined, ageRating: undefined, languages: undefined, fileSize: undefined, version: undefined,
+    developer: undefined, publisher: undefined,
+    releaseDate: undefined, storeUrl: undefined, description: undefined,
+    sort: 0, status: '0'
+  },
   texts: {
     // 单行删除带游戏名称
     deleteConfirm: (ids, row) => `是否确认删除游戏${row?.name ? `"${row.name}"` : `编号为"${ids}"的数据项`}？`
   },
   formRef: gameRef
+});
+
+// 类型/发售平台在库中以逗号分隔字典值存储，表单用多选数组双向桥接
+const splitCsv = (val) => (val ? val.split(',').map((item) => item.trim()).filter(Boolean) : []);
+const genreValues = computed({
+  get: () => splitCsv(game.form.genres),
+  set: (val) => {
+    game.form.genres = val?.length ? val.join(',') : undefined;
+  }
+});
+const platformValues = computed({
+  get: () => splitCsv(game.form.platforms),
+  set: (val) => {
+    game.form.platforms = val?.length ? val.join(',') : undefined;
+  }
+});
+const languageValues = computed({
+  get: () => splitCsv(game.form.languages),
+  set: (val) => {
+    game.form.languages = val?.length ? val.join(',') : undefined;
+  }
 });
 
 // 上传前验证：必须填写名称（封面上传路径按名称归档，与专栏页同口径）

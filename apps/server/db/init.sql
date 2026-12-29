@@ -6501,9 +6501,20 @@ create table
     name varchar(128) not null comment '游戏名称',
     cover varchar(255) default null comment '封面',
     aliases varchar(255) default null comment '别名（多个用逗号分隔，搜索同时匹配名称与别名）',
-    platforms varchar(128) default null comment '平台（多个用逗号分隔）',
-    release_date varchar(10) default null comment '发售日期',
+    platforms varchar(128) default null comment '发售平台（售卖商店，字典 game_platform，多个用逗号分隔）',
+    release_date varchar(10) default null comment '首发日期（YYYY-MM-DD）',
     store_url varchar(512) default null comment '商店或官网链接',
+    developer varchar(128) default null comment '开发商',
+    original_name varchar(255) default null comment '原名',
+    official_name varchar(255) default null comment '官方译名',
+    english_name varchar(255) default null comment '英文名',
+    genres varchar(255) default null comment '类型（字典 game_genre，多个用逗号分隔）',
+    age_rating varchar(32) default null comment '年龄判定（字典 game_age_rating）',
+    languages varchar(128) default null comment '支持语言（字典 game_language，多个用逗号分隔）',
+    file_size varchar(32) default null comment '游戏容量',
+    version varchar(32) default null comment '版本号',
+    publisher varchar(128) default null comment '发行商',
+    description text default null comment '游戏简介',
     sort int (11) default null comment '排序',
     status char(1) default '0' comment '状态（0 正常 1 停用）',
     create_by varchar(64) default '' comment '创建者',
@@ -6538,3 +6549,60 @@ insert into sys_role_menu values ('3', '220');
 insert into sys_role_menu values ('3', '2200');
 insert into sys_role_menu values ('3', '2201');
 insert into sys_role_menu values ('3', '2202');
+
+-- ===== 游戏公开字典（is_public='Y' 游客可读，前台标签与管理端下拉共用；label=value 保证旧文本值直接兼容；game_platform 为售卖商店而非运行平台） =====
+insert into
+  sys_dict_type
+  (dict_id, dict_name, dict_type, status, is_public, dict_module, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (27, '游戏发售平台', 'game_platform', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏售卖商店多选项（Steam/DLsite 等）', '0'),
+  (28, '游戏类型', 'game_genre', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库类型多选项', '0'),
+  (29, '游戏年龄判定', 'game_age_rating', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库年龄分级单选项', '0'),
+  (30, '游戏支持语言', 'game_language', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库支持语言多选项', '0');
+
+insert into
+  sys_dict_data
+  (dict_code, dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (89, 1, 'Steam', 'Steam', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.steampowered.com/', '0'),
+  (90, 2, 'DLsite', 'DLsite', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.dlsite.com/', '0'),
+  (91, 3, 'FANZA', 'FANZA', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.fanza.co.jp/', '0'),
+  (92, 4, 'DMM', 'DMM', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.dmm.com/', '0'),
+  (93, 5, 'itch.io', 'itch.io', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://itch.io/', '0'),
+  (94, 6, 'BOOTH', 'BOOTH', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://booth.pm/', '0'),
+  (95, 7, 'Epic', 'Epic', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.epicgames.com/', '0'),
+  (96, 8, 'GOG', 'GOG', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.gog.com/', '0'),
+  (97, 9, 'App Store', 'App Store', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://apps.apple.com/', '0'),
+  (98, 10, '任天堂eShop', '任天堂eShop', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store-jp.nintendo.com/', '0'),
+  (99, 11, 'PS Store', 'PS Store', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.playstation.com/', '0'),
+  (100, 12, '微软商店', '微软商店', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://apps.microsoft.com/', '0'),
+  (101, 1, '模拟经营', '模拟经营', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (102, 2, '策略', '策略', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (103, 3, '角色扮演', '角色扮演', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (104, 4, '动作', '动作', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (105, 5, '冒险', '冒险', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (106, 6, '视觉小说', '视觉小说', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (107, 7, '恋爱养成', '恋爱养成', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (108, 8, '卡牌', '卡牌', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (109, 9, '射击', '射击', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (110, 10, '解谜', '解谜', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (111, 11, '肉鸽', '肉鸽', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (112, 12, '生存', '生存', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (113, 13, '恐怖', '恐怖', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (114, 14, '悬疑', '悬疑', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (115, 15, '战棋', '战棋', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (116, 16, '放置', '放置', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (117, 17, '休闲', '休闲', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (118, 18, '音乐', '音乐', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (119, 19, '体育', '体育', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (120, 20, '成人向', '成人向', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (121, 1, '全年龄', '全年龄', 'game_age_rating', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (122, 2, '12+', '12+', 'game_age_rating', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (123, 3, '14+', '14+', 'game_age_rating', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (124, 4, '16+', '16+', 'game_age_rating', '', 'warning', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (125, 5, '18+', '18+', 'game_age_rating', '', 'danger', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (126, 1, '简体中文', '简体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (127, 2, '繁体中文', '繁体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (128, 3, '日语', '日语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (129, 4, '英语', '英语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (130, 5, '韩语', '韩语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0');

@@ -62,9 +62,10 @@ describe('PostGameService', () => {
 
       const res = await service.findAll({ pageNum: 1, pageSize: 10, name: '老头环' } as any);
 
-      expect(gameChain.andWhere).toHaveBeenCalledWith('(game.name LIKE :game_name_kw OR game.aliases LIKE :game_name_kw)', {
-        game_name_kw: '%老头环%',
-      });
+      expect(gameChain.andWhere).toHaveBeenCalledWith(
+        '(game.name LIKE :game_name_kw OR game.aliases LIKE :game_name_kw OR game.originalName LIKE :game_name_kw OR game.englishName LIKE :game_name_kw)',
+        { game_name_kw: '%老头环%' },
+      );
       expect(articleChain.andWhere).not.toHaveBeenCalledWith('article.publishStatus = :publishStatus', expect.anything());
       expect(res.data.list[0].articleCount).toBe(5);
     });
@@ -110,6 +111,24 @@ describe('PostGameService', () => {
       const res = await service.findGuestOne(9);
 
       expect(res.data.articleCount).toBe(2);
+    });
+
+    it('详情与列表：游客字段白名单包含新增资料字段，不含内部管理列', async () => {
+      gameRepo.findOne.mockResolvedValue({ id: 9, name: '游戏B' });
+      articleChain.getRawMany.mockResolvedValue([]);
+
+      await service.findGuestOne(9);
+
+      const detailSelect = gameRepo.findOne.mock.calls[0][0].select;
+      const newFields = ['originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher'];
+      expect(detailSelect).toEqual(expect.arrayContaining(['description', 'developer', ...newFields]));
+      expect(detailSelect).not.toEqual(expect.arrayContaining(['delFlag', 'status', 'updateBy', 'engine', 'playMode', 'platformNote', 'releaseNote']));
+
+      await service.findGuestAll({ pageNum: 1, pageSize: 10 } as any);
+
+      const listSelect = gameChain.select.mock.calls[0][0];
+      expect(listSelect).toEqual(expect.arrayContaining(newFields.map((f) => `game.${f}`)));
+      expect(listSelect).not.toEqual(expect.arrayContaining(['game.delFlag', 'game.status', 'game.updateBy']));
     });
   });
 
@@ -161,6 +180,8 @@ describe('PostGameService', () => {
         platforms: 'PC,PS5',
         releaseDate: '2022-02-25',
         storeUrl: 'https://store.steampowered.com/app/1245620',
+        developer: 'FromSoftware',
+        description: '类魂动作角色扮演游戏。',
         sort: 10,
         status: '0',
       });
@@ -170,6 +191,34 @@ describe('PostGameService', () => {
 
       const empty = plainToInstance(CreatePostGameDto, { name: '未定发售', releaseDate: '', storeUrl: '' });
       expect(await validate(empty)).toHaveLength(0);
+    });
+
+    it('简介超长被拦截', async () => {
+      const dto = plainToInstance(CreatePostGameDto, { name: '游戏', description: '简'.repeat(5001) });
+
+      const errors = await validate(dto);
+      expect(errors.map((err) => err.property)).toEqual(['description']);
+    });
+
+    it('字典资料字段：正常填写通过，超长按字段拦截', async () => {
+      const ok = plainToInstance(CreatePostGameDto, {
+        name: '古式按摩店',
+        originalName: '極道無賴：横浜マッサージ店編',
+        officialName: '极道无赖：横滨按摩店篇',
+        englishName: 'Yakuza Rogue: Yokohama Massage Parlor Chapter',
+        genres: '模拟经营,策略,成人向',
+        ageRating: '18+',
+        platforms: 'Steam,DLsite',
+        languages: '日语,简体中文',
+        fileSize: '1.12 GB',
+        version: 'v1.0',
+        publisher: 'WAKUWAKU',
+      });
+      expect(await validate(ok)).toHaveLength(0);
+
+      const tooLong = plainToInstance(CreatePostGameDto, { name: '游戏', ageRating: '长'.repeat(33), platforms: '长'.repeat(129) });
+      const errors = await validate(tooLong);
+      expect(errors.map((err) => err.property).sort()).toEqual(['ageRating', 'platforms']);
     });
 
     it('非法日期格式、javascript: 链接、超长名称、负 sort 均被拦截', async () => {

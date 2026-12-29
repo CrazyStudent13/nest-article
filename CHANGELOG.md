@@ -2,6 +2,95 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.22.1（2026-12-29）
+
+游戏资料卡扩充与字典化（patch 版）：`post_game` 补齐原名、官方译名、英文名、类型、年龄判定、支持语言、游戏容量、版本号、发行商、开发商与游戏简介等资料列；类型、发售平台（售卖商店口径）、年龄判定、支持语言接入 4 组公开字典，前台与管理端共用；管理端游戏抽屉分组并改用字典多选/单选；前台游戏详情信息卡改为四列紧凑网格，年龄判定改带色文字、版本号作标题旁小标、简介收紧字号行高，发售平台标签支持按字典备注中的官网链接跳转。含数据库新增列与字典种子变更。
+
+### 新增
+
+- **游戏资料扩充与四组公开字典（server / shared / admin）**：新增 11 个资料列（开发商、原名、官方译名、英文名、类型、年龄判定、支持语言、游戏容量、版本号、发行商、简介）并纳入 DTO 校验与游客字段白名单；`game_platform`（Steam、DLsite、FANZA、DMM、itch.io、BOOTH、Epic、GOG、App Store、任天堂eShop、PS Store、微软商店，备注存官网链接）、`game_genre`（20 项）、`game_age_rating`（全年龄/12+/14+/16+/18+）、`game_language`（简中/繁中/日语/英语/韩语）4 组字典设为 `is_public='Y'`，`dict_label = dict_value` 与逗号分隔旧数据直接兼容。管理端表单按「名称与译名 / 类型与平台 / 发售与简介」分组，多选与单选均由字典驱动，列表增加发售平台与年龄判定列，名称搜索覆盖原名与英文名。
+
+### 变更
+
+- **前台游戏详情信息卡改版（client）**：信息区改四列网格与 dense 排列、封面缩至 140px、简介 13px 与 1.75 行高；版本号改为标题右侧括号小标，年龄判定改为按字典 `listClass` 着色的文字；发售平台标签在字典备注为 `http(s)://` 链接时渲染为新窗口外链（`rel="noopener noreferrer"`），无有效链接时仍为普通标签；`useDict` 的 `DictDataItem` 补充 `remark` 字段。
+
+### 升级提示
+
+> **含数据库新增列与字典种子变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前在目标库执行下面的一次性增量 SQL（`post_game` 新列勿重复 ADD，`sys_dict_type.dict_type` 有唯一索引，字典 INSERT 勿重复执行；`dict_id` / `dict_code` 由自增分配）。执行后到管理端「系统管理 → 字典管理」点击「刷新缓存」（或清理 Redis `sys_dict:*` 缓存键），否则游客端接口仍读旧字典缓存。
+
+```sql
+ALTER TABLE post_game
+  ADD COLUMN developer varchar(128) DEFAULT NULL COMMENT '开发商' AFTER store_url,
+  ADD COLUMN original_name varchar(255) DEFAULT NULL COMMENT '原名' AFTER developer,
+  ADD COLUMN official_name varchar(255) DEFAULT NULL COMMENT '官方译名' AFTER original_name,
+  ADD COLUMN english_name varchar(255) DEFAULT NULL COMMENT '英文名' AFTER official_name,
+  ADD COLUMN genres varchar(255) DEFAULT NULL COMMENT '类型（字典 game_genre，多个用逗号分隔）' AFTER english_name,
+  ADD COLUMN age_rating varchar(32) DEFAULT NULL COMMENT '年龄判定（字典 game_age_rating）' AFTER genres,
+  ADD COLUMN languages varchar(128) DEFAULT NULL COMMENT '支持语言（字典 game_language，多个用逗号分隔）' AFTER age_rating,
+  ADD COLUMN file_size varchar(32) DEFAULT NULL COMMENT '游戏容量' AFTER languages,
+  ADD COLUMN version varchar(32) DEFAULT NULL COMMENT '版本号' AFTER file_size,
+  ADD COLUMN publisher varchar(128) DEFAULT NULL COMMENT '发行商' AFTER version,
+  ADD COLUMN description text DEFAULT NULL COMMENT '游戏简介' AFTER publisher,
+  MODIFY COLUMN platforms varchar(128) DEFAULT NULL COMMENT '发售平台（售卖商店，字典 game_platform，多个用逗号分隔）',
+  MODIFY COLUMN release_date varchar(10) DEFAULT NULL COMMENT '首发日期（YYYY-MM-DD）';
+
+-- ===== 游戏公开字典（is_public='Y' 游客可读，前台标签与管理端下拉共用；label=value 保证旧文本值直接兼容；game_platform 为售卖商店而非运行平台） =====
+INSERT INTO sys_dict_type (dict_name, dict_type, status, is_public, dict_module, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  ('游戏发售平台', 'game_platform', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏售卖商店多选项（Steam/DLsite 等）', '0'),
+  ('游戏类型', 'game_genre', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库类型多选项', '0'),
+  ('游戏年龄判定', 'game_age_rating', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库年龄分级单选项', '0'),
+  ('游戏支持语言', 'game_language', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库支持语言多选项', '0');
+
+INSERT INTO sys_dict_data (dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (1, 'Steam', 'Steam', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.steampowered.com/', '0'),
+  (2, 'DLsite', 'DLsite', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.dlsite.com/', '0'),
+  (3, 'FANZA', 'FANZA', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.fanza.co.jp/', '0'),
+  (4, 'DMM', 'DMM', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.dmm.com/', '0'),
+  (5, 'itch.io', 'itch.io', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://itch.io/', '0'),
+  (6, 'BOOTH', 'BOOTH', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://booth.pm/', '0'),
+  (7, 'Epic', 'Epic', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.epicgames.com/', '0'),
+  (8, 'GOG', 'GOG', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.gog.com/', '0'),
+  (9, 'App Store', 'App Store', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://apps.apple.com/', '0'),
+  (10, '任天堂eShop', '任天堂eShop', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store-jp.nintendo.com/', '0'),
+  (11, 'PS Store', 'PS Store', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.playstation.com/', '0'),
+  (12, '微软商店', '微软商店', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://apps.microsoft.com/', '0'),
+  (1, '模拟经营', '模拟经营', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (2, '策略', '策略', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (3, '角色扮演', '角色扮演', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (4, '动作', '动作', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (5, '冒险', '冒险', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (6, '视觉小说', '视觉小说', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (7, '恋爱养成', '恋爱养成', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (8, '卡牌', '卡牌', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (9, '射击', '射击', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (10, '解谜', '解谜', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (11, '肉鸽', '肉鸽', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (12, '生存', '生存', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (13, '恐怖', '恐怖', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (14, '悬疑', '悬疑', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (15, '战棋', '战棋', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (16, '放置', '放置', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (17, '休闲', '休闲', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (18, '音乐', '音乐', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (19, '体育', '体育', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (20, '成人向', '成人向', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (1, '全年龄', '全年龄', 'game_age_rating', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (2, '12+', '12+', 'game_age_rating', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (3, '14+', '14+', 'game_age_rating', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (4, '16+', '16+', 'game_age_rating', '', 'warning', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (5, '18+', '18+', 'game_age_rating', '', 'danger', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (1, '简体中文', '简体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (2, '繁体中文', '繁体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (3, '日语', '日语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (4, '英语', '英语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (5, '韩语', '韩语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0');
+```
+
+- **旧平台数据说明**：若已有游戏 `platforms` 存的是运行平台文本（如 `PC`），前台会原样显示为不可点击的标签；可在管理端编辑该游戏，改选售卖商店字典项。
+- **重建范围**：`server` / `client` / `admin` / `docs` 同批重建即可；无新增菜单权限，管理端无需重新登录。
+
 ## v1.22.0（2026-12-29）
 
 游戏库模块（minor 版）：管理端维护的全局游戏目录（无归属用户、无发布/审核流程），文章可关联游戏——管理端游戏管理页与文章编辑器/列表/快速编辑抽屉的关联与筛选，前台游戏详情页与文章详情游戏徽标、发布弹窗关联入口；同批移除管理端文章编辑器无效的定时发布选择器。含数据库结构变更（新增 `post_game` 表、`post_article` 新增 `game_id` 列）与游戏管理菜单权限种子。
