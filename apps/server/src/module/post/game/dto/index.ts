@@ -15,6 +15,12 @@ export class CreatePostGameDto {
   @Length(0, 255)
   cover?: string;
 
+  @ApiProperty({ required: false, description: '游戏图标（方形小图）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  icon?: string;
+
   @ApiProperty({ required: false, description: '别名（多个用逗号分隔）' })
   @IsOptional()
   @IsString()

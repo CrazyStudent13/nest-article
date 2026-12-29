@@ -11,7 +11,7 @@ import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto } from './dto/ind
 import { UserDto } from 'src/module/system/user/user.decorator';
 
 const GUEST_GAME_FIELDS: Array<keyof PostGameEntity> = [
-  'id', 'name', 'cover', 'aliases', 'platforms', 'releaseDate', 'storeUrl', 'developer',
+  'id', 'name', 'cover', 'icon', 'aliases', 'platforms', 'releaseDate', 'storeUrl', 'developer',
   'originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher',
   'description', 'sort', 'createTime',
 ];

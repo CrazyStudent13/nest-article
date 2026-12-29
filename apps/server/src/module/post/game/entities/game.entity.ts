@@ -25,6 +25,10 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'cover', length: 255, nullable: true, comment: '封面' })
   public cover: string;
 
+  @ApiProperty({ type: String, description: '游戏图标（方形小图，用于列表缩略与外部应用对齐）', required: false })
+  @Column({ type: 'varchar', name: 'icon', length: 255, nullable: true, comment: '游戏图标' })
+  public icon: string;
+
   @ApiProperty({ type: String, description: '别名（多个用逗号分隔）', required: false })
   @Column({ type: 'varchar', name: 'aliases', length: 255, nullable: true, comment: '别名（多个用逗号分隔）' })
   public aliases: string;
