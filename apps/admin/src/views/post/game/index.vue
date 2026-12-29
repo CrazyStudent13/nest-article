@@ -180,7 +180,18 @@
             <el-input v-model.trim="game.form.version" clearable maxlength="32" placeholder="如：v1.0，可留空" />
           </el-form-item>
           <el-form-item label="商店链接" prop="storeUrl">
-            <el-input v-model.trim="game.form.storeUrl" clearable maxlength="512" placeholder="商店或官网链接，须以 http:// 或 https:// 开头" />
+            <el-input v-model.trim="game.form.storeUrl" clearable maxlength="512" placeholder="商店或官网链接，须以 http:// 或 https:// 开头" @input="syncSteamAppId" />
+          </el-form-item>
+          <el-form-item label="Steam AppID" prop="steamAppId">
+            <el-input-number
+              v-model="game.form.steamAppId"
+              :min="1"
+              :max="2147483647"
+              :step="1"
+              controls-position="right"
+              placeholder="可从商店链接自动识别，可留空"
+              style="width: 100%"
+            />
           </el-form-item>
           <el-form-item label="游戏简介" prop="description">
             <el-input v-model="game.form.description" type="textarea" :rows="5" maxlength="5000" placeholder="关于游戏的介绍段落，展示在前台详情页简介区" show-word-limit />
@@ -277,7 +288,7 @@ const game = useCrud({
     originalName: undefined, officialName: undefined, englishName: undefined, aliases: undefined,
     genres: undefined, platforms: undefined, ageRating: undefined, languages: undefined, fileSize: undefined, version: undefined,
     developer: undefined, publisher: undefined,
-    releaseDate: undefined, storeUrl: undefined, description: undefined,
+    releaseDate: undefined, storeUrl: undefined, steamAppId: undefined, description: undefined,
     sort: 0, status: '0'
   },
   texts: {
@@ -287,26 +298,18 @@ const game = useCrud({
   formRef: gameRef
 });
 
-// 类型/发售平台在库中以逗号分隔字典值存储，表单用多选数组双向桥接
+// 类型/发售平台/支持语言在库中以逗号分隔字典值存储，表单用多选数组双向桥接
 const splitCsv = (val) => (val ? val.split(',').map((item) => item.trim()).filter(Boolean) : []);
-const genreValues = computed({
-  get: () => splitCsv(game.form.genres),
-  set: (val) => {
-    game.form.genres = val?.length ? val.join(',') : undefined;
-  }
-});
-const platformValues = computed({
-  get: () => splitCsv(game.form.platforms),
-  set: (val) => {
-    game.form.platforms = val?.length ? val.join(',') : undefined;
-  }
-});
-const languageValues = computed({
-  get: () => splitCsv(game.form.languages),
-  set: (val) => {
-    game.form.languages = val?.length ? val.join(',') : undefined;
-  }
-});
+const csvModel = (form, key) =>
+  computed({
+    get: () => splitCsv(form[key]),
+    set: (val) => {
+      form[key] = val?.length ? val.join(',') : undefined;
+    }
+  });
+const genreValues = csvModel(game.form, 'genres');
+const platformValues = csvModel(game.form, 'platforms');
+const languageValues = csvModel(game.form, 'languages');
 
 // 列表平台列：CSV 字典值映射为 label 文本（卡片不再展示平台，列表快捷查看）
 const platformLabels = (val) =>
@@ -331,7 +334,15 @@ const sortKey = computed({
   }
 });
 
-// 上传前验证：必须填写名称（封面上传路径按名称归档，与专栏页同口径）
+// 商店链接为 Steam 时自动识别 AppID（store.steampowered.com 或 steamcommunity.com 的 /app/<id>），仅响应用户输入与粘贴，回填不触发
+const syncSteamAppId = (url) => {
+  const match = /(?:store\.steampowered\.com|steamcommunity\.com)\/app\/(\d+)/.exec(url || '');
+  if (match) {
+    game.form.steamAppId = Number(match[1]);
+  }
+};
+
+// 上传前验证：必须填写游戏名称（封面与图标共用）
 const validateBeforeUpload = () => {
   if (!game.form.name || !game.form.name.trim()) {
     ElMessage.warning('请先填写游戏名称');
