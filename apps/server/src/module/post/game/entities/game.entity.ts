@@ -29,8 +29,8 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'aliases', length: 255, nullable: true, comment: '别名（多个用逗号分隔）' })
   public aliases: string;
 
-  @ApiProperty({ type: String, description: '平台（多个用逗号分隔）', required: false })
-  @Column({ type: 'varchar', name: 'platforms', length: 128, nullable: true, comment: '平台（多个用逗号分隔）' })
+  @ApiProperty({ type: String, description: '发售平台（售卖商店，字典 game_platform 值，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'platforms', length: 128, nullable: true, comment: '发售平台（售卖商店，字典 game_platform，多个用逗号分隔）' })
   public platforms: string;
 
   @ApiProperty({ type: String, description: '发售日期（YYYY-MM-DD）', required: false })
@@ -41,6 +41,50 @@ export class PostGameEntity extends BaseEntity {
   @ApiProperty({ type: String, description: '商店或官网链接', required: false })
   @Column({ type: 'varchar', name: 'store_url', length: 512, nullable: true, comment: '商店或官网链接' })
   public storeUrl: string;
+
+  @ApiProperty({ type: String, description: '原名', required: false })
+  @Column({ type: 'varchar', name: 'original_name', length: 255, nullable: true, comment: '原名' })
+  public originalName: string;
+
+  @ApiProperty({ type: String, description: '官方译名', required: false })
+  @Column({ type: 'varchar', name: 'official_name', length: 255, nullable: true, comment: '官方译名' })
+  public officialName: string;
+
+  @ApiProperty({ type: String, description: '英文名', required: false })
+  @Column({ type: 'varchar', name: 'english_name', length: 255, nullable: true, comment: '英文名' })
+  public englishName: string;
+
+  @ApiProperty({ type: String, description: '类型（字典 game_genre 值，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'genres', length: 255, nullable: true, comment: '类型（字典 game_genre，多个用逗号分隔）' })
+  public genres: string;
+
+  @ApiProperty({ type: String, description: '年龄判定（字典 game_age_rating 值）', required: false })
+  @Column({ type: 'varchar', name: 'age_rating', length: 32, nullable: true, comment: '年龄判定（字典 game_age_rating）' })
+  public ageRating: string;
+
+  @ApiProperty({ type: String, description: '支持语言（字典 game_language 值，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'languages', length: 128, nullable: true, comment: '支持语言（字典 game_language，多个用逗号分隔）' })
+  public languages: string;
+
+  @ApiProperty({ type: String, description: '游戏容量（如 1.12 GB）', required: false })
+  @Column({ type: 'varchar', name: 'file_size', length: 32, nullable: true, comment: '游戏容量' })
+  public fileSize: string;
+
+  @ApiProperty({ type: String, description: '版本号（如 v1.0）', required: false })
+  @Column({ type: 'varchar', name: 'version', length: 32, nullable: true, comment: '版本号' })
+  public version: string;
+
+  @ApiProperty({ type: String, description: '发行商', required: false })
+  @Column({ type: 'varchar', name: 'publisher', length: 128, nullable: true, comment: '发行商' })
+  public publisher: string;
+
+  @ApiProperty({ type: String, description: '开发商', required: false })
+  @Column({ type: 'varchar', name: 'developer', length: 128, nullable: true, comment: '开发商' })
+  public developer: string;
+
+  @ApiProperty({ type: String, description: '游戏简介', required: false })
+  @Column({ type: 'text', name: 'description', nullable: true, comment: '游戏简介' })
+  public description: string;
 
   @ApiProperty({ type: Number, description: '排序', required: false })
   @Column({ type: 'int', name: 'sort', nullable: true, comment: '排序' })

@@ -21,7 +21,7 @@ export class CreatePostGameDto {
   @Length(0, 255)
   aliases?: string;
 
-  @ApiProperty({ required: false, description: '平台（多个用逗号分隔）' })
+  @ApiProperty({ required: false, description: '发售平台（售卖商店，字典 game_platform 值，多个用逗号分隔）' })
   @IsOptional()
   @IsString()
   @Length(0, 128)
@@ -41,6 +41,72 @@ export class CreatePostGameDto {
   @ValidateIf((o) => !!o.storeUrl)
   @Matches(/^https?:\/\/\S+$/, { message: '商店链接须以 http:// 或 https:// 开头' })
   storeUrl?: string;
+
+  @ApiProperty({ required: false, description: '原名' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  originalName?: string;
+
+  @ApiProperty({ required: false, description: '官方译名' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  officialName?: string;
+
+  @ApiProperty({ required: false, description: '英文名' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  englishName?: string;
+
+  @ApiProperty({ required: false, description: '类型（字典 game_genre 值，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  genres?: string;
+
+  @ApiProperty({ required: false, description: '年龄判定（字典 game_age_rating 值）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 32)
+  ageRating?: string;
+
+  @ApiProperty({ required: false, description: '支持语言（字典 game_language 值，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 128)
+  languages?: string;
+
+  @ApiProperty({ required: false, description: '游戏容量（如 1.12 GB）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 32)
+  fileSize?: string;
+
+  @ApiProperty({ required: false, description: '版本号（如 v1.0）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 32)
+  version?: string;
+
+  @ApiProperty({ required: false, description: '发行商' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 128)
+  publisher?: string;
+
+  @ApiProperty({ required: false, description: '开发商' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 128)
+  developer?: string;
+
+  @ApiProperty({ required: false, description: '游戏简介' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 5000)
+  description?: string;
 
   @ApiProperty({ required: false, description: '排序' })
   @IsOptional()
@@ -62,7 +128,7 @@ export class UpdatePostGameDto extends CreatePostGameDto {
 }
 
 export class ListPostGameDto extends PagingDto {
-  @ApiProperty({ required: false, description: '游戏名称（模糊搜索，同时匹配别名）' })
+  @ApiProperty({ required: false, description: '游戏名称（模糊搜索，同时匹配别名、原名、英文名）' })
   @IsOptional()
   @IsString()
   name?: string;
