@@ -80,27 +80,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
+import type { Game } from '@nest-article/shared';
+
 import useDictStore from '@/store/modules/dict';
 import { getImageUrl } from '@/utils/image';
-
-interface GameHoverCardGame {
-  name?: string;
-  cover?: string;
-  icon?: string;
-  aliases?: string;
-  originalName?: string;
-  englishName?: string;
-  genres?: string;
-  ageRating?: string;
-  languages?: string;
-  developer?: string;
-  publisher?: string;
-  releaseDate?: string;
-  storeUrl?: string;
-  fileSize?: string;
-  version?: string;
-  description?: string;
-}
 
 interface DictItem {
   label: string;
@@ -109,7 +92,7 @@ interface DictItem {
 }
 
 const props = defineProps<{
-  game: GameHoverCardGame;
+  game: Game;
 }>();
 
 // 字典经 store 读取：useDict 返回对象的索引签名在 TS 解构下不可用
