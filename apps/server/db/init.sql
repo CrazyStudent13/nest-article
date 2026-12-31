@@ -5843,7 +5843,7 @@ values
     sysdate(),
     '',
     null,
-    ''
+    '系统默认示例任务（无参）：演示无参任务调用，初始为暂停状态'
   );
 
 insert into
@@ -5862,7 +5862,7 @@ values
     sysdate(),
     '',
     null,
-    ''
+    '系统默认示例任务（有参）：演示带字符串参数的任务调用，初始为暂停状态'
   );
 
 insert into
@@ -5881,7 +5881,26 @@ values
     sysdate(),
     '',
     null,
-    ''
+    '系统默认示例任务（多参）：演示多类型参数的任务调用，初始为暂停状态'
+  );
+
+insert into
+  sys_job
+values
+  (
+    4,
+    'Steam 游戏资料同步',
+    'DEFAULT',
+    'task.syncSteamGame',
+    '0 0/10 * * * ?',
+    '3',
+    '1',
+    '0',
+    'admin',
+    sysdate(),
+    '',
+    null,
+    '从 Steam 逐条抓取并校对游戏资料；每 10 分钟只同步一条最久未同步的游戏，慢速轮转避免全量抓取触发限流'
   );
 
 -- ----------------------------
@@ -6534,6 +6553,30 @@ create table
     del_flag char(1) default '0' comment '删除标志（0 代表存在 1 代表删除）',
     primary key (id)
   ) engine = innodb comment = '游戏库';
+
+-- 游戏资料同步记录表（Steam 等外部来源抓取暂存、自动补齐审计与冲突处理；每次单游戏同步落一条）
+drop table if exists post_game_source_sync;
+
+create table
+  post_game_source_sync (
+    id int not null auto_increment comment '同步记录ID',
+    game_id int not null comment '游戏ID',
+    game_name varchar(128) not null default '' comment '游戏名称快照',
+    game_icon varchar(255) default null comment '游戏图标快照',
+    source varchar(32) not null default 'steam' comment '资料来源',
+    source_key varchar(64) default null comment '来源匹配键（Steam AppID）',
+    trigger_type varchar(16) not null default 'manual' comment '触发方式（manual/schedule）',
+    status varchar(16) not null default 'success' comment '同步状态（success/failed）',
+    error_message varchar(500) default null comment '失败原因',
+    auto_filled json default null comment '自动补齐字段列表',
+    conflicts json default null comment '冲突字段列表（含待处理/采用/忽略状态）',
+    operator varchar(64) not null default '' comment '操作人',
+    synced_at datetime default null comment '同步时间',
+    create_time datetime default current_timestamp comment '创建时间',
+    primary key (id),
+    key idx_game_sync_game (game_id),
+    key idx_game_sync_synced (synced_at)
+  ) engine = innodb comment = '游戏资料同步记录';
 
 -- ===== 游戏管理菜单 / 权限 =====
 -- 入口置于「内容管理 → 游戏管理」（排在审核规则之后）；普通角色（role_id=2）授予全部按钮，

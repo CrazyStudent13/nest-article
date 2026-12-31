@@ -31,8 +31,8 @@ export class TaskService implements OnModuleInit {
         // 获取或创建服务实例
         let serviceInstance = this.serviceInstances.get(classOrigin.name);
         if (!serviceInstance) {
-          // 动态获取服务实例
-          serviceInstance = await this.moduleRef.get(classOrigin);
+          // 动态获取服务实例（@Task 可声明在任意业务模块，需跨模块查找）
+          serviceInstance = await this.moduleRef.get(classOrigin, { strict: false });
           this.serviceInstances.set(classOrigin.name, serviceInstance);
         }
 

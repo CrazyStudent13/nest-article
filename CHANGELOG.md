@@ -2,6 +2,66 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.25.0（2027-01-01）
+
+Steam 游戏资料同步与定时任务体验（minor 版）：支持按 Steam AppID 抓取五语言资料，空值自动补齐、已有值差异进入冲突提醒并支持逐项采用或忽略；管理端游戏列表接入单条同步、待处理冲突角标与资料同步抽屉；默认启用每 10 分钟轮转同步单条游戏的定时任务。定时任务页重做列表与右侧调度日志抽屉，补充最近执行、调度状态说明与可读执行频率。含同步记录表与定时任务种子变更。
+
+### 新增
+
+- **Steam 游戏资料同步与冲突处理（server / shared / admin）**：按 Steam AppID 请求简中、繁中、英、日、韩五语言 `appdetails`（英文基础数据失败即终止，其余语言失败仅跳过该语言），支持五语言简介与别名、首发名、年龄分级、容量、类型、平台等资料；空值自动写入并记入 `autoFilled`，已有值不一致保留原值并生成待处理冲突。新增 `post_game_source_sync` 同步记录表与 `/post/game/sync` 下的摘要、总览、手动同步单条、冲突处理接口，权限复用 `post:game:list` / `post:game:edit`；成功同步（含资料无变化）刷新游戏 `updateTime` 作为校对时间。
+- **管理端资料同步入口与抽屉（admin）**：游戏列表操作列新增「同步」（未设置 Steam AppID 时禁用并提示原因），工具条「资料同步」按钮带待处理冲突数角标；同步抽屉按游戏折叠展示字段差异与冲突，支持逐项或批量「采用抓取值 / 忽略」，并展示同步记录、手动或定时触发方式、自动补齐明细与失败原因。
+- **默认 Steam 定时轮转任务（server）**：`task.syncSteamGame` 每次只处理一条最久未同步的正常状态 Steam 游戏，进程内防重入锁让手动与定时共用同一串行约束；`TaskService` 改为跨模块解析 `@Task` 所在服务实例。初始化脚本新增默认启用的「Steam 游戏资料同步」任务（Cron `0 0/10 * * * ?`，错过策略为放弃执行、禁止并发），并为系统示例任务补充任务描述。
+
+### 变更
+
+- **定时任务页与调度日志抽屉（admin / server）**：移除旧独立日志页（`/monitor/job-log`）、前端 `delJobLog` 及旧日志页文件，改为任务列表当前页右侧抽屉（支持单任务或全部日志、状态与日期筛选、展开详情、刷新、清空与导出），顶部展示任务描述、执行频率、原始 Cron 与调用方法，日期范围改单月面板，整体统一白底卡片风格。
+- **任务列表与表单展示（admin / server）**：任务列表按 `jobId` 升序排列；列表移除任务描述独立列改为悬浮任务名称展示描述，频率列只保留可读文字；新增「最近执行」列由列表接口批量关联最新日志返回时间与结果；状态列改为「调度状态（已启用 / 已暂停）」并附问号说明；任务描述移至编辑表单底部 `textarea`，任务详细弹窗改为卡片式信息布局；导出新增任务描述列。`v-no-enter` 放行多行文本框回车换行，其余输入框仍拦截 Enter。
+
+### 修复
+
+- **多行文本框回车被拦截（admin）**：表单 `v-no-enter` 指令此前会拦截 `TEXTAREA` 的 Enter 换行，现仅对非多行输入框阻止默认行为。
+
+### 升级注意
+
+> **含新建表与定时任务种子变更**。全新环境直接使用更新后的 `init.sql`（默认任务 ID 为 4）；存量库**勿重跑全量 `init.sql`**（会 drop 重建），请在目标库执行下面的增量 SQL。SQL 按任务名称做存在性检查，已有同名任务时保留现有配置；`job_id` 交由自增生成。
+
+```sql
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 1) 新建游戏资料同步记录表（已存在则跳过）
+CREATE TABLE IF NOT EXISTS post_game_source_sync (
+  id int not null auto_increment comment '同步记录ID',
+  game_id int not null comment '游戏ID',
+  game_name varchar(128) not null default '' comment '游戏名称快照',
+  game_icon varchar(255) default null comment '游戏图标快照',
+  source varchar(32) not null default 'steam' comment '资料来源',
+  source_key varchar(64) default null comment '来源匹配键（Steam AppID）',
+  trigger_type varchar(16) not null default 'manual' comment '触发方式（manual/schedule）',
+  status varchar(16) not null default 'success' comment '同步状态（success/failed）',
+  error_message varchar(500) default null comment '失败原因',
+  auto_filled json default null comment '自动补齐字段列表',
+  conflicts json default null comment '冲突字段列表（含待处理/采用/忽略状态）',
+  operator varchar(64) not null default '' comment '操作人',
+  synced_at datetime default null comment '同步时间',
+  create_time datetime default current_timestamp comment '创建时间',
+  primary key (id),
+  key idx_game_sync_game (game_id),
+  key idx_game_sync_synced (synced_at)
+) engine = innodb comment = '游戏资料同步记录';
+
+-- 2) 种子新增 Steam 定时同步任务（默认启用，同名任务已存在则跳过）
+INSERT INTO sys_job
+  (job_name, job_group, invoke_target, cron_expression, misfire_policy, concurrent, status, create_by, create_time, remark)
+SELECT 'Steam 游戏资料同步', 'DEFAULT', 'task.syncSteamGame', '0 0/10 * * * ?', '3', '1', '0', 'admin', sysdate(),
+       '从 Steam 逐条抓取并校对游戏资料；每 10 分钟只同步一条最久未同步的游戏，慢速轮转避免全量抓取触发限流'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_job WHERE job_name = 'Steam 游戏资料同步');
+```
+
+- **定时任务生效顺序与限流**：调度器只在 `server` 启动时加载 `status = '0'` 的任务，请先执行增量 SQL 再重启/重建 `server` 容器。默认任务插入后为启用状态，每 10 分钟只同步一条最久未同步游戏（单条约请求 5 个语言接口，请求间由后端串行锁保护）；若想先观察，可在「系统监控 → 定时任务」点击状态标签暂停。
+- **同步权限与网络**：同步接口复用现有 `post:game:list`（查看摘要/总览/列表按钮）与 `post:game:edit`（手动同步/处理冲突），无新增菜单或按钮权限种子，已有游戏管理权限的角色无需重新授权；`server` 容器需可访问 `store.steampowered.com`。仅未设置 Steam AppID 的游戏无法同步。
+- **重建范围**：本次涉及 `server` / `admin` / `client` / `docs`（`client` 因共享类型包版本对齐一并校验重建），发布后重建上述端并硬刷新浏览器；无字典变更，无需刷新字典缓存。
+
 ## v1.24.0（2026-12-31）
 
 游戏资料维护体验与多平台商店链接（minor 版）：商店链接改为多平台列表维护并同步展示到前台详情页与管理端悬浮资料卡；游戏别名按简中/繁中/英/日/韩五语言拆列存储与维护，原名明确为首发名并移除旧官方译名/英文名列；游戏容量拆分为数值加单位下拉（GB/MB/KB 字典化）；游戏编辑抽屉重排分组与媒体/发售信息布局、修复编辑回填与空值保存，图标上传改为只展示图标本体与悬停更换按钮；数据字典新增独立「游戏管理」模块并新增容量单位字典。含数据库列调整与字典种子变更。

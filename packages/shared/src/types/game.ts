@@ -45,6 +45,105 @@ export function getGameStoreLinks(source: { storeLinks?: GameStoreLink[] | null;
 }
 
 /**
+ * 游戏资料同步字段名（server PostGameEntity 属性名；覆盖 Steam 可抓取的资料字段）
+ */
+export type GameSyncField =
+  | 'developer'
+  | 'publisher'
+  | 'releaseDate'
+  | 'languages'
+  | 'ageRating'
+  | 'fileSize'
+  | 'originalName'
+  | 'cover'
+  | 'storeLinks'
+  | 'aliasesZhHans'
+  | 'aliasesZhHant'
+  | 'aliasesEn'
+  | 'aliasesJa'
+  | 'aliasesKo'
+  | 'genres'
+  | 'platforms'
+  | 'descriptionZhHans'
+  | 'descriptionZhHant'
+  | 'descriptionEn'
+  | 'descriptionJa'
+  | 'descriptionKo';
+
+/** 同步自动补齐的记录项（只读审计） */
+export interface GameSyncAutoFilledItem {
+  field: GameSyncField;
+  label: string;
+  value: string;
+}
+
+/** 同步冲突项（库里已有值且与抓取值不一致，保留现值等待采用或忽略） */
+export interface GameSyncConflictItem {
+  field: GameSyncField;
+  label: string;
+  currentValue: string;
+  suggestedValue: string;
+  status: 'pending' | 'adopted' | 'ignored';
+}
+
+/** 冲突提醒分组中的冲突条目（带所属同步记录 ID） */
+export interface GameSyncConflictEntry extends GameSyncConflictItem {
+  recordId: number;
+}
+
+/** 冲突提醒按游戏分组（取每个游戏最新一次同步记录中的待处理冲突） */
+export interface GameSyncConflictGroup {
+  gameId: number;
+  gameName: string;
+  gameIcon: string | null;
+  recordId: number;
+  syncedAt: string | null;
+  conflicts: GameSyncConflictEntry[];
+}
+
+/** 同步记录列表项（最近历史，供自动补齐审计与失败排查） */
+export interface GameSyncRecordItem {
+  id: number;
+  gameId: number;
+  gameName: string;
+  gameIcon: string | null;
+  source: string;
+  triggerType: GameSyncTriggerType;
+  operator: string;
+  status: 'success' | 'failed';
+  errorMessage: string | null;
+  autoFilled: GameSyncAutoFilledItem[];
+  autoFilledCount: number;
+  conflictCount: number;
+  pendingConflictCount: number;
+  syncedAt: string | null;
+}
+
+export type GameSyncTriggerType = 'manual' | 'schedule';
+
+export interface GameSyncSummary {
+  pendingGames: number;
+  pendingConflicts: number;
+  totalRecords: number;
+  failedRecords: number;
+}
+
+export interface GameSyncOverview {
+  summary: GameSyncSummary;
+  conflictGroups: GameSyncConflictGroup[];
+  records: GameSyncRecordItem[];
+}
+
+/** 单条手动同步结果 */
+export interface GameSyncResult {
+  recordId: number;
+  gameId: number;
+  gameName: string;
+  autoFilled: GameSyncAutoFilledItem[];
+  conflicts: GameSyncConflictItem[];
+}
+
+/**
  * 游戏线格式类型（PostGameEntity 的 JSON 序列化形状）
  *
  * 游戏库是管理端维护的全局目录（无归属用户、无发布/审核流程），任何作者都可把文章关联到正常状态的游戏。

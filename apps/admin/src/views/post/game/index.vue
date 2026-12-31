@@ -64,6 +64,11 @@
           <el-button v-hasPermi="['post:game:add']" :icon="Plus" plain type="primary" @click="game.handleAdd">新增</el-button>
         </el-col>
         <el-col :span="1.5">
+          <el-badge :hidden="!syncSummary.pendingConflicts" :max="99" :value="syncSummary.pendingConflicts">
+            <el-button v-hasPermi="['post:game:list']" :icon="Refresh" plain type="primary" @click="openSyncDrawer">资料同步</el-button>
+          </el-badge>
+        </el-col>
+        <el-col :span="1.5">
           <el-button v-hasPermi="['post:game:remove']" :disabled="game.multiple" :icon="Delete" plain type="danger" @click="game.handleDelete">删除</el-button>
         </el-col>
       </el-row>
@@ -94,8 +99,23 @@
         <el-table-column align="center" label="排序" prop="sort" width="80" />
         <el-table-column align="center" label="校对时间" prop="updateTime" width="180" />
         <el-table-column align="center" label="创建时间" prop="createTime" width="180" />
-        <el-table-column align="center" class-name="small-padding" fixed="right" label="操作" width="180">
+        <el-table-column align="center" class-name="small-padding" fixed="right" label="操作" width="240">
           <template #default="scope">
+            <el-tooltip :content="syncDisabledReason(scope.row)" :disabled="!syncDisabledReason(scope.row)" placement="top">
+              <span class="sync-row-btn-wrap">
+                <el-button
+                  v-hasPermi="['post:game:edit']"
+                  :disabled="!!syncDisabledReason(scope.row) || syncingRowId === scope.row.id"
+                  :icon="Refresh"
+                  :loading="syncingRowId === scope.row.id"
+                  link
+                  type="primary"
+                  @click="handleSyncRow(scope.row)"
+                >
+                  同步
+                </el-button>
+              </span>
+            </el-tooltip>
             <el-button v-hasPermi="['post:game:edit']" :icon="Edit" link type="primary" @click="game.handleUpdate(scope.row)">修改</el-button>
             <el-button v-hasPermi="['post:game:remove']" :icon="Delete" link type="danger" @click="game.handleDelete(scope.row)">删除</el-button>
           </template>
@@ -334,19 +354,24 @@
           </div>
         </template>
       </el-drawer>
+
+      <!-- 游戏资料同步抽屉（冲突提醒 + 同步记录） -->
+      <GameSyncDrawer v-model="syncDrawerVisible" @changed="handleSyncChanged" />
     </div>
   </div>
 </template>
 
 <script setup name="Game">
 // ==================== 导入区域 ====================
-import { Delete, Edit, Plus } from '@element-plus/icons-vue';
+import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 import { detectStorePlatform } from '@nest-article/shared';
 
-import { listGame, addGame, delGame, getGame, updateGame } from '@/api/post/game';
+import { listGame, addGame, delGame, getGame, updateGame, syncGame, getGameSyncSummary } from '@/api/post/game';
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useCrud } from '@/composables/common/useCrud';
 import { useDict } from '@/composables/common/useDict';
+
+import GameSyncDrawer from './components/GameSyncDrawer.vue';
 
 const { sys_normal_disable, game_platform, game_genre, game_age_rating, game_language, game_file_size_unit } = useDict(
   'sys_normal_disable',
@@ -609,7 +634,69 @@ const validateBeforeUpload = () => {
   return true;
 };
 
+// 游戏资料同步：列表操作列单条手动同步 + 同步抽屉（冲突提醒/同步记录）
+const syncDrawerVisible = ref(false);
+const syncingRowId = ref(null);
+const syncSummary = reactive({
+  pendingGames: 0,
+  pendingConflicts: 0,
+  totalRecords: 0,
+  failedRecords: 0
+});
+
+const refreshSyncSummary = async () => {
+  try {
+    const res = await getGameSyncSummary();
+    Object.assign(syncSummary, res.data || {});
+  } catch {
+    /* 摘要加载失败不阻断列表 */
+  }
+};
+
+const openSyncDrawer = () => {
+  syncDrawerVisible.value = true;
+};
+
+const syncDisabledReason = (row) => {
+  if (!row?.steamAppId) return '未设置 Steam AppID，无法同步';
+  if (syncingRowId.value && syncingRowId.value !== row.id) return '已有同步任务正在执行';
+  return '';
+};
+
+const handleSyncRow = async (row) => {
+  if (!row?.id || syncingRowId.value) return;
+  if (!row.steamAppId) {
+    ElMessage.warning('未设置 Steam AppID，无法同步');
+    return;
+  }
+  syncingRowId.value = row.id;
+  try {
+    const res = await syncGame(row.id);
+    const result = res.data || {};
+    const autoCount = result.autoFilled?.length || 0;
+    const conflictCount = result.conflicts?.length || 0;
+    const parts = [];
+    if (autoCount) parts.push(`自动补齐 ${autoCount} 项`);
+    if (conflictCount) parts.push(`发现 ${conflictCount} 项冲突待确认`);
+    ElMessage.success(parts.length ? `「${row.name}」同步完成：${parts.join('，')}` : `「${row.name}」同步完成，资料无变化`);
+    // 同步成功会刷新 updateTime（列表「校对时间」），重新拉列表获取最新值
+    await game.getList();
+    refreshSyncSummary();
+  } catch {
+    /* 错误由请求层统一提示；失败会落同步记录，刷新摘要失败计数 */
+    refreshSyncSummary();
+  } finally {
+    syncingRowId.value = null;
+  }
+};
+
+const handleSyncChanged = ({ adopted } = {}) => {
+  refreshSyncSummary();
+  if (adopted) game.getList();
+};
+
 // 初始化加载
+refreshSyncSummary();
 game.getList();
 </script>
 
@@ -922,6 +1009,12 @@ game.getList();
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.sync-row-btn-wrap {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 12px;
 }
 
 @media (max-width: 1440px) {

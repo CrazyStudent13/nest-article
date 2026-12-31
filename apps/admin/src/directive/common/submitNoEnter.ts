@@ -17,7 +17,8 @@ interface NoEnterElement extends HTMLElement {
 const submitNoEnter: Directive<NoEnterElement> = {
   mounted(el) {
     el._handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Enter') {
+      // 多行文本框里的 Enter 用于换行，不拦截
+      if (event.key === 'Enter' && (event.target as HTMLElement | null)?.tagName !== 'TEXTAREA') {
         event.preventDefault();
       }
     };

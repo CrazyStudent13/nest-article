@@ -157,20 +157,6 @@ export const dynamicRoutes: AppRouteRecordRaw[] = [
     ]
   },
   {
-    path: '/monitor/job-log',
-    component: Layout,
-    hidden: true,
-    permissions: ['monitor:job:list'],
-    children: [
-      {
-        path: 'index/:jobId(\\d+)',
-        component: () => import('@/views/monitor/job/log.vue'),
-        name: 'JobLog',
-        meta: { title: '调度日志', activeMenu: '/monitor/job' }
-      }
-    ]
-  },
-  {
     path: '/tool/error-page',
     component: Layout,
     hidden: false,
