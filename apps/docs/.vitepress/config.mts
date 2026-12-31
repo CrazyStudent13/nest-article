@@ -72,7 +72,8 @@ export default defineConfig({
               collapsed: true,
               items: [
                 { text: 'v1.25.0 · 2027-01-01', link: '/releases#v1-25-0' },
-                { text: 'v1.25.1 · 2027-01-01', link: '/releases#v1-25-1' }
+                { text: 'v1.25.1 · 2027-01-01', link: '/releases#v1-25-1' },
+                { text: 'v1.25.2 · 2027-01-01', link: '/releases#v1-25-2' }
               ]
             },
             { text: 'v1.24.0 · 2026-12-31', link: '/releases#v1-24-0' },

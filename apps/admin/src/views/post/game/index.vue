@@ -64,7 +64,7 @@
           <el-button v-hasPermi="['post:game:add']" :icon="Plus" plain type="primary" @click="game.handleAdd">新增</el-button>
         </el-col>
         <el-col :span="1.5">
-          <el-badge :hidden="!syncSummary.pendingConflicts" :max="99" :value="syncSummary.pendingConflicts">
+          <el-badge :hidden="!pendingConflictsCount" :max="99" :value="pendingConflictsCount">
             <el-button v-hasPermi="['post:game:list']" :icon="Refresh" plain type="primary" @click="openSyncDrawer">资料同步</el-button>
           </el-badge>
         </el-col>
@@ -637,17 +637,12 @@ const validateBeforeUpload = () => {
 // 游戏资料同步：列表操作列单条手动同步 + 同步抽屉（冲突提醒/同步记录）
 const syncDrawerVisible = ref(false);
 const syncingRowId = ref(null);
-const syncSummary = reactive({
-  pendingGames: 0,
-  pendingConflicts: 0,
-  totalRecords: 0,
-  failedRecords: 0
-});
+const pendingConflictsCount = ref(0);
 
 const refreshSyncSummary = async () => {
   try {
     const res = await getGameSyncSummary();
-    Object.assign(syncSummary, res.data || {});
+    pendingConflictsCount.value = res.data?.pendingConflicts || 0;
   } catch {
     /* 摘要加载失败不阻断列表 */
   }

@@ -92,38 +92,18 @@
                       <span class="sync-field-label">{{ row.label }}</span>
                     </template>
                   </el-table-column>
-                  <el-table-column label="现有值" min-width="260">
+                  <el-table-column
+                    v-for="col in valueColumns"
+                    :key="col.key"
+                    :label="col.label"
+                    min-width="260"
+                  >
                     <template #default="{ row }">
-                      <div
-                        class="sync-value"
-                        :class="{
-                          'is-expanded': isValueExpanded(group.recordId, row.field),
-                          'is-clickable': isLongValue(row.currentValue)
-                        }"
-                        @click="toggleValue(group.recordId, row.field, row.currentValue)"
-                      >
-                        <span class="sync-value__text">{{ row.currentValue || '—' }}</span>
-                        <span v-if="isLongValue(row.currentValue)" class="sync-value__toggle">
-                          {{ isValueExpanded(group.recordId, row.field) ? '收起' : '展开全部' }}
-                        </span>
-                      </div>
-                    </template>
-                  </el-table-column>
-                  <el-table-column label="抓取值（Steam）" min-width="260">
-                    <template #default="{ row }">
-                      <div
-                        class="sync-value"
-                        :class="{
-                          'is-expanded': isValueExpanded(group.recordId, row.field),
-                          'is-clickable': isLongValue(row.suggestedValue)
-                        }"
-                        @click="toggleValue(group.recordId, row.field, row.suggestedValue)"
-                      >
-                        <span class="sync-value__text">{{ row.suggestedValue || '—' }}</span>
-                        <span v-if="isLongValue(row.suggestedValue)" class="sync-value__toggle">
-                          {{ isValueExpanded(group.recordId, row.field) ? '收起' : '展开全部' }}
-                        </span>
-                      </div>
+                      <SyncValueCell
+                        :value="row[col.key]"
+                        :expanded="isValueExpanded(group.recordId, row.field)"
+                        @toggle="toggleValue(group.recordId, row.field, row[col.key])"
+                      />
                     </template>
                   </el-table-column>
                   <el-table-column align="center" fixed="right" label="操作" width="140">
@@ -276,6 +256,13 @@ import { InfoFilled, Refresh } from '@element-plus/icons-vue';
 import { getGameSyncOverview, resolveGameSyncConflict } from '@/api/post/game';
 import { getImageUrl } from '@/utils/image';
 
+import SyncValueCell from './SyncValueCell.vue';
+
+const valueColumns = [
+  { key: 'currentValue', label: '现有值' },
+  { key: 'suggestedValue', label: '抓取值（Steam）' }
+];
+
 const props = defineProps({
   modelValue: { type: Boolean, default: false }
 });
@@ -293,9 +280,7 @@ const expandedGroups = ref([]);
 const expandedValues = ref({});
 const summary = reactive({
   pendingGames: 0,
-  pendingConflicts: 0,
-  totalRecords: 0,
-  failedRecords: 0
+  pendingConflicts: 0
 });
 const conflictGroups = ref([]);
 const records = ref([]);
@@ -307,9 +292,7 @@ const loadOverview = async () => {
     const data = res.data || {};
     Object.assign(summary, {
       pendingGames: data.summary?.pendingGames || 0,
-      pendingConflicts: data.summary?.pendingConflicts || 0,
-      totalRecords: data.summary?.totalRecords || 0,
-      failedRecords: data.summary?.failedRecords || 0
+      pendingConflicts: data.summary?.pendingConflicts || 0
     });
     conflictGroups.value = data.conflictGroups || [];
     records.value = data.records || [];
@@ -357,14 +340,9 @@ const collapseAllGroups = () => {
   expandedGroups.value = [];
 };
 
-const isLongValue = (value) => {
-  const text = String(value ?? '');
-  return text.length > 120 || text.includes('\n');
-};
 const valueKey = (recordId, field) => `${recordId}:${field}`;
 const isValueExpanded = (recordId, field) => !!expandedValues.value[valueKey(recordId, field)];
-const toggleValue = (recordId, field, value) => {
-  if (!isLongValue(value)) return;
+const toggleValue = (recordId, field) => {
   const key = valueKey(recordId, field);
   expandedValues.value = {
     ...expandedValues.value,
@@ -417,6 +395,25 @@ const handleAdoptGroup = async (group) => {
 </script>
 
 <style lang="scss" scoped>
+@mixin game-icon($size, $font-size) {
+  flex-shrink: 0;
+  width: $size;
+  height: $size;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  object-fit: cover;
+  background-color: var(--el-fill-color-lighter);
+
+  &--empty {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--el-text-color-secondary);
+    font-size: $font-size;
+    font-weight: 600;
+  }
+}
+
 :global(.game-sync-drawer .el-drawer__header) {
   margin-bottom: 0;
   padding: 12px 24px;
@@ -604,22 +601,7 @@ const handleAdoptGroup = async (group) => {
   min-width: 0;
 
   &__icon {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 6px;
-    object-fit: cover;
-    background-color: var(--el-fill-color-lighter);
-
-    &--empty {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--el-text-color-secondary);
-      font-size: 13px;
-      font-weight: 600;
-    }
+    @include game-icon(32px, 13px);
   }
 
   &__name {
@@ -686,39 +668,6 @@ const handleAdoptGroup = async (group) => {
   :deep(.el-table__header th) {
     color: var(--el-text-color-regular);
     font-weight: 600;
-  }
-}
-
-.sync-value {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--el-text-color-primary);
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-
-  &.is-clickable {
-    cursor: pointer;
-
-    &:hover {
-      color: var(--el-color-primary);
-    }
-  }
-
-  &.is-expanded {
-    display: block;
-    overflow: visible;
-    -webkit-line-clamp: unset;
-  }
-
-  &__toggle {
-    display: block;
-    margin-top: 2px;
-    color: var(--el-color-primary);
-    font-size: 12px;
   }
 }
 
@@ -799,22 +748,7 @@ const handleAdoptGroup = async (group) => {
   min-width: 0;
 
   &__icon {
-    flex-shrink: 0;
-    width: 30px;
-    height: 30px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 6px;
-    object-fit: cover;
-    background-color: var(--el-fill-color-lighter);
-
-    &--empty {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      color: var(--el-text-color-secondary);
-      font-size: 12px;
-      font-weight: 600;
-    }
+    @include game-icon(30px, 12px);
   }
 
   &__name {
