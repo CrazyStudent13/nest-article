@@ -2,8 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression, SchedulerRegistry } from '@nestjs/schedule';
 import { CronJob } from 'cron';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Like } from 'typeorm';
+import { Repository, Like, In } from 'typeorm';
 import { Job } from './entities/job.entity';
+import { JobLog } from './entities/job-log.entity';
 import { CreateJobDto, ListJobDto } from './dto/create-job.dto';
 import { ResultData } from 'src/common/utils/result';
 import { TaskService } from './task.service';
@@ -18,6 +19,8 @@ export class JobService {
     private schedulerRegistry: SchedulerRegistry,
     @InjectRepository(Job)
     private jobRepository: Repository<Job>,
+    @InjectRepository(JobLog)
+    private jobLogRepository: Repository<JobLog>,
     private taskService: TaskService,
   ) {
     this.initializeJobs();
@@ -51,11 +54,37 @@ export class JobService {
       skip: (pageNum - 1) * pageSize,
       take: pageSize,
       order: {
-        createTime: 'DESC',
+        jobId: 'ASC',
       },
     });
 
-    return ResultData.ok({ list, total });
+    const jobNames = list.map((item) => item.jobName);
+    const latestLogMap = new Map<string, JobLog>();
+    if (jobNames.length) {
+      const latestRows: Array<{ jobName: string; jobLogId: string }> = await this.jobLogRepository
+        .createQueryBuilder('log')
+        .select('log.jobName', 'jobName')
+        .addSelect('MAX(log.jobLogId)', 'jobLogId')
+        .where('log.jobName IN (:...jobNames)', { jobNames })
+        .groupBy('log.jobName')
+        .getRawMany();
+      const logIds = latestRows.map((row) => Number(row.jobLogId)).filter((id) => Number.isInteger(id) && id > 0);
+      if (logIds.length) {
+        const latestLogs = await this.jobLogRepository.find({ where: { jobLogId: In(logIds) } });
+        latestLogs.forEach((log) => latestLogMap.set(log.jobName, log));
+      }
+    }
+
+    const data = list.map((job) => {
+      const latestLog = latestLogMap.get(job.jobName);
+      return {
+        ...job,
+        lastExecuteTime: latestLog?.createTime ?? null,
+        lastExecuteStatus: latestLog?.status ?? null,
+      };
+    });
+
+    return ResultData.ok({ list: data, total });
   }
 
   // 获取单个任务
@@ -213,6 +242,7 @@ export class JobService {
       header: [
         { title: '任务编号', dataIndex: 'jobId' },
         { title: '任务名称', dataIndex: 'jobName' },
+        { title: '任务描述', dataIndex: 'remark' },
         { title: '任务组名', dataIndex: 'jobGroup' },
         { title: '调用目标字符串', dataIndex: 'invokeTarget' },
         { title: 'cron执行表达式', dataIndex: 'cronExpression' },
