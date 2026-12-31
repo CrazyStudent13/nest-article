@@ -3,6 +3,7 @@ import { PostArticleModule } from './article/article.module';
 import { PostAuditModule } from './audit/audit.module';
 import { PostSubjectModule } from './subject/subject.module';
 import { PostGameModule } from './game/game.module';
+import { PostGameSourceModule } from './game-source/game-source.module';
 import { PostLikeModule } from './like/like.module';
 import { PostCommentModule } from './comment/comment.module';
 import { PostCommentLikeModule } from './comment-like/comment-like.module';
@@ -22,6 +23,7 @@ import { PostWorkbenchModule } from './workbench/workbench.module';
     PostAuditModule,
     PostSubjectModule,
     PostGameModule,
+    PostGameSourceModule,
     PostLikeModule,
     PostCommentModule,
     PostCommentLikeModule,
@@ -37,6 +39,7 @@ import { PostWorkbenchModule } from './workbench/workbench.module';
     PostAuditModule,
     PostSubjectModule,
     PostGameModule,
+    PostGameSourceModule,
     PostLikeModule,
     PostCommentModule,
     PostCommentLikeModule,
