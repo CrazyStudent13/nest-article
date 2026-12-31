@@ -178,14 +178,6 @@
               <p class="sync-schedule-card__text">
                 默认定时任务「Steam 游戏资料同步」每 10 分钟只同步一条最久未同步的游戏，避免频繁请求 Steam；可在「系统监控 → 定时任务」查看、暂停或手动执行。
               </p>
-              <div class="sync-schedule-card__meta">
-                <span class="sync-schedule-card__meta-item">
-                  调用目标 <code>task.syncSteamGame</code>
-                </span>
-                <span class="sync-schedule-card__meta-item">
-                  执行频率 <code>0 0/10 * * * ?</code>
-                </span>
-              </div>
             </div>
           </div>
 
@@ -777,32 +769,6 @@ const handleAdoptGroup = async (group) => {
     color: var(--el-text-color-regular);
     font-size: 13px;
     line-height: 1.7;
-  }
-
-  &__meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 24px;
-    margin-top: 4px;
-  }
-
-  &__meta-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-
-    code {
-      padding: 2px 8px;
-      border: 1px solid var(--el-border-color-lighter);
-      border-radius: 4px;
-      background-color: var(--el-fill-color-lighter);
-      color: var(--el-text-color-regular);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-    }
   }
 }
 
