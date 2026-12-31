@@ -6563,10 +6563,11 @@ insert into
   sys_dict_type
   (dict_id, dict_name, dict_type, status, is_public, dict_module, create_by, create_time, update_by, update_time, remark, del_flag)
 values
-  (27, '游戏发售平台', 'game_platform', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏售卖商店多选项（Steam/DLsite 等）', '0'),
-  (28, '游戏类型', 'game_genre', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库类型多选项', '0'),
-  (29, '游戏年龄判定', 'game_age_rating', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库年龄分级单选项', '0'),
-  (30, '游戏支持语言', 'game_language', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库支持语言多选项', '0');
+  (27, '游戏发售平台', 'game_platform', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏售卖商店多选项（Steam/DLsite 等）', '0'),
+  (28, '游戏类型', 'game_genre', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏库类型多选项', '0'),
+  (29, '游戏年龄判定', 'game_age_rating', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏库年龄分级单选项', '0'),
+  (30, '游戏支持语言', 'game_language', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏库支持语言多选项', '0'),
+  (31, '游戏容量单位', 'game_file_size_unit', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏容量单位选项（GB/MB/KB）', '0');
 
 insert into
   sys_dict_data
@@ -6613,4 +6614,7 @@ values
   (127, 2, '繁体中文', '繁体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
   (128, 3, '日语', '日语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
   (129, 4, '英语', '英语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
-  (130, 5, '韩语', '韩语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0');
+  (130, 5, '韩语', '韩语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (131, 1, 'GB', 'GB', 'game_file_size_unit', '', 'primary', 'Y', '0', 'admin', sysdate(), '', null, '', '0'),
+  (132, 2, 'MB', 'MB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (133, 3, 'KB', 'KB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0');
