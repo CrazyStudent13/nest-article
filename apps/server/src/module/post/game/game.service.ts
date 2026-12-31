@@ -72,6 +72,9 @@ const buildStoreLinkColumns = (
   return { storeLinks: links.length ? links : null, storeUrl: links[0]?.url || null };
 };
 
+const operatorName = (user?: UserDto): string =>
+  user?.user?.nickName || user?.user?.userName || user?.username || '';
+
 const GUEST_GAME_FIELDS: Array<keyof PostGameEntity> = [
   'id', 'name', 'cover', 'icon', 'platforms', 'releaseDate', 'storeUrl', 'storeLinks', 'steamAppId', 'developer',
   'originalName', 'aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo',
@@ -89,7 +92,7 @@ export class PostGameService {
   ) {}
 
   async create(createDto: CreatePostGameDto, user: UserDto) {
-    const operator = user.user?.nickName || user.user?.userName || user.username || '';
+    const operator = operatorName(user);
     const game = this.postGameRepository.create({
       ...createDto,
       ...buildStoreLinkColumns(createDto.storeLinks, createDto.storeUrl),
@@ -165,7 +168,7 @@ export class PostGameService {
         ...updateData,
         ...linkColumns,
         releaseDate: updateData.releaseDate || null,
-        updateBy: user.user?.nickName || user.user?.userName || user.username || '',
+        updateBy: operatorName(user),
       },
     );
     return ResultData.ok();
@@ -309,7 +312,7 @@ export class PostGameService {
 
     const summary: PushGameInfoSummary = { total: 0, matched: 0, conflict: 0, unmatched: 0, created: 0, enriched: 0 };
     const results: PushGameInfoResult[] = [];
-    const operator = user?.user?.nickName || user?.user?.userName || user?.username || '';
+    const operator = operatorName(user);
 
     for (const item of dto.games) {
       let remote: RemoteGameIndex | undefined;
@@ -437,14 +440,11 @@ export class PostGameService {
       }
     }
     const metadata = this.pushedMetadata(item);
-    if (metadata.cover && this.isBlankField(game.cover)) updates.cover = metadata.cover;
-    if (metadata.icon && this.isBlankField(game.icon)) updates.icon = metadata.icon;
-    if (metadata.releaseDate && this.isBlankField(game.releaseDate)) updates.releaseDate = metadata.releaseDate;
-    if (metadata.developer && this.isBlankField(game.developer)) updates.developer = metadata.developer;
-    if (metadata.publisher && this.isBlankField(game.publisher)) updates.publisher = metadata.publisher;
-    if (metadata.genres && this.isBlankField(game.genres)) updates.genres = metadata.genres;
-    if (metadata.languages && this.isBlankField(game.languages)) updates.languages = metadata.languages;
-    for (const field of DESCRIPTION_FIELDS) {
+    const textFields = [
+      'cover', 'icon', 'releaseDate', 'developer', 'publisher', 'genres', 'languages',
+      ...DESCRIPTION_FIELDS,
+    ] as const;
+    for (const field of textFields) {
       const value = metadata[field];
       if (value && this.isBlankField(game[field])) {
         updates[field] = value;

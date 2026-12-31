@@ -174,31 +174,32 @@ export class GameSourceService {
         })
       : [];
     const gameMap = new Map(games.map((game) => [game.id, game]));
-
-    const conflictGroups: GameSyncConflictGroup[] = conflictRecords.map((record) => {
+    const gameDisplay = (record: GameSourceSyncEntity) => {
       const game = gameMap.get(record.gameId);
       return {
-        gameId: record.gameId,
         gameName: game?.name || record.gameName || `游戏 #${record.gameId}`,
         gameIcon: game?.icon || record.gameIcon || null,
-        recordId: record.id,
-        syncedAt: this.toIsoTime(record.syncedAt),
-        conflicts: this.getConflicts(record).map<GameSyncConflictEntry>((item) => ({
-          ...item,
-          recordId: record.id,
-        })),
       };
-    });
+    };
+
+    const conflictGroups: GameSyncConflictGroup[] = conflictRecords.map((record) => ({
+      gameId: record.gameId,
+      ...gameDisplay(record),
+      recordId: record.id,
+      syncedAt: this.toIsoTime(record.syncedAt),
+      conflicts: this.getConflicts(record).map<GameSyncConflictEntry>((item) => ({
+        ...item,
+        recordId: record.id,
+      })),
+    }));
 
     const records: GameSyncRecordItem[] = recentRecords.map((record) => {
-      const game = gameMap.get(record.gameId);
       const conflicts = this.getConflicts(record);
       const autoFilled = readJsonArray<GameSyncAutoFilledItem>(record.autoFilled);
       return {
         id: record.id,
         gameId: record.gameId,
-        gameName: game?.name || record.gameName || `游戏 #${record.gameId}`,
-        gameIcon: game?.icon || record.gameIcon || null,
+        ...gameDisplay(record),
         source: record.source,
         triggerType: record.triggerType,
         operator: record.operator || '',
@@ -240,10 +241,9 @@ export class GameSourceService {
         throw new BusinessException(500, '游戏不存在或已删除，无法采用抓取值');
       }
       const updates: Record<string, string> = {};
-      for (const field of targetFields) {
-        if (!GAME_SYNC_CONFLICT_FIELDS.includes(field as GameSyncConflictField)) continue;
-        const conflict = targets.find((item) => item.field === field);
-        if (conflict) updates[field] = conflict.suggestedValue;
+      for (const item of targets) {
+        if (updates[item.field] || !GAME_SYNC_CONFLICT_FIELDS.includes(item.field as GameSyncConflictField)) continue;
+        updates[item.field] = item.suggestedValue;
       }
       if (Object.keys(updates).length === 0) {
         throw new BusinessException(500, '冲突字段不支持写入');
