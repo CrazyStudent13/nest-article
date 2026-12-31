@@ -1,5 +1,5 @@
 <!-- 游戏资料同步抽屉：冲突提醒按游戏分组折叠展示（默认全部折叠）并逐项采用/忽略，同步记录提供自动补齐审计与失败排查；
-     定时同步任务需在系统监控的定时任务页按调用目标 task.syncSteamGame 手动创建，默认不自动启用。 -->
+     定时同步任务由初始化脚本默认启用（task.syncSteamGame），每 10 分钟轮转同步一条最久未同步的游戏。 -->
 <template>
   <el-drawer
     v-model="open"
@@ -177,8 +177,8 @@
 
           <el-alert class="sync-schedule-tip" :closable="false" show-icon type="info">
             <template #title>
-              定时同步（可选）：在「系统监控 → 定时任务」新建任务，调用目标填
-              <code>task.syncSteamGame</code>，建议 Cron <code>0 0/10 * * * ?</code>（每 10 分钟同步一条最久未同步的游戏，默认不启用）
+              定时同步已默认启用：任务「Steam 游戏资料同步」调用
+              <code>task.syncSteamGame</code>，Cron <code>0 0/10 * * * ?</code>，每 10 分钟只同步一条最久未同步的游戏；可在「系统监控 → 定时任务」查看、暂停或手动执行
             </template>
           </el-alert>
 

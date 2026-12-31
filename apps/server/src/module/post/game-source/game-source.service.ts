@@ -266,8 +266,8 @@ export class GameSourceService {
   }
 
   /**
-   * 定时同步任务入口（默认不在 sys_job 种子启用，可在管理端定时任务页按需创建）：
-   * 每次只同步一条最久未同步的正常状态 Steam 游戏，建议 Cron 每 10 分钟执行一次慢速轮转
+   * 定时同步任务入口（由 sys_job 种子默认启用，Cron 每 10 分钟触发一次）：
+   * 每次只同步一条最久未同步的正常状态 Steam 游戏，慢速轮转避免全量抓取触发 Steam 限流
    */
   @Task({
     name: 'task.syncSteamGame',
