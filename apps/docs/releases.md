@@ -18,6 +18,34 @@ aside: false
 <details class="release-group" open>
 <summary>
 
+### v1.24.0
+
+</summary>
+
+**发布日期**：2026-12-31　**Git 标签**：`v1.24.0`
+
+游戏资料维护体验与多平台商店链接（minor 版）：商店链接改为多平台列表维护并同步展示到前台详情页与管理端悬浮资料卡；游戏别名按五语言拆列存储与维护、原名明确为首发名；游戏容量支持数值与单位下拉组合；游戏编辑抽屉分组重排并修复回填与空值保存，游戏图标简化为本体加悬停更换；数据字典独立「游戏管理」分类并新增容量单位字典。含数据库列调整与字典种子变更。
+
+#### 新增
+
+- **商店链接多平台列表（server / shared / admin / client）**：新增 `store_links` JSON 列存 `[{ platform, url }]`（至多 20 条、`http/https`），首条自动同步旧 `store_url` 保证 SaveHub 与旧读取方兼容；管理端表单列表化维护并自动识别平台与 Steam AppID；前台游戏详情展示多个平台商店按钮，悬浮资料卡展示商店胶囊链接，游客详情接口返回 `storeLinks`。
+- **游戏别名五语言拆列（server / shared / admin / client）**：新增 `aliases_zh_hans` 等五个语言别名列，移除旧 `aliases`、`official_name`、`english_name` 列；接口保留只读聚合 `aliases` 兼容旧消费方，SaveHub 推送别名按语言自动归类；管理端按语言分区维护别名与简介，修复编辑回填与空值清空保存。
+- **游戏容量单位字典与「游戏管理」字典分类（repo / admin）**：新增 `game_file_size_unit`（GB/MB/KB）字典，容量输入框后接单位下拉；数据字典新增「游戏管理」模块并迁入原 4 个游戏字典。
+
+#### 变更
+
+- **游戏编辑抽屉重排（admin）**：图标上传支持 `compact` 模式仅展示图标本体与悬停更换按钮；发售信息改 5 列等宽网格，排序移到 Steam AppID 后；新增/编辑统一走空值转 `null` 与只读字段剔除；平台识别与商店链接清洗收敛到 shared 包。
+
+#### 升级注意
+
+- **含数据库列调整与字典种子变更**：全新环境直接用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**，按 `CHANGELOG.md`「v1.24.0」顺序执行增量 SQL——先新增五个语言别名列与 `store_links`、迁移旧 `aliases`/`official_name`/`english_name` 数据，确认无误后再 DROP 旧三列并回填 `store_links`、更新字典归属与插入容量单位字典。
+- **字典缓存与重建范围**：重建 `server` / `admin` / `client` / `docs` 并硬刷新浏览器；若字典下拉未立即更新请在「数据字典」刷新缓存或重登。无新增菜单权限种子。
+
+</details>
+
+<details class="release-group">
+<summary>
+
 ### v1.23.0
 
 </summary>
