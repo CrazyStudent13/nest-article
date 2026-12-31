@@ -205,8 +205,14 @@ const ageRatingText = computed(() => {
   const hit = ageDict.value.find((d) => d.dictValue === raw)
   return { label: hit?.dictLabel || raw, color: (hit?.listClass && AGE_COLORS[hit.listClass]) || '#d1242f' }
 })
-// 当前无语言切换，标题默认展示中文名（name），副标题只放一行原名；后续做 i18n 时在此按 locale 映射 officialName/englishName 等
-const subtitleName = computed(() => game.value.originalName || game.value.englishName || '')
+// 当前无语言切换，标题默认展示主名称（name），副标题取首发名，其次英文别名首项；后续做 i18n 时在此按 locale 映射 aliases* 等
+const subtitleName = computed(() => {
+  const firstEnAlias = (game.value.aliasesEn || '')
+    .split(/[,，;；]/)
+    .map((item) => item.trim())
+    .find(Boolean)
+  return game.value.originalName || firstEnAlias || ''
+})
 // 商店链接只放行 http/https：服务端 DTO 写入时已校验，这里兜底防直改库的脏值渲染成 javascript: 链接
 const storeUrl = computed(() => {
   const url = game.value.storeUrl || ''

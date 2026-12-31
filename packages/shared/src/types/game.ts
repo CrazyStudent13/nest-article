@@ -8,7 +8,7 @@
  */
 import type { PagingParams } from './api';
 
-/** 游戏简介语言（BCP-47 简写；与 post_game 的 5 个简介列一一对应，数组顺序即缺省回退优先级） */
+/** 游戏简介与别名/译名的语言（BCP-47 简写；与 post_game 的 5 个简介列、5 个别名列一一对应，数组顺序即缺省回退优先级） */
 export const GAME_DESCRIPTION_LANGS = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko'] as const;
 export type GameDescriptionLang = (typeof GAME_DESCRIPTION_LANGS)[number];
 
@@ -20,14 +20,24 @@ export type GameDescriptionLang = (typeof GAME_DESCRIPTION_LANGS)[number];
  */
 export interface Game {
   id?: number;
-  /** 游戏名称 */
+  /** 游戏主名称（前台与列表展示名） */
   name?: string;
   /** 封面（相对上传路径，展示时需拼 apiBase） */
   cover?: string;
   /** 游戏图标（方形小图，相对上传路径，用于列表缩略与外部应用对齐） */
   icon?: string;
-  /** 别名（多个用逗号分隔） */
-  aliases?: string;
+  /** 全部语言别名/译名的聚合串（只读兼容字段：server 按语言顺序拼接 5 个语言别名列返回） */
+  aliases?: string | null;
+  /** 别名/译名（简体中文，多个用逗号分隔） */
+  aliasesZhHans?: string;
+  /** 别名/译名（繁体中文，多个用逗号分隔） */
+  aliasesZhHant?: string;
+  /** 别名/译名（英文，多个用逗号分隔） */
+  aliasesEn?: string;
+  /** 别名/译名（日文，多个用逗号分隔） */
+  aliasesJa?: string;
+  /** 别名/译名（韩文，多个用逗号分隔） */
+  aliasesKo?: string;
   /** 发售平台/售卖商店（字典 game_platform 的值，如 Steam、DLsite，多个用逗号分隔） */
   platforms?: string;
   /** 发售日期（YYYY-MM-DD，未定为 null） */
@@ -36,12 +46,8 @@ export interface Game {
   storeUrl?: string;
   /** Steam AppID（外部应用匹配键，SaveHub 等外部应用按此对齐；管理端可从商店链接自动识别） */
   steamAppId?: number;
-  /** 原名（日文/首发语言原名） */
+  /** 首发名（游戏首发时的原始名称） */
   originalName?: string;
-  /** 官方译名 */
-  officialName?: string;
-  /** 英文名 */
-  englishName?: string;
   /** 类型（字典 game_genre 的值，多个用逗号分隔） */
   genres?: string;
   /** 年龄判定（字典 game_age_rating 的值，如 18+） */
@@ -86,7 +92,7 @@ export interface Game {
  * 游戏列表查询参数（对应 server ListPostGameDto）
  */
 export interface GameQueryParams extends PagingParams {
-  /** 名称模糊搜索（同时匹配别名、原名、英文名） */
+  /** 游戏主名称模糊搜索（同时匹配首发名与 5 个语言别名/译名列） */
   name?: string;
   /** 数据状态（0 正常 1 停用） */
   status?: string;

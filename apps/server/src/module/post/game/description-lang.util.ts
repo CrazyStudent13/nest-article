@@ -21,6 +21,96 @@ export const DESCRIPTION_FIELDS: Array<keyof GameDescriptionFields> = GAME_DESCR
   (lang) => DESCRIPTION_FIELD_BY_LANG[lang],
 );
 
+export interface GameAliasFields {
+  aliasesZhHans?: string | null;
+  aliasesZhHant?: string | null;
+  aliasesEn?: string | null;
+  aliasesJa?: string | null;
+  aliasesKo?: string | null;
+}
+
+export const ALIAS_FIELD_BY_LANG: Record<GameDescriptionLang, keyof GameAliasFields> = {
+  'zh-Hans': 'aliasesZhHans',
+  'zh-Hant': 'aliasesZhHant',
+  en: 'aliasesEn',
+  ja: 'aliasesJa',
+  ko: 'aliasesKo',
+};
+
+export const ALIAS_FIELDS: Array<keyof GameAliasFields> = GAME_DESCRIPTION_LANGS.map(
+  (lang) => ALIAS_FIELD_BY_LANG[lang],
+);
+
+const ALIAS_MAX_LENGTH = 255;
+
+/** 拆分逗号/顿号/分号分隔的别名串（兼容中文标点） */
+export function splitAliasValues(value?: string | null): string[] {
+  if (!value) return [];
+  return value
+    .split(/[,，;；]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+/** 把 5 个语言别名列按语言顺序聚合成兼容旧接口的逗号串，按小写去重，全部为空返回 null */
+export function composeAliases(game: GameAliasFields): string | null {
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const field of ALIAS_FIELDS) {
+    for (const alias of splitAliasValues(game[field])) {
+      const key = alias.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      parts.push(alias);
+    }
+  }
+  return parts.length > 0 ? parts.join(',') : null;
+}
+
+/**
+ * 把推送的别名数组按文本主语言归入 5 个语言列：
+ * 跳过空值、与主名称相同的值，各语言内按小写去重并限制在 varchar(255) 内；
+ * 无有效文字（如纯数字/符号）时回落简体中文列，避免丢失别名
+ */
+export function buildAliasFieldsByLang(
+  aliases: Array<string | null | undefined>,
+  excludeName?: string | null,
+): Partial<GameAliasFields> {
+  const excluded = new Set<string>();
+  const normalizedExclude = (excludeName ?? '').trim().toLowerCase();
+  if (normalizedExclude) excluded.add(normalizedExclude);
+
+  const buckets = new Map<GameDescriptionLang, { seen: Set<string>; parts: string[]; length: number }>();
+  for (const raw of aliases) {
+    const alias = (raw ?? '').trim();
+    if (!alias) continue;
+    const key = alias.toLowerCase();
+    if (excluded.has(key)) continue;
+
+    const lang = detectDescriptionLang(alias) ?? 'zh-Hans';
+    let bucket = buckets.get(lang);
+    if (!bucket) {
+      bucket = { seen: new Set<string>(), parts: [], length: 0 };
+      buckets.set(lang, bucket);
+    }
+    if (bucket.seen.has(key)) continue;
+    const cost = Array.from(alias).length + (bucket.parts.length > 0 ? 1 : 0);
+    if (bucket.length + cost > ALIAS_MAX_LENGTH) continue;
+    bucket.seen.add(key);
+    bucket.parts.push(alias);
+    bucket.length += cost;
+  }
+
+  const out: Partial<GameAliasFields> = {};
+  for (const lang of GAME_DESCRIPTION_LANGS) {
+    const bucket = buckets.get(lang);
+    if (bucket && bucket.parts.length > 0) {
+      out[ALIAS_FIELD_BY_LANG[lang]] = bucket.parts.join(',');
+    }
+  }
+  return out;
+}
+
 /** 把 5 种语言代码或常见 locale（zh-CN、en-US 等）归一到简介语言列，无法识别返回 null */
 export function normalizeDescriptionLang(lang?: string | null): GameDescriptionLang | null {
   const key = (lang ?? '').trim().toLowerCase().replace(/_/g, '-');

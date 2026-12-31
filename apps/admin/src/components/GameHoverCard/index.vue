@@ -26,9 +26,9 @@
           </div>
         </div>
         <div class="game-card__info">
-          <!-- 首排参考前台详情页：名称（版本）+ 商店入口 + 副标题（原名/英文名）同行排布；别名收进名称的悬浮提示 -->
+          <!-- 首排参考前台详情页：名称（版本）+ 商店入口 + 副标题（首发名/英文别名）同行排布；别名收进名称的悬浮提示 -->
           <div class="game-card__title-row">
-            <span class="game-card__title" :title="game.aliases ? `别名：${game.aliases}` : undefined">{{ game.name || '未命名游戏' }}</span>
+            <span class="game-card__title" :title="game.aliases ? `别名/译名：${game.aliases}` : undefined">{{ game.name || '未命名游戏' }}</span>
             <span v-if="game.version" class="game-card__version">（{{ game.version }}）</span>
             <a v-if="storeUrl" class="game-card__store-icon" :href="storeUrl" target="_blank" rel="noopener noreferrer" title="打开商店页">
               <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -105,8 +105,13 @@ const dictList = (type: string) => (dictStore.getDict(type) || []) as DictItem[]
 const coverUrl = computed(() => (props.game.cover ? getImageUrl(props.game.cover) : ''));
 // 触发元素前置的方形小图标，与 SaveHub 等外部应用按同一图标对齐
 const iconUrl = computed(() => (props.game.icon ? getImageUrl(props.game.icon) : ''));
-// 与前台详情页同口径：副标题取原名，其次英文名
-const subtitleName = computed(() => props.game.originalName || props.game.englishName || '');
+// 与前台详情页同口径：副标题取首发名，其次英文别名首项
+const firstAlias = (value?: string) =>
+  (value || '')
+    .split(/[,，;；]/)
+    .map((item) => item.trim())
+    .find(Boolean) || '';
+const subtitleName = computed(() => props.game.originalName || firstAlias(props.game.aliasesEn));
 // 商店链接只放行 http/https：服务端 DTO 写入时已校验，这里兜底防直改库的脏值渲染成 javascript: 链接
 const storeUrl = computed(() => {
   const url = props.game.storeUrl || '';

@@ -17,8 +17,8 @@ export class PostGameEntity extends BaseEntity {
   @PrimaryGeneratedColumn({ name: 'id', comment: '游戏ID' })
   public id: number;
 
-  @ApiProperty({ type: String, description: '游戏名称' })
-  @Column({ type: 'varchar', name: 'name', length: 128, comment: '游戏名称' })
+  @ApiProperty({ type: String, description: '游戏主名称（前台与列表展示名）' })
+  @Column({ type: 'varchar', name: 'name', length: 128, comment: '游戏主名称（展示名）' })
   public name: string;
 
   @ApiProperty({ type: String, description: '封面', required: false })
@@ -29,9 +29,25 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'icon', length: 255, nullable: true, comment: '游戏图标' })
   public icon: string;
 
-  @ApiProperty({ type: String, description: '别名（多个用逗号分隔）', required: false })
-  @Column({ type: 'varchar', name: 'aliases', length: 255, nullable: true, comment: '别名（多个用逗号分隔）' })
-  public aliases: string;
+  @ApiProperty({ type: String, description: '别名/译名（简体中文，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'aliases_zh_hans', length: 255, nullable: true, comment: '别名/译名（简体中文，多个用逗号分隔）' })
+  public aliasesZhHans: string;
+
+  @ApiProperty({ type: String, description: '别名/译名（繁体中文，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'aliases_zh_hant', length: 255, nullable: true, comment: '别名/译名（繁体中文，多个用逗号分隔）' })
+  public aliasesZhHant: string;
+
+  @ApiProperty({ type: String, description: '别名/译名（英文，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'aliases_en', length: 255, nullable: true, comment: '别名/译名（英文，多个用逗号分隔）' })
+  public aliasesEn: string;
+
+  @ApiProperty({ type: String, description: '别名/译名（日文，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'aliases_ja', length: 255, nullable: true, comment: '别名/译名（日文，多个用逗号分隔）' })
+  public aliasesJa: string;
+
+  @ApiProperty({ type: String, description: '别名/译名（韩文，多个用逗号分隔）', required: false })
+  @Column({ type: 'varchar', name: 'aliases_ko', length: 255, nullable: true, comment: '别名/译名（韩文，多个用逗号分隔）' })
+  public aliasesKo: string;
 
   @ApiProperty({ type: String, description: '发售平台（售卖商店，字典 game_platform 值，多个用逗号分隔）', required: false })
   @Column({ type: 'varchar', name: 'platforms', length: 128, nullable: true, comment: '发售平台（售卖商店，字典 game_platform，多个用逗号分隔）' })
@@ -50,17 +66,9 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'int', name: 'steam_app_id', nullable: true, comment: 'Steam AppID（外部应用匹配键）' })
   public steamAppId: number;
 
-  @ApiProperty({ type: String, description: '原名', required: false })
-  @Column({ type: 'varchar', name: 'original_name', length: 255, nullable: true, comment: '原名' })
+  @ApiProperty({ type: String, description: '首发名（游戏首发时的原始名称）', required: false })
+  @Column({ type: 'varchar', name: 'original_name', length: 255, nullable: true, comment: '首发名（游戏首发原名）' })
   public originalName: string;
-
-  @ApiProperty({ type: String, description: '官方译名', required: false })
-  @Column({ type: 'varchar', name: 'official_name', length: 255, nullable: true, comment: '官方译名' })
-  public officialName: string;
-
-  @ApiProperty({ type: String, description: '英文名', required: false })
-  @Column({ type: 'varchar', name: 'english_name', length: 255, nullable: true, comment: '英文名' })
-  public englishName: string;
 
   @ApiProperty({ type: String, description: '类型（字典 game_genre 值，多个用逗号分隔）', required: false })
   @Column({ type: 'varchar', name: 'genres', length: 255, nullable: true, comment: '类型（字典 game_genre，多个用逗号分隔）' })
@@ -119,4 +127,7 @@ export class PostGameEntity extends BaseEntity {
 
   /** 游戏简介解析值（非表列：按 lang 或默认回退链从 5 个语言列解析，服务端返回时挂载） */
   public description?: string | null;
+
+  /** 全部语言别名/译名聚合串（非表列：兼容旧字段，服务端按语言列拼接返回） */
+  public aliases?: string | null;
 }

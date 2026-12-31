@@ -1,4 +1,11 @@
-import { detectDescriptionLang, normalizeDescriptionLang, resolveDescription } from './description-lang.util';
+import {
+  buildAliasFieldsByLang,
+  composeAliases,
+  detectDescriptionLang,
+  normalizeDescriptionLang,
+  resolveDescription,
+  splitAliasValues,
+} from './description-lang.util';
 
 describe('description-lang.util', () => {
   describe('normalizeDescriptionLang', () => {
@@ -96,6 +103,58 @@ describe('description-lang.util', () => {
     it('所有语言均为空时返回 null', () => {
       expect(resolveDescription({})).toBeNull();
       expect(resolveDescription({ descriptionZhHans: '   ', descriptionEn: null })).toBeNull();
+    });
+  });
+
+  describe('splitAliasValues / composeAliases', () => {
+    it('按中英文逗号、分号拆分并去空白', () => {
+      expect(splitAliasValues('老头环, 艾尔登法环，Elden Ring;ELDEN RING；  金树')).toEqual([
+        '老头环',
+        '艾尔登法环',
+        'Elden Ring',
+        'ELDEN RING',
+        '金树',
+      ]);
+      expect(splitAliasValues(null)).toEqual([]);
+      expect(splitAliasValues(' , ； ')).toEqual([]);
+    });
+
+    it('按语言顺序聚合并忽略大小写去重', () => {
+      expect(
+        composeAliases({
+          aliasesZhHans: '老头环,艾尔登法环',
+          aliasesZhHant: '艾爾登法環',
+          aliasesEn: 'Elden Ring, elDEN RING',
+          aliasesJa: null,
+          aliasesKo: '',
+        }),
+      ).toBe('老头环,艾尔登法环,艾爾登法環,Elden Ring');
+      expect(composeAliases({})).toBeNull();
+    });
+  });
+
+  describe('buildAliasFieldsByLang', () => {
+    it('按文本语言归入 5 个语言列，跳过主名称、重复项并回落无文字别名为简中', () => {
+      const fields = buildAliasFieldsByLang(
+        ['演示游戏', '新游戏', '新遊戲', 'New Game', 'New Game', '新しいゲーム', '새 게임', '12345'],
+        ' 演示游戏 ',
+      );
+      expect(fields).toEqual({
+        aliasesZhHans: '新游戏,12345',
+        aliasesZhHant: '新遊戲',
+        aliasesEn: 'New Game',
+        aliasesJa: '新しいゲーム',
+        aliasesKo: '새 게임',
+      });
+    });
+
+    it('同一语言列去重并限制在 255 字符内', () => {
+      const first = '甲'.repeat(100);
+      const second = '乙'.repeat(100);
+      const third = '丙'.repeat(100);
+      const fields = buildAliasFieldsByLang([first, second, first, third], '游戏');
+      expect(fields.aliasesZhHans).toBe(`${first},${second}`);
+      expect(Array.from(fields.aliasesZhHans ?? '').length).toBeLessThanOrEqual(255);
     });
   });
 });
