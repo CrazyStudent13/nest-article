@@ -6498,18 +6498,21 @@ drop table if exists post_game;
 create table
   post_game (
     id int not null auto_increment comment '游戏 id',
-    name varchar(128) not null comment '游戏名称',
+    name varchar(128) not null comment '游戏主名称（展示名）',
     cover varchar(255) default null comment '封面',
     icon varchar(255) default null comment '游戏图标（方形小图）',
-    aliases varchar(255) default null comment '别名（多个用逗号分隔，搜索同时匹配名称与别名）',
+    aliases_zh_hans varchar(255) default null comment '别名/译名（简体中文，多个用逗号分隔）',
+    aliases_zh_hant varchar(255) default null comment '别名/译名（繁体中文，多个用逗号分隔）',
+    aliases_en varchar(255) default null comment '别名/译名（英文，多个用逗号分隔）',
+    aliases_ja varchar(255) default null comment '别名/译名（日文，多个用逗号分隔）',
+    aliases_ko varchar(255) default null comment '别名/译名（韩文，多个用逗号分隔）',
     platforms varchar(128) default null comment '发售平台（售卖商店，字典 game_platform，多个用逗号分隔）',
     release_date varchar(10) default null comment '首发日期（YYYY-MM-DD）',
-    store_url varchar(512) default null comment '商店或官网链接',
+    store_url varchar(512) default null comment '首条商店链接（由 store_links 首项同步）',
+    store_links json default null comment '商店链接列表（[{platform, url}]）',
     steam_app_id int default null comment 'Steam AppID（外部应用匹配键）',
     developer varchar(128) default null comment '开发商',
-    original_name varchar(255) default null comment '原名',
-    official_name varchar(255) default null comment '官方译名',
-    english_name varchar(255) default null comment '英文名',
+    original_name varchar(255) default null comment '首发名（游戏首发原名）',
     genres varchar(255) default null comment '类型（字典 game_genre，多个用逗号分隔）',
     age_rating varchar(32) default null comment '年龄判定（字典 game_age_rating）',
     languages varchar(128) default null comment '支持语言（字典 game_language，多个用逗号分隔）',
@@ -6561,10 +6564,11 @@ insert into
   sys_dict_type
   (dict_id, dict_name, dict_type, status, is_public, dict_module, create_by, create_time, update_by, update_time, remark, del_flag)
 values
-  (27, '游戏发售平台', 'game_platform', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏售卖商店多选项（Steam/DLsite 等）', '0'),
-  (28, '游戏类型', 'game_genre', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库类型多选项', '0'),
-  (29, '游戏年龄判定', 'game_age_rating', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库年龄分级单选项', '0'),
-  (30, '游戏支持语言', 'game_language', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库支持语言多选项', '0');
+  (27, '游戏发售平台', 'game_platform', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏售卖商店多选项（Steam/DLsite 等）', '0'),
+  (28, '游戏类型', 'game_genre', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏库类型多选项', '0'),
+  (29, '游戏年龄判定', 'game_age_rating', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏库年龄分级单选项', '0'),
+  (30, '游戏支持语言', 'game_language', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏库支持语言多选项', '0'),
+  (31, '游戏容量单位', 'game_file_size_unit', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏容量单位选项（GB/MB/KB）', '0');
 
 insert into
   sys_dict_data
@@ -6611,4 +6615,7 @@ values
   (127, 2, '繁体中文', '繁体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
   (128, 3, '日语', '日语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
   (129, 4, '英语', '英语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
-  (130, 5, '韩语', '韩语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0');
+  (130, 5, '韩语', '韩语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (131, 1, 'GB', 'GB', 'game_file_size_unit', '', 'primary', 'Y', '0', 'admin', sysdate(), '', null, '', '0'),
+  (132, 2, 'MB', 'MB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (133, 3, 'KB', 'KB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0');

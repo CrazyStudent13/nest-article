@@ -8,9 +8,41 @@
  */
 import type { PagingParams } from './api';
 
-/** 游戏简介语言（BCP-47 简写；与 post_game 的 5 个简介列一一对应，数组顺序即缺省回退优先级） */
+/** 游戏简介与别名/译名的语言（BCP-47 简写；与 post_game 的 5 个简介列、5 个别名列一一对应，数组顺序即缺省回退优先级） */
 export const GAME_DESCRIPTION_LANGS = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko'] as const;
 export type GameDescriptionLang = (typeof GAME_DESCRIPTION_LANGS)[number];
+
+/** 商店链接项（platform 为商店/平台名，如 Steam、DLsite） */
+export interface GameStoreLink {
+  platform: string;
+  url: string;
+}
+
+const STORE_PLATFORM_DOMAINS: Array<[RegExp, string]> = [
+  [/store\.steampowered\.com|steamcommunity\.com/i, 'Steam'],
+  [/dlsite\.com/i, 'DLsite'],
+  [/fanza\.co\.jp|dmm\.com/i, 'FANZA'],
+  [/epicgames\.com/i, 'Epic'],
+  [/gog\.com/i, 'GOG'],
+  [/itch\.io/i, 'itch.io'],
+  [/booth\.pm/i, 'BOOTH'],
+];
+
+const HTTP_URL_PATTERN = /^https?:\/\/\S+$/;
+
+/** 按域名识别商店平台名，未识别返回空串（由调用方决定兜底文案） */
+export function detectStorePlatform(url: string): string {
+  return STORE_PLATFORM_DOMAINS.find(([pattern]) => pattern.test(url))?.[1] || '';
+}
+
+/** 展示端读取商店链接：只放行 http/https，优先 storeLinks，旧数据回退单链接 storeUrl */
+export function getGameStoreLinks(source: { storeLinks?: GameStoreLink[] | null; storeUrl?: string | null }): GameStoreLink[] {
+  const list = Array.isArray(source.storeLinks) ? source.storeLinks : [];
+  const valid = list.filter((item) => item?.url && HTTP_URL_PATTERN.test(item.url));
+  if (valid.length) return valid;
+  const legacy = source.storeUrl || '';
+  return HTTP_URL_PATTERN.test(legacy) ? [{ platform: '商店页面', url: legacy }] : [];
+}
 
 /**
  * 游戏线格式类型（PostGameEntity 的 JSON 序列化形状）
@@ -20,28 +52,36 @@ export type GameDescriptionLang = (typeof GAME_DESCRIPTION_LANGS)[number];
  */
 export interface Game {
   id?: number;
-  /** 游戏名称 */
+  /** 游戏主名称（前台与列表展示名） */
   name?: string;
   /** 封面（相对上传路径，展示时需拼 apiBase） */
   cover?: string;
   /** 游戏图标（方形小图，相对上传路径，用于列表缩略与外部应用对齐） */
   icon?: string;
-  /** 别名（多个用逗号分隔） */
-  aliases?: string;
+  /** 全部语言别名/译名的聚合串（只读兼容字段：server 按语言顺序拼接 5 个语言别名列返回） */
+  aliases?: string | null;
+  /** 别名/译名（简体中文，多个用逗号分隔） */
+  aliasesZhHans?: string;
+  /** 别名/译名（繁体中文，多个用逗号分隔） */
+  aliasesZhHant?: string;
+  /** 别名/译名（英文，多个用逗号分隔） */
+  aliasesEn?: string;
+  /** 别名/译名（日文，多个用逗号分隔） */
+  aliasesJa?: string;
+  /** 别名/译名（韩文，多个用逗号分隔） */
+  aliasesKo?: string;
   /** 发售平台/售卖商店（字典 game_platform 的值，如 Steam、DLsite，多个用逗号分隔） */
   platforms?: string;
   /** 发售日期（YYYY-MM-DD，未定为 null） */
   releaseDate?: string | null;
-  /** 商店或官网链接（http/https） */
-  storeUrl?: string;
+  /** 首条商店链接（由 storeLinks 首项自动同步，兼容旧版单链接读取） */
+  storeUrl?: string | null;
+  /** 商店链接列表（支持多平台售卖链接） */
+  storeLinks?: GameStoreLink[] | null;
   /** Steam AppID（外部应用匹配键，SaveHub 等外部应用按此对齐；管理端可从商店链接自动识别） */
   steamAppId?: number;
-  /** 原名（日文/首发语言原名） */
+  /** 首发名（游戏首发时的原始名称） */
   originalName?: string;
-  /** 官方译名 */
-  officialName?: string;
-  /** 英文名 */
-  englishName?: string;
   /** 类型（字典 game_genre 的值，多个用逗号分隔） */
   genres?: string;
   /** 年龄判定（字典 game_age_rating 的值，如 18+） */
@@ -86,7 +126,7 @@ export interface Game {
  * 游戏列表查询参数（对应 server ListPostGameDto）
  */
 export interface GameQueryParams extends PagingParams {
-  /** 名称模糊搜索（同时匹配别名、原名、英文名） */
+  /** 游戏主名称模糊搜索（同时匹配首发名与 5 个语言别名/译名列） */
   name?: string;
   /** 数据状态（0 正常 1 停用） */
   status?: string;

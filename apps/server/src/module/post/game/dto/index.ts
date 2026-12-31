@@ -4,8 +4,21 @@ import { GAME_DESCRIPTION_LANGS, GameDescriptionLang } from '@nest-article/share
 import { PagingDto } from 'src/common/dto/index';
 import { Type } from 'class-transformer';
 
+export class GameStoreLinkDto {
+  @ApiProperty({ description: '商店/平台名称（如 Steam、DLsite）' })
+  @IsString()
+  @Length(1, 64)
+  platform: string;
+
+  @ApiProperty({ description: '商店链接（http/https）' })
+  @IsString()
+  @Length(1, 512)
+  @Matches(/^https?:\/\/\S+$/, { message: '商店链接须以 http:// 或 https:// 开头' })
+  url: string;
+}
+
 export class CreatePostGameDto {
-  @ApiProperty({ required: true, description: '游戏名称' })
+  @ApiProperty({ required: true, description: '游戏主名称（展示名）' })
   @IsString()
   @Length(1, 128)
   name: string;
@@ -22,11 +35,35 @@ export class CreatePostGameDto {
   @Length(0, 255)
   icon?: string;
 
-  @ApiProperty({ required: false, description: '别名（多个用逗号分隔）' })
+  @ApiProperty({ required: false, description: '别名/译名（简体中文，多个用逗号分隔）' })
   @IsOptional()
   @IsString()
   @Length(0, 255)
-  aliases?: string;
+  aliasesZhHans?: string;
+
+  @ApiProperty({ required: false, description: '别名/译名（繁体中文，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  aliasesZhHant?: string;
+
+  @ApiProperty({ required: false, description: '别名/译名（英文，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  aliasesEn?: string;
+
+  @ApiProperty({ required: false, description: '别名/译名（日文，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  aliasesJa?: string;
+
+  @ApiProperty({ required: false, description: '别名/译名（韩文，多个用逗号分隔）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 255)
+  aliasesKo?: string;
 
   @ApiProperty({ required: false, description: '发售平台（售卖商店，字典 game_platform 值，多个用逗号分隔）' })
   @IsOptional()
@@ -41,13 +78,21 @@ export class CreatePostGameDto {
   @ValidateIf((o) => !!o.releaseDate)
   releaseDate?: string;
 
-  @ApiProperty({ required: false, description: '商店或官网链接（http/https）' })
+  @ApiProperty({ required: false, description: '首条商店链接（http/https，未传 storeLinks 时作单链接兼容入参）' })
   @IsOptional()
   @IsString()
   @Length(0, 512)
   @ValidateIf((o) => !!o.storeUrl)
   @Matches(/^https?:\/\/\S+$/, { message: '商店链接须以 http:// 或 https:// 开头' })
   storeUrl?: string;
+
+  @ApiProperty({ required: false, type: [GameStoreLinkDto], description: '商店链接列表（多平台售卖链接，至多 20 条）' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => GameStoreLinkDto)
+  storeLinks?: GameStoreLinkDto[];
 
   @ApiProperty({ required: false, description: 'Steam AppID（外部应用匹配键，可从商店链接自动识别）' })
   @IsOptional()
@@ -56,23 +101,11 @@ export class CreatePostGameDto {
   @Max(2147483647)
   steamAppId?: number;
 
-  @ApiProperty({ required: false, description: '原名' })
+  @ApiProperty({ required: false, description: '首发名（游戏首发时的原始名称）' })
   @IsOptional()
   @IsString()
   @Length(0, 255)
   originalName?: string;
-
-  @ApiProperty({ required: false, description: '官方译名' })
-  @IsOptional()
-  @IsString()
-  @Length(0, 255)
-  officialName?: string;
-
-  @ApiProperty({ required: false, description: '英文名' })
-  @IsOptional()
-  @IsString()
-  @Length(0, 255)
-  englishName?: string;
 
   @ApiProperty({ required: false, description: '类型（字典 game_genre 值，多个用逗号分隔）' })
   @IsOptional()
@@ -166,7 +199,7 @@ export class UpdatePostGameDto extends CreatePostGameDto {
 }
 
 export class ListPostGameDto extends PagingDto {
-  @ApiProperty({ required: false, description: '游戏名称（模糊搜索，同时匹配别名、原名、英文名）' })
+  @ApiProperty({ required: false, description: '游戏主名称（模糊搜索，同时匹配首发名与各语言别名/译名）' })
   @IsOptional()
   @IsString()
   name?: string;
@@ -245,7 +278,7 @@ export class PushGameInfoItemDto {
   @Length(1, 128)
   name: string;
 
-  @ApiProperty({ required: false, type: [String], description: '别名列表（至多 20 条）' })
+  @ApiProperty({ required: false, type: [String], description: '别名列表（至多 20 条，入库时按文本语言自动归入对应语言列）' })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)

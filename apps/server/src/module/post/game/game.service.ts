@@ -4,11 +4,11 @@ import { Repository, In, SelectQueryBuilder } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { paginate } from 'src/common/query';
-import { PublishStatusEnum } from '@nest-article/shared';
+import { detectStorePlatform, PublishStatusEnum, type GameStoreLink } from '@nest-article/shared';
 import { PostGameEntity } from './entities/game.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto, PushGameInfoDto, GuestListPostGameDto } from './dto/index';
-import { DESCRIPTION_FIELD_BY_LANG, DESCRIPTION_FIELDS, detectDescriptionLang, resolveDescription } from './description-lang.util';
+import { ALIAS_FIELDS, DESCRIPTION_FIELD_BY_LANG, DESCRIPTION_FIELDS, buildAliasFieldsByLang, composeAliases, detectDescriptionLang, resolveDescription, splitAliasValues } from './description-lang.util';
 import { UserDto } from 'src/module/system/user/user.decorator';
 
 export type PushGameMatchStatus = 'matched' | 'conflict' | 'unmatched' | 'created';
@@ -48,9 +48,34 @@ type PushedGameMetadata = Pick<
   | 'descriptionZhHans' | 'descriptionZhHant' | 'descriptionEn' | 'descriptionJa' | 'descriptionKo'
 >;
 
+// store_links 为主数据源，同时把首条 url 同步到旧 store_url 列，保证旧读取方拿到一致数据
+const buildStoreLinkColumns = (
+  storeLinks?: Array<{ platform: string; url: string }> | null,
+  storeUrl?: string | null,
+): { storeLinks: GameStoreLink[] | null; storeUrl: string | null } => {
+  const source: Array<{ platform: string; url: string }> = Array.isArray(storeLinks)
+    ? storeLinks
+    : storeUrl
+      ? [{ platform: '', url: storeUrl }]
+      : [];
+  const seen = new Set<string>();
+  const links: GameStoreLink[] = [];
+  for (const item of source) {
+    const url = String(item?.url || '').trim();
+    if (!url) continue;
+    const platform = String(item?.platform || '').trim() || detectStorePlatform(url) || '商店';
+    const key = `${platform}\n${url}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    links.push({ platform, url });
+  }
+  return { storeLinks: links.length ? links : null, storeUrl: links[0]?.url || null };
+};
+
 const GUEST_GAME_FIELDS: Array<keyof PostGameEntity> = [
-  'id', 'name', 'cover', 'icon', 'aliases', 'platforms', 'releaseDate', 'storeUrl', 'steamAppId', 'developer',
-  'originalName', 'officialName', 'englishName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher',
+  'id', 'name', 'cover', 'icon', 'platforms', 'releaseDate', 'storeUrl', 'storeLinks', 'steamAppId', 'developer',
+  'originalName', 'aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo',
+  'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher',
   'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo', 'sort', 'createTime', 'updateTime',
 ];
 
@@ -67,6 +92,7 @@ export class PostGameService {
     const operator = user.user?.nickName || user.user?.userName || user.username || '';
     const game = this.postGameRepository.create({
       ...createDto,
+      ...buildStoreLinkColumns(createDto.storeLinks, createDto.storeUrl),
       releaseDate: createDto.releaseDate || null,
       createBy: operator,
     });
@@ -98,6 +124,7 @@ export class PostGameService {
     for (const game of list) {
       game.articleCount = countMap.get(game.id) ?? 0;
       game.description = resolveDescription(game);
+      game.aliases = composeAliases(game);
     }
 
     return ResultData.ok({ list, total });
@@ -115,6 +142,7 @@ export class PostGameService {
     const countMap = await this.countArticlesByGameMap([game.id], false);
     game.articleCount = countMap.get(game.id) ?? 0;
     game.description = resolveDescription(game);
+    game.aliases = composeAliases(game);
 
     return ResultData.ok(game);
   }
@@ -127,10 +155,15 @@ export class PostGameService {
       throw new BusinessException(500, '游戏不存在');
     }
 
+    const linkColumns =
+      updateData.storeLinks !== undefined || updateData.storeUrl !== undefined
+        ? buildStoreLinkColumns(updateData.storeLinks, updateData.storeUrl)
+        : {};
     await this.postGameRepository.update(
       { id },
       {
         ...updateData,
+        ...linkColumns,
         releaseDate: updateData.releaseDate || null,
         updateBy: user.user?.nickName || user.user?.userName || user.username || '',
       },
@@ -190,6 +223,7 @@ export class PostGameService {
       }
       return {
         ...game,
+        aliases: composeAliases(game),
         description,
         articleCount: countMap.get(game.id) ?? 0,
       };
@@ -200,7 +234,7 @@ export class PostGameService {
 
   /**
    * 查询游戏详情（游客，仅返回正常状态的游戏）
-   * 详情回传 5 个语言简介原列，并附按 lang 解析的 description 供当前展示直接使用
+   * 详情回传 5 个语言简介原列与 5 个语言别名/译名列，并附按 lang 解析的 description 及聚合 aliases 供当前展示直接使用
    */
   async findGuestOne(id: number, lang?: string) {
     const gameId = Number(id);
@@ -220,6 +254,7 @@ export class PostGameService {
     const countMap = await this.countArticlesByGameMap([gameId], true);
     return ResultData.ok({
       ...game,
+      aliases: composeAliases(game),
       description: resolveDescription(game, lang),
       articleCount: countMap.get(gameId) ?? 0,
     });
@@ -234,7 +269,8 @@ export class PostGameService {
     const games = await this.postGameRepository.find({
       where: { delFlag: '0', status: '0' },
       select: [
-        'id', 'name', 'aliases', 'officialName', 'originalName', 'englishName', 'steamAppId',
+        'id', 'name', 'originalName', 'steamAppId',
+        'aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo',
         'cover', 'icon', 'releaseDate', 'developer', 'publisher', 'genres', 'languages',
         'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo',
       ],
@@ -359,19 +395,21 @@ export class PostGameService {
 
   /**
    * 未收录的 Steam 游戏按推送资料入库：只收带 Steam AppID 且名称非空的条目，
-   * 别名用逗号拼进 varchar(255)，超长的别名直接跳过
+   * 别名按文本语言自动归入 5 个语言列，每列限制在 varchar(255) 内
    */
   private async createPushedGame(item: PushGameInfoDto['games'][number], operator: string): Promise<PostGameEntity | null> {
     const name = item.name.trim();
     if (!name || item.steamAppId == null) {
       return null;
     }
+    const storeUrl = `https://store.steampowered.com/app/${item.steamAppId}/`;
     const entity = this.postGameRepository.create({
       name,
-      aliases: this.buildPushedAliases(name, item.aliases),
+      ...buildAliasFieldsByLang(item.aliases ?? [], name),
       platforms: 'Steam',
       steamAppId: item.steamAppId,
-      storeUrl: `https://store.steampowered.com/app/${item.steamAppId}/`,
+      storeUrl,
+      storeLinks: [{ platform: 'Steam', url: storeUrl }],
       ...this.pushedMetadata(item),
       createBy: operator,
     });
@@ -379,8 +417,8 @@ export class PostGameService {
   }
 
   /**
-   * 已收录的游戏只补空字段（封面、图标、首发日期、开发商、发行商、类型、支持语言、各语言简介、别名、Steam AppID），
-   * 不覆盖远端已有资料；简介按语言列独立判空，不同语言可分别补齐
+   * 已收录的游戏只补空字段（封面、图标、首发日期、开发商、发行商、类型、支持语言、各语言简介、各语言别名/译名、Steam AppID），
+   * 不覆盖远端已有资料；简介与别名均按语言列独立判空，不同语言可分别补齐
    */
   private async fillRemoteGame(
     game: PostGameEntity,
@@ -391,10 +429,11 @@ export class PostGameService {
     if (item.steamAppId != null && this.isBlankField(game.steamAppId)) {
       updates.steamAppId = item.steamAppId;
     }
-    if (this.isBlankField(game.aliases)) {
-      const aliases = this.buildPushedAliases(game.name, item.aliases);
-      if (aliases) {
-        updates.aliases = aliases;
+    const aliasFields = buildAliasFieldsByLang(item.aliases ?? [], game.name);
+    for (const field of ALIAS_FIELDS) {
+      const value = aliasFields[field];
+      if (value && this.isBlankField(game[field])) {
+        updates[field] = value;
       }
     }
     const metadata = this.pushedMetadata(item);
@@ -463,31 +502,13 @@ export class PostGameService {
     return value == null || String(value).trim() === '';
   }
 
-  private buildPushedAliases(name: string, aliases?: string[]): string | null {
-    const seen = new Set([name.toLowerCase()]);
-    const parts: string[] = [];
-    let length = 0;
-    for (const raw of aliases ?? []) {
-      const alias = (raw ?? '').trim();
-      if (!alias) continue;
-      const key = alias.toLowerCase();
-      if (seen.has(key)) continue;
-      const cost = Array.from(alias).length + (parts.length > 0 ? 1 : 0);
-      if (length + cost > 255) continue;
-      seen.add(key);
-      parts.push(alias);
-      length += cost;
-    }
-    return parts.length > 0 ? parts.join(',') : null;
-  }
-
   /**
-   * 远端游戏已知名称：主名称、官方译名、原名、英文名及按逗号/分号拆分的别名
+   * 远端游戏已知名称：主名称、首发名及按逗号/分号拆分的 5 个语言别名/译名列
    * 按归一化后的名称去重，保留首次出现的原始写法与顺序
    */
   private collectGameKnownNames(game: PostGameEntity): string[] {
-    const aliasParts = game.aliases ? game.aliases.split(/[,，;；]/) : [];
-    const rawNames = [game.name, game.officialName, game.originalName, game.englishName, ...aliasParts];
+    const aliasParts = ALIAS_FIELDS.flatMap((field) => splitAliasValues(game[field]));
+    const rawNames = [game.name, game.originalName, ...aliasParts];
     const seen = new Set<string>();
     const names: string[] = [];
     for (const raw of rawNames) {
@@ -506,12 +527,12 @@ export class PostGameService {
   }
 
   /**
-   * 名称模糊搜索：同时匹配名称、别名、原名与英文名（如搜「老头环」命中「艾尔登法环」）
+   * 名称模糊搜索：同时匹配主名称、首发名与 5 个语言别名/译名列（如搜「老头环」命中「艾尔登法环」）
    */
   private applyNameFilter(qb: SelectQueryBuilder<PostGameEntity>, name?: string) {
     if (name) {
       qb.andWhere(
-        '(game.name LIKE :game_name_kw OR game.aliases LIKE :game_name_kw OR game.originalName LIKE :game_name_kw OR game.englishName LIKE :game_name_kw)',
+        '(game.name LIKE :game_name_kw OR game.originalName LIKE :game_name_kw OR game.aliasesZhHans LIKE :game_name_kw OR game.aliasesZhHant LIKE :game_name_kw OR game.aliasesEn LIKE :game_name_kw OR game.aliasesJa LIKE :game_name_kw OR game.aliasesKo LIKE :game_name_kw)',
         { game_name_kw: `%${name}%` },
       );
     }

@@ -68,12 +68,14 @@
               </div>
             </div>
           </div>
-          <a v-if="storeUrl" class="store-btn" :href="storeUrl" target="_blank" rel="noopener noreferrer">
-            商店页面
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17L17 7M7 7h10v10" />
-            </svg>
-          </a>
+          <div v-if="storeLinks.length" class="store-links">
+            <a v-for="link in storeLinks" :key="`${link.platform}-${link.url}`" class="store-btn" :href="link.url" target="_blank" rel="noopener noreferrer" :title="`前往 ${link.platform}`">
+              {{ link.platform || '商店页面' }}
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17L17 7M7 7h10v10" />
+              </svg>
+            </a>
+          </div>
         </div>
         <!-- 简介独立分区压在头图下方：默认两行截断、「展开」紧跟第 2 行可见文字末尾；展开后「收起」inline 跟在文末 -->
         <div v-if="game.description" class="desc" :class="{ expanded: descExpanded }">
@@ -136,7 +138,7 @@
 </template>
 
 <script setup lang="ts">
-import type { Article, Game } from '@nest-article/shared'
+import { getGameStoreLinks, type Article, type Game } from '@nest-article/shared'
 
 const route = useRoute()
 const config = useRuntimeConfig()
@@ -205,13 +207,15 @@ const ageRatingText = computed(() => {
   const hit = ageDict.value.find((d) => d.dictValue === raw)
   return { label: hit?.dictLabel || raw, color: (hit?.listClass && AGE_COLORS[hit.listClass]) || '#d1242f' }
 })
-// 当前无语言切换，标题默认展示中文名（name），副标题只放一行原名；后续做 i18n 时在此按 locale 映射 officialName/englishName 等
-const subtitleName = computed(() => game.value.originalName || game.value.englishName || '')
-// 商店链接只放行 http/https：服务端 DTO 写入时已校验，这里兜底防直改库的脏值渲染成 javascript: 链接
-const storeUrl = computed(() => {
-  const url = game.value.storeUrl || ''
-  return /^https?:\/\//.test(url) ? url : ''
+// 当前无语言切换，标题默认展示主名称（name），副标题取首发名，其次英文别名首项；后续做 i18n 时在此按 locale 映射 aliases* 等
+const subtitleName = computed(() => {
+  const firstEnAlias = (game.value.aliasesEn || '')
+    .split(/[,，;；]/)
+    .map((item) => item.trim())
+    .find(Boolean)
+  return game.value.originalName || firstEnAlias || ''
 })
+const storeLinks = computed(() => getGameStoreLinks(game.value))
 
 // 简介两行截断：收起态用屏外同宽探针二分试出第 2 行能放下「展开」的最长前缀，按钮紧跟可见文本末尾；
 // 展开态「收起」inline 跟在文末，末行太满时按剩余宽度判定换行右对齐
@@ -568,6 +572,15 @@ const handleRowClick = (item: Article) => {
   }
 }
 
+.store-links {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 280px;
+}
+
 // 商店入口：与专栏详情右侧动作同款描边按钮
 .store-btn {
   flex-shrink: 0;
@@ -678,6 +691,11 @@ const handleRowClick = (item: Article) => {
       flex-wrap: wrap;
       gap: 14px;
       padding: 16px;
+    }
+
+    .store-links {
+      max-width: none;
+      justify-content: flex-start;
     }
 
     .cover {

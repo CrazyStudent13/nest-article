@@ -2,6 +2,76 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.24.0（2026-12-31）
+
+游戏资料维护体验与多平台商店链接（minor 版）：商店链接改为多平台列表维护并同步展示到前台详情页与管理端悬浮资料卡；游戏别名按简中/繁中/英/日/韩五语言拆列存储与维护，原名明确为首发名并移除旧官方译名/英文名列；游戏容量拆分为数值加单位下拉（GB/MB/KB 字典化）；游戏编辑抽屉重排分组与媒体/发售信息布局、修复编辑回填与空值保存，图标上传改为只展示图标本体与悬停更换按钮；数据字典新增独立「游戏管理」模块并新增容量单位字典。含数据库列调整与字典种子变更。
+
+### 新增
+
+- **商店链接多平台列表（server / shared / admin / client）**：`post_game` 新增 `store_links` JSON 列存 `[{ platform, url }]`，支持 Steam、DLsite、Epic 等多个售卖链接，最多 20 条、限 `http/https`；服务端保存时去空去重并自动把首条链接同步到旧 `store_url` 列（清空列表则两列同步清空，未传链接字段的局部更新不动链接），SaveHub 推送新建 Steam 游戏同时写入列表，`guest/detail` 等游客接口白名单新增 `storeLinks`。管理端表单改为商店链接行列表（平台下拉复用 `game_platform` 字典并支持自定义输入），粘贴链接自动识别商店平台、Steam 链接同步识别 AppID；前台游戏详情页按平台名展示多个商店按钮，管理端悬浮资料卡在标签下方展示商店胶囊链接（旧数据无 `storeLinks` 时回退 `storeUrl`）。
+- **游戏别名五语言拆列（server / shared / admin / client）**：`post_game` 新增 `aliases_zh_hans`、`aliases_zh_hant`、`aliases_en`、`aliases_ja`、`aliases_ko` 五列替代旧单列 `aliases`，移除 `official_name`、`english_name` 旧列、原名收敛为 `original_name`（首发名）；接口仍返回按语言顺序拼接的只读聚合 `aliases` 供旧消费方兼容使用。SaveHub 推送别名按文本语言自动识别归入对应语言列。管理端抽屉加宽并按语言分区维护别名与五语言简介、支持按语言筛选简介输入框；修复编辑抽屉表单回填与空值清空保存不生效的问题。
+- **游戏容量单位字典（repo / admin）**：新增 `game_file_size_unit` 字典（GB/MB/KB，dict_id=31、dict_code=131-133），游戏容量在表单中以数值输入框加右侧单位下拉维护，库中仍存 `"数值 单位"` 字符串；数据字典模块列表新增独立「游戏管理」分类，原 4 个游戏字典（`game_platform`/`game_genre`/`game_age_rating`/`game_language`）从「内容管理」归入「游戏管理」。
+
+### 变更
+
+- **游戏编辑抽屉重排（admin）**：编辑表单按媒体资料、基本信息、分类标签、发售与商店、多语言别名、简介重新分组；游戏图标改为仅展示图标本体，悬停只显示单个圆形更换图标按钮（其他封面上传调用方不受影响，新增 `ImageUploadCover` 可选 `compact` 属性）；发售信息为 5 列等宽网格（发售日期、游戏容量、版本号、Steam AppID、排序），排序移至 Steam AppID 之后；提交载荷统一清洗空值与只读聚合字段，新增/编辑口径一致。平台域名识别与展示端商店链接清洗收敛至 `@nest-article/shared`。
+
+### 升级注意
+
+> **含数据库结构变更与字典种子变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前在目标库按顺序执行下面的增量 SQL。`store_links` 为新列，原 `aliases` 拆为五个语言列并移除 `official_name`/`english_name`：执行前建议先备份 `post_game` 表，务必先执行迁移 UPDATE 再执行 DROP COLUMN。已存在的新列请跳过对应 `ADD COLUMN`，已不存在的旧列跳过对应 `DROP COLUMN`。
+
+```sql
+ALTER TABLE post_game
+  ADD COLUMN aliases_zh_hans varchar(255) DEFAULT NULL COMMENT '别名/译名（简体中文，多个用逗号分隔）' AFTER icon,
+  ADD COLUMN aliases_zh_hant varchar(255) DEFAULT NULL COMMENT '别名/译名（繁体中文，多个用逗号分隔）' AFTER aliases_zh_hans,
+  ADD COLUMN aliases_en varchar(255) DEFAULT NULL COMMENT '别名/译名（英文，多个用逗号分隔）' AFTER aliases_zh_hant,
+  ADD COLUMN aliases_ja varchar(255) DEFAULT NULL COMMENT '别名/译名（日文，多个用逗号分隔）' AFTER aliases_en,
+  ADD COLUMN aliases_ko varchar(255) DEFAULT NULL COMMENT '别名/译名（韩文，多个用逗号分隔）' AFTER aliases_ja,
+  ADD COLUMN store_links json DEFAULT NULL COMMENT '商店链接列表（[{platform, url}]）' AFTER store_url;
+
+-- 1) 旧别名/官方译名迁入简中列、旧英文名迁入英文列（新列刚加为 NULL，幂等安全）
+UPDATE post_game
+SET aliases_zh_hans = NULLIF(CONCAT_WS(',', NULLIF(aliases_zh_hans, ''), NULLIF(aliases, ''), NULLIF(official_name, '')), ''),
+    aliases_en = NULLIF(CONCAT_WS(',', NULLIF(aliases_en, ''), NULLIF(english_name, '')), '');
+
+-- 2) 迁移完成后再删除旧列；如旧别名需要按繁/日/韩精细归类，请先人工拆到对应语言列再 DROP
+ALTER TABLE post_game DROP COLUMN aliases, DROP COLUMN official_name, DROP COLUMN english_name;
+
+-- 3) 存量单链接回填 store_links 列表
+UPDATE post_game SET store_links = JSON_ARRAY(JSON_OBJECT('platform', CASE
+  WHEN store_url LIKE '%steampowered.com%' THEN 'Steam'
+  WHEN store_url LIKE '%dlsite.com%' THEN 'DLsite'
+  WHEN store_url LIKE '%epicgames.com%' THEN 'Epic'
+  WHEN store_url LIKE '%fanza.co.jp%' OR store_url LIKE '%dmm.com%' THEN 'FANZA'
+  WHEN store_url LIKE '%gog.com%' THEN 'GOG'
+  WHEN store_url LIKE '%itch.io%' THEN 'itch.io'
+  WHEN store_url LIKE '%booth.pm%' THEN 'BOOTH'
+  ELSE '商店' END, 'url', store_url))
+WHERE store_url IS NOT NULL AND store_url <> '' AND store_links IS NULL;
+
+-- 4) 游戏字典归入「游戏管理」模块 + 新增容量单位字典（按唯一键幂等，不重复插入）
+UPDATE sys_dict_type SET dict_module = '游戏管理'
+WHERE dict_type IN ('game_platform', 'game_genre', 'game_age_rating', 'game_language');
+
+INSERT INTO sys_dict_type
+  (dict_id, dict_name, dict_type, status, is_public, dict_module, create_by, create_time, update_by, update_time, remark, del_flag)
+SELECT 31, '游戏容量单位', 'game_file_size_unit', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏容量单位选项（GB/MB/KB）', '0'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_dict_type WHERE dict_type = 'game_file_size_unit' OR dict_id = 31);
+
+INSERT INTO sys_dict_data
+  (dict_code, dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag)
+SELECT t.* FROM (
+  SELECT 131 AS dict_code, 1 AS dict_sort, 'GB' AS dict_label, 'GB' AS dict_value, 'game_file_size_unit' AS dict_type, '' AS css_class, 'primary' AS list_class, 'Y' AS is_default, '0' AS status, 'admin' AS create_by, sysdate() AS create_time, '' AS update_by, null AS update_time, '' AS remark, '0' AS del_flag
+  UNION ALL SELECT 132, 2, 'MB', 'MB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'
+  UNION ALL SELECT 133, 3, 'KB', 'KB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'
+) t
+WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'game_file_size_unit' OR dict_code IN (131, 132, 133));
+```
+
+- **字典缓存**：本次有字典归属调整与新增字典种子，若管理端字典下拉未立即出现「游戏容量单位」或分组未更新，请在管理端「系统管理 → 数据字典」刷新缓存或重新登录后硬刷新浏览器。
+- **重建范围**：本次涉及 `server` / `admin` / `client` / `docs`（shared 类型与运行时函数变更），发布后重建上述四端并硬刷新浏览器；无新增菜单权限种子。
+
 ## v1.23.0（2026-12-30）
 
 游戏资料协作与多语言简介（minor 版）：游戏库补齐游戏图标、Steam AppID 与资料推送比对接口，支持 SaveHub 等外部应用按 Steam AppID 或名称对齐并把缺失资料补进游戏库；管理端游戏列表新增多条件筛选、悬浮资料卡与图标展示；游戏简介拆分为简中、繁中、英文、日文、韩文五语言列，推送时自动识别主语言归类，游客接口支持按 lang 解析回退。含数据库新增列与简介列结构调整。

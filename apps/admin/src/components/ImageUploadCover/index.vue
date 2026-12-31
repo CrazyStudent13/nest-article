@@ -27,7 +27,12 @@
       <!-- 预览区域 -->
       <div v-if="imageUrl" class="cover-preview">
         <img :src="imageUrl" class="cover-image" alt="封面" />
-        <div class="cover-actions" @click.stop>
+        <div v-if="compact" class="cover-actions compact-actions" @click.stop>
+          <div class="compact-replace-btn" title="更换图标" role="button" aria-label="更换图标" @click="triggerSelect">
+            <el-icon><Refresh /></el-icon>
+          </div>
+        </div>
+        <div v-else class="cover-actions" @click.stop>
           <div class="action-item" @click="handlePreview">
             <el-icon><ZoomIn /></el-icon>
             <span>预览</span>
@@ -108,6 +113,11 @@ const props = defineProps({
   showDeleteBtn: {
     type: Boolean,
     default: true
+  },
+  // 紧凑模式：hover 仅显示一个更换图标按钮，不展示预览/删除/文字（适合小尺寸图标）
+  compact: {
+    type: Boolean,
+    default: false
   },
   // 容器宽度
   width: {
@@ -396,6 +406,34 @@ function handlePreview() {
 
       &:nth-child(3):hover {
         color: #f56c6c;
+      }
+    }
+  }
+
+  .cover-actions.compact-actions {
+    gap: 0;
+    background: rgba(0, 0, 0, 0.38);
+
+    .compact-replace-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 38px;
+      height: 38px;
+      padding: 0;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--el-text-color-primary);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+      transition: transform 0.2s, color 0.2s;
+
+      .el-icon {
+        font-size: 20px;
+      }
+
+      &:hover {
+        color: var(--el-color-primary);
+        transform: scale(1.08);
       }
     }
   }

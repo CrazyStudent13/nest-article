@@ -32,7 +32,7 @@ export class PostGameController {
 
   /**
    * 查询游戏详情（游客可访问，仅返回正常状态的游戏）
-   * 可选 lang 指定 description 解析语言；响应另含 5 个语言简介原列
+   * 可选 lang 指定 description 解析语言；响应另含 5 个语言简介原列与 5 个语言别名/译名列（及兼容聚合 aliases）
    */
   @ApiOperation({ summary: '游戏-游客-详情' })
   @NotRequireAuth()
