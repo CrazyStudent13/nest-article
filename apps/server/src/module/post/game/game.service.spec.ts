@@ -226,6 +226,41 @@ describe('PostGameService', () => {
       expect(gameRepo.update).toHaveBeenCalledWith({ id: 5 }, expect.objectContaining({ name: '新名', releaseDate: null, updateBy: '超管' }));
     });
 
+    it('storeLinks 多链接去空去重并同步首条到 storeUrl，清空列表同时清空 storeUrl', async () => {
+      gameRepo.create.mockImplementation((data) => data);
+      gameRepo.save.mockResolvedValue({});
+      gameRepo.findOne.mockResolvedValue({ id: 5 });
+      gameRepo.update.mockResolvedValue({ affected: 1 });
+
+      await service.create(
+        {
+          name: '多平台游戏',
+          storeLinks: [
+            { platform: 'Steam', url: 'https://store.steampowered.com/app/1' },
+            { platform: 'Steam', url: 'https://store.steampowered.com/app/1' },
+            { platform: '', url: 'https://www.dlsite.com/maniax/work/=/product_id/RJ1.html' },
+            { platform: '空行', url: '' },
+          ],
+        } as any,
+        admin,
+      );
+      expect(gameRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          storeLinks: [
+            { platform: 'Steam', url: 'https://store.steampowered.com/app/1' },
+            { platform: 'DLsite', url: 'https://www.dlsite.com/maniax/work/=/product_id/RJ1.html' },
+          ],
+          storeUrl: 'https://store.steampowered.com/app/1',
+        }),
+      );
+
+      await service.update({ id: 5, storeLinks: [] } as any, admin);
+      expect(gameRepo.update).toHaveBeenCalledWith({ id: 5 }, expect.objectContaining({ storeLinks: null, storeUrl: null }));
+
+      await service.update({ id: 5, name: '只改名字' } as any, admin);
+      expect(gameRepo.update).toHaveBeenLastCalledWith({ id: 5 }, expect.not.objectContaining({ storeLinks: expect.anything() }));
+    });
+
     it('remove：批量软删除，不触碰文章表（已关联文章的 gameId 保留原值）', async () => {
       gameRepo.find.mockResolvedValue([{ id: 1 }, { id: 2 }]);
       gameRepo.update.mockResolvedValue({ affected: 2 });
@@ -342,6 +377,27 @@ describe('PostGameService', () => {
       const errors = await validate(dto);
       const props = errors.map((err) => err.property).sort();
       expect(props).toEqual(['name', 'releaseDate', 'sort', 'storeUrl']);
+    });
+
+    it('storeLinks 列表嵌套校验：非法 url、空 platform、超量条目被拦截', async () => {
+      const ok = plainToInstance(CreatePostGameDto, {
+        name: '多平台游戏',
+        storeLinks: [
+          { platform: 'Steam', url: 'https://store.steampowered.com/app/1' },
+          { platform: 'DLsite', url: 'https://www.dlsite.com/maniax/work/=/product_id/RJ1.html' },
+        ],
+      });
+      expect(await validate(ok)).toHaveLength(0);
+
+      const bad = plainToInstance(CreatePostGameDto, {
+        name: '游戏',
+        storeLinks: [
+          { platform: '', url: 'javascript:alert(1)' },
+          { platform: 'Epic', url: 'not-a-url' },
+        ],
+      });
+      const errors = await validate(bad);
+      expect(errors.map((err) => err.property)).toEqual(['storeLinks']);
     });
   });
 
@@ -488,6 +544,7 @@ describe('PostGameService', () => {
         platforms: 'Steam',
         steamAppId: 1234567,
         storeUrl: 'https://store.steampowered.com/app/1234567/',
+        storeLinks: [{ platform: 'Steam', url: 'https://store.steampowered.com/app/1234567/' }],
         createBy: '超管',
       });
       expect(gameRepo.save).toHaveBeenCalledTimes(1);
@@ -648,6 +705,7 @@ describe('PostGameService', () => {
         platforms: 'Steam',
         steamAppId: 1234567,
         storeUrl: 'https://store.steampowered.com/app/1234567/',
+        storeLinks: [{ platform: 'Steam', url: 'https://store.steampowered.com/app/1234567/' }],
         cover: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1234567/header.jpg',
         icon: '/profile/game/icon/new-game_123.png',
         releaseDate: '2021-11-11',

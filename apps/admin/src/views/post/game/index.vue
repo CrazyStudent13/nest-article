@@ -231,9 +231,6 @@
                   <el-form-item label="版本号" prop="version">
                     <el-input v-model.trim="game.form.version" clearable maxlength="32" placeholder="如 v1.0" />
                   </el-form-item>
-                  <el-form-item label="商店链接" prop="storeUrl">
-                    <el-input v-model.trim="game.form.storeUrl" clearable maxlength="512" placeholder="https://store.steampowered.com/app/..." @input="syncSteamAppId" />
-                  </el-form-item>
                   <el-form-item label="Steam AppID" prop="steamAppId">
                     <el-input-number
                       v-model="game.form.steamAppId"
@@ -248,6 +245,27 @@
                   <el-form-item label="排序" prop="sort">
                     <el-input-number v-model="game.form.sort" :min="0" :step="1" controls-position="right" placeholder="默认 0" style="width: 100%" />
                   </el-form-item>
+                </div>
+                <div class="store-links-field">
+                  <div class="store-links-header">
+                    <span class="store-links-label">商店链接</span>
+                    <span class="store-links-tip">支持 Steam、DLsite、Epic 等多个售卖链接，粘贴 Steam 链接会自动识别 AppID</span>
+                    <el-button :icon="Plus" link type="primary" @click="addStoreLink">添加链接</el-button>
+                  </div>
+                  <div v-if="game.form.storeLinks?.length" class="store-links-list">
+                    <div v-for="(row, index) in game.form.storeLinks" :key="index" class="store-link-row">
+                      <el-form-item :prop="`storeLinks.${index}.platform`" :rules="storeLinkPlatformRules" class="store-link-platform-item" label-width="0">
+                        <el-select v-model="row.platform" filterable allow-create default-first-option placeholder="选择或输入商店">
+                          <el-option v-for="dict in game_platform" :key="dict.value" :label="dict.label" :value="dict.value" />
+                        </el-select>
+                      </el-form-item>
+                      <el-form-item :prop="`storeLinks.${index}.url`" :rules="storeLinkUrlRules" class="store-link-url-item" label-width="0">
+                        <el-input v-model.trim="row.url" clearable maxlength="512" placeholder="https://store.steampowered.com/app/..." @input="onStoreLinkInput(row, $event)" />
+                      </el-form-item>
+                      <el-button :icon="Delete" aria-label="删除该链接" class="store-link-remove" title="删除该链接" type="danger" link @click="removeStoreLink(index)" />
+                    </div>
+                  </div>
+                  <div v-else class="store-links-empty">暂未添加商店链接</div>
                 </div>
               </el-collapse-item>
 
@@ -323,6 +341,7 @@
 <script setup name="Game">
 // ==================== 导入区域 ====================
 import { Delete, Edit, Plus } from '@element-plus/icons-vue';
+import { detectStorePlatform } from '@nest-article/shared';
 
 import { listGame, addGame, delGame, getGame, updateGame } from '@/api/post/game';
 import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
@@ -341,11 +360,12 @@ const { sys_normal_disable, game_platform, game_genre, game_age_rating, game_lan
 // ==================== 表单引用 ====================
 const gameRef = ref(null);
 
-// 表单校验规则（发售日期/商店链接的格式约束与服务端 DTO 同源，空值放行）
+// 表单校验规则（发售日期/商店链接的格式约束与服务端 DTO 同源）
 const rules = {
-  name: [{ required: true, message: '游戏主名称不能为空', trigger: 'blur' }],
-  storeUrl: [{ pattern: /^https?:\/\/\S+$/, message: '商店链接须以 http:// 或 https:// 开头', trigger: 'blur' }]
+  name: [{ required: true, message: '游戏主名称不能为空', trigger: 'blur' }]
 };
+const storeLinkPlatformRules = [{ required: true, message: '请选择或输入商店', trigger: ['blur', 'change'] }];
+const storeLinkUrlRules = [{ pattern: /^https?:\/\/\S+$/, message: '链接须以 http:// 或 https:// 开头', trigger: 'blur' }];
 
 // 折叠区生效条件数：年龄判定、支持语言、发售日期范围、录入时间范围
 const moreActiveCount = computed(() => {
@@ -362,9 +382,27 @@ const EMPTY_TO_NULL_FIELDS = [
   'cover', 'icon', 'originalName',
   'aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo',
   'genres', 'platforms', 'ageRating', 'languages', 'developer', 'publisher',
-  'releaseDate', 'fileSize', 'version', 'storeUrl', 'steamAppId', 'sort',
+  'releaseDate', 'fileSize', 'version', 'steamAppId', 'sort',
   'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo'
 ];
+
+// storeUrl 由服务端按 storeLinks 首项自动同步，提交时只传清洗后的 storeLinks
+const buildGamePayload = (data) => {
+  const payload = {
+    ...data,
+    storeLinks: (Array.isArray(data.storeLinks) ? data.storeLinks : [])
+      .map((item) => ({ platform: (item.platform || '').trim(), url: (item.url || '').trim() }))
+      .filter((item) => item.platform && item.url)
+  };
+  delete payload.aliases;
+  delete payload.storeUrl;
+  EMPTY_TO_NULL_FIELDS.forEach((key) => {
+    if (payload[key] === undefined || payload[key] === '') {
+      payload[key] = null;
+    }
+  });
+  return payload;
+};
 
 // ==================== 游戏管理 ====================
 const game = useCrud({
@@ -392,18 +430,8 @@ const game = useCrud({
       return res;
     },
     get: getGame,
-    add: addGame,
-    update: (data) => {
-      const payload = { ...data };
-      // aliases 为服务端返回的只读聚合串，不参与提交
-      delete payload.aliases;
-      EMPTY_TO_NULL_FIELDS.forEach((key) => {
-        if (payload[key] === undefined || payload[key] === '') {
-          payload[key] = null;
-        }
-      });
-      return updateGame(payload);
-    },
+    add: (data) => addGame(buildGamePayload(data)),
+    update: (data) => updateGame(buildGamePayload(data)),
     del: delGame
   },
   idKey: 'id',
@@ -419,7 +447,7 @@ const game = useCrud({
     aliasesZhHans: undefined, aliasesZhHant: undefined, aliasesEn: undefined, aliasesJa: undefined, aliasesKo: undefined,
     genres: undefined, platforms: undefined, ageRating: undefined, languages: undefined, fileSize: undefined, version: undefined,
     developer: undefined, publisher: undefined,
-    releaseDate: undefined, storeUrl: undefined, steamAppId: undefined,
+    releaseDate: undefined, storeLinks: [], steamAppId: undefined,
     descriptionZhHans: undefined, descriptionZhHant: undefined, descriptionEn: undefined, descriptionJa: undefined, descriptionKo: undefined,
     sort: 0, status: '0'
   },
@@ -477,6 +505,11 @@ watch(
     if (visible) {
       openSections.value = [...ALL_SECTIONS];
       fileSizeUnitDraft.value = fileSizeParts(game.form.fileSize).unit;
+      game.form.storeLinks = Array.isArray(game.form.storeLinks)
+        ? game.form.storeLinks.map((item) => ({ platform: item.platform || '', url: item.url || '' }))
+        : game.form.storeUrl
+          ? [{ platform: detectStorePlatform(game.form.storeUrl), url: game.form.storeUrl }]
+          : [];
     }
   }
 );
@@ -552,6 +585,19 @@ const syncSteamAppId = (url) => {
   if (match) {
     game.form.steamAppId = Number(match[1]);
   }
+};
+
+const addStoreLink = () => {
+  game.form.storeLinks = [...(game.form.storeLinks || []), { platform: '', url: '' }];
+};
+const removeStoreLink = (index) => {
+  game.form.storeLinks = (game.form.storeLinks || []).filter((_, i) => i !== index);
+};
+const onStoreLinkInput = (row, val) => {
+  if (!row.platform) {
+    row.platform = detectStorePlatform(val);
+  }
+  syncSteamAppId(val);
 };
 
 // 上传前验证：必须填写游戏主名称（封面与图标共用）
@@ -798,7 +844,68 @@ game.getList();
 }
 
 .release-grid {
-  grid-template-columns: 200px 190px 150px minmax(0, 1fr) 180px 110px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.store-links-field {
+  margin-bottom: 18px;
+}
+
+.store-links-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.store-links-label {
+  color: var(--el-text-color-regular);
+  font-size: 14px;
+}
+
+.store-links-tip {
+  flex: 1;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.store-links-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.store-link-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+
+  .el-form-item {
+    margin-bottom: 0;
+  }
+
+  .store-link-platform-item {
+    flex: 0 0 180px;
+  }
+
+  .store-link-url-item {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .store-link-remove {
+    flex-shrink: 0;
+    height: 32px;
+    margin: 0;
+  }
+}
+
+.store-links-empty {
+  padding: 8px 12px;
+  border: 1px dashed var(--el-border-color-lighter);
+  border-radius: 6px;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
 .file-size-input .file-size-unit-select {
@@ -870,6 +977,19 @@ game.getList();
 
   .media-col {
     grid-template-columns: minmax(0, 1fr) 110px;
+  }
+
+  .store-link-row {
+    flex-wrap: wrap;
+
+    .store-link-platform-item {
+      flex: 1 1 160px;
+    }
+
+    .store-link-url-item {
+      flex: 1 1 100%;
+      order: 3;
+    }
   }
 }
 

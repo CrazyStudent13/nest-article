@@ -4,7 +4,7 @@ import { Repository, In, SelectQueryBuilder } from 'typeorm';
 import { ResultData } from 'src/common/utils/result';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { paginate } from 'src/common/query';
-import { PublishStatusEnum } from '@nest-article/shared';
+import { detectStorePlatform, PublishStatusEnum, type GameStoreLink } from '@nest-article/shared';
 import { PostGameEntity } from './entities/game.entity';
 import { PostArticleEntity } from '../article/entities/article.entity';
 import { CreatePostGameDto, UpdatePostGameDto, ListPostGameDto, PushGameInfoDto, GuestListPostGameDto } from './dto/index';
@@ -48,8 +48,32 @@ type PushedGameMetadata = Pick<
   | 'descriptionZhHans' | 'descriptionZhHant' | 'descriptionEn' | 'descriptionJa' | 'descriptionKo'
 >;
 
+// store_links 为主数据源，同时把首条 url 同步到旧 store_url 列，保证旧读取方拿到一致数据
+const buildStoreLinkColumns = (
+  storeLinks?: Array<{ platform: string; url: string }> | null,
+  storeUrl?: string | null,
+): { storeLinks: GameStoreLink[] | null; storeUrl: string | null } => {
+  const source: Array<{ platform: string; url: string }> = Array.isArray(storeLinks)
+    ? storeLinks
+    : storeUrl
+      ? [{ platform: '', url: storeUrl }]
+      : [];
+  const seen = new Set<string>();
+  const links: GameStoreLink[] = [];
+  for (const item of source) {
+    const url = String(item?.url || '').trim();
+    if (!url) continue;
+    const platform = String(item?.platform || '').trim() || detectStorePlatform(url) || '商店';
+    const key = `${platform}\n${url}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    links.push({ platform, url });
+  }
+  return { storeLinks: links.length ? links : null, storeUrl: links[0]?.url || null };
+};
+
 const GUEST_GAME_FIELDS: Array<keyof PostGameEntity> = [
-  'id', 'name', 'cover', 'icon', 'platforms', 'releaseDate', 'storeUrl', 'steamAppId', 'developer',
+  'id', 'name', 'cover', 'icon', 'platforms', 'releaseDate', 'storeUrl', 'storeLinks', 'steamAppId', 'developer',
   'originalName', 'aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo',
   'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher',
   'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo', 'sort', 'createTime', 'updateTime',
@@ -68,6 +92,7 @@ export class PostGameService {
     const operator = user.user?.nickName || user.user?.userName || user.username || '';
     const game = this.postGameRepository.create({
       ...createDto,
+      ...buildStoreLinkColumns(createDto.storeLinks, createDto.storeUrl),
       releaseDate: createDto.releaseDate || null,
       createBy: operator,
     });
@@ -130,10 +155,15 @@ export class PostGameService {
       throw new BusinessException(500, '游戏不存在');
     }
 
+    const linkColumns =
+      updateData.storeLinks !== undefined || updateData.storeUrl !== undefined
+        ? buildStoreLinkColumns(updateData.storeLinks, updateData.storeUrl)
+        : {};
     await this.postGameRepository.update(
       { id },
       {
         ...updateData,
+        ...linkColumns,
         releaseDate: updateData.releaseDate || null,
         updateBy: user.user?.nickName || user.user?.userName || user.username || '',
       },
@@ -372,12 +402,14 @@ export class PostGameService {
     if (!name || item.steamAppId == null) {
       return null;
     }
+    const storeUrl = `https://store.steampowered.com/app/${item.steamAppId}/`;
     const entity = this.postGameRepository.create({
       name,
       ...buildAliasFieldsByLang(item.aliases ?? [], name),
       platforms: 'Steam',
       steamAppId: item.steamAppId,
-      storeUrl: `https://store.steampowered.com/app/${item.steamAppId}/`,
+      storeUrl,
+      storeLinks: [{ platform: 'Steam', url: storeUrl }],
       ...this.pushedMetadata(item),
       createBy: operator,
     });

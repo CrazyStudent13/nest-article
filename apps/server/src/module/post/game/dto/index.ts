@@ -4,6 +4,19 @@ import { GAME_DESCRIPTION_LANGS, GameDescriptionLang } from '@nest-article/share
 import { PagingDto } from 'src/common/dto/index';
 import { Type } from 'class-transformer';
 
+export class GameStoreLinkDto {
+  @ApiProperty({ description: '商店/平台名称（如 Steam、DLsite）' })
+  @IsString()
+  @Length(1, 64)
+  platform: string;
+
+  @ApiProperty({ description: '商店链接（http/https）' })
+  @IsString()
+  @Length(1, 512)
+  @Matches(/^https?:\/\/\S+$/, { message: '商店链接须以 http:// 或 https:// 开头' })
+  url: string;
+}
+
 export class CreatePostGameDto {
   @ApiProperty({ required: true, description: '游戏主名称（展示名）' })
   @IsString()
@@ -65,13 +78,21 @@ export class CreatePostGameDto {
   @ValidateIf((o) => !!o.releaseDate)
   releaseDate?: string;
 
-  @ApiProperty({ required: false, description: '商店或官网链接（http/https）' })
+  @ApiProperty({ required: false, description: '首条商店链接（http/https，未传 storeLinks 时作单链接兼容入参）' })
   @IsOptional()
   @IsString()
   @Length(0, 512)
   @ValidateIf((o) => !!o.storeUrl)
   @Matches(/^https?:\/\/\S+$/, { message: '商店链接须以 http:// 或 https:// 开头' })
   storeUrl?: string;
+
+  @ApiProperty({ required: false, type: [GameStoreLinkDto], description: '商店链接列表（多平台售卖链接，至多 20 条）' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => GameStoreLinkDto)
+  storeLinks?: GameStoreLinkDto[];
 
   @ApiProperty({ required: false, description: 'Steam AppID（外部应用匹配键，可从商店链接自动识别）' })
   @IsOptional()

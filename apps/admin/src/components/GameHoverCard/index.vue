@@ -30,11 +30,6 @@
           <div class="game-card__title-row">
             <span class="game-card__title" :title="game.aliases ? `别名/译名：${game.aliases}` : undefined">{{ game.name || '未命名游戏' }}</span>
             <span v-if="game.version" class="game-card__version">（{{ game.version }}）</span>
-            <a v-if="storeUrl" class="game-card__store-icon" :href="storeUrl" target="_blank" rel="noopener noreferrer" title="打开商店页">
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M7 17L17 7M7 7h10v10" />
-              </svg>
-            </a>
             <span v-if="subtitleName" class="game-card__title-extra" :title="subtitleName">{{ subtitleName }}</span>
           </div>
           <div class="game-card__meta">
@@ -67,6 +62,17 @@
               <el-tag v-for="label in languageLabels" :key="`language-${label}`" effect="plain" size="small" type="success" disable-transitions>{{ label }}</el-tag>
             </template>
           </div>
+          <div v-if="storeLinks.length" class="game-card__stores">
+            <a
+              v-for="link in storeLinks"
+              :key="`${link.platform}-${link.url}`"
+              class="game-card__store-link"
+              :href="link.url"
+              :title="`打开 ${link.platform} 页面`"
+              target="_blank"
+              rel="noopener noreferrer"
+            >{{ link.platform || '商店' }}</a>
+          </div>
         </div>
       </div>
       <!-- 简介默认全文展开，悬浮卡场景不做截断/收起交互 -->
@@ -78,9 +84,8 @@
 </template>
 
 <script setup lang="ts">
+import { getGameStoreLinks, type Game } from '@nest-article/shared';
 import { computed } from 'vue';
-
-import type { Game } from '@nest-article/shared';
 
 import useDictStore from '@/store/modules/dict';
 import { getImageUrl } from '@/utils/image';
@@ -112,11 +117,7 @@ const firstAlias = (value?: string) =>
     .map((item) => item.trim())
     .find(Boolean) || '';
 const subtitleName = computed(() => props.game.originalName || firstAlias(props.game.aliasesEn));
-// 商店链接只放行 http/https：服务端 DTO 写入时已校验，这里兜底防直改库的脏值渲染成 javascript: 链接
-const storeUrl = computed(() => {
-  const url = props.game.storeUrl || '';
-  return /^https?:\/\//.test(url) ? url : '';
-});
+const storeLinks = computed(() => getGameStoreLinks(props.game));
 
 const splitCsv = (value?: string) => (value ? value.split(',').map((item) => item.trim()).filter(Boolean) : []);
 const toLabels = (values: string[], dict: DictItem[]) => values.map((value) => dict.find((item) => item.value === value)?.label || value);
@@ -258,15 +259,27 @@ const ageRatingText = computed(() => {
   white-space: nowrap;
 }
 
-.game-card__store-icon {
+.game-card__stores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.game-card__store-link {
   display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--el-color-primary-light-5);
+  border-radius: 4px;
   color: var(--el-color-primary);
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: none;
   cursor: pointer;
 
   &:hover {
-    color: var(--el-color-primary-light-3);
+    background-color: var(--el-color-primary-light-9);
   }
 }
 

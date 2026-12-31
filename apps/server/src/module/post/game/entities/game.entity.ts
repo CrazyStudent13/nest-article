@@ -1,6 +1,7 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 import { BaseEntity } from 'src/common/entities/base';
 import { ApiProperty } from '@nestjs/swagger';
+import type { GameStoreLink } from '@nest-article/shared';
 
 /**
  * 游戏实体类
@@ -58,9 +59,13 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'varchar', name: 'release_date', length: 10, nullable: true, comment: '发售日期' })
   public releaseDate: string;
 
-  @ApiProperty({ type: String, description: '商店或官网链接', required: false })
-  @Column({ type: 'varchar', name: 'store_url', length: 512, nullable: true, comment: '商店或官网链接' })
+  @ApiProperty({ type: String, description: '首条商店链接（由 storeLinks 自动同步）', required: false })
+  @Column({ type: 'varchar', name: 'store_url', length: 512, nullable: true, comment: '首条商店链接（由 store_links 首项同步）' })
   public storeUrl: string;
+
+  @ApiProperty({ type: Array, description: '商店链接列表（[{platform, url}]）', required: false })
+  @Column({ type: 'json', name: 'store_links', nullable: true, comment: '商店链接列表（[{platform, url}]）' })
+  public storeLinks: GameStoreLink[] | null;
 
   @ApiProperty({ type: Number, description: 'Steam AppID（外部应用匹配键）', required: false })
   @Column({ type: 'int', name: 'steam_app_id', nullable: true, comment: 'Steam AppID（外部应用匹配键）' })

@@ -12,6 +12,38 @@ import type { PagingParams } from './api';
 export const GAME_DESCRIPTION_LANGS = ['zh-Hans', 'zh-Hant', 'en', 'ja', 'ko'] as const;
 export type GameDescriptionLang = (typeof GAME_DESCRIPTION_LANGS)[number];
 
+/** 商店链接项（platform 为商店/平台名，如 Steam、DLsite） */
+export interface GameStoreLink {
+  platform: string;
+  url: string;
+}
+
+const STORE_PLATFORM_DOMAINS: Array<[RegExp, string]> = [
+  [/store\.steampowered\.com|steamcommunity\.com/i, 'Steam'],
+  [/dlsite\.com/i, 'DLsite'],
+  [/fanza\.co\.jp|dmm\.com/i, 'FANZA'],
+  [/epicgames\.com/i, 'Epic'],
+  [/gog\.com/i, 'GOG'],
+  [/itch\.io/i, 'itch.io'],
+  [/booth\.pm/i, 'BOOTH'],
+];
+
+const HTTP_URL_PATTERN = /^https?:\/\/\S+$/;
+
+/** 按域名识别商店平台名，未识别返回空串（由调用方决定兜底文案） */
+export function detectStorePlatform(url: string): string {
+  return STORE_PLATFORM_DOMAINS.find(([pattern]) => pattern.test(url))?.[1] || '';
+}
+
+/** 展示端读取商店链接：只放行 http/https，优先 storeLinks，旧数据回退单链接 storeUrl */
+export function getGameStoreLinks(source: { storeLinks?: GameStoreLink[] | null; storeUrl?: string | null }): GameStoreLink[] {
+  const list = Array.isArray(source.storeLinks) ? source.storeLinks : [];
+  const valid = list.filter((item) => item?.url && HTTP_URL_PATTERN.test(item.url));
+  if (valid.length) return valid;
+  const legacy = source.storeUrl || '';
+  return HTTP_URL_PATTERN.test(legacy) ? [{ platform: '商店页面', url: legacy }] : [];
+}
+
 /**
  * 游戏线格式类型（PostGameEntity 的 JSON 序列化形状）
  *
@@ -42,8 +74,10 @@ export interface Game {
   platforms?: string;
   /** 发售日期（YYYY-MM-DD，未定为 null） */
   releaseDate?: string | null;
-  /** 商店或官网链接（http/https） */
-  storeUrl?: string;
+  /** 首条商店链接（由 storeLinks 首项自动同步，兼容旧版单链接读取） */
+  storeUrl?: string | null;
+  /** 商店链接列表（支持多平台售卖链接） */
+  storeLinks?: GameStoreLink[] | null;
   /** Steam AppID（外部应用匹配键，SaveHub 等外部应用按此对齐；管理端可从商店链接自动识别） */
   steamAppId?: number;
   /** 首发名（游戏首发时的原始名称） */
