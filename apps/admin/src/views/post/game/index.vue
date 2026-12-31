@@ -143,12 +143,13 @@
                     <el-form-item label="游戏图标" prop="icon">
                       <ImageUploadCover
                         v-model="game.form.icon"
+                        compact
                         aspect-ratio="1 / 1"
                         crop-ratio="1 / 1"
                         path="game/icon"
                         size-tip=""
                         upload-text="上传图标"
-                        width="92px"
+                        width="100%"
                         :max-size="2"
                         :before-upload-check="validateBeforeUpload"
                       />
@@ -158,24 +159,24 @@
                     <el-form-item label="游戏主名称（展示名）" prop="name">
                       <el-input v-model.trim="game.form.name" clearable maxlength="128" placeholder="前台与列表展示的主名称" />
                     </el-form-item>
-                    <el-form-item label="状态" prop="status">
-                      <el-radio-group v-model="game.form.status" class="status-radio">
-                        <el-radio v-for="dict in sys_normal_disable" :key="dict.value" :value="dict.value">{{ dict.label }}</el-radio>
-                      </el-radio-group>
-                    </el-form-item>
-                    <el-form-item label="年龄判定" prop="ageRating">
-                      <el-select v-model="game.form.ageRating" class="age-select" clearable placeholder="请选择">
-                        <el-option v-for="dict in game_age_rating" :key="dict.value" :label="dict.label" :value="dict.value" />
-                      </el-select>
-                    </el-form-item>
                     <el-form-item label="首发名" prop="originalName">
                       <el-input v-model.trim="game.form.originalName" clearable maxlength="255" placeholder="游戏首发时的原始名称（原名）" />
+                    </el-form-item>
+                    <el-form-item label="年龄判定" prop="ageRating">
+                      <el-select v-model="game.form.ageRating" clearable placeholder="请选择" style="width: 100%">
+                        <el-option v-for="dict in game_age_rating" :key="dict.value" :label="dict.label" :value="dict.value" />
+                      </el-select>
                     </el-form-item>
                     <el-form-item label="开发商" prop="developer">
                       <el-input v-model.trim="game.form.developer" clearable maxlength="128" placeholder="请输入开发商" />
                     </el-form-item>
                     <el-form-item label="发行商" prop="publisher">
                       <el-input v-model.trim="game.form.publisher" clearable maxlength="128" placeholder="请输入发行商" />
+                    </el-form-item>
+                    <el-form-item label="状态" prop="status">
+                      <el-radio-group v-model="game.form.status" class="status-radio">
+                        <el-radio v-for="dict in sys_normal_disable" :key="dict.value" :value="dict.value">{{ dict.label }}</el-radio>
+                      </el-radio-group>
                     </el-form-item>
                   </div>
                 </div>
@@ -218,11 +219,14 @@
                   <el-form-item label="发售日期" prop="releaseDate">
                     <el-date-picker v-model="game.form.releaseDate" type="date" value-format="YYYY-MM-DD" placeholder="未定可留空" style="width: 100%" />
                   </el-form-item>
-                  <el-form-item label="排序" prop="sort">
-                    <el-input-number v-model="game.form.sort" :min="0" :step="1" controls-position="right" placeholder="默认 0" style="width: 100%" />
-                  </el-form-item>
                   <el-form-item label="游戏容量" prop="fileSize">
-                    <el-input v-model.trim="game.form.fileSize" clearable maxlength="32" placeholder="如 1.12 GB" />
+                    <el-input v-model="fileSizeNumber" class="file-size-input" clearable inputmode="decimal" placeholder="数值">
+                      <template #append>
+                        <el-select v-model="fileSizeUnit" aria-label="容量单位" class="file-size-unit-select">
+                          <el-option v-for="dict in game_file_size_unit" :key="dict.value" :label="dict.label" :value="dict.value" />
+                        </el-select>
+                      </template>
+                    </el-input>
                   </el-form-item>
                   <el-form-item label="版本号" prop="version">
                     <el-input v-model.trim="game.form.version" clearable maxlength="32" placeholder="如 v1.0" />
@@ -241,6 +245,9 @@
                       style="width: 100%"
                     />
                   </el-form-item>
+                  <el-form-item label="排序" prop="sort">
+                    <el-input-number v-model="game.form.sort" :min="0" :step="1" controls-position="right" placeholder="默认 0" style="width: 100%" />
+                  </el-form-item>
                 </div>
               </el-collapse-item>
 
@@ -258,7 +265,6 @@
                   <el-form-item
                     v-for="lang in visibleLanguages"
                     :key="lang.aliasField"
-                    :class="{ 'span-2': languageFilter === 'all' && lang.value === 'zh-Hans' }"
                     :label="lang.label"
                     :prop="lang.aliasField"
                   >
@@ -286,7 +292,6 @@
                   <el-form-item
                     v-for="lang in visibleLanguages"
                     :key="lang.field"
-                    :class="{ 'span-2': languageFilter === 'all' && lang.value === 'zh-Hans' }"
                     :label="lang.label"
                     :prop="lang.field"
                   >
@@ -324,7 +329,14 @@ import ImageUploadCover from '@/components/ImageUploadCover/index.vue';
 import { useCrud } from '@/composables/common/useCrud';
 import { useDict } from '@/composables/common/useDict';
 
-const { sys_normal_disable, game_platform, game_genre, game_age_rating, game_language } = useDict('sys_normal_disable', 'game_platform', 'game_genre', 'game_age_rating', 'game_language');
+const { sys_normal_disable, game_platform, game_genre, game_age_rating, game_language, game_file_size_unit } = useDict(
+  'sys_normal_disable',
+  'game_platform',
+  'game_genre',
+  'game_age_rating',
+  'game_language',
+  'game_file_size_unit'
+);
 
 // ==================== 表单引用 ====================
 const gameRef = ref(null);
@@ -464,6 +476,7 @@ watch(
   (visible) => {
     if (visible) {
       openSections.value = [...ALL_SECTIONS];
+      fileSizeUnitDraft.value = fileSizeParts(game.form.fileSize).unit;
     }
   }
 );
@@ -481,6 +494,34 @@ const csvField = (key) =>
 const genreValues = csvField('genres');
 const platformValues = csvField('platforms');
 const languageValues = csvField('languages');
+
+// 游戏容量存库仍是「数值 + 单位」字符串（如 1.12 GB），单位选项来自字典 game_file_size_unit
+const DEFAULT_FILE_SIZE_UNIT = 'GB';
+const fileSizeUnitDraft = ref(DEFAULT_FILE_SIZE_UNIT);
+const normalizeFileSizeUnit = (unit) => {
+  const target = String(unit || '').toUpperCase();
+  return game_file_size_unit.value.find((d) => String(d.value).toUpperCase() === target)?.value || DEFAULT_FILE_SIZE_UNIT;
+};
+const fileSizeParts = (raw) => {
+  const match = String(raw || '').trim().match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?$/);
+  return { number: match?.[1] || '', unit: match?.[2] ? normalizeFileSizeUnit(match[2]) : fileSizeUnitDraft.value };
+};
+const fileSizeNumber = computed({
+  get: () => fileSizeParts(game.form.fileSize).number,
+  set: (val) => {
+    const clean = String(val ?? '').replace(/[^\d.]/g, '');
+    game.form.fileSize = clean ? `${clean} ${fileSizeUnit.value}` : undefined;
+  }
+});
+const fileSizeUnit = computed({
+  get: () => fileSizeParts(game.form.fileSize).unit,
+  set: (unit) => {
+    fileSizeUnitDraft.value = unit || DEFAULT_FILE_SIZE_UNIT;
+    if (unit && fileSizeNumber.value) {
+      game.form.fileSize = `${fileSizeNumber.value} ${unit}`;
+    }
+  }
+});
 
 // 列表平台列：CSV 字典值映射为 label 文本（卡片不再展示平台，列表快捷查看）
 const platformLabels = (val) =>
@@ -611,8 +652,9 @@ game.getList();
 .game-form-wrap {
   flex: 1;
   min-height: 0;
-  padding: 12px 24px 28px;
+  padding: 20px 24px 24px;
   overflow-y: auto;
+  background-color: var(--el-bg-color-page);
 }
 
 .game-form {
@@ -630,36 +672,47 @@ game.getList();
 }
 
 .game-sections {
-  border-top: 0;
-  border-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border: 0;
+  background-color: transparent;
 
   :deep(.el-collapse-item) {
-    border-bottom: 1px solid var(--el-border-color-lighter);
+    overflow: hidden;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
     background-color: var(--el-bg-color);
-
-    &:last-child {
-      border-bottom: 0;
-    }
   }
 
   :deep(.el-collapse-item__header) {
-    width: calc(100% + 16px);
+    width: 100%;
     height: auto;
-    min-height: 48px;
-    margin: 0 -8px;
-    padding: 10px 8px;
+    min-height: 52px;
+    margin: 0;
+    padding: 13px 20px;
     border-bottom: 0;
-    border-radius: 8px;
-    background-color: transparent;
+    border-radius: 0;
+    background-color: var(--el-bg-color);
     line-height: 1.5;
+    transition: background-color 0.2s ease;
 
     &:hover {
       background-color: var(--el-fill-color-light);
     }
+
+    &.is-active {
+      border-bottom: 1px solid var(--el-border-color-lighter);
+    }
+  }
+
+  :deep(.el-collapse-item__title) {
+    min-width: 0;
   }
 
   :deep(.el-collapse-item__arrow) {
-    margin-left: 8px;
+    flex-shrink: 0;
+    margin-left: 12px;
     color: var(--el-text-color-secondary);
   }
 
@@ -669,7 +722,7 @@ game.getList();
   }
 
   :deep(.el-collapse-item__content) {
-    padding: 12px 0 20px;
+    padding: 18px 20px 4px;
     background-color: transparent;
   }
 }
@@ -682,24 +735,10 @@ game.getList();
   min-width: 0;
 
   &__text {
-    position: relative;
     flex-shrink: 0;
-    padding-left: 10px;
     color: var(--el-text-color-primary);
     font-size: 15px;
     font-weight: 600;
-
-    &::before {
-      position: absolute;
-      top: 50%;
-      left: 0;
-      width: 3px;
-      height: 14px;
-      border-radius: 2px;
-      background-color: var(--el-color-primary);
-      content: '';
-      transform: translateY(-50%);
-    }
   }
 
   &__hint {
@@ -714,21 +753,21 @@ game.getList();
 
 .basic-layout {
   display: grid;
-  grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
-  gap: 24px;
+  grid-template-columns: 366px minmax(0, 1fr);
+  gap: 28px;
   align-items: start;
 }
 
 .media-col {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 92px;
+  grid-template-columns: 224px 126px;
   gap: 16px;
   align-items: start;
   min-width: 0;
-}
 
-.age-select {
-  width: 132px;
+  :deep(.el-form-item) {
+    margin-bottom: 0;
+  }
 }
 
 .field-grid,
@@ -750,15 +789,20 @@ game.getList();
 }
 
 .basic-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 216px;
+}
+
+.alias-grid,
+.description-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.description-grid--single {
-  grid-template-columns: 1fr;
+.release-grid {
+  grid-template-columns: 200px 190px 150px minmax(0, 1fr) 180px 110px;
 }
 
-.release-grid {
-  grid-template-columns: minmax(180px, 1.15fr) 108px minmax(110px, 0.8fr) minmax(110px, 0.8fr) minmax(220px, 2.2fr) 160px;
+.file-size-input .file-size-unit-select {
+  width: 88px;
 }
 
 .status-radio {
@@ -773,24 +817,22 @@ game.getList();
   gap: 10px;
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1440px) {
   .release-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .basic-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1360px) {
   .basic-layout {
     grid-template-columns: 1fr;
+    gap: 20px;
   }
 
-  .media-col {
-    grid-template-columns: minmax(0, 320px) 92px;
-    gap: 20px;
+  .basic-grid,
+  .alias-grid,
+  .description-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -800,29 +842,38 @@ game.getList();
   }
 
   .game-form-wrap {
-    padding: 10px 16px 20px;
+    padding: 14px 12px 20px;
+  }
+
+  .game-sections {
+    :deep(.el-collapse-item__header) {
+      padding: 12px 14px;
+    }
+
+    :deep(.el-collapse-item__content) {
+      padding: 14px 14px 2px;
+    }
   }
 
   .field-grid,
   .field-grid--3,
   .basic-grid,
   .release-grid,
-  .description-grid,
-  .alias-grid {
+  .alias-grid,
+  .description-grid {
     grid-template-columns: 1fr;
   }
 
-  .field-grid .span-2,
-  .field-grid .span-3 {
+  .field-grid .span-2 {
     grid-column: auto;
   }
 
   .media-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr) 110px;
   }
+}
 
-  .age-select {
-    width: 100%;
-  }
+.description-grid--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 </style>
