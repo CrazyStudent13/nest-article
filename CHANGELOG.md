@@ -2,6 +2,41 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.26.0（2027-01-02）
+
+游戏资料同步按月轮转与 DLsite 来源（minor 版）：游戏资料自动同步改为按月窗口轮转，每月把全部游戏校对一轮后等下一月再开始新一轮；同步调度统一按游戏分发来源，新增 DLsite 作品资料源与 DLsite 编号字段，管理端支持从 DLsite 商店链接自动识别编号。含 `post_game` 新增列与定时任务种子文案变更。
+
+### 新增
+
+- **游戏资料同步按月窗口轮转（server）**：定时任务保留每 10 分钟触发一次，只挑选最新同步时间早于当月 1 日 00:00 的正常状态游戏，窗口内按「未同步优先、最早同步优先、ID 升序」每次同步一条；本月全部同步过后剩余触发直接跳过，下月自动进入新一轮；手动同步与失败记录均计入当月窗口，无需额外状态字段。
+- **DLsite 游戏资料源（server / shared / admin）**：新增 DLsite 作品资料抓取（按编号前缀推断站点，无结果时回退 maniax），归一标题、开发商、发售日期、年龄分级、类型、封面、简介与商店链接，接口未提供的语言/容量/发行商不写入；`post_game` 新增 `dlsite_id` 列，DTO、游客字段白名单与管理端表单同步支持（粘贴 DLsite 商店链接自动识别编号，保存时转大写）；调度按游戏配置分发来源，同时配置 Steam AppID 与 DLsite 编号时优先 Steam，同步记录写入实际来源与匹配键。
+
+### 变更
+
+- **资料同步界面与任务文案（admin）**：同步抽屉数据源展示新增 DLsite，冲突采用提示、抓取值列、同步策略说明与任务描述同步改为 Steam / DLsite 多来源与按月轮转口径；无同步匹配键时的禁用提示改为未设置 Steam AppID 或 DLsite 编号。
+- **定时任务调用目标沿用 `task.syncSteamGame`**：存量 `sys_job` 行无需改调用目标，仅同步显示名与说明；`init.sql` 已同步 `post_game.dlsite_id` 列与任务种子文案。
+
+### 升级注意
+
+> **含数据库新增列与定时任务种子文案变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），请在目标库执行下面的增量 SQL；若 `dlsite_id` 列已存在则跳过对应 `ADD COLUMN`。
+
+```sql
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 1) 游戏资料新增 DLsite 编号列
+ALTER TABLE post_game
+  ADD COLUMN dlsite_id varchar(32) DEFAULT NULL COMMENT 'DLsite 作品编号（外部来源匹配键）' AFTER steam_app_id;
+
+-- 2) 更新游戏资料同步任务名称与说明（调用目标沿用 task.syncSteamGame，保留现有启用状态）
+UPDATE sys_job
+SET job_name = '游戏资料同步',
+    remark = '从 Steam / DLsite 逐条抓取并校对游戏资料；按月窗口每月轮转一期，每轮把全部游戏校对一遍（本月已同步过的跳过），每 10 分钟只触发一条避免限流'
+WHERE invoke_target = 'task.syncSteamGame';
+```
+
+- **执行顺序与重建范围**：先执行增量 SQL 再重启/重建 `server`；本次涉及 `server` / `admin` / `client` / `docs`，发布后重建上述端并硬刷新浏览器；无新增菜单权限或字典种子。
+- **DLsite 网络要求**：`server` 容器需可访问 `www.dlsite.com`（上线前建议在目标服务器用 `product.json` 接口实测一次）；同步记录的 `source` / `source_key` 会区分 `steam` 与 `dlsite`。
+
 ## v1.25.2（2027-01-01）
 
 游戏模块代码精简重构（patch 版）：保持交互与接口行为不变，收敛资料同步抽屉重复模板与图标样式、列表页同步角标冗余状态，精简服务端游戏补齐与冲突处理重复逻辑。无数据库结构或种子变更。
