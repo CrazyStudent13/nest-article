@@ -29,12 +29,13 @@ describe('PostArticleService.recordRead', () => {
       updateChain[step].mockReturnValue(updateChain);
     }
     redisDel.mockResolvedValue(1);
-    // 第三参 reportRepo、第五参 subjectRepo、第六参 auditService：阅读上报用不到，占位空对象
+    // 第三参 reportRepo、第五参 subjectRepo、第六参 gameRepo、第七参 auditService：阅读上报用不到，占位空对象
     service = new PostArticleService(
       articleRepo as any,
       {} as any,
       {} as any,
       { getClient: () => ({ set: redisSet, del: redisDel }) } as any,
+      {} as any,
       {} as any,
       {} as any,
       allowWrites as any,
@@ -161,7 +162,7 @@ describe('PostArticleService.create（审核上线后的创建语义）', () => 
     };
     articleRepo.manager.transaction.mockImplementation(async (cb: (m: unknown) => unknown) => cb(manager));
     auditService.recordManagerApproval.mockResolvedValue(true);
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, auditService as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('普通会员创建：一律落草稿（发布状态草稿、审核未提交、无发布时间），不进事务', async () => {
@@ -262,6 +263,7 @@ describe('PostArticleService subjectId 归属校验', () => {
       {} as any,
       {} as any,
       subjectRepo as any,
+      {} as any,
       { hasPendingAudit: jest.fn().mockResolvedValue(false) } as any,
       allowWrites as any,
     );
@@ -361,6 +363,132 @@ describe('PostArticleService subjectId 归属校验', () => {
 });
 
 /**
+ * 关联游戏的存在性与可用状态校验（create / update）：
+ * - gameId 为空或 0（未关联）直接放行，不查游戏表
+ * - 非 0 时要求游戏存在、未软删且正常（status='0'）；游戏库是全局目录，不做归属校验（区别于专栏）
+ * - 游戏关联不随审核快照冻结：会员对已发布文章只改 gameId 放行，审核期间调整也不拦
+ */
+describe('PostArticleService gameId 关联校验', () => {
+  const articleRepo = {
+    create: jest.fn((data) => ({ ...data })),
+    save: jest.fn(async (entity) => ({ ...entity, id: 101 })),
+    findOne: jest.fn(),
+    update: jest.fn(),
+    manager: { transaction: jest.fn() },
+  };
+  const gameRepo = { findOne: jest.fn() };
+  const auditService = { hasPendingAudit: jest.fn().mockResolvedValue(false) };
+  let service: PostArticleService;
+
+  const member = { userId: 7, user: { userId: 7 }, roles: ['member'], permissions: ['post:article:add', 'post:article:edit'] };
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    articleRepo.create.mockImplementation((data) => ({ ...data }));
+    articleRepo.save.mockImplementation(async (entity) => ({ ...entity, id: 101 }));
+    articleRepo.update.mockResolvedValue({ affected: 1 });
+    auditService.hasPendingAudit.mockResolvedValue(false);
+    gameRepo.findOne.mockResolvedValue({ id: 5 });
+    service = new PostArticleService(
+      articleRepo as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      gameRepo as any,
+      auditService as any,
+      allowWrites as any,
+    );
+  });
+
+  it('create：未传或 gameId=0 直接放行不查游戏表，落库为 0（未关联）', async () => {
+    await service.create({ title: '文章', content: '正文', gameId: 0 } as any, member as any);
+
+    expect(gameRepo.findOne).not.toHaveBeenCalled();
+    expect(articleRepo.save.mock.calls[0][0].gameId).toBe(0);
+  });
+
+  it('create：游戏不存在或已停用时拒绝，不落库', async () => {
+    gameRepo.findOne.mockResolvedValue(null);
+
+    await expect(service.create({ title: '文章', content: '正文', gameId: 5 } as any, member as any)).rejects.toMatchObject({
+      code: 400,
+      msg: '游戏不存在或已停用',
+    });
+    expect(gameRepo.findOne).toHaveBeenCalledWith({ where: { id: 5, delFlag: '0', status: '0' }, select: ['id'] });
+    expect(articleRepo.save).not.toHaveBeenCalled();
+  });
+
+  it('create：游戏库为全局目录，普通会员也可关联（不校验归属），落库 gameId', async () => {
+    await service.create({ title: '文章', content: '正文', gameId: 5 } as any, member as any);
+
+    expect(articleRepo.save.mock.calls[0][0].gameId).toBe(5);
+  });
+
+  it('update：gameId=0（取消关联）直接放行不查游戏表', async () => {
+    articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7, title: '文章', gameId: 5, publishStatus: PublishStatusEnum.DRAFT, auditStatus: AuditStatusEnum.NOT_SUBMITTED });
+
+    await service.update({ id: 10, gameId: 0 } as any, member as any);
+
+    expect(gameRepo.findOne).not.toHaveBeenCalled();
+    expect(articleRepo.update).toHaveBeenCalledWith(
+      { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.DRAFT, auditStatus: AuditStatusEnum.NOT_SUBMITTED },
+      expect.objectContaining({ gameId: 0 }),
+    );
+  });
+
+  it('update：游戏不存在或已停用时拒绝', async () => {
+    articleRepo.findOne.mockResolvedValue({ id: 10, userId: 7, title: '文章', publishStatus: PublishStatusEnum.DRAFT, auditStatus: AuditStatusEnum.NOT_SUBMITTED });
+    gameRepo.findOne.mockResolvedValue(null);
+
+    await expect(service.update({ id: 10, gameId: 5 } as any, member as any)).rejects.toMatchObject({
+      code: 400,
+      msg: '游戏不存在或已停用',
+    });
+    expect(articleRepo.update).not.toHaveBeenCalled();
+  });
+
+  it('update：会员对已发布文章只改 gameId 放行（无损键，不算发布后元数据夹带）', async () => {
+    articleRepo.findOne.mockResolvedValue({
+      id: 10,
+      userId: 7,
+      title: '文章',
+      gameId: 0,
+      publishStatus: PublishStatusEnum.PUBLISHED,
+      auditStatus: AuditStatusEnum.APPROVED,
+      publishTime: new Date('2026-11-01T10:00:00.000+08:00'),
+    });
+
+    await service.update({ id: 10, gameId: 5 } as any, member as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith(
+      { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PUBLISHED, auditStatus: AuditStatusEnum.APPROVED },
+      expect.objectContaining({ gameId: 5 }),
+    );
+  });
+
+  it('update：审核期间调整 gameId 不拦（游戏关联不随审核快照冻结）', async () => {
+    articleRepo.findOne.mockResolvedValue({
+      id: 10,
+      userId: 7,
+      title: '文章',
+      gameId: 0,
+      publishStatus: PublishStatusEnum.PUBLISHED,
+      auditStatus: AuditStatusEnum.AUDITING,
+      publishTime: new Date('2026-11-01T10:00:00.000+08:00'),
+    });
+    auditService.hasPendingAudit.mockResolvedValue(true);
+
+    await service.update({ id: 10, gameId: 5 } as any, member as any);
+
+    expect(articleRepo.update).toHaveBeenCalledWith(
+      { id: 10, delFlag: '0', publishStatus: PublishStatusEnum.PUBLISHED, auditStatus: AuditStatusEnum.AUDITING },
+      expect.objectContaining({ gameId: 5 }),
+    );
+  });
+});
+
+/**
  * 更新文章的内容与发布状态（文章审核的状态机入口）：
  * - 审核中锁定内容；作者改已发布内容被拒（走提交审核）
  * - 作者只能在「已发布↔已下架」之间自管理，重新上架要求当前内容已有通过结论
@@ -411,7 +539,7 @@ describe('PostArticleService.update（内容 / 发布状态的审核把关）', 
     reportRepo.manager.query.mockResolvedValue([]);
     // 非空 subjectId 会校验专栏存在与归属：默认当作作者自己的专栏
     subjectRepo.findOne.mockResolvedValue({ id: 3, userId: 7 });
-    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, subjectRepo as any, auditService as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, {} as any, reportRepo as any, {} as any, subjectRepo as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('待审核期间改内容：403 内容锁定，不落库', async () => {
@@ -930,7 +1058,7 @@ describe('PostArticleService.remove（审核锁定、归属与发布状态）', 
     jest.resetAllMocks();
     articleRepo.update.mockResolvedValue({ affected: 1 });
     auditService.hasPendingAudit.mockResolvedValue(false);
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, {} as any, auditService as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, {} as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('审核中的文章不能删除：403，不落库', async () => {
@@ -1029,7 +1157,7 @@ describe('PostArticleService.findMyAll（回填审核状态）', () => {
     chain.getManyAndCount.mockResolvedValue([[{ id: 10, userId: 7 }], 1]);
     userRepo.find.mockResolvedValue([{ userId: 7, nickName: '作者', avatar: 'a.png' }]);
     auditService.attachArticleAuditState.mockResolvedValue(undefined);
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, auditService as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('强制查本人并回填待审核记录与可重新上架标记', async () => {
@@ -1072,7 +1200,7 @@ describe('PostArticleService.findFollowAll（关注 feed）', () => {
     for (const step of ['select', 'where', 'andWhere', 'innerJoin', 'orderBy', 'addOrderBy', 'skip', 'take']) {
       chain[step].mockReturnValue(chain);
     }
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
   });
 
   it('join 关注关系 + 仅已发布，按发布时间倒序并回填作者信息', async () => {
@@ -1143,7 +1271,7 @@ describe('PostArticleService.findAll（发布时间范围筛选）', () => {
       chain[step].mockReturnValue(chain);
     }
     chain.getManyAndCount.mockResolvedValue([[], 0]);
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
   });
 
   it('实际发布时间或定时发布时间任一落入闭区间即命中', async () => {
@@ -1197,7 +1325,7 @@ describe('PostArticleService.findGuestAll（列表排序以 id 兜底）', () =>
       chain[step].mockReturnValue(chain);
     }
     chain.getManyAndCount.mockResolvedValue([[], 0]);
-    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, userRepo as any, {} as any, {} as any, {} as any, {} as any, {} as any, allowWrites as any);
   });
 
   it('游客默认排序：发布时间倒序 + id 倒序兜底', async () => {
@@ -1235,7 +1363,7 @@ describe('PostArticleService.updateSubjectBatch（专栏侧批量管理文章）
     jest.resetAllMocks();
     articleRepo.update.mockResolvedValue({ affected: 2 });
     auditService.hasPendingAudit.mockResolvedValue(false);
-    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, auditService as any, allowWrites as any);
+    service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any, auditService as any, allowWrites as any);
   });
 
   it('subjectId=0：移出专栏，不查专栏表，按 id 批量更新', async () => {

@@ -7,6 +7,7 @@ import {
   applyLike,
   assertContentOwnership,
   assertOwnership,
+  assertValidGame,
   assertValidSubject,
   attachUserInfo,
   hasPermission,
@@ -21,6 +22,7 @@ import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { PostReportEntity } from '../report/entities/report.entity';
 import { PostFollowEntity } from '../follow/entities/follow.entity';
 import { PostSubjectEntity } from '../subject/entities/subject.entity';
+import { PostGameEntity } from '../game/entities/game.entity';
 import { REPORT_TAKEDOWN_MESSAGES, findArticleReportTakedowns } from '../report/report.service';
 import { SysNoticeEntity } from 'src/module/system/notice/entities/notice.entity';
 import { RedisService } from 'src/module/common/redis/redis.service';
@@ -36,11 +38,12 @@ const READ_DEDUP_KEY_PREFIX = 'read:dedup:';
 const READ_DEDUP_EXPIRES_SECONDS = 24 * 60 * 60;
 
 /**
- * 更新请求里的「无损键」：内容四字段（值未变时等于无操作）与专栏归属（文档允许作者不经审核直接调整）。
+ * 更新请求里的「无损键」：内容四字段（值未变时等于无操作）、专栏归属与游戏关联
+ * （后两者不随审核快照冻结，文档允许作者不经审核直接调整）。
  * 禁言放行只认这些键——author / source / sort / scheduledPublishTime 等元数据确有变化时要过禁言校验，
  * 原样回传与现值一致的值等于无操作，不算
  */
-const MUTE_PASSTHROUGH_KEYS: readonly string[] = [...AUDITABLE_KEYS, 'subjectId'];
+const MUTE_PASSTHROUGH_KEYS: readonly string[] = [...AUDITABLE_KEYS, 'subjectId', 'gameId'];
 /** 请求值与文章行现值是否相同：null / undefined / 空串视为同一个「空」 */
 const isSameValue = (incoming: unknown, current: unknown): boolean => {
   const normalize = (value: unknown) => (value === undefined || value === null || value === '' ? null : value);
@@ -67,6 +70,8 @@ export class PostArticleService {
     private readonly redisService: RedisService,
     @InjectRepository(PostSubjectEntity)
     private readonly postSubjectRepository: Repository<PostSubjectEntity>,
+    @InjectRepository(PostGameEntity)
+    private readonly postGameRepository: Repository<PostGameEntity>,
     private readonly auditService: PostAuditService,
     private readonly restrictionService: UserRestrictionService,
   ) {}
@@ -93,6 +98,7 @@ export class PostArticleService {
     const hasPublishPerm = hasPermission(user, 'post:article:publish');
 
     await assertValidSubject(this.postSubjectRepository, createDto.subjectId, userId, user);
+    await assertValidGame(this.postGameRepository, createDto.gameId);
 
     // 数据验证：检查描述字段是否过长（截断作用在剥离 isDraft 后的字段对象上）
     if (articleFields.desc && articleFields.desc.length > 255) {
@@ -100,10 +106,11 @@ export class PostArticleService {
       articleFields.desc = articleFields.desc.substring(0, 255);
     }
 
-    // 未选专栏存 0 表示未归类；userId 强制覆盖前端传来的任何值；isDraft 已解构剥离，不进入实体
+    // 未选专栏存 0 表示未归类、未选游戏存 0 表示未关联；userId 强制覆盖前端传来的任何值；isDraft 已解构剥离，不进入实体
     const articleData = {
       ...articleFields,
       subjectId: createDto.subjectId ?? 0,
+      gameId: createDto.gameId ?? 0,
       userId,
       likeNum: 0,
       readNum: 0,
@@ -226,6 +233,7 @@ export class PostArticleService {
         'article.title',
         'article.desc',
         'article.subjectId',
+        'article.gameId',
         'article.userId',
         'article.cover',
         'article.author',
@@ -269,6 +277,11 @@ export class PostArticleService {
     // 按专栏ID筛选
     if (query.subjectId) {
       entity.andWhere('article.subjectId = :subjectId', { subjectId: query.subjectId });
+    }
+
+    // 按游戏ID筛选
+    if (query.gameId) {
+      entity.andWhere('article.gameId = :gameId', { gameId: query.gameId });
     }
 
     // 按作者ID筛选
@@ -428,6 +441,7 @@ export class PostArticleService {
         'title',
         'desc',
         'subjectId',
+        'gameId',
         'userId',
         'content',
         'cover',
@@ -577,6 +591,11 @@ export class PostArticleService {
     // 关联专栏存在性与归属校验（防普通用户将文章挂入他人专栏）
     if (safeUpdateData.subjectId !== undefined) {
       await assertValidSubject(this.postSubjectRepository, safeUpdateData.subjectId, article.userId, user);
+    }
+
+    // 关联游戏存在性与可用状态校验（游戏库为全局目录，不做归属校验）
+    if (safeUpdateData.gameId !== undefined) {
+      await assertValidGame(this.postGameRepository, safeUpdateData.gameId);
     }
 
     // 数据验证：检查描述字段是否过长（截断先于内容变更判定，判定口径与落库一致）

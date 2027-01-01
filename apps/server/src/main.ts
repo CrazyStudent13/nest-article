@@ -16,7 +16,11 @@ import { INLINE_IMAGE_EXT_PATTERN } from 'src/common/constant/index';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     cors: true, // 开启跨域访问
+    bodyParser: false,
   });
+  // 批量资料推送单次最多 200 条，带封面、简介等补充资料后可能超过默认 100KB 上限
+  app.useBodyParser('json', { limit: '5mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '5mb' });
 
   // 配置 CORS 选项
   app.enableCors({

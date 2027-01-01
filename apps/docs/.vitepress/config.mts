@@ -66,12 +66,35 @@ export default defineConfig({
         {
           text: '发布记录',
           items: [
+            { text: 'v1.26.0 · 2027-01-02', link: '/releases#v1-26-0' },
+            {
+              text: 'v1.25.x · 2027-01-01',
+              link: '/releases#v1-25-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.25.0 · 2027-01-01', link: '/releases#v1-25-0' },
+                { text: 'v1.25.1 · 2027-01-01', link: '/releases#v1-25-1' },
+                { text: 'v1.25.2 · 2027-01-01', link: '/releases#v1-25-2' }
+              ]
+            },
+            { text: 'v1.24.0 · 2026-12-31', link: '/releases#v1-24-0' },
+            { text: 'v1.23.0 · 2026-12-30', link: '/releases#v1-23-0' },
+            {
+              text: 'v1.22.x · 2026-12-29',
+              link: '/releases#v1-22-0',
+              collapsed: true,
+              items: [
+                { text: 'v1.22.1 · 2026-12-29', link: '/releases#v1-22-1' },
+              ],
+            },
             {
               text: 'v1.21.x · 2026-12-21',
               link: '/releases#v1-21-0',
               collapsed: true,
               items: [
                 { text: 'v1.21.1 · 2026-12-21', link: '/releases#v1-21-1' },
+                { text: 'v1.21.2 · 2026-12-23', link: '/releases#v1-21-2' },
+                { text: 'v1.21.3 · 2026-12-23', link: '/releases#v1-21-3' },
               ],
             },
             {

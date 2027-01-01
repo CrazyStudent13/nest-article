@@ -7,6 +7,8 @@ import type { Ref } from 'vue'
 export interface DictDataItem {
   dictLabel: string
   dictValue: string
+  listClass?: string
+  remark?: string
 }
 
 export const useDict = (dictType: string, options?: { enabled?: Ref<boolean> }) => {

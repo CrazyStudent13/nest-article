@@ -50,6 +50,7 @@ describe('PostAuditService', () => {
   };
   const articleRepo = { findOne: jest.fn(), find: jest.fn(), createQueryBuilder: jest.fn() };
   const subjectRepo = { findOne: jest.fn() };
+  const gameRepo = { findOne: jest.fn() };
   const userRepo = { find: jest.fn() };
   const redisClient = { set: jest.fn(), del: jest.fn(), eval: jest.fn() };
   // incr 是 RedisService 的「先 INCR 再补 PEXPIRE」非原子计数：提交限频不再用它，留作反向断言
@@ -112,7 +113,7 @@ describe('PostAuditService', () => {
     aiConfigService.getSync.mockReturnValue({ enabled: false });
     articleRepo.find.mockResolvedValue([]);
     userRepo.find.mockResolvedValue([]);
-    service = new PostAuditService(auditRepo as any, articleRepo as any, subjectRepo as any, userRepo as any, redisService as any, aiConfigService as any, { assertAllowed: jest.fn().mockResolvedValue(undefined) } as any);
+    service = new PostAuditService(auditRepo as any, articleRepo as any, subjectRepo as any, gameRepo as any, userRepo as any, redisService as any, aiConfigService as any, { assertAllowed: jest.fn().mockResolvedValue(undefined) } as any);
   });
 
   describe('submit', () => {
@@ -282,9 +283,9 @@ describe('PostAuditService', () => {
 
       await service.submit(submitDto({ articleId: 10 }) as any, author() as any);
 
-      // 唯一一次文章更新只改审核状态缓存，不写内容（对外仍是旧版）
+      // 唯一一次文章更新只改审核状态缓存与游戏关联（不随快照冻结），不写内容（对外仍是旧版）
       expect(manager.update).toHaveBeenCalledTimes(1);
-      expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: 10 }, { auditStatus: AuditStatusEnum.AUDITING });
+      expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: 10 }, { auditStatus: AuditStatusEnum.AUDITING, gameId: 0 });
       expect((manager.save.mock.calls[0][1] as Record<string, any>).kind).toBe(AuditRecordKindEnum.REVISION);
     });
 
@@ -324,6 +325,53 @@ describe('PostAuditService', () => {
 
       expect(subjectRepo.findOne).toHaveBeenCalledWith({ where: { id: 3, delFlag: '0' }, select: ['id', 'userId'] });
       expect((manager.save.mock.calls[0][1] as Record<string, any>).subjectId).toBe(3);
+    });
+
+    it('游戏关联：新文章提交即写入文章行，且不随审核记录冻结', async () => {
+      gameRepo.findOne.mockResolvedValue({ id: 5 });
+      manager.save.mockResolvedValueOnce({ id: 10 }).mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ gameId: 5 }) as any, author() as any);
+
+      expect(gameRepo.findOne).toHaveBeenCalledWith({ where: { id: 5, delFlag: '0', status: '0' }, select: ['id'] });
+      expect((manager.save.mock.calls[0][1] as Record<string, any>).gameId).toBe(5);
+      // 审核记录快照不含游戏关联（通过时不会覆盖回文章行）
+      expect('gameId' in (manager.save.mock.calls[1][1] as Record<string, any>)).toBe(false);
+    });
+
+    it('游戏不存在或已停用：400 拒绝，不建记录', async () => {
+      gameRepo.findOne.mockResolvedValue(null);
+
+      await expect(service.submit(submitDto({ gameId: 5 }) as any, author() as any)).rejects.toMatchObject({
+        code: 400,
+        msg: '游戏不存在或已停用',
+      });
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+
+    it('未传游戏时沿用文章原关联（草稿提交写入文章行）', async () => {
+      articleLookup(articleRow({ gameId: 3 }));
+      gameRepo.findOne.mockResolvedValue({ id: 3 });
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10 }) as any, author() as any);
+
+      expect(manager.update).toHaveBeenCalledWith(
+        PostArticleEntity,
+        { id: 10 },
+        expect.objectContaining({ gameId: 3, publishStatus: PublishStatusEnum.PENDING }),
+      );
+    });
+
+    it('已发布文章改稿：游戏关联随提交直接生效，线上内容不动', async () => {
+      articleLookup(articleRow({ gameId: 0, publishStatus: PublishStatusEnum.PUBLISHED, publishTime: new Date('2026-11-01T10:00:00.000+08:00') }));
+      gameRepo.findOne.mockResolvedValue({ id: 5 });
+      manager.save.mockResolvedValueOnce({ id: 99 });
+
+      await service.submit(submitDto({ articleId: 10, gameId: 5 }) as any, author() as any);
+
+      expect(manager.update).toHaveBeenCalledTimes(1);
+      expect(manager.update).toHaveBeenCalledWith(PostArticleEntity, { id: 10 }, { auditStatus: AuditStatusEnum.AUDITING, gameId: 5 });
     });
 
     it('文章来源缺省沿用文章原来源，新文章默认原创', async () => {

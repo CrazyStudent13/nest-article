@@ -304,6 +304,9 @@ importers:
       svg-captcha:
         specifier: ^1.4.0
         version: 1.4.0
+      traditional-or-simplified-modified:
+        specifier: 2.0.1
+        version: 2.0.1
       typeorm:
         specifier: ^0.3.20
         version: 0.3.31(babel-plugin-macros@3.1.0)(ioredis@5.11.1)(mysql2@3.24.6(@types/node@22.20.5))(ts-node@10.9.2(@types/node@22.20.5)(typescript@5.9.3))
@@ -8194,6 +8197,9 @@ packages:
 
   tr46@0.0.3:
     resolution: {integrity: sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==}
+
+  traditional-or-simplified-modified@2.0.1:
+    resolution: {integrity: sha512-Dfvm/q1dsp9lSI5kHUK5C2Wp/y6plxiqSmxH950MF5UEINyAoPH8UvEubFX4irYRGjA4xXm0CtqlQ+7ZER1Maw==}
 
   traverse@0.3.10:
     resolution: {integrity: sha512-pd6fq5qmiFuPA3TpdqBCqJXlOrSdCSt0l9IZDg83Vbf4x3m/X18prEwMMVM5LXp9vGL9NxjeiDGBrTasqyngXQ==}
@@ -18131,6 +18137,8 @@ snapshots:
       punycode: 2.3.1
 
   tr46@0.0.3: {}
+
+  traditional-or-simplified-modified@2.0.1: {}
 
   traverse@0.3.10:
     dependencies:

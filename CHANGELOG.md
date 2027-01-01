@@ -2,6 +2,420 @@
 
 更细粒度的过程记录（审查 → 修复 → 验收全程）见 [apps/docs/archive/CODE-REVIEW-2026-11-20.md](./apps/docs/archive/CODE-REVIEW-2026-11-20.md)。
 
+## v1.26.0（2027-01-02）
+
+游戏资料同步按月轮转与 DLsite 来源（minor 版）：游戏资料自动同步改为按月窗口轮转，每月把全部游戏校对一轮后等下一月再开始新一轮；同步调度统一按游戏分发来源，新增 DLsite 作品资料源与 DLsite 编号字段，管理端支持从 DLsite 商店链接自动识别编号。含 `post_game` 新增列与定时任务种子文案变更。
+
+### 新增
+
+- **游戏资料同步按月窗口轮转（server）**：定时任务保留每 10 分钟触发一次，只挑选最新同步时间早于当月 1 日 00:00 的正常状态游戏，窗口内按「未同步优先、最早同步优先、ID 升序」每次同步一条；本月全部同步过后剩余触发直接跳过，下月自动进入新一轮；手动同步与失败记录均计入当月窗口，无需额外状态字段。
+- **DLsite 游戏资料源（server / shared / admin）**：新增 DLsite 作品资料抓取（按编号前缀推断站点，无结果时回退 maniax），归一标题、开发商、发售日期、年龄分级、类型、封面、简介与商店链接，接口未提供的语言/容量/发行商不写入；`post_game` 新增 `dlsite_id` 列，DTO、游客字段白名单与管理端表单同步支持（粘贴 DLsite 商店链接自动识别编号，保存时转大写）；调度按游戏配置分发来源，同时配置 Steam AppID 与 DLsite 编号时优先 Steam，同步记录写入实际来源与匹配键。
+
+### 变更
+
+- **资料同步界面与任务文案（admin）**：同步抽屉数据源展示新增 DLsite，冲突采用提示、抓取值列、同步策略说明与任务描述同步改为 Steam / DLsite 多来源与按月轮转口径；无同步匹配键时的禁用提示改为未设置 Steam AppID 或 DLsite 编号。
+- **定时任务调用目标沿用 `task.syncSteamGame`**：存量 `sys_job` 行无需改调用目标，仅同步显示名与说明；`init.sql` 已同步 `post_game.dlsite_id` 列与任务种子文案。
+
+### 升级注意
+
+> **含数据库新增列与定时任务种子文案变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），请在目标库执行下面的增量 SQL；若 `dlsite_id` 列已存在则跳过对应 `ADD COLUMN`。
+
+```sql
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 1) 游戏资料新增 DLsite 编号列
+ALTER TABLE post_game
+  ADD COLUMN dlsite_id varchar(32) DEFAULT NULL COMMENT 'DLsite 作品编号（外部来源匹配键）' AFTER steam_app_id;
+
+-- 2) 更新游戏资料同步任务名称与说明（调用目标沿用 task.syncSteamGame，保留现有启用状态）
+UPDATE sys_job
+SET job_name = '游戏资料同步',
+    remark = '从 Steam / DLsite 逐条抓取并校对游戏资料；按月窗口每月轮转一期，每轮把全部游戏校对一遍（本月已同步过的跳过），每 10 分钟只触发一条避免限流'
+WHERE invoke_target = 'task.syncSteamGame';
+```
+
+- **执行顺序与重建范围**：先执行增量 SQL 再重启/重建 `server`；本次涉及 `server` / `admin` / `client` / `docs`，发布后重建上述端并硬刷新浏览器；无新增菜单权限或字典种子。
+- **DLsite 网络要求**：`server` 容器需可访问 `www.dlsite.com`（上线前建议在目标服务器用 `product.json` 接口实测一次）；同步记录的 `source` / `source_key` 会区分 `steam` 与 `dlsite`。
+
+## v1.25.2（2027-01-01）
+
+游戏模块代码精简重构（patch 版）：保持交互与接口行为不变，收敛资料同步抽屉重复模板与图标样式、列表页同步角标冗余状态，精简服务端游戏补齐与冲突处理重复逻辑。无数据库结构或种子变更。
+
+### 变更
+
+- **资料同步抽屉模板与样式收敛（admin）**：抽出 `SyncValueCell` 子组件统一承载「现有值 / 抓取值（Steam）」长文本截断与点击展开，保留同一字段两侧同步展开行为；组标题与记录行游戏图标样式提取 SCSS mixin；抽屉本地摘要状态去掉未使用的记录统计字段。
+- **游戏列表同步角标精简（admin）**：列表页只使用的待处理冲突数从四字段 `syncSummary` 收敛为单个 `ref`，角标显隐与数值口径不变。
+- **游戏与资料同步服务去重（server）**：提取文件内操作人昵称辅助函数替换 3 处重复拼接；`fillRemoteGame` 资料补齐改为一次字段列表循环；冲突采用去掉 `Set` 与 `find` 反查绕路；总览游戏名与图标回退提取局部 `gameDisplay()`。
+
+### 升级注意
+
+- 纯行为不变重构，无数据库、种子、字典、接口或配置变更，无需执行增量 SQL。更新 `admin` 与 `server` 镜像并重启即可（`docs` 发布记录同步更新）。
+
+## v1.25.1（2027-01-01）
+
+游戏资料同步抽屉视觉打磨（patch 版）：统一白底与详情抽屉风格，移除顶部统计概览卡、数量提示收敛为页签数字角标，刷新入口移至底部主操作位，同步策略卡片精简为一行说明。无数据库结构或种子变更。
+
+### 变更
+
+- **资料同步抽屉白底与紧凑布局（admin）**：抽屉 header、body 与新增底部 footer 统一白底；移除顶部统计概览卡，「冲突提醒」与「同步记录」页签固定展示数量角标；冲突分组折叠卡、字段对比表格与同步记录展开详情统一描边、圆角与表头样式，长文本值支持点击展开/收起。
+- **刷新与策略卡片精简（admin）**：刷新按钮移至底部 footer 右侧（`刷 新` 主色实心按钮与 `关 闭` 并排）；「同步记录」页签的自动同步策略卡片去掉底部调用目标与原始 Cron 行，只保留策略说明。
+
+### 升级注意
+
+- 纯管理端样式与布局调整，无数据库、种子、字典或配置变更，也无需执行增量 SQL。更新 `admin` 静态资源后硬刷新浏览器即可（`docs` 发布记录同步更新）。
+
+## v1.25.0（2027-01-01）
+
+Steam 游戏资料同步与定时任务体验（minor 版）：支持按 Steam AppID 抓取五语言资料，空值自动补齐、已有值差异进入冲突提醒并支持逐项采用或忽略；管理端游戏列表接入单条同步、待处理冲突角标与资料同步抽屉；默认启用每 10 分钟轮转同步单条游戏的定时任务。定时任务页重做列表与右侧调度日志抽屉，补充最近执行、调度状态说明与可读执行频率。含同步记录表与定时任务种子变更。
+
+### 新增
+
+- **Steam 游戏资料同步与冲突处理（server / shared / admin）**：按 Steam AppID 请求简中、繁中、英、日、韩五语言 `appdetails`（英文基础数据失败即终止，其余语言失败仅跳过该语言），支持五语言简介与别名、首发名、年龄分级、容量、类型、平台等资料；空值自动写入并记入 `autoFilled`，已有值不一致保留原值并生成待处理冲突。新增 `post_game_source_sync` 同步记录表与 `/post/game/sync` 下的摘要、总览、手动同步单条、冲突处理接口，权限复用 `post:game:list` / `post:game:edit`；成功同步（含资料无变化）刷新游戏 `updateTime` 作为校对时间。
+- **管理端资料同步入口与抽屉（admin）**：游戏列表操作列新增「同步」（未设置 Steam AppID 时禁用并提示原因），工具条「资料同步」按钮带待处理冲突数角标；同步抽屉按游戏折叠展示字段差异与冲突，支持逐项或批量「采用抓取值 / 忽略」，并展示同步记录、手动或定时触发方式、自动补齐明细与失败原因。
+- **默认 Steam 定时轮转任务（server）**：`task.syncSteamGame` 每次只处理一条最久未同步的正常状态 Steam 游戏，进程内防重入锁让手动与定时共用同一串行约束；`TaskService` 改为跨模块解析 `@Task` 所在服务实例。初始化脚本新增默认启用的「Steam 游戏资料同步」任务（Cron `0 0/10 * * * ?`，错过策略为放弃执行、禁止并发），并为系统示例任务补充任务描述。
+
+### 变更
+
+- **定时任务页与调度日志抽屉（admin / server）**：移除旧独立日志页（`/monitor/job-log`）、前端 `delJobLog` 及旧日志页文件，改为任务列表当前页右侧抽屉（支持单任务或全部日志、状态与日期筛选、展开详情、刷新、清空与导出），顶部展示任务描述、执行频率、原始 Cron 与调用方法，日期范围改单月面板，整体统一白底卡片风格。
+- **任务列表与表单展示（admin / server）**：任务列表按 `jobId` 升序排列；列表移除任务描述独立列改为悬浮任务名称展示描述，频率列只保留可读文字；新增「最近执行」列由列表接口批量关联最新日志返回时间与结果；状态列改为「调度状态（已启用 / 已暂停）」并附问号说明；任务描述移至编辑表单底部 `textarea`，任务详细弹窗改为卡片式信息布局；导出新增任务描述列。`v-no-enter` 放行多行文本框回车换行，其余输入框仍拦截 Enter。
+
+### 修复
+
+- **多行文本框回车被拦截（admin）**：表单 `v-no-enter` 指令此前会拦截 `TEXTAREA` 的 Enter 换行，现仅对非多行输入框阻止默认行为。
+
+### 升级注意
+
+> **含新建表与定时任务种子变更**。全新环境直接使用更新后的 `init.sql`（默认任务 ID 为 4）；存量库**勿重跑全量 `init.sql`**（会 drop 重建），请在目标库执行下面的增量 SQL。SQL 按任务名称做存在性检查，已有同名任务时保留现有配置；`job_id` 交由自增生成。
+
+```sql
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- 1) 新建游戏资料同步记录表（已存在则跳过）
+CREATE TABLE IF NOT EXISTS post_game_source_sync (
+  id int not null auto_increment comment '同步记录ID',
+  game_id int not null comment '游戏ID',
+  game_name varchar(128) not null default '' comment '游戏名称快照',
+  game_icon varchar(255) default null comment '游戏图标快照',
+  source varchar(32) not null default 'steam' comment '资料来源',
+  source_key varchar(64) default null comment '来源匹配键（Steam AppID）',
+  trigger_type varchar(16) not null default 'manual' comment '触发方式（manual/schedule）',
+  status varchar(16) not null default 'success' comment '同步状态（success/failed）',
+  error_message varchar(500) default null comment '失败原因',
+  auto_filled json default null comment '自动补齐字段列表',
+  conflicts json default null comment '冲突字段列表（含待处理/采用/忽略状态）',
+  operator varchar(64) not null default '' comment '操作人',
+  synced_at datetime default null comment '同步时间',
+  create_time datetime default current_timestamp comment '创建时间',
+  primary key (id),
+  key idx_game_sync_game (game_id),
+  key idx_game_sync_synced (synced_at)
+) engine = innodb comment = '游戏资料同步记录';
+
+-- 2) 种子新增 Steam 定时同步任务（默认启用，同名任务已存在则跳过）
+INSERT INTO sys_job
+  (job_name, job_group, invoke_target, cron_expression, misfire_policy, concurrent, status, create_by, create_time, remark)
+SELECT 'Steam 游戏资料同步', 'DEFAULT', 'task.syncSteamGame', '0 0/10 * * * ?', '3', '1', '0', 'admin', sysdate(),
+       '从 Steam 逐条抓取并校对游戏资料；每 10 分钟只同步一条最久未同步的游戏，慢速轮转避免全量抓取触发限流'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_job WHERE job_name = 'Steam 游戏资料同步');
+```
+
+- **定时任务生效顺序与限流**：调度器只在 `server` 启动时加载 `status = '0'` 的任务，请先执行增量 SQL 再重启/重建 `server` 容器。默认任务插入后为启用状态，每 10 分钟只同步一条最久未同步游戏（单条约请求 5 个语言接口，请求间由后端串行锁保护）；若想先观察，可在「系统监控 → 定时任务」点击状态标签暂停。
+- **同步权限与网络**：同步接口复用现有 `post:game:list`（查看摘要/总览/列表按钮）与 `post:game:edit`（手动同步/处理冲突），无新增菜单或按钮权限种子，已有游戏管理权限的角色无需重新授权；`server` 容器需可访问 `store.steampowered.com`。仅未设置 Steam AppID 的游戏无法同步。
+- **重建范围**：本次涉及 `server` / `admin` / `client` / `docs`（`client` 因共享类型包版本对齐一并校验重建），发布后重建上述端并硬刷新浏览器；无字典变更，无需刷新字典缓存。
+
+## v1.24.0（2026-12-31）
+
+游戏资料维护体验与多平台商店链接（minor 版）：商店链接改为多平台列表维护并同步展示到前台详情页与管理端悬浮资料卡；游戏别名按简中/繁中/英/日/韩五语言拆列存储与维护，原名明确为首发名并移除旧官方译名/英文名列；游戏容量拆分为数值加单位下拉（GB/MB/KB 字典化）；游戏编辑抽屉重排分组与媒体/发售信息布局、修复编辑回填与空值保存，图标上传改为只展示图标本体与悬停更换按钮；数据字典新增独立「游戏管理」模块并新增容量单位字典。含数据库列调整与字典种子变更。
+
+### 新增
+
+- **商店链接多平台列表（server / shared / admin / client）**：`post_game` 新增 `store_links` JSON 列存 `[{ platform, url }]`，支持 Steam、DLsite、Epic 等多个售卖链接，最多 20 条、限 `http/https`；服务端保存时去空去重并自动把首条链接同步到旧 `store_url` 列（清空列表则两列同步清空，未传链接字段的局部更新不动链接），SaveHub 推送新建 Steam 游戏同时写入列表，`guest/detail` 等游客接口白名单新增 `storeLinks`。管理端表单改为商店链接行列表（平台下拉复用 `game_platform` 字典并支持自定义输入），粘贴链接自动识别商店平台、Steam 链接同步识别 AppID；前台游戏详情页按平台名展示多个商店按钮，管理端悬浮资料卡在标签下方展示商店胶囊链接（旧数据无 `storeLinks` 时回退 `storeUrl`）。
+- **游戏别名五语言拆列（server / shared / admin / client）**：`post_game` 新增 `aliases_zh_hans`、`aliases_zh_hant`、`aliases_en`、`aliases_ja`、`aliases_ko` 五列替代旧单列 `aliases`，移除 `official_name`、`english_name` 旧列、原名收敛为 `original_name`（首发名）；接口仍返回按语言顺序拼接的只读聚合 `aliases` 供旧消费方兼容使用。SaveHub 推送别名按文本语言自动识别归入对应语言列。管理端抽屉加宽并按语言分区维护别名与五语言简介、支持按语言筛选简介输入框；修复编辑抽屉表单回填与空值清空保存不生效的问题。
+- **游戏容量单位字典（repo / admin）**：新增 `game_file_size_unit` 字典（GB/MB/KB，dict_id=31、dict_code=131-133），游戏容量在表单中以数值输入框加右侧单位下拉维护，库中仍存 `"数值 单位"` 字符串；数据字典模块列表新增独立「游戏管理」分类，原 4 个游戏字典（`game_platform`/`game_genre`/`game_age_rating`/`game_language`）从「内容管理」归入「游戏管理」。
+
+### 变更
+
+- **游戏编辑抽屉重排（admin）**：编辑表单按媒体资料、基本信息、分类标签、发售与商店、多语言别名、简介重新分组；游戏图标改为仅展示图标本体，悬停只显示单个圆形更换图标按钮（其他封面上传调用方不受影响，新增 `ImageUploadCover` 可选 `compact` 属性）；发售信息为 5 列等宽网格（发售日期、游戏容量、版本号、Steam AppID、排序），排序移至 Steam AppID 之后；提交载荷统一清洗空值与只读聚合字段，新增/编辑口径一致。平台域名识别与展示端商店链接清洗收敛至 `@nest-article/shared`。
+
+### 升级注意
+
+> **含数据库结构变更与字典种子变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前在目标库按顺序执行下面的增量 SQL。`store_links` 为新列，原 `aliases` 拆为五个语言列并移除 `official_name`/`english_name`：执行前建议先备份 `post_game` 表，务必先执行迁移 UPDATE 再执行 DROP COLUMN。已存在的新列请跳过对应 `ADD COLUMN`，已不存在的旧列跳过对应 `DROP COLUMN`。
+
+```sql
+ALTER TABLE post_game
+  ADD COLUMN aliases_zh_hans varchar(255) DEFAULT NULL COMMENT '别名/译名（简体中文，多个用逗号分隔）' AFTER icon,
+  ADD COLUMN aliases_zh_hant varchar(255) DEFAULT NULL COMMENT '别名/译名（繁体中文，多个用逗号分隔）' AFTER aliases_zh_hans,
+  ADD COLUMN aliases_en varchar(255) DEFAULT NULL COMMENT '别名/译名（英文，多个用逗号分隔）' AFTER aliases_zh_hant,
+  ADD COLUMN aliases_ja varchar(255) DEFAULT NULL COMMENT '别名/译名（日文，多个用逗号分隔）' AFTER aliases_en,
+  ADD COLUMN aliases_ko varchar(255) DEFAULT NULL COMMENT '别名/译名（韩文，多个用逗号分隔）' AFTER aliases_ja,
+  ADD COLUMN store_links json DEFAULT NULL COMMENT '商店链接列表（[{platform, url}]）' AFTER store_url;
+
+-- 1) 旧别名/官方译名迁入简中列、旧英文名迁入英文列（新列刚加为 NULL，幂等安全）
+UPDATE post_game
+SET aliases_zh_hans = NULLIF(CONCAT_WS(',', NULLIF(aliases_zh_hans, ''), NULLIF(aliases, ''), NULLIF(official_name, '')), ''),
+    aliases_en = NULLIF(CONCAT_WS(',', NULLIF(aliases_en, ''), NULLIF(english_name, '')), '');
+
+-- 2) 迁移完成后再删除旧列；如旧别名需要按繁/日/韩精细归类，请先人工拆到对应语言列再 DROP
+ALTER TABLE post_game DROP COLUMN aliases, DROP COLUMN official_name, DROP COLUMN english_name;
+
+-- 3) 存量单链接回填 store_links 列表
+UPDATE post_game SET store_links = JSON_ARRAY(JSON_OBJECT('platform', CASE
+  WHEN store_url LIKE '%steampowered.com%' THEN 'Steam'
+  WHEN store_url LIKE '%dlsite.com%' THEN 'DLsite'
+  WHEN store_url LIKE '%epicgames.com%' THEN 'Epic'
+  WHEN store_url LIKE '%fanza.co.jp%' OR store_url LIKE '%dmm.com%' THEN 'FANZA'
+  WHEN store_url LIKE '%gog.com%' THEN 'GOG'
+  WHEN store_url LIKE '%itch.io%' THEN 'itch.io'
+  WHEN store_url LIKE '%booth.pm%' THEN 'BOOTH'
+  ELSE '商店' END, 'url', store_url))
+WHERE store_url IS NOT NULL AND store_url <> '' AND store_links IS NULL;
+
+-- 4) 游戏字典归入「游戏管理」模块 + 新增容量单位字典（按唯一键幂等，不重复插入）
+UPDATE sys_dict_type SET dict_module = '游戏管理'
+WHERE dict_type IN ('game_platform', 'game_genre', 'game_age_rating', 'game_language');
+
+INSERT INTO sys_dict_type
+  (dict_id, dict_name, dict_type, status, is_public, dict_module, create_by, create_time, update_by, update_time, remark, del_flag)
+SELECT 31, '游戏容量单位', 'game_file_size_unit', '0', 'Y', '游戏管理', 'admin', sysdate(), '', null, '游戏容量单位选项（GB/MB/KB）', '0'
+FROM DUAL
+WHERE NOT EXISTS (SELECT 1 FROM sys_dict_type WHERE dict_type = 'game_file_size_unit' OR dict_id = 31);
+
+INSERT INTO sys_dict_data
+  (dict_code, dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag)
+SELECT t.* FROM (
+  SELECT 131 AS dict_code, 1 AS dict_sort, 'GB' AS dict_label, 'GB' AS dict_value, 'game_file_size_unit' AS dict_type, '' AS css_class, 'primary' AS list_class, 'Y' AS is_default, '0' AS status, 'admin' AS create_by, sysdate() AS create_time, '' AS update_by, null AS update_time, '' AS remark, '0' AS del_flag
+  UNION ALL SELECT 132, 2, 'MB', 'MB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'
+  UNION ALL SELECT 133, 3, 'KB', 'KB', 'game_file_size_unit', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'
+) t
+WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'game_file_size_unit' OR dict_code IN (131, 132, 133));
+```
+
+- **字典缓存**：本次有字典归属调整与新增字典种子，若管理端字典下拉未立即出现「游戏容量单位」或分组未更新，请在管理端「系统管理 → 数据字典」刷新缓存或重新登录后硬刷新浏览器。
+- **重建范围**：本次涉及 `server` / `admin` / `client` / `docs`（shared 类型与运行时函数变更），发布后重建上述四端并硬刷新浏览器；无新增菜单权限种子。
+
+## v1.23.0（2026-12-30）
+
+游戏资料协作与多语言简介（minor 版）：游戏库补齐游戏图标、Steam AppID 与资料推送比对接口，支持 SaveHub 等外部应用按 Steam AppID 或名称对齐并把缺失资料补进游戏库；管理端游戏列表新增多条件筛选、悬浮资料卡与图标展示；游戏简介拆分为简中、繁中、英文、日文、韩文五语言列，推送时自动识别主语言归类，游客接口支持按 lang 解析回退。含数据库新增列与简介列结构调整。
+
+### 新增
+
+- **游戏资料推送比对接口（server / shared）**：新增 `POST /api/post/game/info/push`（登录用户可调用，不挂权限串），单次 1-200 条；优先按 `steamAppId` 匹配，否则按名称与别名归一匹配；已收录的正常游戏只读比对并按字段独立补齐空值（封面、图标、首发日期、开发商、发行商、类型、支持语言、各语言简介、别名、Steam AppID），不覆盖已有资料；未收录且带 Steam AppID 的条目按推送资料入库（`platforms` 记 Steam、自动生成商店链接）。返回逐条 `matched` / `conflict` / `unmatched` / `created` 结果与 `enriched` 汇总；请求体上限放宽至 5MB。
+- **游戏图标与 Steam AppID（server / admin / shared）**：`post_game` 新增 `icon`、`steam_app_id` 列；管理端表单支持图标 1:1 裁切上传（归档 `game/icon`）与 Steam AppID 输入，输入 Steam 商店或社区链接时自动识别 `/app/<id>`；列表游戏名称旁展示 22px 圆角小图标；游客端列表与详情返回 icon 与 steamAppId。
+- **游戏简介五语言存储与解析（server / shared / admin）**：`post_game` 原单列 `description` 拆为 `description_zh_hans`、`description_zh_hant`、`description_en`、`description_ja`、`description_ko` 五列；推送可显式传 `descriptionLang` 或由服务端自动识别主语言（中/英/日/韩并区分简繁）后归入对应列，已收录游戏按语言列独立补齐空值；管理端表单简介拆为五个语言输入框。游客列表只回传解析后的 `description`（不回传五列控制体积），游客详情返回五列原字段与解析值；`lang` 支持五种语言码与常见 locale（如 `zh-CN`、`zh-TW`、`en-US`，含下划线写法），缺省或语言缺失时按 `zh-Hans → zh-Hant → en → ja → ko` 回退，无任何简介返回 `null`；管理端列表与详情继续挂载默认解析的 `description` 供悬浮资料卡展示。
+
+### 变更
+
+- **管理端游戏列表与悬浮资料卡（admin / server）**：新增 `GameHoverCard` 悬浮资料卡（封面缩放、名称/版本/商店入口/原名、meta 面板、类型与支持语言标签、全文简介），列表名称触发悬浮、别名收进名称 title；列表调整列为游戏名称（含图标）、发售日期、发售平台（字典 label）、文章数、状态、排序、校对时间与创建时间；筛选区新增类型、发售平台、年龄判定、支持语言、发售日期范围、录入时间范围与排序方式，折叠区显示生效条件数；名称搜索覆盖名称、别名、原名与英文名。服务端同步支持类型/平台/语言包含匹配、年龄判定精确匹配、发售日期与录入时间范围筛选（止期纯日期自动补当天收尾），字段筛选仅管理端列表生效，游客端列表与详情不受影响。
+
+### 升级注意
+
+> **含数据库结构变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前在目标库执行下面的增量 SQL。`icon`、`steam_app_id` 为新列，原 `description` 拆为五语言列：执行前建议先备份 `post_game` 表；需要保留旧简介时先 ADD 新列并迁移数据后再 DROP 旧列。
+
+```sql
+ALTER TABLE post_game
+  ADD COLUMN icon varchar(255) DEFAULT NULL COMMENT '游戏图标（方形小图）' AFTER cover,
+  ADD COLUMN steam_app_id int DEFAULT NULL COMMENT 'Steam AppID（外部应用匹配键）' AFTER store_url,
+  ADD COLUMN description_zh_hans text DEFAULT NULL COMMENT '游戏简介（简体中文）' AFTER publisher,
+  ADD COLUMN description_zh_hant text DEFAULT NULL COMMENT '游戏简介（繁体中文）' AFTER description_zh_hans,
+  ADD COLUMN description_en text DEFAULT NULL COMMENT '游戏简介（英文）' AFTER description_zh_hant,
+  ADD COLUMN description_ja text DEFAULT NULL COMMENT '游戏简介（日文）' AFTER description_en,
+  ADD COLUMN description_ko text DEFAULT NULL COMMENT '游戏简介（韩文）' AFTER description_ja;
+
+-- 旧简介兜底迁入简体中文列（繁中/英/日/韩历史简介可在管理端对应语言框调整后再删除旧列）
+UPDATE post_game
+  SET description_zh_hans = description
+  WHERE description IS NOT NULL AND TRIM(description) <> '';
+
+ALTER TABLE post_game DROP COLUMN description;
+```
+
+- **不要重复 ADD**：已存在 `icon` / `steam_app_id` 或五个语言简介列的库跳过对应语句；`ALTER TABLE ... DROP COLUMN description` 仅在旧列仍存在时执行。
+- **旧简介语言归类**：上面的兜底 SQL 统一把旧 `description` 迁入简中列，不会自动区分繁简与英/日/韩；需要准确分语言的历史数据请先按主语言归类到对应语言列后再 DROP 旧列。
+- **重建范围**：本次涉及 `server` / `admin` / `client` / `docs`（shared 类型与构建产物变更），发布后重建上述端并硬刷新浏览器；无新增菜单权限与字典种子，无需刷新字典缓存或重新登录。
+
+## v1.22.1（2026-12-29）
+
+游戏资料卡扩充与字典化（patch 版）：`post_game` 补齐原名、官方译名、英文名、类型、年龄判定、支持语言、游戏容量、版本号、发行商、开发商与游戏简介等资料列；类型、发售平台（售卖商店口径）、年龄判定、支持语言接入 4 组公开字典，前台与管理端共用；管理端游戏抽屉分组并改用字典多选/单选；前台游戏详情信息卡改为四列紧凑网格，年龄判定改带色文字、版本号作标题旁小标、简介收紧字号行高，发售平台标签支持按字典备注中的官网链接跳转。含数据库新增列与字典种子变更。
+
+### 新增
+
+- **游戏资料扩充与四组公开字典（server / shared / admin）**：新增 11 个资料列（开发商、原名、官方译名、英文名、类型、年龄判定、支持语言、游戏容量、版本号、发行商、简介）并纳入 DTO 校验与游客字段白名单；`game_platform`（Steam、DLsite、FANZA、DMM、itch.io、BOOTH、Epic、GOG、App Store、任天堂eShop、PS Store、微软商店，备注存官网链接）、`game_genre`（20 项）、`game_age_rating`（全年龄/12+/14+/16+/18+）、`game_language`（简中/繁中/日语/英语/韩语）4 组字典设为 `is_public='Y'`，`dict_label = dict_value` 与逗号分隔旧数据直接兼容。管理端表单按「名称与译名 / 类型与平台 / 发售与简介」分组，多选与单选均由字典驱动，列表增加发售平台与年龄判定列，名称搜索覆盖原名与英文名。
+
+### 变更
+
+- **前台游戏详情信息卡改版（client）**：信息区改四列网格与 dense 排列、封面缩至 140px、简介 13px 与 1.75 行高；版本号改为标题右侧括号小标，年龄判定改为按字典 `listClass` 着色的文字；发售平台标签在字典备注为 `http(s)://` 链接时渲染为新窗口外链（`rel="noopener noreferrer"`），无有效链接时仍为普通标签；`useDict` 的 `DictDataItem` 补充 `remark` 字段。
+
+### 升级提示
+
+> **含数据库新增列与字典种子变更**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前在目标库执行下面的一次性增量 SQL（`post_game` 新列勿重复 ADD，`sys_dict_type.dict_type` 有唯一索引，字典 INSERT 勿重复执行；`dict_id` / `dict_code` 由自增分配）。执行后到管理端「系统管理 → 字典管理」点击「刷新缓存」（或清理 Redis `sys_dict:*` 缓存键），否则游客端接口仍读旧字典缓存。
+
+```sql
+ALTER TABLE post_game
+  ADD COLUMN developer varchar(128) DEFAULT NULL COMMENT '开发商' AFTER store_url,
+  ADD COLUMN original_name varchar(255) DEFAULT NULL COMMENT '原名' AFTER developer,
+  ADD COLUMN official_name varchar(255) DEFAULT NULL COMMENT '官方译名' AFTER original_name,
+  ADD COLUMN english_name varchar(255) DEFAULT NULL COMMENT '英文名' AFTER official_name,
+  ADD COLUMN genres varchar(255) DEFAULT NULL COMMENT '类型（字典 game_genre，多个用逗号分隔）' AFTER english_name,
+  ADD COLUMN age_rating varchar(32) DEFAULT NULL COMMENT '年龄判定（字典 game_age_rating）' AFTER genres,
+  ADD COLUMN languages varchar(128) DEFAULT NULL COMMENT '支持语言（字典 game_language，多个用逗号分隔）' AFTER age_rating,
+  ADD COLUMN file_size varchar(32) DEFAULT NULL COMMENT '游戏容量' AFTER languages,
+  ADD COLUMN version varchar(32) DEFAULT NULL COMMENT '版本号' AFTER file_size,
+  ADD COLUMN publisher varchar(128) DEFAULT NULL COMMENT '发行商' AFTER version,
+  ADD COLUMN description text DEFAULT NULL COMMENT '游戏简介' AFTER publisher,
+  MODIFY COLUMN platforms varchar(128) DEFAULT NULL COMMENT '发售平台（售卖商店，字典 game_platform，多个用逗号分隔）',
+  MODIFY COLUMN release_date varchar(10) DEFAULT NULL COMMENT '首发日期（YYYY-MM-DD）';
+
+-- ===== 游戏公开字典（is_public='Y' 游客可读，前台标签与管理端下拉共用；label=value 保证旧文本值直接兼容；game_platform 为售卖商店而非运行平台） =====
+INSERT INTO sys_dict_type (dict_name, dict_type, status, is_public, dict_module, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  ('游戏发售平台', 'game_platform', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏售卖商店多选项（Steam/DLsite 等）', '0'),
+  ('游戏类型', 'game_genre', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库类型多选项', '0'),
+  ('游戏年龄判定', 'game_age_rating', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库年龄分级单选项', '0'),
+  ('游戏支持语言', 'game_language', '0', 'Y', '内容管理', 'admin', sysdate(), '', null, '游戏库支持语言多选项', '0');
+
+INSERT INTO sys_dict_data (dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, update_by, update_time, remark, del_flag)
+values
+  (1, 'Steam', 'Steam', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.steampowered.com/', '0'),
+  (2, 'DLsite', 'DLsite', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.dlsite.com/', '0'),
+  (3, 'FANZA', 'FANZA', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.fanza.co.jp/', '0'),
+  (4, 'DMM', 'DMM', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.dmm.com/', '0'),
+  (5, 'itch.io', 'itch.io', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://itch.io/', '0'),
+  (6, 'BOOTH', 'BOOTH', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://booth.pm/', '0'),
+  (7, 'Epic', 'Epic', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.epicgames.com/', '0'),
+  (8, 'GOG', 'GOG', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://www.gog.com/', '0'),
+  (9, 'App Store', 'App Store', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://apps.apple.com/', '0'),
+  (10, '任天堂eShop', '任天堂eShop', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store-jp.nintendo.com/', '0'),
+  (11, 'PS Store', 'PS Store', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://store.playstation.com/', '0'),
+  (12, '微软商店', '微软商店', 'game_platform', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, 'https://apps.microsoft.com/', '0'),
+  (1, '模拟经营', '模拟经营', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (2, '策略', '策略', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (3, '角色扮演', '角色扮演', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (4, '动作', '动作', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (5, '冒险', '冒险', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (6, '视觉小说', '视觉小说', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (7, '恋爱养成', '恋爱养成', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (8, '卡牌', '卡牌', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (9, '射击', '射击', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (10, '解谜', '解谜', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (11, '肉鸽', '肉鸽', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (12, '生存', '生存', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (13, '恐怖', '恐怖', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (14, '悬疑', '悬疑', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (15, '战棋', '战棋', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (16, '放置', '放置', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (17, '休闲', '休闲', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (18, '音乐', '音乐', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (19, '体育', '体育', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (20, '成人向', '成人向', 'game_genre', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (1, '全年龄', '全年龄', 'game_age_rating', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (2, '12+', '12+', 'game_age_rating', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (3, '14+', '14+', 'game_age_rating', '', 'primary', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (4, '16+', '16+', 'game_age_rating', '', 'warning', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (5, '18+', '18+', 'game_age_rating', '', 'danger', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (1, '简体中文', '简体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (2, '繁体中文', '繁体中文', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (3, '日语', '日语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (4, '英语', '英语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0'),
+  (5, '韩语', '韩语', 'game_language', '', 'success', 'N', '0', 'admin', sysdate(), '', null, '', '0');
+```
+
+- **旧平台数据说明**：若已有游戏 `platforms` 存的是运行平台文本（如 `PC`），前台会原样显示为不可点击的标签；可在管理端编辑该游戏，改选售卖商店字典项。
+- **重建范围**：`server` / `client` / `admin` / `docs` 同批重建即可；无新增菜单权限，管理端无需重新登录。
+
+## v1.22.0（2026-12-29）
+
+游戏库模块（minor 版）：管理端维护的全局游戏目录（无归属用户、无发布/审核流程），文章可关联游戏——管理端游戏管理页与文章编辑器/列表/快速编辑抽屉的关联与筛选，前台游戏详情页与文章详情游戏徽标、发布弹窗关联入口；同批移除管理端文章编辑器无效的定时发布选择器。含数据库结构变更（新增 `post_game` 表、`post_article` 新增 `game_id` 列）与游戏管理菜单权限种子。
+
+### 新增
+
+- **游戏库目录与管理页（server / admin）**：新增 `post_game` 全局游戏目录，管理端「内容管理 → 游戏管理」支持增删改查、停用/启用、封面上传与别名/平台/发售日期/商店链接维护；名称搜索同时匹配名称与别名，列表实时展示关联文章数（管理端计全部未删除文章，游客端只计已发布）；删除为软删除，已关联文章的 `gameId` 保留，游客端查不到游戏即不再展示关联徽标。发售日期用 `varchar(10)` 而非 `date` 列存储，规避 TypeORM 按进程时区格式化导致 UTC 容器读出的日期少一天。
+- **文章关联游戏（server / client / admin / shared）**：文章创建、更新、提交审核与修订均支持 `gameId`，服务端校验游戏存在且正常（停用游戏不可关联）；`gameId` 随审核静音透传、不冻结进审核快照（关联属文章元数据而非内容）。管理端文章编辑器侧栏、列表筛选与快速编辑抽屉接入游戏选择；前台发布弹窗新增「关联游戏」行（可不关联，游戏列表加载失败不阻塞发布），编辑器新建页支持预填。
+- **前台游戏详情页与文章徽标（client）**：新增 `/game/detail` 页——顶部游戏信息卡（封面/名称/别名/平台/发售日期/商店链接/文章数）+ 关联文章流（标题搜索、最新/最早/最多阅读/最多点赞四种排序、加载更多）；文章详情页 meta 区展示游戏徽标，点击跳转游戏详情（窄屏隐藏）；无效 id 或不存在/已停用游戏按 404 响应并 noindex，商店链接只放行 http/https。
+
+### 修复
+
+- **移除管理端文章编辑器无效的定时发布选择器（admin）**：服务端创建/更新均剥离 `scheduledPublishTime`（定时发布只走会员审核链路，管理端直发定时为二期），原选择器选了保存即丢弃，属误导操作的死控件，现移除并留注释说明二期口径。
+
+### 升级提示
+
+> **含数据库结构变更与菜单权限种子**。全新环境直接使用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**（会 drop 重建），上线前执行下面的增量 SQL；已有 `game_id` 列的库勿重复 ALTER，已有 menu_id 220 / 2200~2203 的库勿重复菜单 INSERT。
+
+```sql
+CREATE TABLE IF NOT EXISTS post_game (
+  id int NOT NULL AUTO_INCREMENT COMMENT '游戏 id',
+  name varchar(128) NOT NULL COMMENT '游戏名称',
+  cover varchar(255) DEFAULT NULL COMMENT '封面',
+  aliases varchar(255) DEFAULT NULL COMMENT '别名（多个用逗号分隔，搜索同时匹配名称与别名）',
+  platforms varchar(128) DEFAULT NULL COMMENT '平台（多个用逗号分隔）',
+  release_date varchar(10) DEFAULT NULL COMMENT '发售日期',
+  store_url varchar(512) DEFAULT NULL COMMENT '商店或官网链接',
+  sort int DEFAULT NULL COMMENT '排序',
+  status char(1) DEFAULT '0' COMMENT '状态（0 正常 1 停用）',
+  create_by varchar(64) DEFAULT '' COMMENT '创建者',
+  create_time datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  update_by varchar(64) DEFAULT '' COMMENT '更新者',
+  update_time datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  remark varchar(500) DEFAULT NULL COMMENT '备注',
+  del_flag char(1) DEFAULT '0' COMMENT '删除标志（0 代表存在 1 代表删除）',
+  PRIMARY KEY (id)
+) ENGINE=InnoDB COMMENT='游戏库';
+
+ALTER TABLE post_article
+  ADD COLUMN game_id int NOT NULL DEFAULT 0 COMMENT '游戏 id（0 表示未关联）' AFTER subject_id,
+  ADD INDEX idx_game_id (game_id);
+
+INSERT INTO sys_menu
+  (menu_id, menu_name, parent_id, order_num, path, component, query, is_frame, is_cache, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, remark, del_flag)
+VALUES
+  (220, '游戏管理', 5, 4, 'game', 'post/game/index', '', '1', '0', 'C', '0', '0', 'post:game:list', 'star', 'admin', sysdate(), '', NULL, '游戏库管理菜单', '0'),
+  (2200, '游戏查询', 220, 1, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:query', '#', 'admin', sysdate(), '', NULL, '', '0'),
+  (2201, '游戏新增', 220, 2, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:add', '#', 'admin', sysdate(), '', NULL, '', '0'),
+  (2202, '游戏修改', 220, 3, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:edit', '#', 'admin', sysdate(), '', NULL, '', '0'),
+  (2203, '游戏删除', 220, 4, '#', '', '', '1', '0', 'F', '0', '0', 'post:game:remove', '#', 'admin', sysdate(), '', NULL, '', '0');
+
+INSERT INTO sys_role_menu VALUES
+  ('2', '220'), ('2', '2200'), ('2', '2201'), ('2', '2202'), ('2', '2203'),
+  ('3', '220'), ('3', '2200'), ('3', '2201'), ('3', '2202');
+```
+
+- **菜单权限**：游戏管理置于「内容管理」（排在审核规则之后）；普通角色（role_id=2）授予全部按钮，编辑角色（role_id=3）授予查看/新增/修改（删除与专栏同口径仅普通角色与超管），注册用户不授权（游戏库由管理端维护）；超级管理员走通配权限。管理端需重新登录拉取新菜单。
+- **行为变化须知**：文章关联游戏不需要额外权限，任何作者可关联正常状态的游戏；`gameId` 不冻结进审核快照；游客端游戏文章数只计已发布文章，停用/已删除游戏前台按不存在处理。
+- **server / client / admin / docs 同批更新**：发布后重建上述端并硬刷新浏览器即可。
+
+## v1.21.3（2026-12-23）
+
+构建兼容修复（patch 版）：修复 v1.21.2 的根 `prepare` 在 Docker 镜像构建（无 git、无 `.git` 的容器）中执行 `git config` 失败、导致 `pnpm install` 中断的问题；`prepare` 改为 Node 容错执行 hook 启用，本地 clone 照常自动设置 `core.hooksPath`，容器内静默跳过。无业务代码、数据库或接口变更。
+
+### 修复
+
+- **Docker 镜像构建不再因 `prepare` 缺少 git 而失败（repo）**：根 `prepare` 由直接执行 `git config core.hooksPath .githooks` 改为 Node 内 `try { execFileSync('git', ...) } catch {}` 容错执行；本地 git clone 中照常启用提交规范 hook，在 Dockerfile builder（无 git、无 `.git`）中安静退出 0，client / docs 镜像可正常重建。
+
+### 升级提示
+
+- 无数据库结构、种子、环境变量或菜单权限变更，无需执行 SQL，全新与存量环境均无需处理。
+- **构建须知**：v1.21.2 在无 git 的容器构建环境执行 `pnpm install` 会因 `prepare` 失败，请使用 v1.21.3 源码重建镜像；页面与接口行为与 v1.21.2 相同。
+
+## v1.21.2（2026-12-23）
+
+发版收口与体验整理（patch 版）：明暗切换从顶栏、回顶部从文章左侧 ActionBar 统一迁入全站右下角悬浮辅助列（意见反馈 → 明暗切换 → 回顶部）；`pnpm dev` 本地开发入口自动加载根 `.env` 并固定端口，新增 local-dev / commit skill 与提交信息 Git hook 校验。无数据库结构变更。
+
+### 变更
+
+- **明暗模式切换移到全站右下角悬浮（client）**：原顶栏的月亮 / 太阳按钮与窄屏菜单里的深色模式行一并撤掉，顶栏空间留给搜索、账号等主操作；新增全局 `Common/ThemeToggle`（44px 圆钮，与意见反馈同款样式）常驻右下角、叠在意见反馈按钮正上方（间距 12px），浅色 / 深色一键互切，跟随系统等完整选项仍在个人设置页。文章详情页 ≤1200px 底部 ActionBar 出现时，各悬浮钮一起上移避让；评论区「查看更多评论」胶囊随回顶部显隐动态让位（见下条）。
+- **回顶部按钮从文章左侧工具栏移到全站右下角辅助列（client）**：文章 `ActionBar` 不再内嵌回顶部，新增全局 `Common/BackToTop`（44px 圆钮，滚动超过一屏才出现），排在右侧辅助列最上方——意见反馈 → 明暗切换 → 回顶部；它属于页面级通用能力，后续文章列表 / 专栏列表等长页面自动复用。文章详情页 ≤1200px 与另外两枚圆钮一起避让底部 ActionBar；评论区「查看更多评论」胶囊在回顶部出现 / 隐藏时动态在 140↔196px（窄屏 180↔236px）切换，不与之叠压。
+
+### 工程化
+
+- **本地开发 `pnpm dev` 开箱即用 + 新增 local-dev skill**：不额外加启动脚本，直接把修复收口进原有入口——① server `ConfigModule` 在 development 下以 `envFilePath` 加载仓库根 `.env`（`pnpm --filter server` 的 cwd 是 apps/server，原先读不到根 `.env`，缺 Redis 密码会启动失败）；② `server/admin/client/docs` 的 `dev` 改为先 `scripts/free-port.mjs` 终结占用进程再启动，client 固定 `nuxt dev --port 3000 --strictPort`、admin 保留 `vite --strictPort`、docs 固定 6173，端口不再自动漂移；③ `.agents/skills/local-dev/SKILL.md` 记录拉起流程（Docker Desktop → 仅 mysql/redis、停掉抢 8888 的 compose 应用容器 → 后台 `pnpm dev` → HTTP 验收）、WinNAT 保留 3000 的成因与处理（本机动态端口段已恢复 Windows 默认 49152–65535，保留段不再落到 3000）、已知无害日志噪声（Nuxt CSS 入口 WARN、MinIO 凭据日志、admin 预热 ECONNREFUSED）与踩坑。README 方式 B 同步更新
+- **新增 commit skill 统一提交信息规范 + Git hook 强制校验**：`.agents/skills/commit/SKILL.md` 固定中文 Conventional Commits 格式 `<type>(<scope>): <中文主题>`、type/scope 白名单、首行 ≤72 字符且无句末标点、禁止 emoji 与 AI 署名；**首行禁止破折号 `—` / `——`（release、merge 同样）**，主题只写干净短句，详细说明必须空一行后用 `- ` 一条一条分条放在正文（不得挤成一大段）；发版提交首行收紧为 `release: vX.Y.Z（YYYY-MM-DD）`、合并为 `merge: <source> → <target>` 短首行，release skill 同步改模板。`scripts/check-commit-msg.mjs` + `.githooks/commit-msg` 在 `git commit` 时校验（破折号、长度、正文分条等），根 `prepare` 自动 `git config core.hooksPath .githooks`；新增 `AGENTS.md` 作为其它 AI 工具的统一入口
+
+### 升级提示
+
+- 无数据库结构、种子、环境变量或菜单权限变更，无需执行 SQL，全新与存量环境均无需处理。
+- **行为变化须知**：明暗切换不再位于顶栏与窄屏菜单，回顶部不再属于文章左侧 ActionBar；统一收在右下角辅助列，回顶部仅在滚动超过一屏后出现，评论区「查看更多评论」胶囊随其显隐动态避让。
+- **client / docs 同批更新**：运行时代码仅 client 的悬浮按钮布局调整（server 只在 development 模式读取根 `.env`，生产行为不变；admin 仅版本号 bump），无需重建 server / admin；发布后重建 client / docs 并硬刷新浏览器即可。
+
 ## v1.21.1（2026-12-21）
 
 体验打磨与系统通知修复（patch 版）：个人空间私密标签收敛为仅锁图标；系统通知改由服务端保留完整文章名，前端 14px 自然换行、窄屏消息时间换行并提高每页容量到 20 条；含 `sys_notice.notice_title` 扩至 `varchar(128)` 及历史截断标题回填。

@@ -36,6 +36,12 @@
               </el-select>
             </el-form-item>
 
+            <el-form-item label="关联游戏">
+              <el-select v-model="articleData.gameId" clearable filterable placeholder="可不关联" style="width: 100%">
+                <el-option v-for="item in gameList" :key="item.id" :label="item.name" :value="item.id" />
+              </el-select>
+            </el-form-item>
+
             <el-form-item label="文章简介">
               <el-input v-model="articleData.desc" type="textarea" :rows="4" placeholder="请输入文章简介" maxlength="500" show-word-limit />
             </el-form-item>
@@ -44,9 +50,7 @@
               <ImageUploadCover v-model="articleData.cover" path="article" :max-size="5" width="100%" aspect-ratio="16 / 9" />
             </el-form-item>
 
-            <el-form-item label="定时发布">
-              <el-date-picker v-model="articleData.scheduledPublishTime" type="datetime" placeholder="选择定时发布时间" value-format="YYYY-MM-DD HH:mm:ss" style="width: 100%" />
-            </el-form-item>
+            <!-- 定时发布只走会员审核链路（随审核记录冻结）；管理端直发定时为二期，服务端剥离该字段，不放死控件 -->
 
             <el-form-item label="排序">
               <el-input-number v-model="articleData.sort" :min="0" controls-position="right" style="width: 100%" />
@@ -106,7 +110,7 @@ import useUserStore from '@/store/modules/user';
 import { getImageUrl } from '@/utils/image';
 
 // 使用组合函数
-const { title, content, loading, isEdit, subjectList, sidebarCollapsed, articleData, handleTitleInput, toggleSidebar, handleSaveDraft, handlePublish } = useArticleEditor();
+const { title, content, loading, isEdit, subjectList, gameList, sidebarCollapsed, articleData, handleTitleInput, toggleSidebar, handleSaveDraft, handlePublish } = useArticleEditor();
 
 // 顶栏文章类型下拉：字典走 useDict（useArticleEditor 不提供该字典，之前模板取到 undefined 导致「无数据」）
 const { post_article_source } = useDict('post_article_source');

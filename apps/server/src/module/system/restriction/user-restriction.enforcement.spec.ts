@@ -39,7 +39,7 @@ describe('用户发言处罚-服务层写入口接入', () => {
   it('文章：新建（含草稿）先校验 publish；被拒后不查专栏也不落库', async () => {
     const articleRepo = { save: jest.fn(), create: jest.fn(), manager: { transaction: jest.fn() } };
     const subjectRepo = { findOne: jest.fn() };
-    const service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any, restriction as any);
+    const service = new PostArticleService(articleRepo as any, {} as any, {} as any, {} as any, subjectRepo as any, {} as any, {} as any, restriction as any);
 
     await expect(service.create({ title: '新文章', content: '正文', subjectId: 9 } as any, member)).rejects.toMatchObject({ code: USER_RESTRICTED_CODE });
     expect(restriction.assertAllowed).toHaveBeenCalledWith(7, 'publish');
@@ -75,6 +75,7 @@ describe('用户发言处罚-服务层写入口接入', () => {
       };
       const service = new PostArticleService(
         articleRepo as any,
+        {} as any,
         {} as any,
         {} as any,
         {} as any,
@@ -118,7 +119,7 @@ describe('用户发言处罚-服务层写入口接入', () => {
 
   it('审核提交：校验先于限频自增与并发锁，被拒不吃提交配额', async () => {
     const redisService = { incr: jest.fn(), getClient: jest.fn() };
-    const service = new PostAuditService({} as any, {} as any, {} as any, {} as any, redisService as any, {} as any, restriction as any);
+    const service = new PostAuditService({} as any, {} as any, {} as any, {} as any, {} as any, redisService as any, {} as any, restriction as any);
 
     await expect(service.submit({ title: '新文章', content: '正文' } as any, member)).rejects.toMatchObject({ code: USER_RESTRICTED_CODE });
     expect(restriction.assertAllowed).toHaveBeenCalledWith(7, 'publish');

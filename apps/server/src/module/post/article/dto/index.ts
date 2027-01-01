@@ -25,6 +25,12 @@ export class CreatePostArticleDto {
   @IsNumber()
   subjectId?: number;
 
+  @ApiProperty({ required: false, description: '游戏ID（可省略，落库为 0 表示未关联；游戏库为全局目录，任何作者可关联）' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  gameId?: number;
+
   @ApiProperty({ required: false, description: '文章内容' })
   @IsOptional()
   @IsString()
@@ -135,6 +141,12 @@ export class ListPostArticleDto extends PagingDto {
   @Transform(({ value }) => (value ? parseInt(value, 10) : undefined))
   @IsNumber()
   subjectId?: number;
+
+  @ApiProperty({ required: false, description: '游戏ID' })
+  @IsOptional()
+  @Transform(({ value }) => (value ? parseInt(value, 10) : undefined))
+  @IsNumber()
+  gameId?: number;
 
   @ApiProperty({ required: false, description: '作者用户ID' })
   @IsOptional()

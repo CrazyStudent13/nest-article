@@ -8,6 +8,10 @@
     <AuthModal />
     <CommonConfirmModal />
     <CommonToast />
+    <!-- 全站右下角悬浮明暗切换：位于意见反馈入口上方，顶栏不再为它占位 -->
+    <CommonThemeToggle />
+    <!-- 全站右下角回顶部：右侧辅助列最上方，滚动超过一屏才出现，不再属于文章 ActionBar -->
+    <CommonBackToTop />
     <!-- 全站右下角悬浮反馈入口：登录用户可提交，未登录点击弹登录框后自动开反馈弹窗（登录意图 pattern） -->
     <FeedbackWidget />
   </ClientOnly>

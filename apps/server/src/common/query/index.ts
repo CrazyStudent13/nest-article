@@ -1,6 +1,7 @@
 import { In, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { UserEntity } from 'src/module/system/user/entities/sys-user.entity';
 import { PostSubjectEntity } from 'src/module/post/subject/entities/subject.entity';
+import { PostGameEntity } from 'src/module/post/game/entities/game.entity';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { EDITOR_ROLE_KEY } from 'src/common/constant';
 
@@ -177,5 +178,30 @@ export async function assertValidSubject(
 
   if (!isContentManager(operator) && subject.userId !== authorUserId) {
     throw new BusinessException(403, '无权将文章关联到他人专栏');
+  }
+}
+
+/**
+ * 校验文章关联游戏的存在性与可用状态：
+ * gameId 非空且非 0 时要求游戏存在、未软删（delFlag='0'）且正常（status='0'）。
+ * 游戏库是管理端维护的全局目录（无归属用户），任何作者都可关联，不做归属校验（区别于专栏）。
+ * 文章创建 / 更新 / 提交审核共用
+ * @param gameRepo 游戏仓储
+ * @param gameId 目标游戏 id（空值或 0 表示未关联，直接放行）
+ */
+export async function assertValidGame(
+  gameRepo: Repository<PostGameEntity>,
+  gameId: number | null | undefined,
+): Promise<void> {
+  if (!gameId) {
+    return;
+  }
+
+  const game = await gameRepo.findOne({
+    where: { id: gameId, delFlag: '0', status: '0' },
+    select: ['id'],
+  });
+  if (!game) {
+    throw new BusinessException(400, '游戏不存在或已停用');
   }
 }

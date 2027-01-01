@@ -762,6 +762,7 @@ const loadArticle = async (id: string) => {
     // 定时发布时间非空即「待发布（定时）」：内容已过审、等待到点，顶部横幅锁定编辑并给取消入口
     articleScheduledTime.value = model.scheduledPublishTime || ''
     publish.publishForm.subjectId = model.subjectId ? String(model.subjectId) : ''
+    publish.publishForm.gameId = model.gameId ? String(model.gameId) : ''
     publish.publishForm.cover = model.cover || ''
     publish.publishForm.desc = model.desc || ''
     publish.publishForm.source = model.source || '0'

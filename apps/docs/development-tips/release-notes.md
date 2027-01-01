@@ -4,12 +4,7 @@
 
 ## 新增一条发布记录
 
-1. 确认 `master` 已合并完成，打标签并推送：
-
-   ```bash
-   git tag -a v1.1.0 -m "v1.1.0: <一句话概括>"
-   git push origin v1.1.0
-   ```
+1. **准备版本信息**：确认版本号 `vX.Y.Z`、发布日期与所属中版本。合并、tag、推送由 `.agents/skills/release/SKILL.md` 的流程在发布记录同步、本地构建通过后统一执行，这里只约定发布记录写法。
 
 2. **中版本（minor）**——三处各追加一条：
    - 在 `.vitepress/theme/components/ReleaseOverview.vue` 的 `releases` 数组顶部加一条 `{ version, date, subject, anchor, patches: [] }`（anchor 为详情锚点，`.` → `-`）。
