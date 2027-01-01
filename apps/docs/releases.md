@@ -18,6 +18,33 @@ aside: false
 <details class="release-group" open>
 <summary>
 
+### v1.26.0
+
+</summary>
+
+**发布日期**：2027-01-02　**Git 标签**：`v1.26.0`
+
+游戏资料同步按月轮转与 DLsite 来源（minor 版）：自动同步改为按月窗口轮转，每月把全部游戏校对一轮后等待下月再开始新一轮；同步调度统一按游戏分发来源，新增 DLsite 作品资料源与 DLsite 编号字段，管理端支持从 DLsite 商店链接自动识别编号。含 `post_game` 新增列与定时任务种子文案变更。
+
+#### 新增
+
+- **按月窗口轮转（server）**：定时任务仍每 10 分钟触发，只挑选最新同步时间早于当月 1 日 00:00 的正常状态游戏，窗口内每次同步一条（未同步优先、最早同步优先、ID 升序）；本月全部同步后跳过，下月重新进入窗口；手动同步与失败记录均计入当月窗口。
+- **DLsite 资料源与多来源调度（server / shared / admin）**：按编号前缀请求对应 DLsite 站点并归一标题、开发商、发售日期、年龄分级、类型、封面、简介与商店链接（无结果时回退 maniax）；`post_game` 新增 `dlsite_id` 列，DTO、游客字段白名单与管理端表单支持（粘贴商店链接自动识别编号并转大写）；调度按游戏配置优先 Steam 否则 DLsite，同步记录写入实际来源与匹配键。
+
+#### 变更
+
+- **同步界面与任务文案（admin）**：同步抽屉数据源展示新增 DLsite，冲突采用提示、抓取值列、同步策略说明与任务描述同步改为 Steam / DLsite 多来源与按月轮转口径；无同步匹配键禁用提示改为未设置 Steam AppID 或 DLsite 编号；定时任务调用目标沿用 `task.syncSteamGame`。
+
+#### 升级注意
+
+- **含数据库新增列与定时任务种子文案变更**：全新环境直接用更新后的 `init.sql`；存量库**勿重跑全量 `init.sql`**，执行 `CHANGELOG.md`「v1.26.0」中的增量 SQL（`post_game` 新增 `dlsite_id` 列；按 `invoke_target = 'task.syncSteamGame'` 更新 `sys_job` 名称与说明）。
+- **网络与重建范围**：`server` 容器需可访问 `www.dlsite.com`（上线前建议在目标服务器实测一次 `product.json` 接口可达性）；重建 `server` / `admin` / `client` / `docs` 并硬刷新浏览器，无新增菜单权限或字典种子。
+
+</details>
+
+<details class="release-group">
+<summary>
+
 ### v1.25.x（2027-01-01）
 
 </summary>

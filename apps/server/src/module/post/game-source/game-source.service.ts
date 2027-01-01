@@ -20,10 +20,12 @@ import { GameSourceSyncEntity } from './entities/game-source-sync.entity';
 import {
   buildGameSyncDiff,
   GAME_SYNC_CONFLICT_FIELDS,
-  pickNextGameForSchedule,
+  pickNextGameForMonthlySchedule,
   type GameSyncConflictField,
   type GameSyncFetched,
 } from './game-sync.util';
+import { DlsiteGameSourceProvider } from './dlsite.provider';
+import { normalizeDlsiteWorkId } from './dlsite.util';
 import { SteamGameSourceProvider } from './steam.provider';
 
 export const GAME_SYNC_BUSY_MESSAGE = '已有同步任务正在执行，请稍后再试';
@@ -49,7 +51,7 @@ const readJsonArray = <T>(value: unknown): T[] => {
 @Injectable()
 export class GameSourceService {
   private readonly logger = new Logger(GameSourceService.name);
-  /** 进程内防重入锁：单次只允许一个同步流程访问 Steam，手动与定时共用 */
+  /** 进程内防重入锁：单次只允许一个同步流程访问外部来源，手动与定时共用 */
   private syncing = false;
 
   constructor(
@@ -58,6 +60,7 @@ export class GameSourceService {
     @InjectRepository(GameSourceSyncEntity)
     private readonly syncRepository: Repository<GameSourceSyncEntity>,
     private readonly steamProvider: SteamGameSourceProvider,
+    private readonly dlsiteProvider: DlsiteGameSourceProvider,
   ) {}
 
   /**
@@ -91,19 +94,19 @@ export class GameSourceService {
     if (!game) {
       throw new BusinessException(500, '游戏不存在');
     }
-    if (game.steamAppId == null || game.steamAppId <= 0) {
-      throw new BusinessException(500, '该游戏未设置 Steam AppID，无法同步');
-    }
+    const syncSource = this.resolveSyncSource(game);
     const operatorName = operator || 'system';
     const now = new Date();
 
     let fetched: GameSyncFetched;
     try {
-      fetched = await this.steamProvider.fetchGame(game.steamAppId);
+      fetched = await syncSource.fetch();
     } catch (error) {
-      const message = error instanceof BusinessException ? error.msg : (error as Error)?.message || 'Steam 资料获取失败';
+      const message = error instanceof BusinessException ? error.msg : (error as Error)?.message || '游戏资料获取失败';
       await this.createRecord({
         game,
+        source: syncSource.source,
+        sourceKey: syncSource.sourceKey,
         status: 'failed',
         errorMessage: message,
         triggerType,
@@ -124,6 +127,8 @@ export class GameSourceService {
     );
     const record = await this.createRecord({
       game,
+      source: syncSource.source,
+      sourceKey: syncSource.sourceKey,
       status: 'success',
       triggerType,
       operator: operatorName,
@@ -267,11 +272,12 @@ export class GameSourceService {
 
   /**
    * 定时同步任务入口（由 sys_job 种子默认启用，Cron 每 10 分钟触发一次）：
-   * 每次只同步一条最久未同步的正常状态 Steam 游戏，慢速轮转避免全量抓取触发 Steam 限流
+   * 按月窗口轮转，只挑选本月尚未同步过的正常状态游戏（Steam / DLsite 均支持），每次一条；
+   * 本月全部同步完成后直接跳过，等下个月窗口再开始新一轮；调用目标沿用 task.syncSteamGame 避免存量 sys_job 失效
    */
   @Task({
     name: 'task.syncSteamGame',
-    description: 'Steam 游戏资料同步（每次只处理一条最久未同步的游戏）',
+    description: '游戏资料同步（Steam / DLsite，每月轮转校对一轮，每次一条）',
   })
   async syncOneBySchedule(): Promise<void> {
     if (this.syncing) {
@@ -280,15 +286,15 @@ export class GameSourceService {
     }
     const games = await this.postGameRepository
       .createQueryBuilder('game')
-      .select(['game.id', 'game.name', 'game.steamAppId'])
+      .select(['game.id', 'game.name', 'game.steamAppId', 'game.dlsiteId'])
       .where('game.delFlag = :delFlag', { delFlag: '0' })
       .andWhere('game.status = :status', { status: '0' })
-      .andWhere('game.steamAppId IS NOT NULL')
+      .andWhere('(game.steamAppId IS NOT NULL OR (game.dlsiteId IS NOT NULL AND game.dlsiteId <> \'\'))')
       .orderBy('game.id', 'ASC')
       .getMany();
-    const syncable = games.filter((game) => game.steamAppId != null && game.steamAppId > 0);
+    const syncable = games.filter((game) => this.hasSyncKey(game));
     if (syncable.length === 0) {
-      this.logger.log('暂无可同步的 Steam 游戏');
+      this.logger.log('暂无可同步的游戏');
       return;
     }
 
@@ -306,7 +312,7 @@ export class GameSourceService {
       lastSyncedAtByGame.set(gameId, Number.isFinite(time) ? time : 0);
     }
 
-    const candidate = pickNextGameForSchedule(syncable, lastSyncedAtByGame);
+    const candidate = pickNextGameForMonthlySchedule(syncable, lastSyncedAtByGame, new Date());
     if (!candidate) return;
     try {
       const result = await this.syncGame(candidate.id, 'schedule', 'system');
@@ -322,8 +328,39 @@ export class GameSourceService {
     }
   }
 
+  private hasSyncKey(game: Pick<PostGameEntity, 'steamAppId' | 'dlsiteId'>): boolean {
+    return (game.steamAppId != null && game.steamAppId > 0) || !!String(game.dlsiteId ?? '').trim();
+  }
+
+  /** 按游戏配置的外部匹配键选择同步来源：同时配置时优先 Steam（多语言资料更完整），其次 DLsite */
+  private resolveSyncSource(game: Pick<PostGameEntity, 'steamAppId' | 'dlsiteId'>): {
+    source: string;
+    sourceKey: string;
+    fetch: () => Promise<GameSyncFetched>;
+  } {
+    if (game.steamAppId != null && game.steamAppId > 0) {
+      const steamAppId = game.steamAppId;
+      return {
+        source: this.steamProvider.source,
+        sourceKey: String(steamAppId),
+        fetch: () => this.steamProvider.fetchGame(steamAppId),
+      };
+    }
+    const dlsiteId = normalizeDlsiteWorkId(game.dlsiteId) || String(game.dlsiteId ?? '').trim().toUpperCase();
+    if (dlsiteId) {
+      return {
+        source: this.dlsiteProvider.source,
+        sourceKey: dlsiteId,
+        fetch: () => this.dlsiteProvider.fetchGame(dlsiteId),
+      };
+    }
+    throw new BusinessException(500, '该游戏未设置 Steam AppID 或 DLsite 编号，无法同步');
+  }
+
   private async createRecord(params: {
     game: PostGameEntity;
+    source: string;
+    sourceKey: string | null;
     status: 'success' | 'failed';
     errorMessage?: string;
     triggerType: GameSyncTriggerType;
@@ -336,8 +373,8 @@ export class GameSourceService {
       gameId: params.game.id,
       gameName: params.game.name || '',
       gameIcon: params.game.icon || null,
-      source: this.steamProvider.source,
-      sourceKey: params.game.steamAppId != null ? String(params.game.steamAppId) : null,
+      source: params.source,
+      sourceKey: params.sourceKey,
       triggerType: params.triggerType,
       status: params.status,
       errorMessage: params.errorMessage ? trimMessage(params.errorMessage) : null,

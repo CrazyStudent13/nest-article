@@ -64,6 +64,13 @@ interface Release {
 
 const releases: Release[] = [
   {
+    version: 'v1.26.0',
+    date: '2027-01-02',
+    subject: '游戏资料同步按月轮转与 DLsite 来源：自动同步改为按月窗口每月校对一轮，统一按游戏分发 Steam / DLsite 资料源；游戏新增 DLsite 编号字段并支持管理端从商店链接自动识别，资料同步界面与任务文案同步更新',
+    anchor: 'v1-26-0',
+    patches: []
+  },
+  {
     version: 'v1.25.0',
     date: '2027-01-01',
     subject: 'Steam 游戏资料同步与定时任务体验：支持按 Steam AppID 抓取五语言资料、空值自动补齐与字段冲突采用/忽略，游戏管理接入单条同步与资料同步抽屉，默认启用每 10 分钟轮转同步任务；定时任务页重做列表与右侧日志抽屉，补充最近执行与调度状态说明',

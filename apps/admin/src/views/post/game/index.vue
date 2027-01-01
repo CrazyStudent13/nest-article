@@ -232,7 +232,7 @@
                 <template #title>
                   <div class="section-title">
                     <span class="section-title__text">发售与商店</span>
-                    <span class="section-title__hint">发售日期、版本容量与商店链接，粘贴 Steam 链接会自动识别 AppID</span>
+                    <span class="section-title__hint">发售日期、版本容量与商店链接，粘贴 Steam / DLsite 链接会自动识别 AppID / 编号</span>
                   </div>
                 </template>
                 <div class="release-grid">
@@ -262,6 +262,9 @@
                       style="width: 100%"
                     />
                   </el-form-item>
+                  <el-form-item label="DLsite 编号" prop="dlsiteId">
+                    <el-input v-model.trim="game.form.dlsiteId" clearable maxlength="32" placeholder="如 RJ01234567" />
+                  </el-form-item>
                   <el-form-item label="排序" prop="sort">
                     <el-input-number v-model="game.form.sort" :min="0" :step="1" controls-position="right" placeholder="默认 0" style="width: 100%" />
                   </el-form-item>
@@ -269,7 +272,7 @@
                 <div class="store-links-field">
                   <div class="store-links-header">
                     <span class="store-links-label">商店链接</span>
-                    <span class="store-links-tip">支持 Steam、DLsite、Epic 等多个售卖链接，粘贴 Steam 链接会自动识别 AppID</span>
+                    <span class="store-links-tip">支持 Steam、DLsite、Epic 等多个售卖链接，粘贴 Steam / DLsite 链接会自动识别 AppID / 编号</span>
                     <el-button :icon="Plus" link type="primary" @click="addStoreLink">添加链接</el-button>
                   </div>
                   <div v-if="game.form.storeLinks?.length" class="store-links-list">
@@ -407,7 +410,7 @@ const EMPTY_TO_NULL_FIELDS = [
   'cover', 'icon', 'originalName',
   'aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo',
   'genres', 'platforms', 'ageRating', 'languages', 'developer', 'publisher',
-  'releaseDate', 'fileSize', 'version', 'steamAppId', 'sort',
+  'releaseDate', 'fileSize', 'version', 'steamAppId', 'dlsiteId', 'sort',
   'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo'
 ];
 
@@ -472,7 +475,7 @@ const game = useCrud({
     aliasesZhHans: undefined, aliasesZhHant: undefined, aliasesEn: undefined, aliasesJa: undefined, aliasesKo: undefined,
     genres: undefined, platforms: undefined, ageRating: undefined, languages: undefined, fileSize: undefined, version: undefined,
     developer: undefined, publisher: undefined,
-    releaseDate: undefined, storeLinks: [], steamAppId: undefined,
+    releaseDate: undefined, storeLinks: [], steamAppId: undefined, dlsiteId: undefined,
     descriptionZhHans: undefined, descriptionZhHant: undefined, descriptionEn: undefined, descriptionJa: undefined, descriptionKo: undefined,
     sort: 0, status: '0'
   },
@@ -612,6 +615,15 @@ const syncSteamAppId = (url) => {
   }
 };
 
+// 商店链接为 DLsite 时自动识别作品编号（product_id/RJ01234567 或 ?product_id=RJ01234567），仅响应用户输入与粘贴
+const syncDlsiteId = (url) => {
+  if (!/dlsite\.com/i.test(url || '')) return;
+  const match = /product_id[=/]([A-Za-z]{2,4}\d{5,10})/i.exec(url);
+  if (match) {
+    game.form.dlsiteId = match[1].toUpperCase();
+  }
+};
+
 const addStoreLink = () => {
   game.form.storeLinks = [...(game.form.storeLinks || []), { platform: '', url: '' }];
 };
@@ -623,6 +635,7 @@ const onStoreLinkInput = (row, val) => {
     row.platform = detectStorePlatform(val);
   }
   syncSteamAppId(val);
+  syncDlsiteId(val);
 };
 
 // 上传前验证：必须填写游戏主名称（封面与图标共用）
@@ -652,16 +665,18 @@ const openSyncDrawer = () => {
   syncDrawerVisible.value = true;
 };
 
+const hasSyncKey = (row) => !!(row?.steamAppId || row?.dlsiteId?.trim?.());
+
 const syncDisabledReason = (row) => {
-  if (!row?.steamAppId) return '未设置 Steam AppID，无法同步';
+  if (!hasSyncKey(row)) return '未设置 Steam AppID 或 DLsite 编号，无法同步';
   if (syncingRowId.value && syncingRowId.value !== row.id) return '已有同步任务正在执行';
   return '';
 };
 
 const handleSyncRow = async (row) => {
   if (!row?.id || syncingRowId.value) return;
-  if (!row.steamAppId) {
-    ElMessage.warning('未设置 Steam AppID，无法同步');
+  if (!hasSyncKey(row)) {
+    ElMessage.warning('未设置 Steam AppID 或 DLsite 编号，无法同步');
     return;
   }
   syncingRowId.value = row.id;
@@ -926,7 +941,7 @@ game.getList();
 }
 
 .release-grid {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
 .store-links-field {

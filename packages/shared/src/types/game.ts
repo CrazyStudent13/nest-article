@@ -45,7 +45,7 @@ export function getGameStoreLinks(source: { storeLinks?: GameStoreLink[] | null;
 }
 
 /**
- * 游戏资料同步字段名（server PostGameEntity 属性名；覆盖 Steam 可抓取的资料字段）
+ * 游戏资料同步字段名（server PostGameEntity 属性名；覆盖同步来源可抓取的资料字段）
  */
 export type GameSyncField =
   | 'developer'
@@ -179,6 +179,8 @@ export interface Game {
   storeLinks?: GameStoreLink[] | null;
   /** Steam AppID（外部应用匹配键，SaveHub 等外部应用按此对齐；管理端可从商店链接自动识别） */
   steamAppId?: number;
+  /** DLsite 作品编号（外部来源匹配键，如 RJ01234567；管理端可从商店链接自动识别） */
+  dlsiteId?: string;
   /** 首发名（游戏首发时的原始名称） */
   originalName?: string;
   /** 类型（字典 game_genre 的值，多个用逗号分隔） */

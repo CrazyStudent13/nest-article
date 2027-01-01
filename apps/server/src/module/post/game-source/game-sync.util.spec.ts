@@ -1,5 +1,10 @@
 import { getGameStoreLinks } from '@nest-article/shared';
-import { buildGameSyncDiff, pickNextGameForSchedule } from './game-sync.util';
+import {
+  buildGameSyncDiff,
+  getMonthStartTimestamp,
+  pickNextGameForMonthlySchedule,
+  pickNextGameForSchedule,
+} from './game-sync.util';
 
 describe('buildGameSyncDiff', () => {
   const fetchedBase = {
@@ -116,6 +121,25 @@ describe('buildGameSyncDiff', () => {
         storeLinks: [{ platform: 'Steam', url: 'https://store.steampowered.com/app/3489700/?l=schinese' }],
       },
       { storeUrl: 'https://store.steampowered.com/app/3489700/' },
+    );
+    expect(existing.updates.storeLinks).toBeUndefined();
+    expect(existing.autoFilled).toEqual([]);
+  });
+
+  it('商店链接为 DLsite 时按作品编号去重，缺少时追加 DLsite 平台项', () => {
+    const fetchedUrl = 'https://www.dlsite.com/maniax/work/=/product_id/RJ01234567.html';
+    const appended = buildGameSyncDiff({ id: 1, storeLinks: [] }, { storeUrl: fetchedUrl });
+    expect(appended.updates.storeLinks).toEqual([{ platform: 'DLsite', url: fetchedUrl }]);
+    expect(appended.updates.storeUrl).toBe(fetchedUrl);
+
+    const existing = buildGameSyncDiff(
+      {
+        id: 1,
+        storeLinks: [
+          { platform: 'DLsite', url: 'https://www.dlsite.com/pro/work/=/product_id/rj01234567.html?locale=zh_CN' },
+        ],
+      },
+      { storeUrl: fetchedUrl },
     );
     expect(existing.updates.storeLinks).toBeUndefined();
     expect(existing.autoFilled).toEqual([]);
@@ -298,5 +322,41 @@ describe('pickNextGameForSchedule', () => {
     ]);
     expect(pickNextGameForSchedule(games, tied)?.id).toBe(1);
     expect(pickNextGameForSchedule([], new Map())).toBeUndefined();
+  });
+});
+
+describe('pickNextGameForMonthlySchedule', () => {
+  const now = new Date(2027, 0, 15, 12, 0, 0);
+  const monthStart = new Date(2027, 0, 1, 0, 0, 0).getTime();
+
+  it('窗口起点为本地时区当月 1 日 00:00', () => {
+    expect(getMonthStartTimestamp(now)).toBe(monthStart);
+  });
+
+  it('只保留本月未同步过的游戏，窗口内按从未同步优先、其次最早同步与 ID 升序', () => {
+    const games = [{ id: 1 }, { id: 2 }, { id: 3 }];
+    const map = new Map<number, number>([
+      [1, monthStart - 1],
+      [2, monthStart],
+      [3, 0],
+    ]);
+
+    expect(pickNextGameForMonthlySchedule(games, map, now)?.id).toBe(3);
+
+    map.set(3, monthStart + 1000);
+    expect(pickNextGameForMonthlySchedule(games, map, now)?.id).toBe(1);
+
+    map.set(1, monthStart + 2000);
+    expect(pickNextGameForMonthlySchedule(games, map, now)).toBeUndefined();
+  });
+
+  it('进入下个月后，上个月已同步的游戏重新进入待校对窗口', () => {
+    const games = [{ id: 1 }, { id: 2 }];
+    const map = new Map<number, number>([
+      [1, monthStart + 1000],
+      [2, monthStart + 2000],
+    ]);
+    expect(pickNextGameForMonthlySchedule(games, map, now)).toBeUndefined();
+    expect(pickNextGameForMonthlySchedule(games, map, new Date(2027, 1, 1, 0, 0, 0))?.id).toBe(1);
   });
 });

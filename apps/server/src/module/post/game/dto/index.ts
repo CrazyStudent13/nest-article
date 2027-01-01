@@ -101,6 +101,14 @@ export class CreatePostGameDto {
   @Max(2147483647)
   steamAppId?: number;
 
+  @ApiProperty({ required: false, description: 'DLsite 作品编号（外部来源匹配键，如 RJ01234567，可从商店链接自动识别）' })
+  @IsOptional()
+  @IsString()
+  @Length(0, 32)
+  @ValidateIf((o) => !!o.dlsiteId)
+  @Matches(/^[A-Za-z]{2,4}\d{5,10}$/, { message: 'DLsite 作品编号格式不正确（如 RJ01234567）' })
+  dlsiteId?: string;
+
   @ApiProperty({ required: false, description: '首发名（游戏首发时的原始名称）' })
   @IsOptional()
   @IsString()

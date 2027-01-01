@@ -121,7 +121,7 @@ describe('PostGameService', () => {
       await service.findGuestOne(9);
 
       const detailSelect = gameRepo.findOne.mock.calls[0][0].select;
-      const newFields = ['originalName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher', 'icon', 'steamAppId', 'updateTime'];
+      const newFields = ['originalName', 'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher', 'icon', 'steamAppId', 'dlsiteId', 'updateTime'];
       const aliasFields = ['aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo'];
       const descriptionFields = ['descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo'];
       expect(detailSelect).toEqual(expect.arrayContaining([...descriptionFields, ...aliasFields, 'developer', ...newFields]));
@@ -224,6 +224,34 @@ describe('PostGameService', () => {
       await service.update({ id: 5, name: '新名', releaseDate: '' } as any, admin);
 
       expect(gameRepo.update).toHaveBeenCalledWith({ id: 5 }, expect.objectContaining({ name: '新名', releaseDate: null, updateBy: '超管' }));
+    });
+
+    it('create/update：dlsiteId 去空白转大写，空值归一为 null，未传字段不覆盖', async () => {
+      gameRepo.create.mockImplementation((data) => data);
+      gameRepo.save.mockResolvedValue({});
+      gameRepo.findOne.mockResolvedValue({ id: 5, name: '旧名' });
+      gameRepo.update.mockResolvedValue({ affected: 1 });
+
+      await service.create({ name: 'DLsite 游戏', dlsiteId: ' rj01234567 ' } as any, admin);
+      expect(gameRepo.create).toHaveBeenCalledWith(expect.objectContaining({ dlsiteId: 'RJ01234567' }));
+
+      await service.update({ id: 5, name: '改名', dlsiteId: 'vj123456' } as any, admin);
+      expect(gameRepo.update).toHaveBeenLastCalledWith(
+        { id: 5 },
+        expect.objectContaining({ name: '改名', dlsiteId: 'VJ123456', updateBy: '超管' }),
+      );
+
+      await service.update({ id: 5, name: '清空编号', dlsiteId: null } as any, admin);
+      expect(gameRepo.update).toHaveBeenLastCalledWith(
+        { id: 5 },
+        expect.objectContaining({ dlsiteId: null }),
+      );
+
+      await service.update({ id: 5, name: '只改名字' } as any, admin);
+      expect(gameRepo.update).toHaveBeenLastCalledWith(
+        { id: 5 },
+        expect.not.objectContaining({ dlsiteId: expect.anything() }),
+      );
     });
 
     it('storeLinks 多链接去空去重并同步首条到 storeUrl，清空列表同时清空 storeUrl', async () => {
@@ -364,6 +392,23 @@ describe('PostGameService', () => {
 
       const notInt = plainToInstance(CreatePostGameDto, { name: '游戏', steamAppId: 'abc' });
       expect((await validate(notInt)).map((err) => err.property)).toEqual(['steamAppId']);
+    });
+
+    it('dlsiteId：字母前缀加数字通过，空串放行，非法格式被拦截', async () => {
+      const upper = plainToInstance(CreatePostGameDto, { name: 'DLsite 游戏', dlsiteId: 'RJ01234567' });
+      expect(await validate(upper)).toHaveLength(0);
+
+      const lower = plainToInstance(CreatePostGameDto, { name: 'DLsite 游戏', dlsiteId: 'vj123456' });
+      expect(await validate(lower)).toHaveLength(0);
+
+      const empty = plainToInstance(CreatePostGameDto, { name: '未定编号', dlsiteId: '' });
+      expect(await validate(empty)).toHaveLength(0);
+
+      const bad = plainToInstance(CreatePostGameDto, { name: '游戏', dlsiteId: 'https://www.dlsite.com/maniax/work/=/product_id/RJ01234567.html' });
+      expect((await validate(bad)).map((err) => err.property)).toEqual(['dlsiteId']);
+
+      const short = plainToInstance(CreatePostGameDto, { name: '游戏', dlsiteId: 'RJ12' });
+      expect((await validate(short)).map((err) => err.property)).toEqual(['dlsiteId']);
     });
 
     it('非法日期格式、javascript: 链接、超长名称、负 sort 均被拦截', async () => {

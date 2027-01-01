@@ -71,6 +71,10 @@ export class PostGameEntity extends BaseEntity {
   @Column({ type: 'int', name: 'steam_app_id', nullable: true, comment: 'Steam AppID（外部应用匹配键）' })
   public steamAppId: number;
 
+  @ApiProperty({ type: String, description: 'DLsite 作品编号（外部来源匹配键，如 RJ01234567）', required: false })
+  @Column({ type: 'varchar', name: 'dlsite_id', length: 32, nullable: true, comment: 'DLsite 作品编号（外部来源匹配键）' })
+  public dlsiteId: string;
+
   @ApiProperty({ type: String, description: '首发名（游戏首发时的原始名称）', required: false })
   @Column({ type: 'varchar', name: 'original_name', length: 255, nullable: true, comment: '首发名（游戏首发原名）' })
   public originalName: string;

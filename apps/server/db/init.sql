@@ -5889,7 +5889,7 @@ insert into
 values
   (
     4,
-    'Steam 游戏资料同步',
+    '游戏资料同步',
     'DEFAULT',
     'task.syncSteamGame',
     '0 0/10 * * * ?',
@@ -5900,7 +5900,7 @@ values
     sysdate(),
     '',
     null,
-    '从 Steam 逐条抓取并校对游戏资料；每 10 分钟只同步一条最久未同步的游戏，慢速轮转避免全量抓取触发限流'
+    '从 Steam / DLsite 逐条抓取并校对游戏资料；按月窗口每月轮转一期，每轮把全部游戏校对一遍（本月已同步过的跳过），每 10 分钟只触发一条避免限流'
   );
 
 -- ----------------------------
@@ -6530,6 +6530,7 @@ create table
     store_url varchar(512) default null comment '首条商店链接（由 store_links 首项同步）',
     store_links json default null comment '商店链接列表（[{platform, url}]）',
     steam_app_id int default null comment 'Steam AppID（外部应用匹配键）',
+    dlsite_id varchar(32) default null comment 'DLsite 作品编号（外部来源匹配键）',
     developer varchar(128) default null comment '开发商',
     original_name varchar(255) default null comment '首发名（游戏首发原名）',
     genres varchar(255) default null comment '类型（字典 game_genre，多个用逗号分隔）',
@@ -6554,7 +6555,7 @@ create table
     primary key (id)
   ) engine = innodb comment = '游戏库';
 
--- 游戏资料同步记录表（Steam 等外部来源抓取暂存、自动补齐审计与冲突处理；每次单游戏同步落一条）
+-- 游戏资料同步记录表（Steam / DLsite 等外部来源抓取暂存、自动补齐审计与冲突处理；每次单游戏同步落一条）
 drop table if exists post_game_source_sync;
 
 create table
@@ -6564,7 +6565,7 @@ create table
     game_name varchar(128) not null default '' comment '游戏名称快照',
     game_icon varchar(255) default null comment '游戏图标快照',
     source varchar(32) not null default 'steam' comment '资料来源',
-    source_key varchar(64) default null comment '来源匹配键（Steam AppID）',
+    source_key varchar(64) default null comment '来源匹配键（Steam AppID / DLsite 编号）',
     trigger_type varchar(16) not null default 'manual' comment '触发方式（manual/schedule）',
     status varchar(16) not null default 'success' comment '同步状态（success/failed）',
     error_message varchar(500) default null comment '失败原因',

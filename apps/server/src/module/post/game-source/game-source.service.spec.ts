@@ -34,6 +34,10 @@ describe('GameSourceService', () => {
     source: 'steam',
     fetchGame: jest.fn(),
   };
+  const dlsiteProvider = {
+    source: 'dlsite',
+    fetchGame: jest.fn(),
+  };
 
   let service: GameSourceService;
 
@@ -42,6 +46,7 @@ describe('GameSourceService', () => {
     name: '剑星',
     icon: 'https://example.com/icon.png',
     steamAppId: 3489700,
+    dlsiteId: null,
     delFlag: '0',
     originalName: null,
     developer: '',
@@ -97,7 +102,12 @@ describe('GameSourceService', () => {
     syncRepo.save.mockImplementation(async (entity) => ({ ...entity, id: 10 }));
     gameRepo.update.mockResolvedValue({ affected: 1 });
     syncRepo.update.mockResolvedValue({ affected: 1 });
-    service = new GameSourceService(gameRepo as any, syncRepo as any, steamProvider as any);
+    service = new GameSourceService(
+      gameRepo as any,
+      syncRepo as any,
+      steamProvider as any,
+      dlsiteProvider as any,
+    );
   });
 
   describe('syncGame', () => {
@@ -185,12 +195,103 @@ describe('GameSourceService', () => {
       expect(gameRepo.update.mock.calls[0][1].developer).toBeUndefined();
     });
 
-    it('缺少 Steam AppID 直接报错且不请求外部接口', async () => {
-      gameRepo.findOne.mockResolvedValue({ ...baseGame(), steamAppId: null });
+    it('未设置 Steam AppID 与 DLsite 编号直接报错且不请求外部接口', async () => {
+      gameRepo.findOne.mockResolvedValue({ ...baseGame(), steamAppId: null, dlsiteId: null });
 
-      await expect(service.syncGame(48)).rejects.toMatchObject({ msg: '该游戏未设置 Steam AppID，无法同步' });
+      await expect(service.syncGame(48)).rejects.toMatchObject({
+        msg: '该游戏未设置 Steam AppID 或 DLsite 编号，无法同步',
+      });
       expect(steamProvider.fetchGame).not.toHaveBeenCalled();
+      expect(dlsiteProvider.fetchGame).not.toHaveBeenCalled();
       expect(syncRepo.save).not.toHaveBeenCalled();
+    });
+
+    it('仅配置 DLsite 编号时走 DLsite 来源，记录 source/sourceKey 并追加 DLsite 商店链接', async () => {
+      gameRepo.findOne.mockResolvedValue({
+        ...baseGame(),
+        steamAppId: null,
+        dlsiteId: 'rj01234567',
+        platforms: null,
+      });
+      dlsiteProvider.fetchGame.mockResolvedValue({
+        originalName: 'サンプル作品',
+        aliasesJa: 'サンプル作品',
+        developer: 'サンプルサークル',
+        releaseDate: '2024-05-17',
+        ageRating: '18+',
+        genres: '角色扮演,成人向',
+        platforms: 'DLsite',
+        storeUrl: 'https://www.dlsite.com/maniax/work/=/product_id/RJ01234567.html',
+        descriptionJa: '紹介文',
+      });
+
+      const result = await service.syncGame(48, 'manual', '管理员');
+
+      expect(dlsiteProvider.fetchGame).toHaveBeenCalledWith('RJ01234567');
+      expect(steamProvider.fetchGame).not.toHaveBeenCalled();
+      expect(gameRepo.update).toHaveBeenCalledWith(
+        { id: 48 },
+        expect.objectContaining({
+          originalName: 'サンプル作品',
+          aliasesJa: 'サンプル作品',
+          developer: 'サンプルサークル',
+          releaseDate: '2024-05-17',
+          ageRating: '18+',
+          genres: '角色扮演,成人向',
+          platforms: 'DLsite',
+          storeUrl: 'https://www.dlsite.com/maniax/work/=/product_id/RJ01234567.html',
+          storeLinks: [
+            {
+              platform: 'DLsite',
+              url: 'https://www.dlsite.com/maniax/work/=/product_id/RJ01234567.html',
+            },
+          ],
+          descriptionJa: '紹介文',
+          updateBy: '管理员',
+          updateTime: expect.any(Date),
+        }),
+      );
+      expect(syncRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          gameId: 48,
+          source: 'dlsite',
+          sourceKey: 'RJ01234567',
+          status: 'success',
+        }),
+      );
+      expect(result.conflicts).toEqual([]);
+    });
+
+    it('同时设置 Steam AppID 与 DLsite 编号时优先 Steam', async () => {
+      gameRepo.findOne.mockResolvedValue({ ...baseGame(), dlsiteId: 'RJ01234567' });
+      steamProvider.fetchGame.mockResolvedValue({});
+
+      await service.syncGame(48, 'manual', '管理员');
+
+      expect(steamProvider.fetchGame).toHaveBeenCalledWith(3489700);
+      expect(dlsiteProvider.fetchGame).not.toHaveBeenCalled();
+      expect(syncRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ source: 'steam', sourceKey: '3489700' }),
+      );
+    });
+
+    it('DLsite 抓取失败时落 failed 记录并记录 dlsite 来源', async () => {
+      gameRepo.findOne.mockResolvedValue({ ...baseGame(), steamAppId: null, dlsiteId: 'RJ01234567' });
+      dlsiteProvider.fetchGame.mockRejectedValue(new BusinessException(500, 'DLsite 请求超时（作品编号 RJ01234567）'));
+
+      await expect(service.syncGame(48, 'manual', '管理员')).rejects.toMatchObject({
+        msg: 'DLsite 请求超时（作品编号 RJ01234567）',
+      });
+
+      expect(gameRepo.update).not.toHaveBeenCalled();
+      expect(syncRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: 'dlsite',
+          sourceKey: 'RJ01234567',
+          status: 'failed',
+          errorMessage: 'DLsite 请求超时（作品编号 RJ01234567）',
+        }),
+      );
     });
 
     it('抓取失败时落 failed 记录并抛出异常，不更新游戏字段', async () => {
@@ -517,12 +618,18 @@ describe('GameSourceService', () => {
   });
 
   describe('syncOneBySchedule', () => {
-    it('每次只同步一条：优先选择从未同步或最久未同步的游戏', async () => {
+    const monthStart = () => new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+    const lastMonthIso = () => new Date(monthStart() - 60_000).toISOString();
+
+    it('每次只同步一条：跳过本月已同步的游戏，优先选择从未同步或上月及更早的游戏', async () => {
       gameChain.getMany.mockResolvedValue([
-        { id: 1, name: '已同步游戏', steamAppId: 111 },
-        { id: 2, name: '待同步游戏', steamAppId: 222 },
+        { id: 1, name: '本月已同步游戏', steamAppId: 111, dlsiteId: null },
+        { id: 2, name: '待同步游戏', steamAppId: 222, dlsiteId: null },
       ]);
-      syncChain.getRawMany.mockResolvedValue([{ gameId: 1, lastSyncedAt: '2026-12-31T10:00:00.000Z' }]);
+      syncChain.getRawMany.mockResolvedValue([
+        { gameId: 1, lastSyncedAt: new Date().toISOString() },
+        { gameId: 2, lastSyncedAt: lastMonthIso() },
+      ]);
       gameRepo.findOne.mockResolvedValue({ ...baseGame(), id: 2, name: '待同步游戏', steamAppId: 222 });
       steamProvider.fetchGame.mockResolvedValue({});
 
@@ -548,14 +655,76 @@ describe('GameSourceService', () => {
       expect(syncRepo.createQueryBuilder).not.toHaveBeenCalled();
     });
 
-    it('所有游戏最近同步时间相同时按游戏 ID 升序轮转', async () => {
+    it('本月全部游戏已同步过时，后续定时触发直接跳过', async () => {
       gameChain.getMany.mockResolvedValue([
-        { id: 5, name: '游戏5', steamAppId: 555 },
-        { id: 3, name: '游戏3', steamAppId: 333 },
+        { id: 1, name: '本月已同步游戏', steamAppId: 111, dlsiteId: null },
+        { id: 2, name: 'DLsite 本月已同步游戏', steamAppId: null, dlsiteId: 'RJ01234567' },
       ]);
       syncChain.getRawMany.mockResolvedValue([
-        { gameId: 5, lastSyncedAt: '2026-12-31T10:00:00.000Z' },
-        { gameId: 3, lastSyncedAt: '2026-12-31T10:00:00.000Z' },
+        { gameId: 1, lastSyncedAt: new Date().toISOString() },
+        { gameId: 2, lastSyncedAt: new Date().toISOString() },
+      ]);
+
+      await service.syncOneBySchedule();
+
+      expect(steamProvider.fetchGame).not.toHaveBeenCalled();
+      expect(dlsiteProvider.fetchGame).not.toHaveBeenCalled();
+      expect(syncRepo.create).not.toHaveBeenCalled();
+    });
+
+    it('未设置任何同步匹配键的游戏不参与定时轮转', async () => {
+      gameChain.getMany.mockResolvedValue([
+        { id: 1, name: '无匹配键游戏', steamAppId: null, dlsiteId: '' },
+        { id: 2, name: '空白匹配键游戏', steamAppId: null, dlsiteId: '   ' },
+        { id: 3, name: '零 AppID 游戏', steamAppId: 0, dlsiteId: null },
+      ]);
+
+      await service.syncOneBySchedule();
+
+      expect(syncRepo.createQueryBuilder).not.toHaveBeenCalled();
+      expect(steamProvider.fetchGame).not.toHaveBeenCalled();
+      expect(dlsiteProvider.fetchGame).not.toHaveBeenCalled();
+    });
+
+    it('DLsite 游戏按 DLsite 来源执行定时同步并记录来源', async () => {
+      gameChain.getMany.mockResolvedValue([
+        { id: 7, name: 'DLsite 游戏', steamAppId: null, dlsiteId: 'RJ01234567' },
+      ]);
+      syncChain.getRawMany.mockResolvedValue([]);
+      gameRepo.findOne.mockResolvedValue({
+        ...baseGame(),
+        id: 7,
+        name: 'DLsite 游戏',
+        steamAppId: null,
+        dlsiteId: 'RJ01234567',
+        platforms: null,
+      });
+      dlsiteProvider.fetchGame.mockResolvedValue({});
+
+      await service.syncOneBySchedule();
+
+      expect(dlsiteProvider.fetchGame).toHaveBeenCalledWith('RJ01234567');
+      expect(steamProvider.fetchGame).not.toHaveBeenCalled();
+      expect(syncRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          gameId: 7,
+          source: 'dlsite',
+          sourceKey: 'RJ01234567',
+          triggerType: 'schedule',
+          status: 'success',
+        }),
+      );
+    });
+
+    it('所有待校对游戏最近同步时间相同时按游戏 ID 升序轮转', async () => {
+      const sameTime = lastMonthIso();
+      gameChain.getMany.mockResolvedValue([
+        { id: 5, name: '游戏5', steamAppId: 555, dlsiteId: null },
+        { id: 3, name: '游戏3', steamAppId: 333, dlsiteId: null },
+      ]);
+      syncChain.getRawMany.mockResolvedValue([
+        { gameId: 5, lastSyncedAt: sameTime },
+        { gameId: 3, lastSyncedAt: sameTime },
       ]);
       gameRepo.findOne.mockResolvedValue({ ...baseGame(), id: 3, name: '游戏3', steamAppId: 333 });
       steamProvider.fetchGame.mockResolvedValue({});
@@ -576,7 +745,7 @@ describe('GameSourceService', () => {
 
       const manual = service.syncGame(48, 'manual', '管理员');
       await Promise.resolve();
-      gameChain.getMany.mockResolvedValue([{ id: 48, name: '剑星', steamAppId: 3489700 }]);
+      gameChain.getMany.mockResolvedValue([{ id: 48, name: '剑星', steamAppId: 3489700, dlsiteId: null }]);
       syncChain.getRawMany.mockResolvedValue([]);
 
       await expect(service.syncOneBySchedule()).resolves.toBeUndefined();
