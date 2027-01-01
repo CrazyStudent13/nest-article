@@ -1,6 +1,13 @@
-import { getGameStoreLinks, type GameStoreLink, type GameSyncAutoFilledItem, type GameSyncConflictItem, type GameSyncField } from '@nest-article/shared';
+import {
+  detectStorePlatform,
+  getGameStoreLinks,
+  type GameStoreLink,
+  type GameSyncAutoFilledItem,
+  type GameSyncConflictItem,
+  type GameSyncField,
+} from '@nest-article/shared';
 
-/** Steam 抓取并清洗后的游戏资料（字段名与 PostGameEntity 属性一致） */
+/** 同步来源抓取并清洗后的游戏资料（字段名与 PostGameEntity 属性一致） */
 export interface GameSyncFetched {
   originalName?: string;
   developer?: string;
@@ -261,13 +268,35 @@ const MERGE_FIELD_MAX_LENGTH: Record<GameSyncMergeField, number> = {
 };
 
 const STEAM_APP_LINK_PATTERN = /store\.steampowered\.com\/app\/(\d+)/i;
+const DLSITE_WORK_LINK_PATTERN = /dlsite\.com\/\S*product_id\/([a-z]{2,4}\d{5,10})/i;
 
 const trimStoreUrl = (url: string): string => url.trim().replace(/\/+$/, '');
+
+/** 同一商店的链接去重比对：Steam 按 AppID、DLsite 按作品编号，忽略查询串与链接细节差异 */
+const buildStoreLinkMatcher = (fetchedUrl: string): ((currentUrl: string) => boolean) | null => {
+  const steamMatch = STEAM_APP_LINK_PATTERN.exec(fetchedUrl);
+  if (steamMatch) {
+    const appId = Number(steamMatch[1]);
+    return (currentUrl) => {
+      const match = STEAM_APP_LINK_PATTERN.exec(currentUrl);
+      return !!match && Number(match[1]) === appId;
+    };
+  }
+  const dlsiteMatch = DLSITE_WORK_LINK_PATTERN.exec(fetchedUrl);
+  if (dlsiteMatch) {
+    const workId = dlsiteMatch[1].toUpperCase();
+    return (currentUrl) => {
+      const match = DLSITE_WORK_LINK_PATTERN.exec(currentUrl);
+      return !!match && match[1].toUpperCase() === workId;
+    };
+  }
+  return null;
+};
 
 /**
  * 对比现有游戏资料与抓取资料：
  * - 冲突字段：空值自动写入；已有值与抓取值不同则保留现值并生成待处理冲突；一致忽略
- * - 仅补齐字段：首发名/封面仅在空时写入；商店链接缺少 Steam 项时追加并同步首条 storeUrl
+ * - 仅补齐字段：首发名/封面仅在空时写入；商店链接缺少对应商店项时追加并同步首条 storeUrl
  * - 多值字段：别名/类型/平台保留现有值并追加缺失项（别名可与主名称相同），不产生冲突
  */
 export function buildGameSyncDiff(game: GameSyncTarget, fetched: GameSyncFetched): GameSyncDiff {
@@ -338,16 +367,14 @@ export function buildGameSyncDiff(game: GameSyncTarget, fetched: GameSyncFetched
   if (storeUrl && /^https?:\/\/\S+$/.test(storeUrl)) {
     const currentLinks = getGameStoreLinks(game);
     const fetchedKey = trimStoreUrl(storeUrl);
-    const fetchedAppMatch = STEAM_APP_LINK_PATTERN.exec(fetchedKey);
-    const fetchedAppId = fetchedAppMatch ? Number(fetchedAppMatch[1]) : game.steamAppId ?? null;
+    const sameStoreLink = buildStoreLinkMatcher(storeUrl);
     const hasSameLink = currentLinks.some((link) => {
       const currentKey = trimStoreUrl(link.url || '');
-      if (currentKey === fetchedKey) return true;
-      const match = STEAM_APP_LINK_PATTERN.exec(currentKey);
-      return !!match && fetchedAppId != null && Number(match[1]) === fetchedAppId;
+      return currentKey === fetchedKey || (sameStoreLink ? sameStoreLink(currentKey) : false);
     });
     if (!hasSameLink) {
-      const nextLinks: GameStoreLink[] = [...currentLinks, { platform: 'Steam', url: storeUrl }];
+      const platform = detectStorePlatform(storeUrl) || '商店';
+      const nextLinks: GameStoreLink[] = [...currentLinks, { platform, url: storeUrl }];
       updates.storeLinks = nextLinks;
       updates.storeUrl = nextLinks[0]?.url || storeUrl;
       autoFilled.push({ field: 'storeLinks', label: GAME_SYNC_FIELD_LABELS.storeLinks, value: storeUrl });
@@ -368,4 +395,23 @@ export function pickNextGameForSchedule<T extends { id: number }>(
     const timeB = lastSyncedAtByGame.get(b.id) ?? 0;
     return timeA - timeB || a.id - b.id;
   })[0];
+}
+
+/** 本地时区当月 1 日 00:00 的时间戳（按月校对窗口起点） */
+export function getMonthStartTimestamp(now: Date = new Date()): number {
+  return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+}
+
+/**
+ * 按月窗口挑选下一条：只考虑本月尚未同步过的游戏（最新同步记录早于当月起点，从未同步视为待同步），
+ * 窗口内仍按「从未同步优先、其次最早同步、同时间 ID 升序」轮转；本月全部同步过后返回 undefined
+ */
+export function pickNextGameForMonthlySchedule<T extends { id: number }>(
+  games: T[],
+  lastSyncedAtByGame: Map<number, number>,
+  now: Date = new Date(),
+): T | undefined {
+  const monthStart = getMonthStartTimestamp(now);
+  const pending = games.filter((game) => (lastSyncedAtByGame.get(game.id) ?? 0) < monthStart);
+  return pickNextGameForSchedule(pending, lastSyncedAtByGame);
 }

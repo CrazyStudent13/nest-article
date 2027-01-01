@@ -1,5 +1,5 @@
 <!-- 游戏资料同步抽屉：冲突提醒按游戏分组折叠展示（默认全部折叠）并逐项采用/忽略，同步记录提供自动补齐审计与失败排查；
-     定时同步任务由初始化脚本默认启用（task.syncSteamGame），每 10 分钟轮转同步一条最久未同步的游戏。 -->
+     定时同步任务由初始化脚本默认启用（task.syncSteamGame），按月窗口每月轮转校对一轮（Steam / DLsite）。 -->
 <template>
   <el-drawer
     v-model="open"
@@ -12,7 +12,7 @@
     <template #header>
       <div class="sync-header">
         <span class="sync-header__title">游戏资料同步</span>
-        <span class="sync-header__hint">数据源：Steam · 手动每次同步一条，自动每 10 分钟轮转一条</span>
+        <span class="sync-header__hint">数据源：Steam / DLsite · 手动每次同步一条，自动每月轮转校对一轮</span>
       </div>
     </template>
 
@@ -71,7 +71,7 @@
               <div class="sync-group-body">
                 <div class="sync-group-actions">
                   <span class="sync-group-actions__tip">
-                    <template v-if="pendingCount(group) > 0">采用会用 Steam 抓取值覆盖游戏当前字段并刷新校对时间；忽略仅关闭提醒</template>
+                    <template v-if="pendingCount(group) > 0">采用会用抓取值覆盖游戏当前字段并刷新校对时间；忽略仅关闭提醒</template>
                     <template v-else>该游戏本次同步产生的冲突已全部处理，保留可回看</template>
                   </span>
                   <el-button
@@ -156,7 +156,7 @@
             <div class="sync-schedule-card__body">
               <div class="sync-schedule-card__title">自动同步策略</div>
               <p class="sync-schedule-card__text">
-                默认定时任务「Steam 游戏资料同步」每 10 分钟只同步一条最久未同步的游戏，避免频繁请求 Steam；可在「系统监控 → 定时任务」查看、暂停或手动执行。
+                默认定时任务「游戏资料同步」每 10 分钟只触发一次，按游戏逐条轮转，每月把全部游戏校对一轮（本月已校对过的跳过，等下个月窗口再开始）；支持 Steam 与 DLsite，可在「系统监控 → 定时任务」查看、暂停或手动执行。
               </p>
             </div>
           </div>
@@ -260,7 +260,7 @@ import SyncValueCell from './SyncValueCell.vue';
 
 const valueColumns = [
   { key: 'currentValue', label: '现有值' },
-  { key: 'suggestedValue', label: '抓取值（Steam）' }
+  { key: 'suggestedValue', label: '抓取值' }
 ];
 
 const props = defineProps({
@@ -329,7 +329,11 @@ const formatTime = (value) => {
   return time.isValid() ? time.format('YYYY-MM-DD HH:mm:ss') : '-';
 };
 
-const sourceLabel = (source) => (source === 'steam' ? 'Steam' : source || '-');
+const sourceLabel = (source) => {
+  if (source === 'steam') return 'Steam';
+  if (source === 'dlsite') return 'DLsite';
+  return source || '-';
+};
 
 const pendingCount = (group) => group.conflicts.filter((item) => item.status === 'pending').length;
 
@@ -358,7 +362,7 @@ const handleResolveItem = async (group, row, action) => {
   resolvingKey.value = itemKey(group.recordId, row.field, action);
   try {
     await resolveGameSyncConflict({ recordId: group.recordId, field: row.field, action });
-    ElMessage.success(action === 'adopt' ? `已采用「${row.label}」的 Steam 抓取值` : `已忽略「${row.label}」冲突`);
+    ElMessage.success(action === 'adopt' ? `已采用「${row.label}」的抓取值` : `已忽略「${row.label}」冲突`);
     emit('changed', { adopted: action === 'adopt', gameId: group.gameId });
     await loadOverview();
   } catch {
@@ -373,7 +377,7 @@ const handleAdoptGroup = async (group) => {
   if (!pending.length || resolvingKey.value) return;
   try {
     await ElMessageBox.confirm(
-      `将用 Steam 抓取值覆盖「${group.gameName}」的 ${pending.length} 项现有字段，并刷新校对时间。`,
+      `将用抓取值覆盖「${group.gameName}」的 ${pending.length} 项现有字段，并刷新校对时间。`,
       '全部采用冲突',
       { confirmButtonText: '全部采用', cancelButtonText: '取消', type: 'warning' }
     );
@@ -383,7 +387,7 @@ const handleAdoptGroup = async (group) => {
   resolvingKey.value = groupKey(group.recordId);
   try {
     await resolveGameSyncConflict({ recordId: group.recordId, action: 'adopt' });
-    ElMessage.success(`已采用「${group.gameName}」的 ${pending.length} 项 Steam 抓取值`);
+    ElMessage.success(`已采用「${group.gameName}」的 ${pending.length} 项抓取值`);
     emit('changed', { adopted: true, gameId: group.gameId });
     await loadOverview();
   } catch {

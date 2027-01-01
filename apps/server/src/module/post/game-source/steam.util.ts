@@ -1,4 +1,5 @@
 import type { GameSyncFetched } from './game-sync.util';
+import { cleanSourceText, decodeHtmlEntities, trimByCodePoints } from './text.util';
 
 export type SteamDetailsLang = 'english' | 'schinese' | 'tchinese' | 'japanese' | 'koreana';
 
@@ -80,46 +81,6 @@ const MONTHS: Record<string, number> = {
   nov: 11,
   dec: 12,
 };
-
-const trimByCodePoints = (value: string, maxLength: number): string =>
-  Array.from(value).slice(0, maxLength).join('');
-
-const decodeCodePoint = (codePoint: number): string =>
-  Number.isFinite(codePoint) && codePoint > 0 && codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : '';
-
-/** 解码 Steam 文本里的常见 HTML 实体（先解 &amp; 之外的实体，避免二次解码） */
-export function decodeHtmlEntities(value: string): string {
-  return value
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;|&apos;/gi, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => decodeCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec: string) => decodeCodePoint(Number(dec)))
-    .replace(/&amp;/gi, '&');
-}
-
-/** 清洗 Steam HTML 简介为纯文本：去脚本样式与标签、保留换行、解码实体并限制长度 */
-export function cleanSteamText(value?: string | null, maxLength = 5000): string {
-  const raw = (value ?? '').trim();
-  if (!raw) return '';
-  const withBreaks = raw
-    .replace(/<script[\s\S]*?<\/script>/gi, '')
-    .replace(/<style[\s\S]*?<\/style>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '\n• ')
-    .replace(/<[^>]*>/g, '');
-  const normalized = decodeHtmlEntities(withBreaks)
-    .replace(/\r\n?/g, '\n')
-    .replace(/\u00a0/g, ' ')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/ *\n */g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return trimByCodePoints(normalized, maxLength);
-}
 
 /** 解析 Steam 发售日期为 YYYY-MM-DD；仅年份/季度或无法识别时返回 undefined */
 export function parseSteamReleaseDate(raw?: string | null): string | undefined {
@@ -298,7 +259,7 @@ export function parseSteamGenres(genres?: SteamAppDetailsPayload['genres']): str
 }
 
 const pickSteamDescription = (payload?: SteamAppDetailsPayload | null): string =>
-  cleanSteamText(payload?.short_description, 5000) || cleanSteamText(payload?.detailed_description, 5000);
+  cleanSourceText(payload?.short_description, 5000) || cleanSourceText(payload?.detailed_description, 5000);
 
 /** 把 Steam 五语言 appdetails 响应归一为同步字段（基础信息取英文响应，简介与名称按语言分别提取） */
 export function buildSteamFetched(

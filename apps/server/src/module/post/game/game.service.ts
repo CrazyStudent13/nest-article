@@ -76,7 +76,7 @@ const operatorName = (user?: UserDto): string =>
   user?.user?.nickName || user?.user?.userName || user?.username || '';
 
 const GUEST_GAME_FIELDS: Array<keyof PostGameEntity> = [
-  'id', 'name', 'cover', 'icon', 'platforms', 'releaseDate', 'storeUrl', 'storeLinks', 'steamAppId', 'developer',
+  'id', 'name', 'cover', 'icon', 'platforms', 'releaseDate', 'storeUrl', 'storeLinks', 'steamAppId', 'dlsiteId', 'developer',
   'originalName', 'aliasesZhHans', 'aliasesZhHant', 'aliasesEn', 'aliasesJa', 'aliasesKo',
   'genres', 'ageRating', 'languages', 'fileSize', 'version', 'publisher',
   'descriptionZhHans', 'descriptionZhHant', 'descriptionEn', 'descriptionJa', 'descriptionKo', 'sort', 'createTime', 'updateTime',
@@ -97,6 +97,7 @@ export class PostGameService {
       ...createDto,
       ...buildStoreLinkColumns(createDto.storeLinks, createDto.storeUrl),
       releaseDate: createDto.releaseDate || null,
+      dlsiteId: createDto.dlsiteId?.trim().toUpperCase() || null,
       createBy: operator,
     });
     await this.postGameRepository.save(game);
@@ -168,6 +169,9 @@ export class PostGameService {
         ...updateData,
         ...linkColumns,
         releaseDate: updateData.releaseDate || null,
+        ...(updateData.dlsiteId !== undefined
+          ? { dlsiteId: updateData.dlsiteId ? updateData.dlsiteId.trim().toUpperCase() || null : null }
+          : {}),
         updateBy: operatorName(user),
       },
     );
